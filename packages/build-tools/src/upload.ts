@@ -86,6 +86,8 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
       if (code !== 0) break;
       continue;
     }
+    const renamedMaps = Object.keys(plan.generatedFor ?? {}).length;
+    if (renamedMaps > 0) log(`[argus] warning: ${plan.label}: ${renamedMaps} source map(s) are tied to their chunk only by its sourceMappingURL comment (Turbopack); the argus CLI names them after the map file, so their frames will not resolve — use the http transport`);
     const code = await exec(bin, args, { env, cwd });
     results.push({ plan, command, code });
     if (code !== 0) break;

@@ -4,10 +4,22 @@
  * The id reaches the bundles through Next's own `env` config (inlined at build time by the
  * bundler that also writes the source maps) — no DefinePlugin, no post-build patching.
  * Browser and server chunks live in different artifact sets (`web` / `node`).
+ *
+ * Source maps are uploaded from `compiler.runAfterProductionCompile` (Next >= 15.4): Next calls
+ * it once per `next build`, in the main process, after every compiler (server, edge, client;
+ * webpack or Turbopack) has written its output and before type checking and static generation.
+ * A webpack plugin would run once per compiler, in worker processes, with no "last one" signal.
  */
-import { NEXT_PUBLIC_ENV, NEXT_SERVER_ENV, assertArtifactSetId, resolveArtifactSetId } from './ids';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { NEXT_PUBLIC_ENV, NEXT_SERVER_ENV, assertArtifactSetId, newArtifactSetId, resolveArtifactSetId } from './ids';
+import { uploadNextBuild } from './next-upload';
 
-type WebpackHook = (config: Record<string, unknown>, context: { isServer?: boolean; dev?: boolean; [key: string]: unknown }) => Record<string, unknown>;
+// Loose on purpose: Next's own `NextConfig['webpack']` (any config, a context with required
+// fields) must be assignable, or `withArgus(nextConfig)` does not type-check in next.config.ts.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type WebpackHook = (config: any, context: any) => any;
+type AfterProductionCompile = (metadata: { projectDir: string; distDir: string }) => Promise<void>;
 
 export interface NextConfigLike {
   env?: Record<string, string | undefined>;
@@ -17,18 +29,40 @@ export interface NextConfigLike {
 }
 
 export interface NextArgusOptions {
-  /** Artifact set of the browser chunks. Env `ARGUS_ARTIFACT_SET_ID_WEB` / `ARGUS_ARTIFACT_SET_ID` wins. */
+  /**
+   * Artifact set of the browser chunks. Env `ARGUS_ARTIFACT_SET_ID_WEB` / `ARGUS_ARTIFACT_SET_ID` wins.
+   * When neither is given and this build will upload, a fresh id is generated for the build.
+   */
   artifactSetId?: string;
   /** Artifact set of the server chunks. Default `<artifactSetId>-node` (env `ARGUS_ARTIFACT_SET_ID_NODE` wins). */
   serverArtifactSetId?: string;
-  /** Emit browser source maps (`productionBrowserSourceMaps`). Default true. Delete them after upload — see README. */
+  /** Emit browser source maps (`productionBrowserSourceMaps`). Default true. See `deleteBrowserMapsAfterUpload`. */
   browserSourceMaps?: boolean;
   /**
    * webpack builds only: set `devtool = 'source-map'` for the production server compilation so
-   * `.next/server/**.js.map` exists. Default false. Not applicable to Turbopack.
+   * `.next/server/**.js.map` exists. Default: true when this build uploads (a server set needs
+   * its maps), else false. Turbopack writes server maps on its own.
    */
   serverSourceMaps?: boolean;
+  /**
+   * Upload source maps at the end of `next build`. `'auto'` (default): when `ARGUS_UPLOAD_KEY`
+   * and `ARGUS_URL` are both set, otherwise nothing happens and nothing is printed. `true`: always
+   * try (missing credentials are an upload error). `false`: never.
+   */
+  upload?: boolean | 'auto';
+  /** A failed upload warns and the build continues (`'warn'`, default) or fails the build (`'fail'`). */
+  onUploadError?: 'warn' | 'fail';
+  /**
+   * Remove `.next/static/**.map` once the upload step is over, so the maps are not deployed and
+   * served. Default: true when `withArgus` itself turned `productionBrowserSourceMaps` on, false
+   * when you enabled it in your own config.
+   */
+  deleteBrowserMapsAfterUpload?: boolean;
+  /** Public path of the browser chunks. Default: the path of `assetPrefix`, else `basePath`, + `/_next/`. */
+  urlPrefix?: string;
   env?: Record<string, string | undefined>;
+  /** Where upload progress and warnings go. Default `console.log`. */
+  log?: (line: string) => void;
 }
 
 /** The pair of ids a Next build uses. */
@@ -41,19 +75,96 @@ export function nextArtifactSetIds(options: NextArgusOptions = {}): { web: strin
   return { web, node };
 }
 
-function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions): T & NextConfigLike {
-  const ids = nextArtifactSetIds(options);
+const PHASE_PRODUCTION_BUILD = 'phase-production-build';
+// Set in the environment so it is said once per build: Next evaluates the config again in each worker.
+const WARNED_ENV = '__ARGUS_NEXT_UPLOAD_WARNED';
+
+/** Version of the `next` the project resolves, or undefined (then the hook is assumed to exist). */
+function installedNextVersion(): [number, number] | undefined {
+  try {
+    const { version } = createRequire(join(process.cwd(), 'package.json'))('next/package.json') as { version?: string };
+    const m = /^(\d+)\.(\d+)\./.exec(version ?? '');
+    return m ? [Number(m[1]), Number(m[2])] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `/_next/` below the path the browser loads chunks from. */
+export function nextUrlPrefix(config: Record<string, unknown>): string {
+  let base = typeof config.assetPrefix === 'string' && config.assetPrefix ? config.assetPrefix : typeof config.basePath === 'string' ? config.basePath : '';
+  // An absolute assetPrefix (CDN): names in the set are paths, so only its path counts.
+  if (/^https?:\/\//i.test(base)) {
+    try {
+      base = new URL(base).pathname;
+    } catch {
+      base = '';
+    }
+  }
+  const path = base.replace(/^\/+|\/+$/g, '');
+  return path ? `/${path}/_next/` : '/_next/';
+}
+
+function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions, phase: string | undefined): T & NextConfigLike {
+  const env = options.env ?? process.env;
+  const mode = options.upload ?? 'auto';
+  let uploads = mode === true || (mode === 'auto' && !!env.ARGUS_UPLOAD_KEY && !!env.ARGUS_URL);
+  if (uploads) {
+    const version = installedNextVersion();
+    if (version && (version[0] < 15 || (version[0] === 15 && version[1] < 4))) {
+      uploads = false;
+      if (!env[WARNED_ENV]) {
+        env[WARNED_ENV] = '1';
+        (options.log ?? console.warn)(
+          `[argus] source maps are not uploaded by this build: Next ${version.join('.')} has no compiler.runAfterProductionCompile (15.4+). Run \`argus-build upload next --delete-maps\` after \`next build\`.`,
+        );
+      }
+    }
+  }
+
+  let ids = nextArtifactSetIds(options);
+  // An object config is not told the phase. NODE_ENV=production also covers `next start`, where
+  // the generated id is simply unused.
+  const building = phase !== undefined ? phase === PHASE_PRODUCTION_BUILD : env.NODE_ENV === 'production';
+  if (uploads && building && !ids.web) {
+    // Kept in the environment: the build workers evaluate this config again and must compile
+    // the same id into the bundles that the upload hook (main process) puts on the manifest.
+    env.ARGUS_ARTIFACT_SET_ID_WEB = newArtifactSetId('next');
+    ids = nextArtifactSetIds(options);
+  }
+
   const out: NextConfigLike = { ...config, env: { ...config.env } };
   if (ids.web) out.env![NEXT_PUBLIC_ENV] = ids.web;
   if (ids.node) out.env![NEXT_SERVER_ENV] = ids.node;
-  if (options.browserSourceMaps !== false && config.productionBrowserSourceMaps === undefined) out.productionBrowserSourceMaps = true;
-  if (options.serverSourceMaps) {
+  const enabledMaps = options.browserSourceMaps !== false && config.productionBrowserSourceMaps === undefined;
+  if (enabledMaps) out.productionBrowserSourceMaps = true;
+  if (options.serverSourceMaps ?? uploads) {
     const previous = config.webpack;
-    out.webpack = (webpackConfig, context) => {
-      const next = typeof previous === 'function' ? previous(webpackConfig, context) : webpackConfig;
+    out.webpack = (webpackConfig: Record<string, unknown>, context: { isServer?: boolean; dev?: boolean } | undefined) => {
+      const next = (typeof previous === 'function' ? previous(webpackConfig, context) : webpackConfig) as Record<string, unknown>;
       if (context?.isServer && !context.dev) next.devtool = 'source-map';
       return next;
     };
+  }
+  if (uploads) {
+    const compiler = (config.compiler ?? {}) as { runAfterProductionCompile?: AfterProductionCompile; [key: string]: unknown };
+    const previous = compiler.runAfterProductionCompile;
+    const hook: AfterProductionCompile = async (metadata) => {
+      if (typeof previous === 'function') await previous(metadata);
+      const upload: Parameters<typeof uploadNextBuild>[0] = {
+        projectDir: metadata.projectDir,
+        distDir: metadata.distDir,
+        artifactSetId: ids.web,
+        serverArtifactSetId: ids.node,
+        urlPrefix: options.urlPrefix ?? nextUrlPrefix(config),
+        onUploadError: options.onUploadError ?? 'warn',
+        deleteBrowserMaps: options.deleteBrowserMapsAfterUpload ?? enabledMaps,
+        env,
+      };
+      if (options.log) upload.log = options.log;
+      await uploadNextBuild(upload);
+    };
+    out.compiler = { ...compiler, runAfterProductionCompile: hook };
   }
   return out as T & NextConfigLike;
 }
@@ -68,8 +179,8 @@ export function withArgus<T extends NextConfigLike>(nextConfig: T | ConfigFn<T>,
   if (typeof nextConfig === 'function') {
     return (phase: string, context?: unknown) => {
       const result = nextConfig(phase, context);
-      return result instanceof Promise ? result.then((c) => apply(c, options)) : apply(result, options);
+      return result instanceof Promise ? result.then((c) => apply(c, options, phase)) : apply(result, options, phase);
     };
   }
-  return apply(nextConfig, options);
+  return apply(nextConfig, options, undefined);
 }

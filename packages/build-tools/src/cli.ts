@@ -1,9 +1,10 @@
 /**
- * `argus-build` — id generation, artifact discovery (`collect`) and the upload wrapper around the
- * Rust `argus` binary (`upload`).
+ * `argus-build` — project setup (`init`), id generation, artifact discovery (`collect`) and the
+ * upload step (`upload`: HTTP from Node for JS sets, the Rust `argus` binary for native symbols).
  */
 import { rmSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline';
 import {
   browserSourceMaps,
   formatCommand,
@@ -19,10 +20,15 @@ import {
   type UploadPlan,
 } from './collect';
 import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
+import { runInit, type RunInitOptions } from './init';
 import { runUploads, type RunOptions } from './upload';
 
 export const USAGE = `argus-build <command>
 
+  init [--dsn <dsn>] [--yes] [--dry-run] [--dir <project>]
+                                            set a Next.js / Node / Expo project up for Argus: prints every file it
+                                            would write; writes with --yes (or after asking, on a terminal); never
+                                            overwrites a file, never installs anything
   new-id [--prefix <p>]                     print a new artifact set id (same format as \`argus artifacts new-id\`)
   prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
   collect <target> [options]                print what would be uploaded, per artifact set (no network)
@@ -53,7 +59,7 @@ Common options
 Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA.
 `;
 
-const BOOLEAN_FLAGS = new Set(['json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'help']);
+const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'help']);
 const MULTI_FLAGS = new Set(['dir']);
 
 export interface ParsedArgs {
@@ -198,6 +204,18 @@ export interface CliIo {
   env?: Record<string, string | undefined>;
   cwd?: string;
   exec?: RunOptions['exec'];
+  /** `init`: asks before writing. Default: a y/N prompt when stdin and stdout are terminals, else no prompt. */
+  confirm?: RunInitOptions['confirm'];
+}
+
+function ttyConfirm(question: string): Promise<boolean> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((done) => {
+    rl.question(question, (answer) => {
+      rl.close();
+      done(/^y(es)?$/i.test(answer.trim()));
+    });
+  });
 }
 
 /** Runs the CLI. Returns the process exit code; never throws. */
@@ -215,6 +233,17 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
     }
     const bin = s(args.flags['argus-bin']) ?? env.ARGUS_BIN ?? 'argus';
     switch (command) {
+      case 'init': {
+        const opts: RunInitOptions = { dir: resolve(cwd, (args.multi.dir ?? [])[0] ?? '.'), out };
+        const dsn = s(args.flags.dsn);
+        if (dsn) opts.dsn = dsn;
+        if (args.flags.yes) opts.yes = true;
+        if (args.flags['dry-run']) opts.dryRun = true;
+        const confirm = io.confirm ?? (process.stdin.isTTY && process.stdout.isTTY && !io.out ? ttyConfirm : undefined);
+        if (confirm) opts.confirm = confirm;
+        await runInit(opts);
+        return 0;
+      }
       case 'new-id':
         out(newArtifactSetId(s(args.flags.prefix) ?? 'build'));
         return 0;

@@ -5,7 +5,7 @@
  * with which naming flags, so that namespaces never mix (browser vs server chunks, iOS vs
  * Android, embedded build vs OTA update).
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { assertArtifactSetId, type BuildPlatform } from './ids';
 
@@ -69,6 +69,11 @@ export interface UploadPlan extends UploadMeta {
   stripPrefix?: string | undefined;
   /** `--url-prefix`: prepended to that name. */
   urlPrefix?: string | undefined;
+  /**
+   * Source map → generated file, for maps not named `<generated file>.map` (Turbopack chunks).
+   * Only the HTTP transport honours it; the argus CLI names a map after its own file name.
+   */
+  generatedFor?: Record<string, string> | undefined;
   /** OTA update (not embedded in a native binary). */
   ota?: boolean | undefined;
   updateId?: string | undefined;
@@ -97,23 +102,71 @@ function meta(m: UploadMeta): UploadMeta {
   return out;
 }
 
-/** JS files that have a sibling `<file>.map`, as [bundle, map] pairs. Maps without their generated file are reported. */
-function jsPairs(dir: string, includeBundles: boolean, warnings: string[], label: string): string[] {
+const RE_JS = /\.(js|mjs|cjs|bundle|jsbundle|hbc)$/;
+const RE_JS_MAP = /\.(js|mjs|cjs|bundle|jsbundle|hbc)\.map$/;
+
+/** The file named by the trailing `//# sourceMappingURL=` comment of a generated file, if any. */
+function referencedMap(file: string): string | undefined {
+  let tail = '';
+  try {
+    const size = statSync(file).size;
+    const buf = Buffer.alloc(Math.min(size, 1024));
+    const fd = openSync(file, 'r');
+    try {
+      readSync(fd, buf, 0, buf.length, size - buf.length);
+    } finally {
+      closeSync(fd);
+    }
+    tail = buf.toString('utf8');
+  } catch {
+    return undefined;
+  }
+  const ref = /\/\/[#@] sourceMappingURL=([^\s'"]+)\s*$/.exec(tail)?.[1];
+  if (!ref || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return undefined; // data: or absolute URL
+  return resolve(dirname(file), ref.split(/[?#]/)[0]!);
+}
+
+interface JsPairs {
+  /** Source maps and (with bundles) their generated files, sorted. */
+  paths: string[];
+  /** Map → generated file, for maps that are not named `<generated file>.map`. */
+  generatedFor: Record<string, string>;
+}
+
+/**
+ * Source maps with their generated JS file. The usual pairing is the sibling `<file>.map`;
+ * Turbopack names a chunk's map after the map's own hash, so the chunk's `sourceMappingURL`
+ * comment is the only link. Maps without a generated file are reported.
+ */
+function jsPairs(dir: string, includeBundles: boolean, warnings: string[], label: string): JsPairs {
   const files = walkFiles(dir);
   const set = new Set(files);
+  const orphans = new Set(files.filter((f) => RE_JS_MAP.test(f.toLowerCase()) && !set.has(f.slice(0, -4))));
+  const generatedFor: Record<string, string> = {};
+  const referenced = new Set<string>();
+  if (orphans.size > 0) {
+    for (const f of files) {
+      if (!RE_JS.test(f.toLowerCase()) || set.has(`${f}.map`)) continue;
+      const map = referencedMap(f);
+      if (map && orphans.has(map) && !generatedFor[map]) {
+        generatedFor[map] = f;
+        referenced.add(f);
+      }
+    }
+  }
   const out: string[] = [];
   let unmapped = 0;
   for (const f of files) {
     const lower = f.toLowerCase();
-    if (/\.(js|mjs|cjs|bundle|jsbundle|hbc)\.map$/.test(lower)) {
-      const generated = f.slice(0, -4);
-      if (!set.has(generated)) warnings.push(`${label}: ${f} has no generated file next to it`);
+    if (RE_JS_MAP.test(lower)) {
+      const generated = generatedFor[f] ?? (set.has(f.slice(0, -4)) ? f.slice(0, -4) : undefined);
+      if (!generated) warnings.push(`${label}: ${f} has no generated file next to it`);
       out.push(f);
-      if (includeBundles && set.has(generated)) out.push(generated);
-    } else if (/\.(js|mjs|cjs|bundle|jsbundle|hbc)$/.test(lower) && !set.has(`${f}.map`)) unmapped++;
+      if (includeBundles && generated) out.push(generated);
+    } else if (RE_JS.test(lower) && !set.has(`${f}.map`) && !referenced.has(f)) unmapped++;
   }
   if (unmapped > 0) warnings.push(`${label}: ${unmapped} JS file(s) without a source map were skipped`);
-  return out.sort();
+  return { paths: [...new Set(out)].sort(), generatedFor };
 }
 
 /* --------------------------------------------------------------------- Next */
@@ -139,6 +192,9 @@ export interface NextPlanOptions extends UploadMeta {
  *  - `next:server`  — `<dist>/server/**` named relative to the project (`.next/server/...`, platform `node`).
  * A plan is omitted (with a warning on the other one) when it has no source maps.
  */
+const NO_PAIRS: JsPairs = { paths: [], generatedFor: {} };
+const renamed = (pairs: JsPairs): Pick<UploadPlan, 'generatedFor'> => (Object.keys(pairs.generatedFor).length > 0 ? { generatedFor: pairs.generatedFor } : {});
+
 export function planNext(options: NextPlanOptions): UploadPlan[] {
   const projectDir = resolve(options.projectDir ?? process.cwd());
   const dist = resolve(projectDir, options.distDir ?? '.next');
@@ -151,33 +207,35 @@ export function planNext(options: NextPlanOptions): UploadPlan[] {
   const notes: string[] = [];
 
   const browserWarnings: string[] = [];
-  const browser = existsSync(join(dist, 'static')) ? jsPairs(join(dist, 'static'), include, browserWarnings, 'next:browser') : [];
-  if (browser.some((f) => f.endsWith('.map'))) {
+  const browser = existsSync(join(dist, 'static')) ? jsPairs(join(dist, 'static'), include, browserWarnings, 'next:browser') : NO_PAIRS;
+  if (browser.paths.some((f) => f.endsWith('.map'))) {
     plans.push({
       label: 'next:browser',
       artifactSetId: web,
       platform: 'web',
-      paths: browser,
-      files: describe(browser),
+      paths: browser.paths,
+      files: describe(browser.paths),
       stripPrefix: dist,
       urlPrefix: options.urlPrefix ?? '/_next/',
+      ...renamed(browser),
       ...meta(options),
       warnings: browserWarnings,
     });
   } else notes.push('next:browser: no source maps under static/ (is productionBrowserSourceMaps enabled?)');
 
   const serverWarnings: string[] = [];
-  const server = existsSync(join(dist, 'server')) ? jsPairs(join(dist, 'server'), include, serverWarnings, 'next:server') : [];
-  if (server.some((f) => f.endsWith('.map'))) {
+  const server = existsSync(join(dist, 'server')) ? jsPairs(join(dist, 'server'), include, serverWarnings, 'next:server') : NO_PAIRS;
+  if (server.paths.some((f) => f.endsWith('.map'))) {
     plans.push({
       label: 'next:server',
       artifactSetId: node,
       platform: 'node',
-      paths: server,
-      files: describe(server),
+      paths: server.paths,
+      files: describe(server.paths),
       // Server frames are filesystem paths ending in `.next/server/...`.
       stripPrefix: projectDir,
       urlPrefix: '',
+      ...renamed(server),
       ...meta(options),
       warnings: serverWarnings,
     });
@@ -395,10 +453,14 @@ export function planFiles(options: FilesPlanOptions): UploadPlan {
   const label = `files:${options.platform}`;
   const warnings: string[] = [];
   const paths: string[] = [];
+  const generatedFor: Record<string, string> = {};
   for (const p of options.paths.map((x) => resolve(x))) {
     if (!existsSync(p)) throw new Error(`Argus: ${p} does not exist`);
-    if (statSync(p).isDirectory()) paths.push(...jsPairs(p, options.includeBundles !== false, warnings, label));
-    else paths.push(p);
+    if (statSync(p).isDirectory()) {
+      const pairs = jsPairs(p, options.includeBundles !== false, warnings, label);
+      paths.push(...pairs.paths);
+      Object.assign(generatedFor, pairs.generatedFor);
+    } else paths.push(p);
   }
   const unique = [...new Set(paths)].sort();
   if (unique.length === 0) throw new Error(`Argus: no artifacts found in ${options.paths.join(', ')}`);
@@ -413,6 +475,7 @@ export function planFiles(options: FilesPlanOptions): UploadPlan {
   };
   if (options.stripPrefix !== undefined) plan.stripPrefix = resolve(options.stripPrefix);
   if (options.urlPrefix !== undefined) plan.urlPrefix = options.urlPrefix;
+  if (Object.keys(generatedFor).length > 0) plan.generatedFor = generatedFor;
   return plan;
 }
 
@@ -446,8 +509,8 @@ export function uploadArgs(plan: UploadPlan, opts: { dryRun?: boolean; url?: str
 }
 
 /** The name a JS file gets in the manifest (`bundle_name`), mirroring the CLI's rule. For display and tests. */
-export function manifestName(plan: Pick<UploadPlan, 'stripPrefix' | 'urlPrefix'>, file: string): string {
-  const generated = file.endsWith('.map') ? file.slice(0, -4) : file;
+export function manifestName(plan: Pick<UploadPlan, 'stripPrefix' | 'urlPrefix' | 'generatedFor'>, file: string): string {
+  const generated = file.endsWith('.map') ? (plan.generatedFor?.[file] ?? file.slice(0, -4)) : file;
   const prefix = plan.stripPrefix;
   const rel = prefix && (generated === prefix || generated.startsWith(prefix.endsWith(sep) ? prefix : prefix + sep)) ? relative(prefix, generated) : basename(generated);
   return `${plan.urlPrefix ?? ''}${rel.split(sep).join('/').replace(/^\/+/, '')}`;

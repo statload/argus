@@ -17,7 +17,9 @@ export {
 export type { ArtifactSetIdInput, BuildPlatform, WriteArtifactSetModuleOptions } from './ids';
 export { withArgus as withArgusMetro } from './metro';
 export type { MetroArgusOptions, MetroConfigLike } from './metro';
-export { withArgus as withArgusNext, nextArtifactSetIds } from './next';
+export { withArgus as withArgusNext, nextArtifactSetIds, nextUrlPrefix } from './next';
+export { uploadNextBuild } from './next-upload';
+export type { NextUploadOptions, NextUploadResult } from './next-upload';
 export type { NextArgusOptions, NextConfigLike } from './next';
 export {
   classifyArtifact,
@@ -46,3 +48,5 @@ export { uploadPlanOverHttp, buildManifest, isJsOnlyPlan } from './http-upload';
 export type { HttpUploadOptions, HttpFetch } from './http-upload';
 export type { RunOptions, RunResult } from './upload';
 export { main as runCli } from './cli';
+export { detectProject, detectPackageManager, planInit, applyInit, renderInit, runInit } from './init';
+export type { ProjectInfo, ProjectKind, PackageManager, InitAction, InitPlan, InitOptions, RunInitOptions } from './init';

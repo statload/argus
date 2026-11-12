@@ -1,20 +1,55 @@
 # @argus-sdk/build-tools
 
 Argus' own build integration — it replaces vendor Metro / Next wrappers. Node only, no
-dependencies. Three jobs:
+dependencies. Four jobs:
 
+0. **Setup**: `npx @argus-sdk/build-tools init` detects Next.js / Node / Expo and writes the
+   instrumentation files, the config wrapper and the env names ([Setup](#setup-argus-build-init)).
 1. **Identity**: generate an artifact set id at build start (`artifacts-v1.md` §1).
 2. **Injection**: get that id into the bundle as *source* that goes through the bundler, so the
    bundle and its source map stay consistent. Built output, `.map` files and Hermes bytecode are
    never patched.
 3. **Upload**: find the artifacts a build produced, decide which artifact set each belongs to,
-   and call the Rust CLI (`argus artifacts upload`) with the right flags.
+   and upload them — for Next.js at the end of `next build`, with no extra CI step.
 
-> **Status.** Argument construction, file discovery and the config helpers are unit-tested on
-> fixture trees, and the generated arguments were accepted by the real `argus` binary in
-> `--dry-run`. The Next.js path (webpack build, browser + server sets) has been run for real end to end by
-> `scripts/p1-real-e2e.sh`. No real Metro, EAS, Xcode or Gradle build has been run through it. See
+> **Status.** The Next.js path is verified against real `next build` runs of Next 15.5 (webpack
+> and Turbopack, also `output: 'standalone'`) with a local artifacts server: both sets uploaded
+> once, browser maps gone afterwards. `init` was run in a fresh Next app that was then built for
+> real. No real Metro, EAS, Xcode or Gradle build has been run through this package. See
 > [Verification status](#verification-status).
+
+## Setup: `argus-build init`
+
+```
+npx @argus-sdk/build-tools init            # show what would be written (asks before writing on a terminal)
+npx @argus-sdk/build-tools init --yes      # write
+npx @argus-sdk/build-tools init --yes --dsn 'https://<ingest key>@<host>'
+npx @argus-sdk/build-tools init --dry-run  # never writes, whatever else is given
+```
+
+Reads `package.json` in the current directory (in a monorepo: run it inside the app's package;
+`--dir <path>` points elsewhere) and prints every file it writes, in full.
+
+| Project | Written | Printed for you to do |
+|---|---|---|
+| Next.js (app or pages router, `src/` or not, TS or JS) | `instrumentation.ts` (`register` + `onRequestError`), `instrumentation-client.ts`, `withArgus()` around the export of `next.config.*` (or a new `next.config.mjs`), the variable names in `.env.example` | install command, where to set the DSN and the upload variables |
+| Node (ESM or CommonJS, TS or JS) | `argus.ts` / `.js` / `.mjs` / `.cjs` with `init()` (in `src/` when it exists), `ARGUS_DSN=` in `.env.example` | install command, the `import './argus.js'` line for the entry file |
+| Expo / React Native | nothing | packages, the `app.json` plugin entry, the `metro.config.js` lines, the upload command |
+
+What it will not do:
+
+* **Overwrite a file.** An existing `instrumentation.*` or `argus.*` is left alone and the snippet
+  to merge is printed. `next.config.*` is rewritten only when its export is a single
+  `export default <identifier>` / `module.exports = <identifier>`; any other shape (an object
+  literal, another wrapper, a function) gets the two-line diff printed instead.
+* **Put a secret in a tracked file.** `.env.example` gets names without values. `--dsn` writes to
+  `.env.local` (Next) or `.env` (Node) only if git ignores that file; otherwise the lines are
+  printed.
+* **Install anything.** The command for the detected package manager (`packageManager` field,
+  else the nearest lockfile: pnpm, yarn, bun, npm) is printed.
+* **Change anything on a second run.** Files that already use Argus are reported as `ok`.
+
+Without `--yes` and without a terminal (CI, a pipe) it only prints the plan.
 
 ## Programmatic API
 
@@ -23,6 +58,8 @@ import {
   newArtifactSetId, isValidArtifactSetId, resolveArtifactSetId,
   artifactSetPrelude, writeArtifactSetModule /* alias: injectArtifactSetId */,
   planNext, planExpoExport, planNative, planFiles, uploadArgs, formatCommand, runUploads,
+  uploadNextBuild,              // what withArgus runs at the end of `next build`
+  planInit, applyInit, runInit, // `argus-build init` as functions
 } from '@argus-sdk/build-tools';
 import { withArgus } from '@argus-sdk/build-tools/metro';   // Metro config helper
 import { withArgus } from '@argus-sdk/build-tools/next';    // Next.js config helper
@@ -63,26 +100,67 @@ bundled unchanged and a warning is printed once.
 ```js
 // next.config.mjs
 import { withArgus } from '@argus-sdk/build-tools/next';
-export default withArgus({ /* your config */ }, { /* artifactSetId, serverSourceMaps */ });
+export default withArgus({ /* your config */ }, { /* options */ });
 ```
 
-* Adds `env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID` (browser set) and
+With `ARGUS_URL` and `ARGUS_UPLOAD_KEY` in the environment of `next build`, that is all: the
+build gets an artifact set id, compiles it in, uploads the browser and the server source maps to
+their two sets and removes the browser maps from the output. Without those variables nothing is
+uploaded and nothing is printed.
+
+* **Id.** Adds `env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID` (browser set) and
   `env.ARGUS_SERVER_ARTIFACT_SET_ID` (server set, default `<id>-node`). Next inlines `env` values
   at build time; no DefinePlugin and no post-processing. Pass them to the SDKs:
   `initClient({ artifactSetId: process.env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID })` in the browser,
-  `init({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID })` on the server.
-* Sets `productionBrowserSourceMaps: true` unless you set it yourself. That makes Next write
-  `.next/static/**/*.js.map` — **and serve them**. Upload with `--delete-maps` (below) or remove
-  them in your deploy step.
-* Server source maps are not emitted by a default production build. `serverSourceMaps: true`
-  wraps your `webpack` hook and sets `devtool: 'source-map'` for the production server
-  compilation (webpack builds only; for Turbopack use the bundler's own setting). If you run Node
-  with `--enable-source-maps`, stacks are already mapped and marked `premapped` by
-  `@argus-sdk/node`; do not rely on both.
+  `register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID })` on the server
+  (`argus-build init` writes both). The id comes from `ARGUS_ARTIFACT_SET_ID[_WEB]`, else the
+  `artifactSetId` option; a build that uploads and has neither generates one
+  (`next-<uuidv7>`) and keeps it in `ARGUS_ARTIFACT_SET_ID_WEB`, so Next's build workers compile
+  in the same id the upload uses. Do not hard-code an id: a set is one build.
+* **Upload** — `upload: 'auto' | true | false` (default `'auto'`: when both variables are set).
+  It runs in Next's `compiler.runAfterProductionCompile` hook: once per `next build`, in the main
+  process, after the server, edge and client compilers (webpack or Turbopack) have written their
+  output, before type checking and static generation. `ARGUS_RELEASE` and `ARGUS_GIT_SHA` are
+  put on the manifest. **Needs Next 15.4+**; on an older Next a warning says so once and you run
+  `argus-build upload next --delete-maps` after the build.
+* **A failed upload** — `onUploadError: 'warn' | 'fail'` (default `'warn'`): the reason is
+  printed and the build continues, because a monitoring outage must not block a deploy. `'fail'`
+  fails the build.
+* **Browser maps** — `productionBrowserSourceMaps` is set unless you set it yourself; Next then
+  writes `.next/static/**/*.js.map` **and would serve them**. `deleteBrowserMapsAfterUpload`
+  (default: true when `withArgus` turned the maps on, false when your config did) removes them
+  when the upload step is over — also after a failed upload that only warned, since that build
+  goes on to be deployed. With `onUploadError: 'fail'` they are left for a retry. **A build
+  without upload credentials still emits them** (so a later `argus-build upload next
+  --delete-maps` finds them); pass `browserSourceMaps: false` if such builds are deployed.
+* **Server maps** — `serverSourceMaps` sets `devtool: 'source-map'` for the production server
+  compilation (your `webpack` hook is chained). Default: on when the build uploads, off
+  otherwise. Turbopack writes server maps on its own. If you run Node with
+  `--enable-source-maps`, stacks are already mapped and marked `premapped` by `@argus-sdk/node`;
+  do not rely on both.
+* **Names** — browser chunks are named `<urlPrefix>static/...`; `urlPrefix` defaults to
+  `/_next/` below the path of `assetPrefix`, else `basePath`.
+
+### Expo / React Native: upload after the build
+
+There is no Metro upload hook yet; run one command after the build, with `ARGUS_URL` and
+`ARGUS_UPLOAD_KEY` set:
+
+```sh
+# after `expo export` (OTA update); ids are the ones the bundles were built with
+npx argus-build upload expo-export --ios-set-id "$ARGUS_ARTIFACT_SET_ID_IOS" --android-set-id "$ARGUS_ARTIFACT_SET_ID_ANDROID"
+
+# after an EAS / native build (needs the argus binary for dSYMs and mapping.txt)
+npx argus-build upload ios     --set-id "$ARGUS_ARTIFACT_SET_ID" --dir <xcarchive or dSYMs folder>
+npx argus-build upload android --set-id "$ARGUS_ARTIFACT_SET_ID" --dir android/app/build
+```
+
+On EAS, the `eas-build-on-success` npm script is the place for it.
 
 ## CLI
 
 ```
+argus-build init [--dsn <dsn>] [--yes] [--dry-run] [--dir <project>]   # see Setup
 argus-build new-id [--prefix <p>]
 argus-build prelude --set-id <id> --out <file>
 argus-build collect <target> [options]      # print the per-set file list and the argus commands; no network
@@ -113,6 +191,11 @@ Browser and server chunks of a Next build never share a set: same file names can
 and the server resolves a frame by artifact set + name. `next --delete-maps` removes the browser
 `.map` files from `.next/static` after **all** uploads succeeded.
 
+Turbopack names a browser chunk's map after the map's own hash (`21…80.js` →
+`4b…ca.js.map`); such a map is paired with its chunk through the chunk's `sourceMappingURL`
+comment and uploaded under the chunk's name. Only the HTTP transport can say that; the `argus`
+binary names a map after its file, so do not force `ARGUS_BIN` for a Turbopack build.
+
 Update id for `expo-export`: taken from `--update-id` / `--ios-update-id` / `--android-update-id`,
 else from `metadata.json` if it has `fileMetadata.<platform>.updateId|id` or a top-level
 `updateId|id`. A stock `expo export` `metadata.json` is not known to contain one, so pass the id
@@ -126,8 +209,10 @@ a warning is printed.
 | Id format, validation, env precedence | unit-tested |
 | Generated prelude defines the global; generated file is idempotent; foreign files are never overwritten | unit-tested (evaluated in a `vm` context) |
 | Metro `withArgus`: polyfill list composition per platform, chaining, missing id | unit-tested against a structural config. **Not run in Metro**: that Metro (as shipped with Expo SDK 57) transforms a file under `<projectRoot>/.argus/`, includes it in the bundle and its source map, that Expo's serializer honours `getPolyfills` on every platform, and that the global is readable from Hermes bytecode |
-| Next `withArgus`: `env`, source map flag, webpack hook chaining, config functions | unit-tested against plain objects. **Not run in `next build`**: that both variables are inlined in client and server bundles, and that the server `devtool` override produces usable maps for app-router server chunks |
-| File discovery and set separation for Next / Expo export / iOS / Android | unit-tested on fixture trees shaped like the documented outputs. **Real output layouts are not verified** (`.next` of the Next version in use, `expo export` of SDK 57, Xcode / Gradle / EAS artifact locations) |
+| Next `withArgus`: `env`, source map flags, webpack hook chaining, config functions | unit-tested against plain objects, and run in `next build` (Next 15.5.29, `examples/next-trpc`): the generated id was found in both the browser and the server bundles and equals the uploaded set ids |
+| Next upload at the end of the build | **run for real** against a local artifacts-v1 server, webpack: 2 manifests, 2 finalizes, each blob PUT once, 0 `.map` left under `.next/static`, server maps kept. Same with `--turbopack` and with `output: 'standalone'`. A 503 server: build passes with a warning by default and fails with `onUploadError: 'fail'`. No credentials: no output, no hook. **Not verified**: Next 15.4 itself (the hook was checked to exist in its package, not run), Next 16, rspack, `experimental-build-mode`, and symbolication of a Turbopack frame on the real server |
+| `argus-build init` | unit-tested in temp directories (detection, file contents, no overwrite, dry run, idempotency, DSN only into git-ignored files); run in a fresh TypeScript `src/` app-router project whose result passed a real `next build` including type checking, and in a minimal ESM Node project. **Not verified**: that the first event reaches a server from those projects (no server was run), the Expo steps, the pages router beyond detection |
+| File discovery and set separation for Next / Expo export / iOS / Android | unit-tested on fixture trees shaped like the documented outputs; the Next layout also on real `.next` output of 15.5 (webpack and Turbopack). **Not verified**: `expo export` of SDK 57, Xcode / Gradle / EAS artifact locations |
 | CLI arguments | unit-tested; additionally accepted by the real `argus artifacts upload --dry-run`, whose manifest showed the expected `platform`, `is_embedded`, `update_id`, `parent_artifact_set_id`, `name` and `bundle_name` for web, Next and Expo-export fixtures |
 | dSYM / `mapping.txt` / `.so` handling by the Rust CLI | not exercised here (fixtures are placeholders, not real symbol files) |
 | Whether the names produced here equal the file names in real runtime stack frames (OTA bundles loaded by expo-updates from its own storage path in particular) | **not verified**; if they differ, symbolication reports `missing_artifact` rather than a wrong line |
