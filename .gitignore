@@ -21,3 +21,6 @@ build/
 !fixtures/**/dist
 fixtures/native/build
 .cxx
+
+# Agent worktrees are local scratch checkouts.
+.claude/worktrees/
