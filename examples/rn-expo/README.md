@@ -144,6 +144,11 @@ Android is the same with `scripts/android-build-example.sh` and `scripts/android
 (SIGSEGV → OS tombstone on API 31+). `app.json` enables cleartext HTTP so a local Argus is reachable; remove
 `usesCleartextTraffic` for anything that is not a test build.
 
+OTA (two updates + rollback) is automated by `scripts/ota-test.sh android|ios`: it serves updates with
+`scripts/ota-test-server.mjs` (a minimal expo-updates protocol server; `app.json` points `updates.url` at it),
+shifts the lines of `App.tsx` before each export and asserts that every bundle's error resolves through its own
+map. Replace `updates.url` with your EAS Update URL for real use.
+
 ## 4. OTA update (same release, different bundle)
 
 An update gets its **own** artifact set, linked to the native build's set as its parent.

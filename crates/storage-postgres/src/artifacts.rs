@@ -312,10 +312,20 @@ pub async fn lookup_js_map(tx: &mut Tx, project_id: Uuid, artifact_set_id: &str,
          ORDER BY (a.debug_id IS NOT DISTINCT FROM $3) DESC, array_position($2, a.bundle_name) LIMIT 1"
     );
     let row = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(set_id).bind(bundle_names).bind(debug_id).fetch_optional(&mut **tx).await?;
-    Ok(match row {
-        Some(r) => found(&r),
-        None if set.get::<String, _>("status") != "ready" => Lookup::NotReady,
-        None => Lookup::Missing,
+    if let Some(r) = row {
+        return Ok(found(&r));
+    }
+    // A set with exactly ONE source map describes exactly one bundle (a React Native build or an
+    // OTA update). The runtime names that bundle by where it was stored on the device (an
+    // expo-updates cache path, for instance), which no build step can know. The set id is the
+    // identity here, so the single map is the right one. Sets with several maps (web chunks)
+    // never take this path.
+    let sql = format!("{SELECT_ARTIFACT} WHERE a.set_id = $1 AND a.kind IN ('sourcemap', 'hermes_sourcemap') ORDER BY a.name LIMIT 2");
+    let maps = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(set_id).fetch_all(&mut **tx).await?;
+    Ok(match maps.as_slice() {
+        [only] => found(only),
+        _ if set.get::<String, _>("status") != "ready" => Lookup::NotReady,
+        _ => Lookup::Missing,
     })
 }
 

@@ -89,12 +89,18 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     finish(tx, worker, job).await
 }
 
-/// One failure, one occurrence: a native report that only wraps a fatal JS exception
-/// (`RCTFatalException`) becomes a timeline observation when the JS error event of the same
+/// One failure, one occurrence: a native report that only wraps a fatal JS exception becomes a timeline observation when the JS error event of the same
 /// process run was delivered. If the JS event never made it to disk, the native report stays
 /// the crash — the failure is never lost, only never counted twice.
 async fn demote_js_fatal_duplicate(tx: &mut Tx, project_id: Uuid, event: &Event, derived: &mut Derived) -> anyhow::Result<()> {
-    let wraps_js = derived.exceptions.first().and_then(|e| e.ty.as_deref()).is_some_and(|t| t.starts_with("RCTFatalException"));
+    // iOS: `RCTFatalException: Unhandled JS Exception…` (NSException → abort).
+    // Android: `com.facebook.react.common.JavascriptException`, rethrown natively (seen from the
+    // expo-updates error recovery thread when updates are enabled).
+    let wraps_js = derived
+        .exceptions
+        .first()
+        .and_then(|e| e.ty.as_deref())
+        .is_some_and(|t| t.starts_with("RCTFatalException") || t == "com.facebook.react.common.JavascriptException");
     let (true, Some(run), Some(crash)) = (wraps_js, event.process_run_id, derived.crash.as_mut()) else { return Ok(()) };
     let since = event.occurred_at - chrono::Duration::days(8);
     if errors::run_has_fatal_js_error(tx, project_id, run, since).await? {
@@ -125,7 +131,11 @@ async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventR
         Some("crash") => true,
         // OS kills, exits already captured by our own handler, estimates: recorded on the
         // timeline but neither an issue nor a crashed session.
-        Some("observation") => return Ok(false),
+        Some("observation") => {
+            // Reprocessing may turn an earlier "crash" into an observation: take its occurrence back.
+            errors::unassign_issue(tx, project_id, row.event_id).await?;
+            return Ok(false);
+        }
         Some(_) => false,
         None => row.kind == "crash" || event.exception.as_ref().and_then(|e| e.fatal).unwrap_or(false),
     };

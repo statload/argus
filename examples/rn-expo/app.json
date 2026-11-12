@@ -33,6 +33,12 @@
           }
         }
       ]
-    ]
+    ],
+    "updates": {
+      "url": "http://127.0.0.1:8791/manifest",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 30000
+    }
   }
 }

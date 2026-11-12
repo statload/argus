@@ -13,6 +13,9 @@ Auth: `Authorization: Bearer <upload key>` (kind `upload`; never the public inge
 * `release` / `dist` are human context, not identity. Several OTA updates share one release.
 * The resolver matches **exactly**: `artifact_set_id` + file name (JS) or debug id + arch (native) or
   `artifact_set_id` (R8). It never guesses a "close" release.
+* JS frames are matched by generated file name (`bundle_name`). Exception: a set that contains exactly **one** source
+  map describes one bundle (a React Native build, an OTA update); every JS frame of an event carrying that
+  `artifact_set_id` resolves through it, whatever path the device loaded the bundle from.
 * A set is immutable once created. Re-posting an identical manifest is idempotent; a different manifest for the
   same id returns `409 manifest_conflict`.
 

@@ -7,7 +7,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Aşama | Durum |
 |---|---|
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, 8 test) + gerçek binary ile duman testi |
-| **P0-B** cihazdan gerçek crash zinciri | **iOS simülatör + Android emülatörde geçiyor**, fiziksel cihazda denenmedi. Expo 57 / RN 0.86 / Hermes Release build'leri. iOS: KSCrash 2.6.1 + dSYM, `scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı. Android (API 34, R8 açık): `scripts/android-crash-matrix.sh` 7/7 + Google Retrace ile birebir + gerçek OS tombstone. İki OTA + rollback denenmedi |
+| **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone'da denenmedi. İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Başlanmadı (SNK reposuna dokunulmadı) |
 | **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
@@ -34,7 +34,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | P0-B cihaz crash → restart → upload → symbolication | **iOS simülatörde geçiyor**: native crash → yeniden açılış → ACK → worker → `CrashLabModule.swift:14` (dSYM), inline frame'ler dahil. Fiziksel cihaz ve Android yok | `scripts/ios-crash-matrix.sh` |
 | Hermes unhandled rejection | **Gerçek Hermes'te geçiyor** (tracker çalışıyor, `App.tsx` satırı Hermes bytecode offset'inden çözülüyor). Late-handled yalnız fake'lerle | aynı betik, `packages/sdk-react-native/test` |
 | Pre-JS iOS crash + normal JS sonrası crash, logout | **Simülatörde geçiyor**: JS'ten önceki crash session'sız ama build kimliğiyle gelir; operation içindeki crash `user-1` + operation_id taşır, raporu gönderen açılış logout edip `user-2` olsa da. Torn-write yalnız saf mantık testinde | aynı betik |
-| Aynı release, farklı OTA / rollback | Sunucu modeli hazır (artifact set başına tam eşleşme, parent set); **iki gerçek OTA ile test edilmedi** | — |
+| Aynı release, farklı OTA / rollback | **iOS simülatör ve Android emülatörde geçiyor** (gerçek expo-updates, yerel güncelleme sunucusu): gömülü → OTA 1 → OTA 2 → rollback; aynı satır her bundle'da farklı yerde ve her event kendi map'iyle çözülüyor, rollback eski map'e dönüyor; OTA sırasında native crash doğru çözülüyor (Android: R8 mapping parent set'ten, iOS: dSYM UUID ile); dört bundle'ın hatası tek issue. Gerçek EAS Update servisiyle denenmedi | `scripts/ota-test.sh android\|ios` |
 | Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
@@ -59,6 +59,12 @@ Bu koşunun kapsamadıkları: Turbopack build'i, Edge runtime, Pages Router, `ne
 - Hermes: bytecode sütunu (0 tabanlı offset) ve composed map artık gerçek build ile uçtan uca doğrulandı.
 
 Android emülatör koşusunun bulduğu: R8'in sentetik lambda frame'leri (`$r8$lambda$…`, `…$$ExternalSyntheticLambda0.run`) gösteriliyordu; Google Retrace gibi artık gizleniyor. Kotlin modülü ve config plugin ilk Gradle build'inde hatasız derlendi.
+
+OTA koşusunun bulduğu: expo-updates bundle'ı cihazda kendi cache yoluyla adlandırıyor, map'in `bundle_name`'i ile eşleşmiyordu → tek map içeren artifact set'te eşleşme set kimliğiyle yapılıyor (`artifacts-v1.md` §1).
+
+Android 10 koşusunun bulduğu: expo-updates etkin build'de fatal JS hatası Java tarafında `JavascriptException` olarak da yakalanıp ikinci issue oluyordu (iOS'taki `RCTFatalException`'ın karşılığı) → aynı tek-sayım kuralına alındı; yeniden işleme bir raporu gözleme çevirirse occurrence geri alınıyor (`p0a::native_wrapper_of_a_fatal_js_error_…`). Android 10'da tombstone ve OS çıkış nedeni yok (tasarım gereği), geri kalan her şey aynı.
+
+Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurulum sonrası ilk (yavaş) açılış için ısınma adımı eklendi. Tek cihaz ve tek Android sürümü: üretici kısıtları (Xiaomi/Huawei), Android 11 ve altı, düşük bellek denenmedi.
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 

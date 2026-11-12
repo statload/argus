@@ -434,3 +434,42 @@ async fn exit_info_for_an_already_captured_crash_is_not_a_second_occurrence() {
     assert_eq!(h.count("SELECT count(*) FROM events").await, 4);
     assert_eq!(h.count("SELECT event_count FROM sessions").await, 4);
 }
+
+/// React Native reports a fatal JS error twice: the JS error event, and a native report that
+/// only wraps it (iOS `RCTFatalException`, Android `JavascriptException`). One failure, one issue —
+/// also when the native report was processed first and is reclassified on reprocess.
+#[tokio::test]
+async fn native_wrapper_of_a_fatal_js_error_is_not_a_second_issue() {
+    let h = Harness::start().await;
+    let run = "0193b2c4-0000-7000-8000-00000000f001";
+    let wrapper = |id: Uuid, run: &str| {
+        json!({ "event_id": id, "kind": "crash", "occurred_at": now_iso(), "platform": "android", "process_run_id": run,
+                "report": { "format": "argus_android_uncaught", "version": "1", "payload": { "thread": { "name": "expo-updates-error-recovery" },
+                    "exceptions": [{ "class": "com.facebook.react.common.JavascriptException", "message": "Error: boom", "frames": [] }] } } })
+    };
+    let js_fatal = |run: &str| {
+        json!({ "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(), "platform": "android", "process_run_id": run,
+                "exception": { "fatal": true, "mechanism": "errorutils", "values": [{ "type": "Error", "message": "boom" }] } })
+    };
+    // Native report arrives first (alone): it is the only record, so it counts.
+    let first = Uuid::now_v7();
+    h.ingest(vec![wrapper(first, run)], json!({})).await;
+    h.drain().await;
+    assert_eq!(h.count("SELECT count(*) FROM issue_occurrences").await, 1);
+    // The JS event of the same run shows up; reprocessing takes the wrapper's occurrence back.
+    h.ingest(vec![js_fatal(run)], json!({})).await;
+    h.drain().await;
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    argus_storage_postgres::errors::enqueue_reprocess_all(&mut tx, h.a.tenant_id, h.a.project_id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    h.drain().await;
+    assert_eq!(h.count("SELECT count(*) FROM issue_occurrences").await, 1);
+    assert_eq!(h.get("/issues").await["data"].as_array().unwrap().len(), 1, "only the JS error remains an issue");
+    assert_eq!(h.event(&first.to_string()).await["derived"]["crash"]["classification"], "observation");
+    // A wrapper whose JS event never arrived (other run) stays a crash: the failure is not lost.
+    let lonely = Uuid::now_v7();
+    h.ingest(vec![wrapper(lonely, "0193b2c4-0000-7000-8000-00000000f002")], json!({})).await;
+    h.drain().await;
+    assert_eq!(h.event(&lonely.to_string()).await["derived"]["crash"]["classification"], "crash");
+    assert_eq!(h.get("/issues").await["data"].as_array().unwrap().len(), 2);
+}

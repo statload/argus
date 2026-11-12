@@ -11,6 +11,7 @@ PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.enviro
 adb reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
 run() { adb shell am force-stop $B; adb shell am start -n $B/.MainActivity --es ARGUS_SCENARIO "$1" >/dev/null 2>&1; sleep "${2:-10}"; }
 
+run idle 20          # warm-up: the first start after install is slow on real devices (dex optimisation)
 run handled 10
 run rejection 10
 run render 10

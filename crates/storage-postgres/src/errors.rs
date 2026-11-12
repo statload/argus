@@ -461,3 +461,22 @@ pub async fn enqueue_reprocess_all(tx: &mut Tx, tenant_id: Uuid, project_id: Uui
     .rows_affected();
     Ok(n)
 }
+
+/// Removes an event's occurrence (used when reprocessing reclassifies it as an observation).
+/// The issue's counter follows; an issue left without occurrences drops out of the lists.
+pub async fn unassign_issue(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<Uuid>> {
+    let row = sqlx::query("DELETE FROM issue_occurrences WHERE project_id = $1 AND event_id = $2 RETURNING issue_id")
+        .bind(project_id)
+        .bind(event_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let Some(row) = row else { return Ok(None) };
+    let issue_id: Uuid = row.get("issue_id");
+    sqlx::query("UPDATE issues SET occurrence_count = GREATEST(occurrence_count - 1, 0) WHERE id = $1").bind(issue_id).execute(&mut **tx).await?;
+    sqlx::query("UPDATE error_events SET issue_id = NULL, fingerprint = NULL WHERE project_id = $1 AND event_id = $2")
+        .bind(project_id)
+        .bind(event_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(Some(issue_id))
+}
