@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # P1 acceptance against REAL libraries: Next.js (next build / next start), tRPC, BullMQ, Chrome.
 # Builds examples/next-trpc, uploads its real source maps, triggers every failure path and
-# asserts what Argus recorded (scripts/p1-real-e2e-check.py).
+# asserts what Argus recorded (scripts/p1-real-e2e-check.py). Then measures Web Vitals in real
+# Chrome (scripts/p1-drive-vitals.mjs): real input, a client-side navigation, tab close / hide.
+#
+# The browser gets its DSN at RUNTIME: the build has no DSN in it (asserted below), `next start`
+# is given ARGUS_BROWSER_DSN and the root layout renders it into a meta tag.
 #
 # Needs: a running Argus (`argus all`) + its database env for `argus bootstrap`, Redis, Chrome.
+#   scripts/dev-pg.sh start; (env from README "Run it locally"); ARGUS_BIND=127.0.0.1:8790 argus all &
+#   redis-server --port 6390 --save "" &
 #   ARGUS_URL=http://127.0.0.1:8790 ARGUS_DATABASE_URL=… REDIS_PORT=6390 scripts/p1-real-e2e.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,6 +29,9 @@ echo "== build (real next build + worker bundle)"
 rm -rf .next dist-worker .argus-spool
 pnpm build:next > "$WORK/next-build.log" 2>&1 || { tail -30 "$WORK/next-build.log"; exit 1; }
 pnpm build:worker > /dev/null
+# One build for every environment: the ingest key must not be in what the browser downloads.
+INGEST_KEY="$(python3 -c "import os,re;print(re.sub(r'^https?://([^@]+)@.*$', r'\1', os.environ['ARGUS_DSN']))")"
+if grep -rqF "$INGEST_KEY" .next/static; then echo "the DSN was inlined into the client bundle at build time"; exit 1; fi
 
 # The server must be able to process events that arrive BEFORE their maps: trigger one now.
 echo "== upload artifacts"
@@ -30,6 +39,8 @@ node "$ROOT/packages/build-tools/bin/argus-build.cjs" upload next > "$WORK/uploa
 argus artifacts upload --set-id "$ARGUS_ARTIFACT_SET_ID-worker" --platform node --release worker@1.0.0 dist-worker >> "$WORK/upload.log" 2>&1
 
 echo "== run"
+# ARGUS_ENVIRONMENT reaches the browser only through the runtime meta tags (the checker asserts it).
+ARGUS_BROWSER_DSN="$ARGUS_DSN" ARGUS_ENVIRONMENT=e2e-runtime \
 ARGUS_SERVER_ARTIFACT_SET_ID="$ARGUS_ARTIFACT_SET_ID-node" node node_modules/next/dist/bin/next start -p "$APP_PORT" > "$WORK/next.log" 2>&1 &
 NEXT_PID=$!
 trap 'kill $NEXT_PID 2>/dev/null || true' EXIT
@@ -38,6 +49,7 @@ for _ in $(seq 1 50); do curl -fs -o /dev/null "http://127.0.0.1:$APP_PORT/" && 
 curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/rsc-boom"
 curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/api/boom"
 node "$ROOT/scripts/p1-drive-browser.mjs" "http://127.0.0.1:$APP_PORT" "$WORK" | tee "$WORK/browser.log"
+node "$ROOT/scripts/p1-drive-vitals.mjs" "http://127.0.0.1:$APP_PORT" "$WORK" | tee "$WORK/vitals.log"
 
 export ARGUS_WORKER_ARTIFACT_SET_ID="$ARGUS_ARTIFACT_SET_ID-worker" ARGUS_SPOOL_DIR="$APP/.argus-spool"
 node dist-worker/worker.mjs > "$WORK/worker.log" 2>&1; echo "worker exit=$?" | tee -a "$WORK/worker.log"
@@ -48,4 +60,4 @@ node dist-worker/fatal.mjs >> "$WORK/fatal.log" 2>&1
 sleep 4   # let the Argus worker drain
 
 echo "== verify"
-FATAL_EXIT=$FATAL_EXIT python3 "$ROOT/scripts/p1-real-e2e-check.py"
+P1_WORK="$WORK" FATAL_EXIT=$FATAL_EXIT python3 "$ROOT/scripts/p1-real-e2e-check.py"

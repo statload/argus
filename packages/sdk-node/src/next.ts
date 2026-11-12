@@ -21,6 +21,10 @@ import { captureException, flush, getClient, normalizePath, parseTraceparent, ty
 import { init, type NodeOptions } from './index';
 import { getHeader, type HeadersLike } from './spans';
 
+// Runtime browser DSN (one image, several environments): meta tags + CSP origin.
+export { ARGUS_META, argusBrowserConfig, argusConnectSrc, argusMetaHtml, argusMetaTags } from './browser-config';
+export type { ArgusBrowserConfig, ArgusMetaTag, BrowserConfigOptions } from './browser-config';
+
 export interface NextRequestInfo {
   path?: string;
   method?: string;

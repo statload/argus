@@ -417,6 +417,78 @@ describe('delivery engine', () => {
     expect((await spool.size()).count).toBe(0); // resent normally; server dedups
   });
 
+  // Found in real Chrome: a report emitted in `pagehide` never left the page, because the unloading
+  // document runs no async work — neither the spool write nor the cycle that reads the spool back.
+  it('going-away flush: events not yet in the spool leave in the same turn, on the keepalive channel', async () => {
+    const stuck = new MemorySpool();
+    stuck.put = () => new Promise(() => {}); // the page dies before the write completes
+    const { engine, transport } = setup({}, stuck);
+    transport.keepaliveMaxBytes = 48 * 1024;
+    const a = ev('navigation', { name: 'web_vitals' });
+    const b = ev('lifecycle', { name: 'app.background' });
+    engine.enqueue(a);
+    engine.enqueue(b);
+    void engine.flush({ keepalive: true });
+    // No await between the flush call and these assertions.
+    expect(transport.requests).toHaveLength(1);
+    expect(transport.requests[0]!.keepalive).toBe(true);
+    expect(transport.ids(0)).toEqual([a.event_id, b.event_id]);
+    // A second signal in the same unload (pagehide, then visibilitychange) sends only what is new.
+    const c = ev();
+    engine.enqueue(c);
+    void engine.flush({ keepalive: true });
+    expect(transport.requests).toHaveLength(2);
+    expect(transport.ids(1)).toEqual([c.event_id]);
+  });
+
+  it('going-away flush: a confirmed event is acked in the spool once written and is not sent again', async () => {
+    const { engine, transport, spool, health } = setup();
+    transport.keepaliveMaxBytes = 48 * 1024;
+    const a = ev();
+    engine.enqueue(a);
+    await engine.flush({ keepalive: true });
+    expect(transport.requests).toHaveLength(1);
+    expect((await spool.size()).count).toBe(0);
+    expect(health.delivered).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await engine.flush({ keepalive: true }); // nothing new: no empty request
+    expect(transport.requests).toHaveLength(1);
+  });
+
+  it('going-away flush: newest events first within the channel budget; older ones follow from the spool', async () => {
+    const { engine, transport, spool } = setup({ flushAt: 1000 });
+    transport.keepaliveMaxBytes = 600;
+    const sent = Array.from({ length: 5 }, () => ev('domain', { attributes: { pad: 'x'.repeat(150) } }));
+    for (const e of sent) engine.enqueue(e);
+    await engine.flush({ keepalive: true });
+    const first = transport.ids(0);
+    expect(first[first.length - 1]).toBe(sent[4]!.event_id);
+    expect(first.length).toBeLessThan(5);
+    const all = transport.requests.flatMap((_, i) => transport.ids(i));
+    expect([...all].sort()).toEqual(sent.map((e) => e.event_id).sort()); // each exactly once
+    expect(transport.requests.every((r) => r.keepalive === true)).toBe(true);
+    expect((await spool.size()).count).toBe(0);
+  });
+
+  it('going-away flush: only on transports with a keepalive channel, and never through an open circuit', async () => {
+    const plain = setup();
+    plain.engine.enqueue(ev());
+    void plain.engine.flush({ keepalive: true });
+    expect(plain.transport.requests).toHaveLength(0); // Node / React Native: the normal cycle delivers
+    await plain.engine.flush();
+    expect(plain.transport.requests).toHaveLength(1);
+
+    const blocked = setup();
+    blocked.transport.keepaliveMaxBytes = 48 * 1024;
+    blocked.transport.script(status(401));
+    blocked.engine.enqueue(ev());
+    await blocked.engine.flush();
+    expect(blocked.transport.requests).toHaveLength(1);
+    blocked.engine.enqueue(ev());
+    void blocked.engine.flush({ keepalive: true });
+    expect(blocked.transport.requests).toHaveLength(1);
+  });
+
   it('bounded awaited flush resolves false on timeout and never rejects', async () => {
     const { engine, transport } = setup();
     engine.enqueue(ev());

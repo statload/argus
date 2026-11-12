@@ -22,6 +22,11 @@
  *    biases the INP of soft views slightly upwards.
  *  - LCP is finalised on the first trusted keydown / click or when the view ends; scroll is left
  *    to the browser (it stops emitting LCP candidates itself).
+ *  - A route change does not report the ending view at once: Chrome delivers an Event Timing entry
+ *    only after the next paint, so the click that caused the navigation is not known yet (seen in
+ *    real Chrome: the same click was reported as INP in one run and missing in the next). The view
+ *    stays open for late entries that STARTED in it for up to 1 s, or until the page is hidden or
+ *    the route changes again. An interaction whose next paint takes longer than that is lost.
  *  - bfcache restores start a new view (`back_forward_cache`) with CLS / INP only.
  *  - iframes are not covered: only entries visible to the top-level observer are counted.
  */
@@ -59,6 +64,8 @@ const CLS_WINDOW_MS = 5000;
 const CLS_GAP_MS = 1000;
 const INP_DURATION_THRESHOLD_MS = 40;
 const INP_KEPT = 10;
+/** How long a view ended by a route change waits for entries that started in it. */
+export const ROUTE_CHANGE_SETTLE_MS = 1000;
 
 interface Entry {
   name: string;
@@ -124,6 +131,8 @@ interface View {
   maxId: number;
   /** `performance.interactionCount` at view start, where the browser has it. */
   baseCount: number | undefined;
+  /** The same counter when a route change ended the view (its report is built later). */
+  endCount: number | undefined;
 }
 
 const round = (v: number, digits = 0): number => {
@@ -187,8 +196,14 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
     minId: Infinity,
     maxId: -Infinity,
     baseCount: hard ? 0 : interactionCount(),
+    endCount: undefined,
   });
   let view = newView(true, hardType);
+  /** The view a route change just ended, still collecting entries that started in it. */
+  let closing: { view: View; timer: unknown } | undefined;
+  /** An entry belongs to the view it started in, as long as that view's report is still open. */
+  const viewAt = (startTime: number): View | undefined =>
+    startTime >= view.start ? view : closing && startTime >= closing.view.start ? closing.view : undefined;
 
   // LCP / FCP candidates painted after the page was first hidden say nothing about loading.
   let firstHidden = doc.visibilityState === 'hidden' && !prerendered ? 0 : Infinity;
@@ -206,7 +221,9 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
     fcp = Math.max(0, e.startTime - activationStart);
   };
   const onShift = (e: Entry): void => {
-    if (e.hadRecentInput || typeof e.value !== 'number' || e.startTime < view.start) return;
+    if (e.hadRecentInput || typeof e.value !== 'number') return;
+    const view = viewAt(e.startTime); // shadows the current view on purpose: may be the closing one
+    if (!view) return;
     // Session window: shifts less than 1 s apart, the window at most 5 s long. CLS = worst window.
     if (e.startTime - view.clsLast < CLS_GAP_MS && e.startTime - view.clsWindowStart < CLS_WINDOW_MS) {
       view.clsWindow += e.value;
@@ -219,7 +236,8 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
   };
   const onInteraction = (e: Entry): void => {
     const id = e.interactionId;
-    if (!id || e.startTime < view.start) return; // 0 / undefined: not a discrete interaction
+    const view = id ? viewAt(e.startTime) : undefined; // 0 / undefined: not a discrete interaction
+    if (!id || !view) return;
     view.minId = Math.min(view.minId, id);
     view.maxId = Math.max(view.maxId, id);
     const known = view.byId.get(id);
@@ -271,7 +289,7 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
 
   const inpOf = (v: View): { value: number; interactions: number } | undefined => {
     if (v.longest.length === 0) return undefined;
-    const native = interactionCount();
+    const native = v.endCount ?? interactionCount();
     const estimated = Number.isFinite(v.minId) ? Math.round((v.maxId - v.minId) / 7) + 1 : 0;
     const count = Math.max(native !== undefined && v.baseCount !== undefined ? native - v.baseCount : estimated, v.longest.length);
     // One outlier is ignored per 50 interactions (≈ p98), as in the reference definition.
@@ -279,8 +297,7 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
     return { value: picked.duration, interactions: count };
   };
 
-  const report = (reason: 'hidden' | 'route_change'): void => {
-    const v = view;
+  const report = (v: View, reason: 'hidden' | 'route_change'): void => {
     if (v.reported) return;
     v.reported = true;
     drain();
@@ -337,11 +354,21 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
     cleanup.push(() => target.removeEventListener(type, wrapped, true));
   };
 
+  /** Sends the report of the view a route change ended (its settle time is over, or cut short). */
+  const settle = (): void => {
+    const c = closing;
+    if (!c) return;
+    win.clearTimeout(c.timer as number);
+    drain(); // while `closing` is still set: queued entries that started in it must reach it
+    closing = undefined;
+    report(c.view, 'route_change');
+  };
   const onHidden = (): void => {
     drain(); // before firstHidden moves: pending paint entries predate the hide
     if (firstHidden === Infinity) firstHidden = perf.now();
     lcpFinal = true;
-    report('hidden');
+    settle(); // same turn as the current view: one going-away request carries both
+    report(view, 'hidden');
   };
   listen(doc, 'visibilitychange', () => {
     if (doc.visibilityState === 'hidden') onHidden();
@@ -349,7 +376,8 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
   listen(win, 'pagehide', onHidden);
   listen(win, 'pageshow', (ev) => {
     if (!(ev as PageTransitionEvent).persisted) return;
-    report('hidden'); // normally already sent by the pagehide that froze the page
+    settle();
+    report(view, 'hidden'); // normally already sent by the pagehide that froze the page
     view = newView(false, 'back_forward_cache');
   });
   // Synthetic events (app code calling `.click()`) do not stop the browser's LCP reporting.
@@ -365,14 +393,20 @@ export function installWebVitalsCollector(client: ArgusClient, options: WebVital
       guard(() => {
         if (currentRoute(win) === view.route) return;
         // watchRoute fires after the URL changed: the ending view keeps the route it started on.
-        finalizeLcp();
-        report('route_change');
+        finalizeLcp(); // drains: everything already queued counts for the ending view
+        settle(); // a route change during the previous one's settle time
+        const ended = view;
+        ended.endCount = interactionCount();
         view = newView(false, 'soft');
+        if (ended.reported) return; // hidden earlier: that report was final
+        closing = { view: ended, timer: win.setTimeout(guard(settle), ROUTE_CHANGE_SETTLE_MS) };
       }),
     ),
   );
 
   return () => {
+    if (closing) win.clearTimeout(closing.timer as number);
+    closing = undefined;
     for (const c of cleanup.splice(0)) {
       try {
         c();

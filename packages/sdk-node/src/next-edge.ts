@@ -5,6 +5,10 @@
  */
 import { captureException, flush, getClient, init, normalizePath, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@getargus/core';
 
+// Middleware runs on Edge: the CSP origin / meta helpers must be importable from here too.
+export { ARGUS_META, argusBrowserConfig, argusConnectSrc, argusMetaHtml, argusMetaTags } from './browser-config';
+export type { ArgusBrowserConfig, ArgusMetaTag, BrowserConfigOptions } from './browser-config';
+
 export function register(options: ArgusOptions): ArgusClient {
   const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.3.0' }, sessions: false, ...options });
   client.setCapability('uncaught_exception', false);

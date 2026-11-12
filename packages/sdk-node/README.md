@@ -66,6 +66,8 @@ process-global user or session. `setContext()` updates the current request only.
 ```ts
 // Next.js — instrumentation.ts (Node runtime; use '@getargus/node/next-edge' on Edge)
 import { register, onRequestError } from '@getargus/node/next';
+// Next.js — browser DSN per deployment instead of per build (also in '@getargus/node/next-edge')
+import { argusMetaTags, argusConnectSrc } from '@getargus/node/next';
 
 // tRPC
 import { createTrpcOnError, createTrpcMiddleware } from '@getargus/node/trpc';
@@ -87,6 +89,14 @@ new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeat
 import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
 ```
 
+* Next.js runtime browser config: `argusMetaTags()` returns `{ name, content }[]` for
+  `<meta name="argus-dsn | argus-environment | argus-release">` in the root layout, read from
+  `ARGUS_BROWSER_DSN`, `ARGUS_ENVIRONMENT` and `ARGUS_RELEASE` each time it is called;
+  `initClient()` from `@getargus/browser/next` picks them up. `ARGUS_DSN` is published only with
+  `{ fallbackToServerDsn: true }`; a malformed DSN publishes nothing. `argusMetaHtml()` is the
+  escaped string form, `argusBrowserConfig()` the plain object, `argusConnectSrc()` the Argus
+  origin for a CSP `connect-src`. Pure functions, no React. On a statically prerendered page the
+  values are those of the build — see the `@getargus/browser` README for the trade-off.
 * tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
   downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
   capture in its own span; adapter, middleware and Next hook share one capture id.

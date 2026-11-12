@@ -5,8 +5,12 @@ For every capture path (RFC §9 "P1 bitiş koşulu"): the right mechanism, exact
 number of occurrences, the right TypeScript file + line + function from the deployed build's
 own source maps, and the right context. Expected lines are located by searching the fixture's
 sources, so editing the fixture does not silently invalidate the check.
+
+Then the Web Vitals that scripts/p1-drive-vitals.mjs produced in real Chrome: one report per page
+view with plausible values (compared with Chrome's own entries where the driver recorded them),
+delivered while the page was going away, and the per-route p75 read endpoint.
 """
-import json, os, sys, urllib.request, pathlib
+import datetime, json, os, sys, urllib.request, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = ROOT / "examples" / "next-trpc"
@@ -126,9 +130,141 @@ w = max(len(r[0]) for r in rows)
 for r in rows:
     print(f"  {r[0]:<{w}}  {r[1]:<8} {r[2] or '':<19} {r[3]}")
 print(f"\n{len(issues)} issues recorded, {len(EXPECT)} capture paths checked")
+
+# ------------------------------------------------------------------ Web Vitals (real Chrome)
+# scripts/p1-drive-vitals.mjs ran each scenario in its own Chrome process + profile and killed it,
+# so a stored report was delivered while its page was going away (no later page load replays it).
+RATINGS = {"good", "needs-improvement", "poor"}
+MS_MAX = 60_000
+vrows = []
+
+
+def ts(s):
+    return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def vitals_of(label, scenario):
+    sid = (scenario or {}).get("session_id")
+    if not check(bool(sid), label, "the page had no Argus session (SDK not initialised in the browser?)"):
+        return None, []
+    try:
+        data = get(f"/sessions/{sid}/timeline")["data"]
+    except Exception as e:  # noqa: BLE001 - any failure here is a failed check, not a crash
+        check(False, label, f"no session timeline for {sid}: {e}")
+        return None, []
+    return data.get("session") or {}, [e for e in data["events"] if e["kind"] == "navigation" and e["name"] == "web_vitals"]
+
+
+def ms_metric(label, attrs, name, at_least=None, chrome=None):
+    m = attrs.get(name)
+    if not check(isinstance(m, dict) and isinstance(m.get("value"), (int, float)), label, f"{name} missing: {attrs}"):
+        return
+    v = m["value"]
+    check(0 < v < MS_MAX, label, f"{name}={v} ms is not plausible (expected 0 < v < {MS_MAX})")
+    check(m.get("rating") in RATINGS, label, f"{name} rating {m.get('rating')!r}")
+    if at_least is not None:
+        check(v >= at_least, label, f"{name}={v} ms, the fixture guarantees >= {at_least}")
+    if chrome is not None:
+        # Same entry, read by an observer that is not the SDK's; the SDK rounds to whole ms.
+        check(abs(v - chrome) <= 1, label, f"{name}={v} ms but Chrome's own entry says {chrome}")
+
+
+def vitals_view(label, ev, route, nav_type, reported_on, hard, inp, chrome=None, cls_positive=False, interactions=None, going_away=True):
+    a = ev.get("attributes") or {}
+    chrome = chrome or {}
+    check(a.get("route") == route, label, f"route {a.get('route')!r} != {route!r}")
+    check(a.get("navigation_type") == nav_type, label, f"navigation_type {a.get('navigation_type')!r} != {nav_type!r}")
+    check(a.get("reported_on") == reported_on, label, f"reported_on {a.get('reported_on')!r} != {reported_on!r}")
+    if hard:
+        for name in ("lcp", "fcp", "ttfb"):
+            ms_metric(label, a, name, chrome=chrome.get(name))
+        load = (a.get("timing") or {}).get("load")
+        check(isinstance(load, (int, float)) and 0 < load < MS_MAX and ev.get("duration_ms") == load, label, f"page load timing {a.get('timing')} / duration_ms {ev.get('duration_ms')}")
+    else:
+        # Browsers measure these once per document: a soft view must not repeat the document's.
+        check(not any(k in a for k in ("lcp", "fcp", "ttfb", "timing")), label, f"soft view carries document metrics: {sorted(a)}")
+    cls = a.get("cls")
+    if check(isinstance(cls, dict) and isinstance(cls.get("value"), (int, float)), label, f"cls missing: {a}"):
+        check(0 <= cls["value"] < 10 and cls.get("rating") in RATINGS, label, f"cls {cls}")
+        if cls_positive:
+            check(cls["value"] > 0, label, "cls is 0 but the fixture inserts a late banner (a real layout shift)")
+        if "cls_sum" in chrome:
+            check(abs(cls["value"] - chrome["cls_sum"]) <= 0.001, label, f"cls {cls['value']} but Chrome's own layout-shift entries sum to {chrome['cls_sum']}")
+    if inp is None:
+        # No interaction happened in this view, so there is nothing to measure: absent, not zero.
+        check("inp" not in a and "interactions" not in a, label, f"INP reported without any interaction: {a.get('inp')}")
+    else:
+        m = a.get("inp")
+        if check(isinstance(m, dict) and isinstance(m.get("value"), (int, float)), label, f"inp missing after real input: {a}"):
+            check(inp <= m["value"] < MS_MAX and m.get("rating") in RATINGS, label, f"inp {m} (expected >= {inp} ms)")
+        if interactions is not None:
+            check(a.get("interactions") == interactions, label, f"interactions {a.get('interactions')} != {interactions}")
+    if going_away:
+        lag = (ts(ev["received_at"]) - ts(ev["occurred_at"])).total_seconds()
+        check(-5 < lag < 5, label, f"received {lag:.1f} s after it was emitted: not delivered while the page was going away")
+    val = lambda k: (a.get(k) or {}).get("value")  # noqa: E731
+    vrows.append((label, a.get("route"), a.get("navigation_type"), a.get("reported_on"), val("lcp"), val("fcp"), val("ttfb"), val("cls"), val("inp"), a.get("interactions")))
+
+
+work = os.environ.get("P1_WORK")
+scenarios = json.loads((pathlib.Path(work) / "vitals-scenarios.json").read_text()) if work and (pathlib.Path(work) / "vitals-scenarios.json").exists() else None
+if check(scenarios is not None, "web vitals", "no vitals-scenarios.json (scripts/p1-drive-vitals.mjs did not run; set P1_WORK)"):
+    def one(label, key, count):
+        s = scenarios.get(key)
+        session, evs = vitals_of(label, s)
+        ok = check(len(evs) == count, label, f"expected {count} web_vitals event(s) in the session, found {[(e['attributes'].get('route'), e['attributes'].get('reported_on')) for e in evs]}")
+        if session is not None:
+            # Set only on `next start` (ARGUS_ENVIRONMENT → <meta name="argus-environment">): the
+            # browser can know it only through the runtime meta tags, like its DSN.
+            check(session.get("environment") == "e2e-runtime", label, f"session environment {session.get('environment')!r}: the browser did not take its config from the runtime meta tags")
+        return (s or {}), (evs if ok else [])
+
+    s, evs = one("vitals: full load, tab closed", "tab_close", 1)
+    if evs:
+        check((s.get("page") or {}).get("dsn_meta") is True, "vitals: full load, tab closed", "no <meta name=argus-dsn> in the served page")
+        vitals_view("vitals: full load, tab closed", evs[0], "/", "navigate", "hidden", hard=True, inp=80, chrome=s.get("chrome"), cls_positive=True, interactions=3)
+    s, evs = one("vitals: client-side navigation", "route_change", 2)
+    if evs:
+        check((s.get("arrived") or {}).get("same_document") is True, "vitals: client-side navigation", f"the navigation was not client-side: {s.get('arrived')}")
+        # INP of `/` is the click on the link itself (whatever it took): it must not be lost.
+        vitals_view("vitals: route change (previous route)", evs[0], "/", "navigate", "route_change", hard=True, inp=0, cls_positive=True, interactions=1, going_away=False)
+        vitals_view("vitals: soft view, navigated away", evs[1], "/listings/:id", "soft", "hidden", hard=False, inp=80, interactions=1)
+    s, evs = one("vitals: full load, tab hidden", "tab_hidden", 1)
+    if evs:
+        check(s.get("visibility") == "hidden", "vitals: full load, tab hidden", f"the page never became hidden ({s.get('visibility')}, via {s.get('how')})")
+        vitals_view("vitals: full load, tab hidden", evs[0], "/listings/:id", "navigate", "hidden", hard=True, inp=80, chrome=s.get("chrome"), interactions=1)
+    s, evs = one("vitals: bounce (1.5 s, no input)", "bounce", 1)
+    if evs:
+        vitals_view("vitals: bounce (1.5 s, no input)", evs[0], "/listings/:id", "navigate", "hidden", hard=True, inp=None)
+
+    stats = get("/stats/web-vitals?hours=1")
+    by_route = {r["route"]: r for r in stats["data"]}
+    check(stats["coverage"].get("percentile") == 75, "vitals stats", f"coverage {stats['coverage']}")
+    for route, views in (("/", 2), ("/listings/:id", 3)):
+        row = by_route.get(route)
+        if not check(row is not None, "vitals stats", f"route {route!r} missing from stats/web-vitals: {sorted(by_route)}"):
+            continue
+        check(row["page_views"] >= views, "vitals stats", f"{route}: page_views {row['page_views']} < {views}")
+        for name in ("lcp", "fcp", "ttfb", "cls", "inp"):
+            m = (row.get("metrics") or {}).get(name) or {}
+            p75 = m.get("p75")
+            lo_ok = isinstance(p75, (int, float)) and (0 <= p75 < 10 if name == "cls" else 0 < p75 < MS_MAX)
+            check(lo_ok and m.get("samples", 0) >= 1 and m.get("rating") in RATINGS, "vitals stats", f"{route} {name}: {m}")
+        vrows.append((f"stats p75 ({row['page_views']} views)", route, "", "", *[((row.get("metrics") or {}).get(n) or {}).get("p75") for n in ("lcp", "fcp", "ttfb", "cls", "inp")], ""))
+    check(not any(any(ch.isdigit() for ch in r) for r in by_route), "vitals stats", f"a route is not normalised: {sorted(by_route)}")
+
+if vrows:
+    print("\n  Web Vitals stored by the server (ms; CLS unitless):")
+    head = ("", "route", "nav", "reported_on", "LCP", "FCP", "TTFB", "CLS", "INP", "n")
+    vw = max(len(r[0]) for r in vrows)
+    for r in [head] + vrows:
+        cells = ["-" if c is None else str(c) for c in r]
+        print(f"  {cells[0]:<{vw}}  {cells[1]:<14} {cells[2]:<9} {cells[3]:<13} {cells[4]:>6} {cells[5]:>6} {cells[6]:>6} {cells[7]:>7} {cells[8]:>5} {cells[9]:>3}")
+
 if failures:
     print(f"\nFAILED ({len(failures)}):")
     for f in failures:
         print("  -", f)
     sys.exit(1)
-print("OK: every capture path produced the expected single issue with the right source line and context")
+print("\nOK: every capture path produced the expected single issue with the right source line and context")
+print("OK: Web Vitals from real Chrome were stored per page view and delivered while the page was going away")

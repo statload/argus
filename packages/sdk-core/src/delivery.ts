@@ -70,6 +70,8 @@ export interface FlushOptions {
 const OVERFLOW_REASON = ['overflow_low', 'overflow_normal', 'overflow_error', 'overflow_crash'];
 const MAX_ROUNDS_PER_CYCLE = 200;
 const MIN_RETRY_MS = 50;
+/** Events kept in RAM for the going-away send; older ones are durable in the spool by then. */
+const TAIL_MAX_EVENTS = 100;
 
 /** Hoists fields that are identical in every event into `defaults` (keeps batches small). */
 export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, sentAt: string): Batch {
@@ -118,6 +120,10 @@ export class DeliveryEngine {
   private lastBatch: { key: string; batchId: string } | undefined;
   private closed = false;
   private failedThisCycle = false;
+  /** Enqueued in this run and not yet settled by the server, oldest first (see `sendTail`). */
+  private readonly tail = new Map<string, SpoolRecord>();
+  /** Ids inside a going-away request that has not answered; the normal cycle leaves them alone. */
+  private readonly tailInFlight = new Set<string>();
 
   constructor(deps: DeliveryDeps) {
     this.d = deps;
@@ -148,6 +154,8 @@ export class DeliveryEngine {
         expiresAt: (Number.isFinite(occurred) && occurred <= now ? occurred : now) + ttl,
         event: fitted.event,
       };
+      this.tail.set(record.id, record);
+      if (this.tail.size > TAIL_MAX_EVENTS) this.tail.delete(this.tail.keys().next().value!);
       this.writeChain = this.writeChain.then(() => this.write(record));
     } catch {
       this.d.health.sdkError();
@@ -209,8 +217,9 @@ export class DeliveryEngine {
    * when `timeoutMs` elapsed first. Never rejects.
    */
   flush(opts: FlushOptions = {}): Promise<boolean> {
+    const tail = opts.keepalive ? this.sendTail() : undefined;
     if (!this.cycle) {
-      const run = this.runCycle(opts)
+      const run = this.runCycle(opts, tail)
         .catch(() => {
           this.d.health.sdkError();
         })
@@ -242,12 +251,83 @@ export class DeliveryEngine {
     this.timer = undefined;
   }
 
+  /**
+   * Going-away send. A page that is being unloaded runs no further async work: the spool write of
+   * an event emitted in the same `pagehide` / `visibilitychange` turn never completes, and the
+   * normal cycle (await the write, take the lock, read the spool) never reaches the transport. So
+   * the newest events are sent from RAM in the SAME turn, on the transport's keepalive channel.
+   * The spool stays the source of truth: a confirmed event is acked there once its write landed,
+   * anything unconfirmed is retried by the normal cycle with the same event id.
+   * Returns nothing when there was nothing to send, else whether the server confirmed the request.
+   */
+  private sendTail(): Promise<boolean> | undefined {
+    try {
+      const { transport, clock } = this.d;
+      // Only transports with a keepalive channel (browser); elsewhere async work survives.
+      if (this.closed || transport.keepaliveMaxBytes === undefined) return undefined;
+      if (clock.monotonic() < this.blockedUntil(false)) return undefined;
+      const budget = Math.min(this.d.config.batchBytes, transport.keepaliveMaxBytes);
+      // Newest first: those are the ones no earlier cycle can have delivered.
+      const picked: SpoolRecord[] = [];
+      let bytes = 0;
+      for (const record of [...this.tail.values()].reverse()) {
+        if (this.tailInFlight.has(record.id)) continue;
+        if (picked.length >= this.batchLimit || (picked.length > 0 && bytes + record.bytes > budget)) break;
+        picked.push(record);
+        bytes += record.bytes;
+      }
+      if (picked.length === 0) return undefined;
+      picked.reverse();
+      const ids = picked.map((r) => r.id);
+      const batch = buildBatch(
+        picked.map((r) => r.event),
+        this.d.ids.uuid(),
+        this.d.sdk,
+        new Date(clock.now()).toISOString(),
+      );
+      // No await before this call: the request must leave in the current turn.
+      const sent = transport.send({ batch, body: JSON.stringify(batch), keepalive: true, timeoutMs: this.d.config.requestTimeoutMs });
+      for (const id of ids) this.tailInFlight.add(id);
+      return sent
+        .then(async (outcome) => {
+          if (outcome.type !== 'response' || outcome.status !== 200 || !outcome.response) return false;
+          const known = new Set(ids);
+          const acked: string[] = [];
+          for (const result of outcome.response.results) {
+            const id = typeof result.event_id === 'string' ? result.event_id : typeof result.index === 'number' ? ids[result.index] : undefined;
+            // Rejected / retryable results are left to the normal cycle, which owns that bookkeeping.
+            if (id && known.delete(id) && (result.status === 'accepted' || result.status === 'duplicate')) acked.push(id);
+          }
+          if (acked.length === 0) return true;
+          for (const id of acked) this.tail.delete(id);
+          await this.writeChain; // an ack before the write landed would leave the record behind
+          await this.d.spool.ack(acked);
+          this.d.health.success(clock.now(), acked.length);
+          return true;
+        })
+        .catch(() => false) // unknown delivery state: the records are still spooled
+        .then((confirmed) => {
+          for (const id of ids) this.tailInFlight.delete(id);
+          return confirmed;
+        });
+    } catch {
+      this.d.health.sdkError();
+      return undefined;
+    }
+  }
+
   get circuitOpen(): boolean {
     return this.d.clock.monotonic() < this.circuitUntil;
   }
 
-  private async runCycle(opts: FlushOptions): Promise<void> {
+  private async runCycle(opts: FlushOptions, tail?: Promise<boolean>): Promise<void> {
     await this.writeChain;
+    // The going-away request of this flush went first. Unconfirmed (beacon) or failed: the channel
+    // is not delivering, so nothing more is pushed into it now — everything stays spooled.
+    if (tail && !(await tail)) {
+      this.schedule(this.d.config.flushIntervalMs);
+      return;
+    }
     if (this.d.flushLock) {
       const ran = await this.d.flushLock(() => this.drain(opts));
       // Another tab/process is flushing the shared spool; look again later.
@@ -279,6 +359,11 @@ export class DeliveryEngine {
         break;
       }
       if (records.length === 0) return;
+      if (this.tailInFlight.size > 0) {
+        // Already on the wire in a going-away request: a later cycle resends what stays unconfirmed.
+        records = records.filter((r) => !this.tailInFlight.has(r.id));
+        if (records.length === 0) break;
+      }
       const proceed = await this.sendBatch(records, opts);
       if (!proceed) break;
     }
@@ -354,6 +439,8 @@ export class DeliveryEngine {
         } else kept++; // retryable (or an unknown future status): keep, same event_id
       }
       kept += records.length - handled.size; // events the server did not mention stay spooled
+      for (const id of acked) this.tail.delete(id);
+      for (const id of rejected) this.tail.delete(id);
       try {
         if (acked.length) await spool.ack(acked);
         if (rejected.length) await spool.delete(rejected);
@@ -403,6 +490,7 @@ export class DeliveryEngine {
   }
 
   private async remove(ids: string[]): Promise<void> {
+    for (const id of ids) this.tail.delete(id);
     try {
       await this.d.spool.delete(ids);
     } catch {

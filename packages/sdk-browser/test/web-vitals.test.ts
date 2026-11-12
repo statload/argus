@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashToUnit, type Unsubscribe } from '@getargus/core';
 import { close, getHealth, init, installNavigationCollector, installWebVitalsCollector, rateVital, webVitalsSupported } from '../src/index';
+import { ROUTE_CHANGE_SETTLE_MS } from '../src/collectors/web-vitals';
 import { makeClient } from './util';
 
 type Entry = Record<string, unknown> & { startTime: number };
@@ -236,7 +237,7 @@ describe('web vitals: reporting', () => {
     history.replaceState({}, '', '/home?tab=2'); // same route: no report
     now = 5000;
     history.pushState({}, '', '/listings/42?token=abc');
-    // delivered late but started on the previous route: must not leak into the new view
+    // delivered late but started on the previous route: counted there, never in the new view
     deliver('layout-shift', shift(4900, 0.4));
     deliver('event', interaction(4950, 14, 800));
     deliver('largest-contentful-paint', entry(5100)); // LCP is final after a navigation
@@ -253,9 +254,9 @@ describe('web vitals: reporting', () => {
         reported_on: 'route_change',
         lcp: { value: 700, rating: 'good' },
         ttfb: { value: 120, rating: 'good' },
-        cls: { value: 0.2, rating: 'needs-improvement' },
-        inp: { value: 96, rating: 'good' },
-        interactions: 1,
+        cls: { value: 0.4, rating: 'poor' },
+        inp: { value: 800, rating: 'poor' },
+        interactions: 2,
         timing: { dom_interactive: 300, dom_content_loaded: 350, load: 900 },
       },
       {
@@ -273,6 +274,59 @@ describe('web vitals: reporting', () => {
     for (const u of uninstall.splice(0)) u();
     expect(history.pushState).toBe(originalPush);
     expect(FakeObserver.instances.every((o) => o.disconnected)).toBe(true);
+  });
+
+  // Real Chrome delivers the Event Timing entry of a click only after the next paint — after the
+  // pushState that click caused. Reporting at pushState lost that interaction (or not, by timing).
+  it('route change: the click that caused it arrives late and still counts for the view it started in', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { vitals } = setup();
+      perf.interactionCount = 0;
+      deliver('largest-contentful-paint', entry(700));
+      now = 5000;
+      history.pushState({}, '', '/listings/42');
+      expect(await vitals()).toHaveLength(0); // the ending view is still open
+      perf.interactionCount = 1;
+      deliver('first-input', interaction(4990, 7, 24)); // the navigating click, started on /home
+      deliver('event', interaction(5600, 14, 120)); // a click on the new route
+      perf.interactionCount = 2;
+      vi.advanceTimersByTime(ROUTE_CHANGE_SETTLE_MS);
+      const [home, ...rest] = await vitals();
+      expect(rest).toHaveLength(0);
+      expect(home!.attributes).toMatchObject({ route: '/home', reported_on: 'route_change', lcp: { value: 700 }, inp: { value: 24, rating: 'good' } });
+      deliver('event', interaction(4995, 21, 900)); // after the settle time: nobody's
+      now = 9000;
+      setVisibility('hidden');
+      const soft = (await vitals())[1]!;
+      expect(soft.attributes).toMatchObject({ route: '/listings/:id', navigation_type: 'soft', reported_on: 'hidden', inp: { value: 120, rating: 'good' }, interactions: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('route change: the open view is reported at once when the page goes away or the route changes again', async () => {
+    const a = setup();
+    now = 1000;
+    history.pushState({}, '', '/offers');
+    deliver('event', interaction(900, 7, 64));
+    window.dispatchEvent(new Event('pagehide')); // within the settle time
+    expect((await a.vitals()).map((e) => [e.attributes!.route, e.attributes!.reported_on, (e.attributes!.inp as { value: number } | undefined)?.value])).toEqual([
+      ['/home', 'route_change', 64],
+      ['/offers', 'hidden', undefined],
+    ]);
+
+    for (const u of uninstall.splice(0)) u();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    FakeObserver.instances = [];
+    const b = setup(); // starts on /offers
+    now = 2000;
+    history.pushState({}, '', '/a');
+    now = 2100;
+    history.pushState({}, '', '/b');
+    expect((await b.vitals()).map((e) => [e.attributes!.route, e.attributes!.reported_on])).toEqual([['/offers', 'route_change']]);
+    for (const u of uninstall.splice(0)) u(); // uninstall with a view still open: its timer is cancelled
+    expect(await b.vitals()).toHaveLength(1);
   });
 
   it('a view hidden and then navigated away is not reported twice; the next route is', async () => {

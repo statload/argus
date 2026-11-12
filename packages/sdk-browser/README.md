@@ -56,7 +56,21 @@ Limits worth knowing:
   `largest-contentful-paint`); engines that lack one (CLS is Chromium-only today) simply omit that
   metric. Missing metrics are absent, not zero.
 * INP is the reference definition minus frame-level grouping of entries; a route-change view whose
-  interactions all took < 40 ms reports no INP.
+  interactions all took < 40 ms reports no INP. A view without any interaction has no INP at all.
+* A view ended by a route change is reported up to 1 s later (at once if the page goes away
+  first): Chrome delivers the timing of the click that caused the navigation only after the next
+  paint, and that click belongs to the view it started in.
+
+Delivery when the page goes away: the report is emitted in `visibilitychange` / `pagehide` and
+sent in that same turn with `fetch(..., { keepalive: true })`, straight from memory — an unloading
+document does not finish IndexedDB writes or any other async work. The record is still spooled; if
+the request is not confirmed it is sent again on the next page load with the same `event_id`.
+
+Verified in headless Chrome (`scripts/p1-real-e2e.sh`): values equal Chrome's own LCP / FCP /
+TTFB / layout-shift entries, INP after real pointer and key input, tab close, tab switch,
+navigating away, a 1.5 s bounce, and a client-side route change. Not verified in a real browser:
+bfcache restores, prerendered pages, pages opened in a background tab, Safari and Firefox, and
+mobile browsers killing a backgrounded tab.
 
 ## React — `@getargus/browser/react`
 
@@ -70,11 +84,67 @@ import { ArgusErrorBoundary } from '@getargus/browser/react';
 ```ts
 // instrumentation-client.ts (Next >= 15.3; on older versions import from the earliest client entry)
 import { initClient } from '@getargus/browser/next';
-initClient({ dsn: process.env.NEXT_PUBLIC_ARGUS_DSN! });
+initClient({ release: 'web@1.2.0' });
 export { onRouterTransitionStart } from '@getargus/browser/next';
 
 // app/error.tsx and app/global-error.tsx
 useEffect(() => { captureNextError(error, 'error'); }, [error]);
+```
+
+`initClient()` takes the DSN from, in this order: the `dsn` option → the runtime
+`<meta name="argus-dsn">` tag → `NEXT_PUBLIC_ARGUS_DSN`. With none of them the client is disabled;
+it never throws. `getHealth().capabilities.dsn_source` says which one won (`option | meta | build`).
+
+### One build, several environments (runtime DSN)
+
+`NEXT_PUBLIC_ARGUS_DSN` is inlined by `next build`: an image built once carries one DSN to every
+environment. To decide per deployment, let the server render the value at request time:
+
+```tsx
+// app/layout.tsx — reads ARGUS_BROWSER_DSN (and ARGUS_ENVIRONMENT, ARGUS_RELEASE) when rendering
+import { argusMetaTags } from '@getargus/node/next';
+
+export const dynamic = 'force-dynamic'; // see "Static pages" below
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        {argusMetaTags().map((m) => <meta key={m.name} name={m.name} content={m.content} />)}
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+```bash
+ARGUS_BROWSER_DSN=https://<staging ingest key>@argus.example.com   # staging
+ARGUS_BROWSER_DSN=https://<prod ingest key>@argus.example.com      # production; unset = browser SDK off
+```
+
+* Only `ARGUS_BROWSER_DSN` is published. The server's `ARGUS_DSN` is not sent to browsers unless
+  you ask for it: `argusMetaTags({ fallbackToServerDsn: true })`.
+* `argus-environment` / `argus-release` tags are used when `initClient` is not given
+  `environment` / `release`.
+* The tags are plain HTML in the server response, so reading them in `instrumentation-client`
+  (which runs before hydration) is valid. Should the script run before the tag was parsed and no
+  other DSN exists, `initClient` looks once more at `DOMContentLoaded`; errors thrown before that
+  moment are not captured.
+* **Static pages:** a statically prerendered page is rendered at build time, so its tags hold the
+  build machine's values, exactly like `NEXT_PUBLIC_*`. Either render the root layout per request
+  (`export const dynamic = 'force-dynamic'`, or `await connection()` from `next/server` in the
+  layout) and give up static prerendering, or keep static pages and accept one DSN per build.
+* Pages Router or a non-React template: `argusMetaHtml()` returns the same tags as an escaped
+  HTML string.
+
+Strict CSP: the browser posts to the Argus origin, which must be in `connect-src`. Take it from the
+same runtime config (also exported from `@getargus/node/next-edge` for middleware):
+
+```ts
+import { argusConnectSrc } from '@getargus/node/next-edge';
+const argus = argusConnectSrc(); // 'https://argus.example.com', or undefined when not configured
+const csp = `default-src 'self'; connect-src 'self'${argus ? ` ${argus}` : ''}`;
 ```
 
 An error carrying a server `digest` is the reflection of an error the server SDK already

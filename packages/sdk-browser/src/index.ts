@@ -207,8 +207,10 @@ export function init(options: BrowserOptions): ArgusClient {
     const onVisibility = (): void => {
       client.emit({ kind: 'lifecycle', name: document.visibilityState === 'hidden' ? 'app.background' : 'app.foreground', level: 'info' });
     };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    // Capture: queued before the client's own background flush (registered earlier on the same
+    // target), so the going-away request of this turn carries it.
+    document.addEventListener('visibilitychange', onVisibility, true);
+    return () => document.removeEventListener('visibilitychange', onVisibility, true);
   });
   // After navigation/lifecycle: their first events have created the session the sampling hashes.
   const vitals = options.webVitals ?? true;

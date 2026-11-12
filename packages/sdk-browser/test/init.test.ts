@@ -86,6 +86,25 @@ describe('browser init', () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
   });
 
+  // Real Chrome: an unloading document runs no async work, so whatever was emitted in the last
+  // turn (the Web Vitals report, app.background) must be on the wire before the listener returns.
+  it('page going away: the last events are sent synchronously in pagehide / visibilitychange', () => {
+    const { calls } = ingestStub();
+    init({ dsn: 'https://pk_test@ingest.argus.test', healthIntervalMs: 0, webVitals: false, collect: { navigation: false, fetch: false, xhr: false } });
+    track('last-thing');
+    const sent = () => calls.filter((c) => c.url.includes('/v1/events'));
+    const names = (i: number) => JSON.parse(sent()[i]!.init.body as string).events.map((e: any) => e.name);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent()).toHaveLength(1); // no await since track()
+    expect(sent()[0]!.init.keepalive).toBe(true);
+    expect(names(0)).toContain('last-thing');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(sent()).toHaveLength(2);
+    expect(names(1)).toEqual(['app.background']); // queued before the flush listener ran; nothing repeated
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  });
+
   it('is a safe no-op without a DSN', () => {
     const c = init({});
     expect(c.enabled).toBe(false);
