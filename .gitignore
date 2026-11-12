@@ -20,3 +20,4 @@ build/
 !crates/**/build/
 !fixtures/**/dist
 fixtures/native/build
+.cxx
