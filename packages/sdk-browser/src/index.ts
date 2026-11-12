@@ -26,7 +26,7 @@ import { IndexedDbSpool } from './idb-spool';
 import { createBrowserTransport } from './transport';
 
 export const SDK_NAME = 'argus-browser';
-export const SDK_VERSION = '0.3.0';
+export const SDK_VERSION = '0.4.0';
 
 export interface BrowserOptions extends ArgusOptions {
   /** Persist the queue in IndexedDB. Default true; failures fall back to memory (see health). */

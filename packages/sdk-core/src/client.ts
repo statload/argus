@@ -36,7 +36,7 @@ import {
   type Span,
 } from './wire';
 
-export const CORE_SDK_VERSION = '0.3.0';
+export const CORE_SDK_VERSION = '0.4.0';
 
 export interface ArgusOptions {
   /** `https://<ingest key>@<host>[:port]`. Alternatively pass `endpoint` + `ingestKey`, or a custom `transport`. */
