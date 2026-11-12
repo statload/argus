@@ -51,9 +51,98 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     Ok(id)
 }
 
+/// What a rule is, which no edit can change; decides which fields an edit may touch.
+pub struct RuleKind {
+    pub trigger: String,
+    pub channel: String,
+}
+
+/// Locks the rule for an edit, so validation and the update see the same row.
+pub async fn lock_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid) -> Result<Option<RuleKind>> {
+    let row = sqlx::query("SELECT trigger, channel FROM alert_rules WHERE project_id = $1 AND id = $2 FOR UPDATE")
+        .bind(project_id)
+        .bind(rule_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    Ok(row.map(|r| RuleKind { trigger: r.get("trigger"), channel: r.get("channel") }))
+}
+
+/// An edit of a rule: `None` keeps the stored value. Values are validated by the caller; the
+/// table's CHECK constraints remain the backstop.
+#[derive(Debug, Default, PartialEq)]
+pub struct RuleUpdate {
+    pub enabled: Option<bool>,
+    pub name: Option<String>,
+    pub min_level: Option<String>,
+    /// `Some(None)` clears the filter (any environment).
+    pub environment: Option<Option<String>>,
+    pub cooldown_secs: Option<i32>,
+    pub email_to: Option<Vec<String>>,
+    pub notify_recovery: Option<bool>,
+    pub webhook_url: Option<String>,
+    /// A freshly generated secret (rotation); the old one stops verifying immediately.
+    pub signing_secret: Option<String>,
+}
+
+impl RuleUpdate {
+    /// Names of the fields this edit sets — what the audit trail records (never the values:
+    /// URLs embed tokens, recipients are personal data).
+    pub fn fields(&self) -> Vec<&'static str> {
+        [
+            ("enabled", self.enabled.is_some()),
+            ("name", self.name.is_some()),
+            ("min_level", self.min_level.is_some()),
+            ("environment", self.environment.is_some()),
+            ("cooldown_secs", self.cooldown_secs.is_some()),
+            ("email_to", self.email_to.is_some()),
+            ("notify_recovery", self.notify_recovery.is_some()),
+            ("webhook_url", self.webhook_url.is_some()),
+            ("signing_secret", self.signing_secret.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, set)| set.then_some(name))
+        .collect()
+    }
+}
+
+pub async fn update_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid, u: &RuleUpdate) -> Result<bool> {
+    let n = sqlx::query(
+        "UPDATE alert_rules SET enabled = COALESCE($3, enabled), name = COALESCE($4, name), min_level = COALESCE($5, min_level),
+                environment = CASE WHEN $6 THEN $7 ELSE environment END, cooldown_secs = COALESCE($8, cooldown_secs),
+                email_to = COALESCE($9, email_to), notify_recovery = COALESCE($10, notify_recovery),
+                webhook_url = COALESCE($11, webhook_url), signing_secret = COALESCE($12, signing_secret)
+         WHERE project_id = $1 AND id = $2",
+    )
+    .bind(project_id)
+    .bind(rule_id)
+    .bind(u.enabled)
+    .bind(u.name.as_deref())
+    .bind(u.min_level.as_deref())
+    .bind(u.environment.is_some())
+    .bind(u.environment.as_ref().and_then(|e| e.as_deref()))
+    .bind(u.cooldown_secs)
+    .bind(u.email_to.as_deref())
+    .bind(u.notify_recovery)
+    .bind(u.webhook_url.as_deref())
+    .bind(u.signing_secret.as_deref())
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
 /// Rules without their secrets: the webhook/Slack URL is reduced to its host (URLs embed tokens)
 /// and recipient addresses keep only their first character and domain.
 pub async fn list_rules(tx: &mut Tx, project_id: Uuid) -> Result<Vec<Value>> {
+    rules(tx, project_id, None).await
+}
+
+/// One rule as [`list_rules`] shows it.
+pub async fn get_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid) -> Result<Option<Value>> {
+    Ok(rules(tx, project_id, Some(rule_id)).await?.pop())
+}
+
+async fn rules(tx: &mut Tx, project_id: Uuid, rule_id: Option<Uuid>) -> Result<Vec<Value>> {
     let rows = sqlx::query(
         r#"
         SELECT jsonb_build_object(
@@ -64,10 +153,11 @@ pub async fn list_rules(tx: &mut Tx, project_id: Uuid) -> Result<Vec<Value>> {
           'email_to', (SELECT jsonb_agg(regexp_replace(a, '^(.)[^@]*', '\1***')) FROM unnest(r.email_to) AS a),
           'deliveries', (SELECT COALESCE(jsonb_object_agg(s.state, s.n), '{}'::jsonb)
                          FROM (SELECT state, count(*) AS n FROM alert_deliveries d WHERE d.rule_id = r.id GROUP BY state) s))
-        FROM alert_rules r WHERE r.project_id = $1 ORDER BY r.created_at
+        FROM alert_rules r WHERE r.project_id = $1 AND ($2::uuid IS NULL OR r.id = $2) ORDER BY r.created_at
         "#,
     )
     .bind(project_id)
+    .bind(rule_id)
     .fetch_all(&mut **tx)
     .await?;
     Ok(rows.iter().map(|r| r.get(0)).collect())

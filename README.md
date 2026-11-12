@@ -181,6 +181,12 @@ Webhook and Slack URLs must be https and resolve to public addresses (checked at
 recorded (`GET …/alert-rules/{id}/deliveries`: state, attempts, response status, last error); read APIs show the URL
 host and masked recipients only.
 
+`PATCH …/alert-rules/{id}` edits a rule in place (same authorization as creating one); only the fields sent change:
+`enabled`, `name`, `min_level`, `environment` (`null` = any), `cooldown_secs`, `email_to`, `notify_recovery`,
+`webhook_url` (validated like at creation) and `"rotate_signing_secret": true`, which returns the new secret once and
+invalidates the old one. `trigger` and `channel` are fixed: create a new rule instead. A disabled rule creates no
+deliveries. Edits are audited by field name, never by value.
+
 ## Scheduled jobs (monitors)
 
 ```ts

@@ -49,7 +49,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/stats/mobile-vitals", get(mobile_vitals))
         .route("/projects/{project}/subjects/delete", post(delete_subject))
         .route("/projects/{project}/alert-rules", get(list_alert_rules).post(create_alert_rule))
-        .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::delete(delete_alert_rule))
+        .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::patch(patch_alert_rule).delete(delete_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}/deliveries", get(alert_deliveries))
         .route("/projects/{project}/monitors", get(list_monitors).post(upsert_monitor))
         .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
@@ -1110,7 +1110,7 @@ async fn create_alert_rule(
         AlertTarget::Email(to) => ("email", None, Some(to.as_slice())),
     };
     // Only the generic webhook is signed; Slack authenticates by URL, e-mail by the relay.
-    let secret = (channel == "webhook").then(|| format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()));
+    let secret = (channel == "webhook").then(new_signing_secret);
     let tenant = access.project.tenant_id;
     let mut tx = state.db.tenant_tx(tenant).await?;
     let id = alerts::create_rule(
@@ -1152,6 +1152,119 @@ async fn create_alert_rule(
             env.warnings.push("The signing secret is shown once. Verify X-Argus-Signature = sha256 HMAC of \"{X-Argus-Timestamp}.{body}\" and dedupe on X-Argus-Delivery (delivery is at-least-once).".into());
         }
         None => env.warnings.push("Delivery is at-least-once: a retry after a lost acknowledgement can repeat a message.".into()),
+    }
+    env.data = data;
+    Ok(env.into_json())
+}
+
+/// Tells an absent field (keep) from an explicit `null` (clear).
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// Body of `PATCH …/alert-rules/{rule_id}`: only the fields present change.
+#[derive(Deserialize, Default)]
+struct AlertRulePatch {
+    enabled: Option<bool>,
+    name: Option<String>,
+    min_level: Option<String>,
+    /// `null` (or "") removes the filter.
+    #[serde(default, deserialize_with = "nullable")]
+    environment: Option<Option<String>>,
+    cooldown_secs: Option<i32>,
+    email_to: Option<Vec<String>>,
+    notify_recovery: Option<bool>,
+    /// New target of a `webhook` / `slack` rule; validated exactly like at creation.
+    webhook_url: Option<String>,
+    /// `webhook` rules: replace the signing secret. Explicit, because the old one stops working.
+    #[serde(default)]
+    rotate_signing_secret: bool,
+    // Present only to be refused by name: an edit that silently ignored them would look applied.
+    trigger: Option<Value>,
+    channel: Option<Value>,
+}
+
+fn new_signing_secret() -> String {
+    format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+/// Validates an edit against what the rule is. Errors are `(code, message)` for a 400.
+fn plan_rule_patch(body: AlertRulePatch, kind: &alerts::RuleKind, allow_http: bool, email_enabled: bool) -> Result<alerts::RuleUpdate, (&'static str, String)> {
+    let bad = |m: &str| ("invalid_rule", m.to_string());
+    if body.trigger.is_some() || body.channel.is_some() {
+        return Err(bad("trigger and channel cannot be changed; create a new rule instead"));
+    }
+    let mut u = alerts::RuleUpdate { enabled: body.enabled, cooldown_secs: body.cooldown_secs, notify_recovery: body.notify_recovery, ..Default::default() };
+    if let Some(name) = &body.name {
+        if name.trim().is_empty() || name.len() > 100 {
+            return Err(bad("name: 1..100 characters"));
+        }
+        u.name = Some(name.trim().to_string());
+    }
+    if let Some(level) = body.min_level {
+        if !matches!(level.as_str(), "debug" | "info" | "warning" | "error" | "fatal") {
+            return Err(bad("min_level must be debug|info|warning|error|fatal"));
+        }
+        u.min_level = Some(level);
+    }
+    u.environment = body.environment.map(|e| e.filter(|e| !e.is_empty()));
+    if u.cooldown_secs.is_some_and(|c| !(60..=604_800).contains(&c)) {
+        return Err(bad("cooldown_secs must be between 60 and 604800"));
+    }
+    if u.notify_recovery == Some(true) && kind.trigger != "monitor" {
+        return Err(bad("notify_recovery is only valid with trigger=monitor"));
+    }
+    // The target goes through the creation-time check of the rule's own channel, so an edit
+    // cannot store what a create would refuse (scheme, credentials in the URL, bad addresses).
+    if body.webhook_url.is_some() || body.email_to.is_some() {
+        match alert_target(Some(&kind.channel), body.webhook_url.as_deref(), body.email_to.as_deref(), allow_http, email_enabled)? {
+            AlertTarget::Webhook(url) | AlertTarget::Slack(url) => u.webhook_url = Some(url),
+            AlertTarget::Email(to) => u.email_to = Some(to),
+        }
+    }
+    if body.rotate_signing_secret {
+        if kind.channel != "webhook" {
+            return Err(bad("rotate_signing_secret is only valid with channel=webhook (other channels are not signed)"));
+        }
+        u.signing_secret = Some(new_signing_secret());
+    }
+    if u.fields().is_empty() {
+        return Err(bad("nothing to change"));
+    }
+    Ok(u)
+}
+
+async fn patch_alert_rule(
+    State(state): State<SharedState>,
+    Path((project, rule_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(body): Json<AlertRulePatch>,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let rule_id = parse_uuid(&rule_id, "alert rule")?;
+    let tenant = access.project.tenant_id;
+    let mut tx = state.db.tenant_tx(tenant).await?;
+    let kind = alerts::lock_rule(&mut tx, access.project.id, rule_id).await?.ok_or_else(|| ApiError::not_found("alert rule"))?;
+    let update = plan_rule_patch(body, &kind, state.config.allow_insecure_webhooks, state.config.email_enabled)
+        .map_err(|(code, message)| ApiError::bad_request(code, message))?;
+    alerts::update_rule(&mut tx, access.project.id, rule_id, &update).await?;
+    let rule = alerts::get_rule(&mut tx, access.project.id, rule_id).await?.unwrap_or(Value::Null);
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    let fields = update.fields();
+    state.db.audit(tenant, Some(access.project.id), &access.actor, "alert_rule.update", Some(&rule_id.to_string()), json!({ "fields": fields })).await?;
+
+    let mut data = json!({ "rule": rule });
+    let mut env = Envelope::new(Value::Null);
+    if let Some(secret) = update.signing_secret {
+        data["signing_secret"] = json!(secret);
+        env.warnings
+            .push("The new signing secret is shown once and the old one no longer verifies: deliveries still queued are signed with the new secret.".into());
+    }
+    if update.enabled == Some(false) {
+        env.warnings.push("Deliveries of this rule that were still queued are dropped, not sent later.".into());
+    }
+    if update.cooldown_secs.is_some() {
+        env.warnings.push("Cooldown windows are counted from the epoch in units of cooldown_secs: an incident already announced can be announced once more in the new window.".into());
     }
     env.data = data;
     Ok(env.into_json())
@@ -1585,6 +1698,73 @@ mod tests {
         for bad in ["nobody", "a@b", "a@@b.co", "a b@c.co", "a@b.co\r\nBcc: x@y.co", "<a@b.co>", "a@-b.co", ".a@b.co", "a,b@c.co"] {
             assert!(t(Some("email"), None, Some(&to(&[bad])), true).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn rule_patch_validation() {
+        let kind = |trigger: &str, channel: &str| alerts::RuleKind { trigger: trigger.into(), channel: channel.into() };
+        let plan = |body: Value, k: &alerts::RuleKind| plan_rule_patch(serde_json::from_value(body).unwrap(), k, false, true);
+        let hook = kind("new_issue", "webhook");
+
+        // Only what was sent changes; an explicit null clears the environment filter.
+        let u = plan(json!({"enabled": false, "name": "  ops  ", "min_level": "fatal", "cooldown_secs": 60}), &hook).unwrap();
+        assert_eq!(u.fields(), ["enabled", "name", "min_level", "cooldown_secs"]);
+        assert_eq!((u.enabled, u.name.as_deref(), u.min_level.as_deref(), u.cooldown_secs), (Some(false), Some("ops"), Some("fatal"), Some(60)));
+        assert_eq!(plan(json!({"environment": "staging"}), &hook).unwrap().environment, Some(Some("staging".into())));
+        assert_eq!(plan(json!({"environment": null}), &hook).unwrap().environment, Some(None));
+        assert_eq!(plan(json!({"environment": ""}), &hook).unwrap().environment, Some(None));
+        assert_eq!(plan(json!({"enabled": true}), &hook).unwrap().environment, None);
+
+        for bad in [
+            json!({}),
+            json!({"rotate_signing_secret": false}),
+            json!({"name": " "}),
+            json!({"name": "x".repeat(101)}),
+            json!({"min_level": "loud"}),
+            json!({"cooldown_secs": 59}),
+            json!({"cooldown_secs": 604_801}),
+            json!({"trigger": "regression"}),
+            json!({"channel": "slack"}),
+            json!({"notify_recovery": true}),
+            json!({"email_to": ["ops@example.com"]}),
+        ] {
+            let (code, _) = plan(bad.clone(), &hook).unwrap_err();
+            assert_eq!(code, "invalid_rule", "{bad}");
+        }
+
+        // A new target passes the same checks as at creation, per channel.
+        assert_eq!(plan(json!({"webhook_url": " https://example.com/new "}), &hook).unwrap().webhook_url.as_deref(), Some("https://example.com/new"));
+        let slack = kind("monitor", "slack");
+        for url in ["http://169.254.169.254/latest", "https://user:pw@example.com/x", "ftp://example.com", "https://a b", ""] {
+            assert!(plan(json!({"webhook_url": url}), &hook).is_err(), "{url}");
+            assert!(plan(json!({"webhook_url": url}), &slack).is_err(), "{url}");
+        }
+        assert!(plan_rule_patch(serde_json::from_value(json!({"webhook_url": "http://127.0.0.1:9/x"})).unwrap(), &hook, true, true).is_ok(), "dev/test switch");
+        let mail = kind("monitor", "email");
+        assert!(plan(json!({"webhook_url": "https://example.com"}), &mail).is_err());
+        assert_eq!(
+            plan(json!({"email_to": ["b@example.com", " a@example.com", "b@example.com"]}), &mail).unwrap().email_to,
+            Some(vec!["a@example.com".to_string(), "b@example.com".to_string()])
+        );
+        assert!(plan(json!({"email_to": []}), &mail).is_err());
+        assert!(plan(json!({"email_to": ["a@b.co\r\nBcc: x@y.co"]}), &mail).is_err());
+        let (code, _) = plan_rule_patch(serde_json::from_value(json!({"email_to": ["a@example.com"]})).unwrap(), &mail, false, false).unwrap_err();
+        assert_eq!(code, "email_not_configured");
+        // …but switching a mail rule off must not need SMTP.
+        assert!(plan_rule_patch(serde_json::from_value(json!({"enabled": false})).unwrap(), &mail, false, false).is_ok());
+
+        // Recovery is a monitor thing; switching it off is always allowed.
+        assert_eq!(plan(json!({"notify_recovery": true}), &slack).unwrap().notify_recovery, Some(true));
+        assert_eq!(plan(json!({"notify_recovery": false}), &hook).unwrap().notify_recovery, Some(false));
+
+        // Rotation is explicit, webhook-only, and never reuses a secret.
+        assert!(plan(json!({"webhook_url": "https://example.com/new"}), &hook).unwrap().signing_secret.is_none());
+        let a = plan(json!({"rotate_signing_secret": true}), &hook).unwrap();
+        let b = plan(json!({"rotate_signing_secret": true}), &hook).unwrap();
+        assert_eq!(a.fields(), ["signing_secret"]);
+        assert!(a.signing_secret.as_deref().unwrap().starts_with("whsec_") && a.signing_secret != b.signing_secret);
+        assert!(plan(json!({"rotate_signing_secret": true}), &slack).is_err());
+        assert!(plan(json!({"rotate_signing_secret": true}), &mail).is_err());
     }
 
     #[test]
