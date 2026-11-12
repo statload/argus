@@ -247,7 +247,11 @@ export type RejectReason =
   | 'unsupported_kind'
   | 'subject_deleted'
   | 'too_old'
-  | 'duplicate_in_batch';
+  | 'duplicate_in_batch'
+  /** Over the project's per-minute limit (wire-v1 §12). Terminal: a retry would resend the load being shed. */
+  | 'quota_exceeded'
+  /** Outside the project's server-side sample (wire-v1 §12). Terminal. */
+  | 'sampled';
 export type RetryableReason = 'quota' | 'backpressure';
 
 export interface EventResult {

@@ -38,6 +38,23 @@ impl Metrics {
             None => self.add(&format!("argus_ingest_events_total{{result=\"{result}\"}}"), n),
         }
     }
+    /// Events dropped by a project's quota or sampling. The project label is the project id
+    /// (slugs are only unique within a tenant). The same counts are persisted per minute in
+    /// `ingest_drops` (query API: `stats/ingest-drops`); that copy is what survives a restart.
+    pub fn dropped(&self, project_id: uuid::Uuid, kind: &str, reason: &str, n: u64) {
+        let series = |project: &str| format!("argus_ingest_dropped_events_total{{project=\"{project}\",kind=\"{kind}\",reason=\"{reason}\"}}");
+        let mut name = series(&project_id.to_string());
+        {
+            // The only label that is not a fixed vocabulary. Past this many series, further
+            // projects are summed under "other": nothing goes uncounted and these series can
+            // never use up the room `add` leaves for every other metric.
+            let c = self.counters.lock().unwrap_or_else(|e| e.into_inner());
+            if c.len() >= 1000 && !c.contains_key(&name) {
+                name = series("other");
+            }
+        }
+        self.add(&name, n);
+    }
     fn render(&self) -> String {
         let c = self.counters.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = String::new();

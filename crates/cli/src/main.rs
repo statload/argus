@@ -322,7 +322,23 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertA
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     });
-    argus_server::serve(state).await
+    // Drop counters (quota / sampling) are kept in memory and persisted in the background, so
+    // ingest never writes a counter row per event. A hard kill loses at most one interval.
+    let quota = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(argus_server::quota::FLUSH_INTERVAL).await;
+            if let Err(e) = quota.quota.flush(&quota.db).await {
+                tracing::warn!(error = %e, "persisting ingest drop counters failed; will retry");
+            }
+        }
+    });
+    let served = argus_server::serve(state.clone()).await;
+    // Graceful shutdown: write what the last interval counted.
+    if let Err(e) = state.quota.flush(&state.db).await {
+        tracing::warn!(error = %e, "persisting ingest drop counters at shutdown failed");
+    }
+    served
 }
 
 async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<()> {

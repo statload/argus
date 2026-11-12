@@ -14,6 +14,7 @@ pub mod maintenance;
 pub mod migrate;
 pub mod monitors;
 pub mod query;
+pub mod quota;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};

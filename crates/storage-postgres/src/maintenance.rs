@@ -98,6 +98,8 @@ impl Db {
             .await?
             .rows_affected();
         sqlx::query("DELETE FROM subject_tombstones WHERE expires_at < $1").bind(now).execute(&mut *tx).await?;
+        // Drop counters describe the timeline's gaps; they are kept exactly as long as the timeline.
+        crate::quota::delete_drops_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
         tx.commit().await?;
         Ok(report)
     }

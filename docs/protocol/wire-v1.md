@@ -276,8 +276,13 @@ HTTP 200 for every syntactically valid batch, even if individual events are reje
 Results are positional-safe **and** keyed by `event_id`. Events whose `event_id` is unparsable are reported with
 `"event_id": null, "index": <n>`.
 
-Reject reasons: `invalid_schema`, `too_large`, `unsupported_kind`, `subject_deleted`, `too_old`, `duplicate_in_batch`.
-Retryable reasons: `quota`, `backpressure`.
+Reject reasons: `invalid_schema`, `too_large`, `unsupported_kind`, `subject_deleted`, `too_old`, `duplicate_in_batch`,
+`quota_exceeded`, `sampled` (the last two: §12).
+Retryable reasons: `quota`, `backpressure`. An SDK must treat a reason it does not know by its **status** alone.
+
+`quota_exceeded` and `sampled` are `rejected`, not `retryable`, on purpose: the project asked the server to shed that
+load, and a retry would send exactly the same load again. They are not an error in the event. `Retry-After` belongs
+to whole-request throttling (HTTP 429 / 503) and is never set for per-event results.
 
 | HTTP | Meaning | SDK action |
 |---|---|---|
@@ -381,3 +386,48 @@ Rules:
   for that tick (clock skew between the job host and the server).
 * Server states: `pending` (no check-in yet) · `ok` · `missed` (no check-in within schedule + grace) ·
   `timed_out` (`in_progress` longer than `max_runtime_seconds`) · `failed` (`error`). See `docs/adr/0006`.
+
+## 12. Project quotas and server-side sampling
+
+A project may limit what the server stores (`PUT /api/v1/projects/{project}/settings/ingest`, admin key; `GET` with a
+read key). Nothing is configured by default: only the deployment-wide token bucket applies (whole request, HTTP 429).
+
+```jsonc
+{
+  "max_events_per_minute": 6000,                              // all non-error telemetry without a limit of its own; null = unlimited
+  "max_errors_per_minute": 60000,                             // kind `error` only, ≥ 1; null = unlimited
+  "max_per_kind_per_minute": { "network": 1000, "span": 500 },// domain | network | navigation | lifecycle | session | span
+  "sample_rates": { "network": 0.25, "span": 0.1 }            // fraction kept, 0..1: domain | network | navigation | lifecycle | span
+}
+```
+
+`PUT` replaces the whole object (`{}` = unlimited again); unknown fields and kinds are refused with 400 `invalid_settings`.
+
+| Event | Sampling | Limit |
+|---|---|---|
+| `crash` | never | never dropped by quota |
+| `error` | never | `max_errors_per_minute` only — telemetry limits never touch errors |
+| `health` named `sdk.health` or `argus.monitor.checkin` | never | never (a dropped check-in would read as a missed run) |
+| kind with an entry in `max_per_kind_per_minute` | its `sample_rates` entry | its own limit, **instead of** the shared one |
+| any other event | its `sample_rates` entry | `max_events_per_minute` |
+
+* **Result.** A dropped event is answered `rejected` with reason `quota_exceeded` or `sampled` and a human-readable
+  `detail`. The SDK deletes it and counts `rejected:quota_exceeded` / `rejected:sampled` in its health drops; it never
+  retries it. Other events of the same batch are unaffected.
+* **Sampling is deterministic.** The key is `session_id`, else `trace_id`, else `event_id`; the event is kept when
+  `uint64_be(SHA-256(key)[0..8]) >> 11` divided by 2^53 is below the rate (`session_id` / `event_id` hashed as their
+  16 raw bytes, `trace_id` as its 32 hex characters). A session — or a trace outside any session — is therefore kept or
+  dropped as a whole, on every server and on every retry, and a session kept at one rate is kept at every higher rate.
+  Sampling runs before the limits: sampled-out events use no quota.
+* **Windows** are fixed wall-clock minutes of the server's receive time. A burst across a minute boundary can pass up
+  to twice a limit within 60 seconds.
+* **Limits are per server process** (in memory, no database work per event). With N server processes behind a load
+  balancer a project can pass up to N × a configured limit. Sampling is unaffected. A settings change applies at once
+  on the server that received it and within 30 s on the others.
+* **Visibility.** `GET /api/v1/projects/{project}/stats/ingest-drops?hours=1` → `total`, `by_reason`, `by_kind`
+  (`[{kind, reason, count}]`), hourly `series`, `last_drop_at`; the same total is under `server.ingest_drops` of
+  `GET …/health/sdk`. Prometheus: `argus_ingest_dropped_events_total{project="<project id>",kind,reason}`. Counters are
+  persisted per project / minute / kind / reason (kept 14 days) by a background flush every 10 s, so a hard kill of a
+  server can lose its last 10 s of counts — never events that were acknowledged.
+* A retried batch is judged again: an event that was stored is answered `duplicate` or, if the window is full by then,
+  `quota_exceeded` — both terminal, neither stores it twice. Such a repeat is counted as a drop again.

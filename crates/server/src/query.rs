@@ -6,7 +6,7 @@
 
 use argus_storage_postgres::maintenance;
 use argus_storage_postgres::query::{self as q, IssueFilter};
-use argus_storage_postgres::{alerts, artifacts, jobs, monitors};
+use argus_storage_postgres::{alerts, artifacts, jobs, monitors, quota as quota_store};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::SharedState;
 use crate::auth::{self, Access};
 use crate::error::{ApiError, ApiResult};
+use crate::quota::IngestSettings;
 
 pub const QUERY_SCHEMA_VERSION: u32 = 1;
 /// Timeline events are retained this long; queries never scan further back.
@@ -51,6 +52,8 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/alert-rules/{rule_id}/deliveries", get(alert_deliveries))
         .route("/projects/{project}/monitors", get(list_monitors).post(upsert_monitor))
         .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
+        .route("/projects/{project}/settings/ingest", get(get_ingest_settings).put(put_ingest_settings))
+        .route("/projects/{project}/stats/ingest-drops", get(ingest_drops))
 }
 
 #[derive(Default)]
@@ -563,16 +566,122 @@ async fn sdk_health(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let since = Utc::now() - Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * TIMELINE_RETENTION_DAYS));
+    let now = Utc::now();
+    let since = now - Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * TIMELINE_RETENTION_DAYS));
+    let flush_warning = flush_drop_counters(&state).await;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let data = q::sdk_health(&mut tx, access.project.id, since).await?;
+    // What the SERVER dropped (quota, sampling) next to what the SDKs say they dropped.
+    let drops = quota_store::drop_summary(&mut tx, access.project.id, minute_floor(since), now).await?;
     let queue = state.db.queue_stats().await?;
     let mut env = Envelope::new(json!({
         "sdk": data,
         "server": { "jobs_queued": queue.queued, "jobs_running": queue.running, "jobs_dead": queue.dead,
-                    "oldest_queued_age_seconds": queue.oldest_queued_age_secs, "ingest_backpressure": state.backpressure.engaged() }
+                    "oldest_queued_age_seconds": queue.oldest_queued_age_secs, "ingest_backpressure": state.backpressure.engaged(),
+                    "ingest_drops": { "total": drops["total"], "by_reason": drops["by_reason"], "last_drop_at": drops["last_drop_at"] } }
     }));
     env.warnings.push("SDK health is self-reported by clients that managed to deliver a report; a silent client is not a healthy client.".into());
+    env.warnings.extend(flush_warning);
+    Ok(env.into_json())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ingest quotas and server-side sampling (P2.5 B2; enforcement in `quota.rs`)
+// ---------------------------------------------------------------------------------------------
+
+const QUOTA_SCOPE_NOTICE: &str = "Limits are enforced per server process: with N server processes a project can pass up to N times a configured limit. Sampling and the drop counters are exact across processes.";
+
+fn minute_floor(t: DateTime<Utc>) -> DateTime<Utc> {
+    DateTime::from_timestamp(t.timestamp().div_euclid(60) * 60, 0).unwrap_or(t)
+}
+
+/// Persists this process's pending drop counters so a read sees its own server's latest drops.
+/// A failure does not fail the read; it is reported so the numbers are not taken as complete.
+async fn flush_drop_counters(state: &SharedState) -> Option<String> {
+    match state.quota.flush(&state.db).await {
+        Ok(_) => None,
+        Err(e) => {
+            tracing::warn!(error = %e, "flushing ingest drop counters failed");
+            Some("The newest drop counters of this server could not be written yet; totals may be short by the last few seconds.".into())
+        }
+    }
+}
+
+fn ingest_settings_envelope(state: &SharedState, settings: &IngestSettings) -> Envelope {
+    let kinds = |kinds: &[argus_domain::wire::EventKind]| kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>();
+    let mut env = Envelope::new(json!({
+        "settings": settings,
+        "unlimited": settings.is_unlimited(),
+        "limitable_kinds": kinds(crate::quota::LIMITABLE_KINDS),
+        "samplable_kinds": kinds(crate::quota::SAMPLABLE_KINDS),
+        "never_dropped": ["crash", "health:sdk.health", "health:argus.monitor.checkin"],
+        // The deployment-wide limit every project has regardless of these settings (HTTP 429).
+        "server": { "events_per_second": state.config.ingest_rate_per_sec, "burst": state.config.ingest_burst },
+        "applies_within_seconds": crate::quota::SETTINGS_TTL.as_secs(),
+    }));
+    env.warnings.push(QUOTA_SCOPE_NOTICE.into());
+    env
+}
+
+async fn get_ingest_settings(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    // Read from the database, not from the ingest cache: this is what the next refresh enforces.
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let stored = quota_store::get_ingest_settings(&mut tx, access.project.id).await?;
+    let parsed = stored.map(|v| serde_json::from_value::<IngestSettings>(v).map_err(|e| e.to_string()).and_then(|s| s.validate().map(|()| s)));
+    let (settings, unreadable) = match parsed {
+        None => (IngestSettings::default(), None),
+        Some(Ok(settings)) => (settings, None),
+        Some(Err(e)) => (IngestSettings::default(), Some(e)),
+    };
+    let mut env = ingest_settings_envelope(&state, &settings);
+    if let Some(e) = unreadable {
+        env.warnings.push(format!("Stored settings are unreadable ({e}); ingest treats the project as unlimited until they are replaced."));
+    }
+    Ok(env.into_json())
+}
+
+/// Replaces the project's ingest settings as a whole (`{}` = back to unlimited).
+async fn put_ingest_settings(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let settings = IngestSettings::from_body(&body).map_err(|e| ApiError::bad_request("invalid_settings", e))?;
+    let stored = serde_json::to_value(&settings).map_err(argus_storage_postgres::StorageError::from)?;
+    let tenant = access.project.tenant_id;
+    let mut tx = state.db.tenant_tx(tenant).await?;
+    quota_store::set_ingest_settings(&mut tx, access.project.id, &stored).await?;
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    // This process enforces the change from the next batch on; others within the cache TTL.
+    state.quota.invalidate(access.project.id);
+    state.db.audit(tenant, Some(access.project.id), &access.actor, "project.ingest_settings.update", None, json!({ "settings": stored })).await?;
+    Ok(ingest_settings_envelope(&state, &settings).into_json())
+}
+
+/// Events the server dropped by quota or sampling: "N events dropped in the last hour".
+async fn ingest_drops(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    Query(p): Query<WindowParams>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let to = p.to.unwrap_or_else(Utc::now);
+    let from = minute_floor(p.from.unwrap_or(to - Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * TIMELINE_RETENTION_DAYS))));
+    let flush_warning = flush_drop_counters(&state).await;
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let data = quota_store::drop_summary(&mut tx, access.project.id, from, to).await?;
+    let mut env = Envelope::new(data);
+    env.coverage = json!({ "from": from, "to": to, "resolution": "minute", "series_bucket": "hour", "time_basis": "server received_at",
+                           "retention_days": TIMELINE_RETENTION_DAYS, "flush_interval_seconds": crate::quota::FLUSH_INTERVAL.as_secs() });
+    env.warnings.push(
+        "Counts are events answered `rejected` with reason quota_exceeded or sampled. Other server processes write their counters every flush_interval_seconds, so their newest drops may be missing."
+            .into(),
+    );
+    env.warnings.extend(flush_warning);
     Ok(env.into_json())
 }
 

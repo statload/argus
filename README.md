@@ -128,6 +128,23 @@ on recovery. Alert rules apply as for any issue; `"trigger": "monitor"` fires on
 `GET /api/v1/projects/{project}/monitors` lists state, last check-in and next expected run; `POST` declares or tunes
 one, `DELETE …/monitors/{slug}` removes it. Details: `docs/adr/0006-scheduled-job-monitors.md`, wire-v1 §11.
 
+## Quotas and server-side sampling
+
+Nothing is limited per project by default. To keep one noisy project or event kind from filling the database:
+
+```bash
+curl -X PUT "$ARGUS_URL/api/v1/projects/demo/settings/ingest" -H "authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \
+  -d '{"max_events_per_minute": 6000, "max_errors_per_minute": 60000,
+       "max_per_kind_per_minute": {"network": 1000}, "sample_rates": {"span": 0.1}}'
+curl "$ARGUS_URL/api/v1/projects/demo/stats/ingest-drops?hours=1" -H "authorization: Bearer $READ_KEY"
+```
+
+Telemetry limits never drop errors; errors have their own limit, and crashes, SDK health reports and monitor check-ins
+are never dropped. Sampling keeps or drops a session (or trace) as a whole. Every dropped event is answered per event
+(`rejected`, `quota_exceeded` / `sampled` — the SDK does not retry it) and counted per project / kind / reason: in
+`stats/ingest-drops`, in `health/sdk` and in `/metrics` (`argus_ingest_dropped_events_total`). Limits are counted per
+server process (exact with one server; up to N × with N). Details: wire-v1 §12.
+
 ## Deploy (single server)
 
 ```bash

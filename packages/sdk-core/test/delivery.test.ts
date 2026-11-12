@@ -132,6 +132,38 @@ describe('delivery engine', () => {
     expect((await spool.size()).count).toBe(0);
   });
 
+  it('server quota / sampling drops are terminal: deleted, counted by reason, never retried, no backoff', async () => {
+    const { engine, transport, spool, health } = setup();
+    const events = [ev('network'), ev('network'), ev('span'), ev('error')];
+    for (const e of events) engine.enqueue(e);
+    const reasons = ['quota_exceeded', 'quota_exceeded', 'sampled'] as const;
+    transport.script((req) => ({
+      type: 'response',
+      status: 200,
+      response: {
+        schema_version: 1,
+        batch_id: req.batch.batch_id,
+        results: req.batch.events.map((e, i) =>
+          i < 3 ? { event_id: e.event_id, status: 'rejected', reason: reasons[i]! } : { event_id: e.event_id, status: 'accepted' },
+        ),
+      },
+    }));
+    await engine.flush();
+    expect((await spool.size()).count).toBe(0);
+    expect(health.dropped).toEqual({ 'rejected:quota_exceeded': 2, 'rejected:sampled': 1 });
+    expect(health.delivered).toBe(1);
+    // Not a delivery failure: the next event goes out on the normal schedule, without the dropped ones.
+    expect(health.consecutiveFailures).toBe(0);
+    expect(health.lastFailure).toBeUndefined();
+    const next = ev();
+    engine.enqueue(next);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(transport.requests).toHaveLength(2);
+    expect(transport.ids(1)).toEqual([next.event_id]);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(transport.requests).toHaveLength(2);
+  });
+
   it('event the server did not mention stays spooled; null event_id + index is honoured', async () => {
     const { engine, transport, spool, health } = setup();
     const a = ev();

@@ -6,6 +6,7 @@ pub mod error;
 pub mod ingest;
 pub mod metrics;
 pub mod query;
+pub mod quota;
 pub mod ratelimit;
 pub mod session;
 
@@ -69,6 +70,8 @@ pub struct AppState {
     pub limiter: ratelimit::Limiter,
     pub login_limiter: ratelimit::Limiter,
     pub backpressure: ratelimit::Backpressure,
+    /// Per-project quotas, sampling and the drop counters they produce.
+    pub quota: quota::Quota,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -79,6 +82,7 @@ pub fn build_state(db: Db, blobs: BlobStore, config: ServerConfig) -> SharedStat
         // 10 attempts burst, one more every 30 s, per client address + e-mail.
         login_limiter: ratelimit::Limiter::new(1.0 / 30.0, 10.0),
         backpressure: ratelimit::Backpressure::default(),
+        quota: quota::Quota::default(),
         db,
         blobs,
         config,

@@ -1,7 +1,8 @@
 //! `POST /v1/events` — durable ingest (wire-v1).
 //!
 //! Order (RFC §11): credential → quota/body/decompression limits → schema validation →
-//! redaction → identity check → durable transaction → ACK. Nothing is acknowledged before commit.
+//! redaction → per-project sampling + quota → identity check → durable transaction → ACK.
+//! Nothing is acknowledged before commit.
 
 use argus_domain::limits;
 use argus_domain::validate::{self, EnvelopeError, Prepared};
@@ -22,6 +23,7 @@ use uuid::Uuid;
 use crate::SharedState;
 use crate::auth;
 use crate::error::{ApiError, ApiResult};
+use crate::quota::Verdict;
 
 #[derive(Deserialize, Default)]
 pub struct IngestQuery {
@@ -134,7 +136,32 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
         }
     }
 
-    // 5. durable transaction: event + dedup + error projection + job
+    // 5. per-project sampling and quota (see `quota.rs`): in memory, no database work per event.
+    //    A dropped event is answered `rejected` — terminal for the SDK. `retryable` would make
+    //    every client resend exactly the load the limit exists to shed.
+    if !prepared.is_empty() {
+        let settings = state.quota.settings_for(&state.db, key.tenant_id, project_id).await?;
+        if !settings.is_unlimited() {
+            let minute = received_at.timestamp().div_euclid(60);
+            let verdicts = state.quota.admit(project_id, &settings, prepared.iter().map(|(_, p)| &p.event), minute);
+            let mut kept = Vec::with_capacity(prepared.len());
+            for ((index, p), verdict) in prepared.into_iter().zip(verdicts) {
+                match verdict {
+                    Verdict::Keep => kept.push((index, p)),
+                    Verdict::Drop { reason, detail } => {
+                        results[index].status = ResultStatus::Rejected;
+                        results[index].reason = Some(reason.as_str().into());
+                        results[index].detail = Some(detail);
+                        state.quota.record_drop(key.tenant_id, project_id, minute, p.event.kind, reason, 1);
+                        state.metrics.dropped(project_id, p.event.kind.as_str(), reason.as_str(), 1);
+                    }
+                }
+            }
+            prepared = kept;
+        }
+    }
+
+    // 6. durable transaction: event + dedup + error projection + job
     if !prepared.is_empty() {
         let mut tx = state.db.tenant_tx(key.tenant_id).await?;
         let subjects: Vec<String> = prepared.iter().filter_map(|(_, p)| p.event.subject_id.clone()).collect::<HashSet<_>>().into_iter().collect();
@@ -152,7 +179,7 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
         let accepted = store::insert_batch(&mut tx, key.tenant_id, project_id, received_at, &to_store).await?;
         tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
 
-        // 6. only now — after commit — do results become accepted/duplicate
+        // 7. only now — after commit — do results become accepted/duplicate
         let stored: HashSet<Uuid> = to_store.iter().map(|p| p.event.event_id).collect();
         let redactions: u64 = to_store.iter().map(|p| u64::from(p.stats.redactions)).sum();
         state.metrics.add("argus_ingest_server_redactions_total", redactions);
