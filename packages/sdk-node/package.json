@@ -2,7 +2,7 @@
   "name": "@argus-sdk/node",
   "version": "0.1.0",
   "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "engines": { "node": ">=18.17" },

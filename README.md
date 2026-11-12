@@ -127,3 +127,8 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test
 | Android C/C++ | **Only OS tombstones on Android 12+ (API 31+)**, processed on next launch when available | No NDK signal handler of our own; no "full native coverage" claim |
 | Android 11 (API 30) | Exit reason from ApplicationExitInfo | Not native stack coverage |
 | Browser / Next / Node | Own collectors | Edge runtime: no process/FS capture |
+
+## License
+
+* SDKs and build tools (`packages/*`): [MIT](packages/sdk-core/LICENSE).
+* Server, worker, CLI, MCP bridge and dashboard (`crates/*`, `apps/*`, `deploy/`): [AGPL-3.0](LICENSE).

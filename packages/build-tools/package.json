@@ -2,7 +2,7 @@
   "name": "@argus-sdk/build-tools",
   "version": "0.1.0",
   "description": "Argus build integration: artifact set ids, source-map-safe id injection for Metro and Next.js, artifact discovery and the upload wrapper around the argus CLI.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "engines": { "node": ">=18.17" },

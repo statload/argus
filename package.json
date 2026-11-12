@@ -1,6 +1,7 @@
 {
   "name": "argus-monorepo",
   "private": true,
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@12.18.0",
   "scripts": {
     "build": "pnpm -r build",

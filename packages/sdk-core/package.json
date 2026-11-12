@@ -2,7 +2,7 @@
   "name": "@argus-sdk/core",
   "version": "0.1.0",
   "description": "Platform-neutral core of the Argus SDKs: wire protocol v1, delivery engine, scrubber, exception normalisation.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.cjs",

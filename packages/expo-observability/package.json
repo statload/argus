@@ -2,7 +2,7 @@
   "name": "@argus-sdk/expo",
   "version": "0.1.0",
   "description": "Argus native crash capture for Expo / React Native: KSCrash on iOS, UncaughtExceptionHandler + ApplicationExitInfo on Android, pre-crash persisted context",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "author": "Argus",
   "homepage": "https://github.com/argus-sdk/argus",
   "repository": {

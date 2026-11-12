@@ -2,7 +2,7 @@
   "name": "@argus-sdk/react-native",
   "version": "0.1.0",
   "description": "Argus React Native / Hermes SDK: JS error + rejection capture, XHR network collector, navigation/lifecycle, SQLite offline queue and the bridge to native crash capture (@argus-sdk/expo).",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.cjs",
