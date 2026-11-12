@@ -1,0 +1,303 @@
+# Argus wire protocol v1
+
+Status: **normative** for SDKs and server. Changes go through an ADR and bump `schema_version`.
+Source of truth for the Rust types: `crates/domain/src/wire.rs`. For TypeScript: `packages/sdk-core/src/wire.ts`.
+
+## 1. Transport
+
+| Item | Value |
+|---|---|
+| Endpoint | `POST {base}/v1/events` |
+| Body | UTF-8 JSON batch, optional `Content-Encoding: gzip` (only encoding accepted) |
+| Content-Type | `application/json` (`text/plain` is also accepted so `sendBeacon` avoids a CORS preflight) |
+| Auth | `Authorization: Bearer <ingest key>` **or** `?key=<ingest key>` (beacon). The ingest key is public (embedded in apps); it selects project + quota only. |
+| DSN | `https://<ingest key>@<host>[:port]` → base `https://<host>[:port]`, key `<ingest key>` |
+| Max request | 1 MiB on the wire, 5 MiB after decompression |
+| Max batch | 200 events |
+| Max event | 32 KiB serialized (`crash` kind: 512 KiB) |
+| JSON depth | 16 |
+
+`tenant_id` / `project_id` are never sent by clients. The server derives them from the credential.
+
+## 2. Batch
+
+```jsonc
+{
+  "schema_version": 1,
+  "batch_id": "0193b2c4-...",            // UUID, stable across retries of the same batch
+  "sent_at": "2026-11-12T10:00:01.000Z", // optional, client clock when sending
+  "sdk": { "name": "argus-rn", "version": "0.1.0" },
+  "defaults": { /* any event field from §3 except event_id/kind/name/occurred_at/sequence */ },
+  "events": [ /* 1..200 events */ ]
+}
+```
+
+`defaults` is merged into every event (event fields win). It exists to keep batches small:
+put `release`, `environment`, `platform`, `artifact_set_id`, `runtime_id`, `device`, `app` there.
+
+Unknown fields are ignored (forward compatibility). Missing optional fields are valid.
+
+## 3. Event
+
+```jsonc
+{
+  "event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f", // UUID (v7 recommended). Generated ONCE; never changes on retry.
+  "kind": "error",                 // error | crash | domain | network | navigation | lifecycle | session | span | health
+  "name": "offer.submit.failed",   // ≤ 200 chars. For error kind: optional.
+  "occurred_at": "2026-11-12T10:00:00.000Z",
+  "monotonic_ms": 123456,          // ms since runtime start (monotonic clock), optional
+  "sequence": 42,                  // per-runtime_id counter, strictly increasing
+
+  "session_id": "uuid",            // product session (30 min inactivity timeout)
+  "runtime_id": "uuid",            // one JS/native runtime instance
+  "process_run_id": "uuid",        // native process run (mobile) / process (node)
+  "operation_id": "uuid",          // business operation correlated client<->server
+  "subject_id": "opaque-string",   // ≤ 128 chars; UNVERIFIED client claim
+  "trace_id": "32 lowercase hex",  // W3C
+  "span_id": "16 lowercase hex",
+  "parent_span_id": "16 lowercase hex",
+  "request_id": "string ≤ 128",    // app-level correlation id; NOT a trace id
+
+  "release": "app@1.2.0+34",       // human readable; NOT the artifact identity
+  "dist": "34",
+  "environment": "production",
+  "platform": "ios",               // ios | android | web | node
+  "artifact_set_id": "string ≤ 128", // exact build/OTA artifact identity (see artifacts-v1.md)
+
+  "level": "error",                // debug | info | warning | error | fatal
+  "duration_ms": 420,
+  "outcome": "error",              // ok | error | cancelled | timeout  (domain/network/span)
+  "error_code": "OFFER_LIMIT",     // ≤ 100 chars
+
+  "device": { "os": "iOS", "os_version": "19.1", "model": "iPhone17,1", "arch": "arm64", "api_level": 35 },
+  "app":    { "version": "1.2.0", "build": "34", "runtime_version": "1.2.0", "update_id": "uuid", "is_embedded": false },
+
+  "attributes": { "any": "bounded JSON" }, // ≤ 64 keys/object, key ≤ 64 chars, string ≤ 2048 bytes, depth ≤ 6
+
+  "exception": { /* §4, kinds error|crash */ },
+  "report":    { /* §5, kind crash */ },
+  "crash_context": { /* §5 */ },
+  "span":      { /* §6, kind span */ }
+}
+```
+
+Required: `event_id`, `kind`, `occurred_at`. Everything else is optional.
+
+For `network` and `span` events `occurred_at` is when the request/span **started** and `occurred_at + duration_ms`
+is when it ended. Domain result events (`offer.submit.failed`) are stamped when the result happened; their
+`duration_ms` looks backwards to the operation's start.
+
+### Kind conventions
+
+| kind | `name` | notable fields |
+|---|---|---|
+| `error` | optional | `exception` required |
+| `crash` | optional | `report` and/or `exception` required; `crash_context` recommended |
+| `domain` | app-defined, e.g. `offer.submit.failed` | `operation_id`, `outcome`, `error_code`, `duration_ms` |
+| `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id` |
+| `navigation` | `navigation` | `attributes.from`, `attributes.to` (route names; params off by default) |
+| `lifecycle` | `app.foreground` \| `app.background` \| `app.cold_start` | |
+| `session` | `session.start` \| `session.heartbeat` \| `session.end` | |
+| `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
+| `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
+
+## 4. `exception`
+
+```jsonc
+{
+  "handled": false,
+  "fatal": true,
+  "mechanism": "onerror",   // onerror | unhandledrejection | error_boundary | explicit | errorutils
+                            // | next_request | trpc | bullmq | node_uncaught | node_rejection
+                            // | native_ios | native_android | android_exit_info
+  "capture_id": "uuid",     // same underlying Error seen via several paths shares one capture_id
+  "values": [               // values[0] = the thrown error, values[1..] = cause chain (≤ 8)
+    {
+      "type": "TypeError",
+      "message": "undefined is not a function", // ≤ 2048 bytes, scrubbed
+      "stack": {
+        "format": "js",     // js | hermes | java | native
+        "premapped": false, // true when the runtime already applied source maps (node --enable-source-maps)
+        "frames": [         // frames[0] = top of stack (most recent call). ≤ 128 frames
+          { "function": "submitOffer", "file": "https://app.example/_next/static/chunks/app-123.js",
+            "line": 1, "column": 53211, "debug_id": "uuid-optional", "in_app": true },
+          // java:   { "module": "a.b.c", "function": "d", "file": "SourceFile", "line": 12 }
+          // native: { "instruction_addr": "0x1042a4f10", "image_addr": "0x104200000", "image_uuid": "UUID",
+          //           "symbol_addr": "0x...", "function": "optional", "package": "MyApp" }
+        ],
+        "raw": "optional raw stack string, ≤ 16 KiB"
+      }
+    }
+  ],
+  "component_stack": "optional React component stack ≤ 8 KiB",
+  "debug_images": [         // native only
+    { "type": "macho", "uuid": "E5B0A378-...", "arch": "arm64", "image_addr": "0x104200000",
+      "image_size": 1234567, "name": "MyApp" }
+    // { "type": "elf", "build_id": "hex", "arch": "arm64-v8a", "image_addr": "0x...", "name": "libfoo.so" }
+  ]
+}
+```
+
+Line numbers are 1-based. Columns are 1-based for `js`.
+
+`format: "hermes"` means **bytecode frames** (`address at file:L:C` in the Hermes stack): `line` is the segment id + 1
+and `column` is the **0-based virtual bytecode offset exactly as printed by Hermes** — the SDK forwards both numbers
+untouched and the server looks the offset up in the Hermes-composed map. Hermes running from source (dev builds)
+prints ordinary locations and must be sent as `format: "js"`.
+
+## 5. `report` and `crash_context` (kind `crash`)
+
+Native collectors do not pre-digest crash reports. They ship the raw record; the server owns parsing.
+
+```jsonc
+"report": {
+  "format": "kscrash_json",   // kscrash_json | argus_android_uncaught | android_exit_info | android_tombstone_pb
+  "version": "2.0.0",         // collector/report schema version as known by the collector
+  "payload": { },             // JSON object for kscrash_json / argus_android_uncaught / android_exit_info
+  "payload_b64": "..."        // base64 for binary formats (android_tombstone_pb)
+},
+"crash_context": {
+  "context_revision": 17,                 // monotonically increasing per process_run_id
+  "context_persisted_at": "2026-11-12T09:59:58.120Z",
+  "identity_epoch": 3,                    // bumped on logout/identify
+  "collector_report_id": "string",        // collector-native report id
+  "installation_id": "uuid",
+  "uncertain": false                      // true when the active operation at crash time cannot be proven
+}
+```
+
+`event_id` for a crash is derived deterministically by the native module from
+`(installation_id, process_run_id, collector_report_id)` (UUIDv5, namespace
+`6ba7b811-9dad-11d1-80b4-00c04fd430c8`, name = the three values joined by `/`), so draining the same
+report twice yields the same `event_id`.
+
+The top-level `session_id` / `operation_id` / `subject_id` / `artifact_set_id` / `process_run_id` of a crash event
+are those persisted for the **crashed run**, never those of the run that uploads the report.
+
+### `argus_android_uncaught` payload (v1)
+
+```jsonc
+{
+  "thread": { "name": "main", "id": 2 },
+  "exceptions": [   // [0] = thrown, then cause chain
+    { "class": "a.b.C", "message": "…",
+      "frames": [ { "class": "a.b.c", "method": "a", "file": "SourceFile", "line": 12 } ] }
+  ],
+  "timestamp_ms": 1794477600000,
+  "pid": 1234,
+  "process_name": "com.example.app"
+}
+```
+
+### `android_exit_info` payload (v1)
+
+```jsonc
+{
+  "reason": "CRASH_NATIVE", // name of ApplicationExitInfo reason constant
+  "reason_code": 5,
+  "description": "…", "timestamp_ms": 1794477600000, "pid": 1234, "process_name": "com.example.app",
+  "importance": 100, "pss_kb": 1, "rss_kb": 1, "status": 11,
+  "matched_uncaught_event_id": "uuid-or-null", // set when the module proved it is the crash its uncaught handler captured
+  "matched_event_id": "uuid-or-null",          // set when another shipped event (e.g. the tombstone) already represents this exit
+  "trace_text": "optional ANR/text trace ≤ 256 KiB"
+}
+```
+A native tombstone (API 31+) travels as a separate `android_tombstone_pb` report (`payload_b64`, the raw protobuf from
+`getTraceInputStream()`); its companion exit-info record then carries `matched_event_id` = the tombstone event's id.
+The server classifies exit records: `CRASH`/`CRASH_NATIVE` → crash, `ANR` → anr, everything else and every matched record →
+observation (timeline only, never a second occurrence).
+
+## 6. `span` (kind `span`)
+
+```jsonc
+"span": { "kind": "server", // server | client | internal | producer | consumer
+          "start": "2026-11-12T10:00:00.000Z", "status": "error", // ok | error | unset
+          "links": [ { "trace_id": "…", "span_id": "…" } ] }
+```
+`duration_ms`, `trace_id`, `span_id`, `parent_span_id` live on the event.
+
+## 7. Response
+
+HTTP 200 for every syntactically valid batch, even if individual events are rejected:
+
+```jsonc
+{
+  "schema_version": 1,
+  "batch_id": "…",
+  "results": [
+    { "event_id": "…", "status": "accepted" },
+    { "event_id": "…", "status": "duplicate" },
+    { "event_id": "…", "status": "rejected", "reason": "invalid_schema", "detail": "exception.values: empty" },
+    { "event_id": "…", "status": "retryable", "reason": "quota" }
+  ]
+}
+```
+
+| status | SDK action |
+|---|---|
+| `accepted` | durable (committed). Delete from spool. |
+| `duplicate` | already durable. Delete from spool. |
+| `rejected` | terminal. Delete from spool, count in health as `rejected:<reason>`. |
+| `retryable` | keep, retry later with the **same** `event_id`. |
+
+Results are positional-safe **and** keyed by `event_id`. Events whose `event_id` is unparsable are reported with
+`"event_id": null, "index": <n>`.
+
+Reject reasons: `invalid_schema`, `too_large`, `unsupported_kind`, `subject_deleted`, `too_old`, `duplicate_in_batch`.
+Retryable reasons: `quota`, `backpressure`.
+
+| HTTP | Meaning | SDK action |
+|---|---|---|
+| 200 | per-event results | as above |
+| 400 | envelope unparsable / wrong `schema_version` | terminal for the batch; drop + health counter |
+| 401 / 403 | credential invalid / revoked | open circuit breaker (exponential, max 1 h); keep spool within TTL |
+| 413 | request too large | halve the batch; a single event that still gets 413 is dropped (`too_large`) |
+| 429 / 503 | throttled / unavailable | retry with backoff + full jitter; honor `Retry-After` |
+| network error / timeout | unknown | retry with the same event ids |
+
+The ACK is sent only **after** the Postgres transaction (event + dedup + job) commits.
+
+## 8. Server-side dedup contract
+
+Dedup key is `(project, event_id)`, retained ≥ 8 days (max client retry TTL is 7 days).
+Events with `occurred_at` older than 8 days are rejected with `too_old`.
+
+## 9. SDK delivery defaults
+
+| Setting | Default |
+|---|---|
+| flush | 5 s or 50 events, 256 KiB batch target |
+| normal event TTL | 72 h |
+| error/crash TTL | 7 d |
+| spool cap | 10 MiB (RN SQLite), IndexedDB best-effort (web) |
+| retry | exponential backoff, full jitter, base 1 s, cap 5 min |
+| drop priority | debug/network first → normal domain → errors last (reserved share for crashes) |
+| breadcrumb ring | 100 events |
+
+SDK must never instrument its own ingest requests. Data is scrubbed **before** it is written to the local spool.
+
+## 10. Scrubbing (applies in SDK before spool, and again in server before durable write)
+
+* Sensitive keys → value replaced by `"[redacted]"`. A key is sensitive when, case-insensitively,
+  * it **contains** one of `password|passwd|secret|token|authorization|cookie|api_key|apikey|sessionid|session_id|creditcard|credit_card|cardnumber|card_number`, or
+  * one of its **word segments** equals `pin|otp|cvv|cvc|ssn|tckn|iban|card`. Segments are produced by splitting on
+    non-alphanumerics and camelCase boundaries (`userPin` → `user`,`pin`; `OTPCode` → `otp`,`code`; `shipping` is one segment and is *not* sensitive).
+* String values, replaced in this order:
+  1. JWT-like `eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}` → `[jwt]`
+  2. `(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}` → `Bearer [redacted]`
+  3. e-mail `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` → `[email]`
+  4. embedded URLs `https?://[^\s"'<>)]+` → normalized URL (see below)
+  5. card-like `\b(?:\d[ -]?){12,18}\d\b` whose digits pass Luhn → `[card]`
+  6. TR phone `(?:\+90|0090|\b0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b` → `[phone]`
+  7. TR identity number `\b[1-9]\d{10}\b` passing the TCKN checksum → `[tckn]`
+* Rules 5–7 (the digit rules) never apply to a match that overlaps a UUID-shaped token
+  (`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`): debug ids and event ids are identifiers.
+* URL normalization: query string and fragment removed; path segments that are all digits, a UUID, ≥ 16 hex chars,
+  or contain `@` → `:id`. Userinfo (`user:pass@`) removed.
+* Where it applies:
+  * `attributes` (recursive): sensitive keys + all string-value rules; a string that is entirely a path (`/a/b?c`) is also URL-normalized;
+  * exception `message`: string-value rules;
+  * `stack.raw`, `component_stack`: rules 1–3 and 5–7 only (URLs there are code locations);
+  * frame `file`: query string and fragment removed, nothing else (hashed chunk names must survive for artifact matching);
+  * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves.
+* Identifier fields (`event_id`, `trace_id`, `subject_id`, …) are validated, never pattern-scrubbed.

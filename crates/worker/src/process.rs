@@ -1,0 +1,222 @@
+//! Job handlers. Each returns `Ok(true)` when effects + completion committed, `Ok(false)` when
+//! the lease was lost (everything rolled back), `Err` for a retryable failure.
+
+use anyhow::{Context, anyhow};
+use argus_domain::artifact::ArtifactKind;
+use argus_domain::derived::Derived;
+use argus_domain::fingerprint::{self, Hints};
+use argus_domain::wire::Event;
+use argus_storage_postgres::artifacts::{self, Lookup};
+use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
+use argus_storage_postgres::jobs::{self, Job};
+use argus_storage_postgres::{Tx, maintenance};
+use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use std::collections::HashMap;
+use uuid::Uuid;
+
+use crate::Worker;
+
+const TIMELINE_PROCESSOR: &str = "timeline";
+
+pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    match job.kind.as_str() {
+        jobs::KIND_PROCESS_EVENT => process_event(worker, job).await,
+        jobs::KIND_DELETE_SUBJECT => delete_subject(worker, job).await,
+        jobs::KIND_DELIVER_ALERT => crate::alert::deliver(worker, job).await,
+        other => Err(anyhow!("unknown job kind {other:?}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct ProcessEvent {
+    event_id: Uuid,
+    received_at: DateTime<Utc>,
+    kind: String,
+}
+
+/// Commits the job's effects together with its completion, or rolls everything back.
+pub(crate) async fn finish(mut tx: Tx, worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let p: ProcessEvent = serde_json::from_value(job.payload.clone()).context("process_event payload")?;
+    let project_id = job.project_id.ok_or_else(|| anyhow!("process_event job without project"))?;
+    let tenant_id = job.tenant_id;
+    let error_like = p.kind == "error" || p.kind == "crash";
+
+    // ---- phase 1: read + symbolicate, no locks held ------------------------------------------
+    let mut computed: Option<(Derived, Event)> = None;
+    if error_like {
+        let mut tx = worker.db.tenant_tx(tenant_id).await?;
+        let row = errors::load_error_event(&mut tx, project_id, p.event_id).await?;
+        tx.commit().await?;
+        if let Some(row) = row {
+            let event = Event::deserialize(&row.payload).context("stored payload no longer matches the wire schema")?;
+            let normalized = argus_symbolication::normalize(&event);
+            let requests = argus_symbolication::plan(&event, &normalized);
+            let resolved = resolve(worker, tenant_id, project_id, &requests).await?;
+            let derived = symbolicate_blocking(worker, event.clone(), normalized, resolved, row.derived_version + 1).await?;
+            computed = Some((derived, event));
+        }
+    }
+
+    // ---- phase 2: one transaction for all effects + job completion ---------------------------
+    let mut tx = worker.db.tenant_tx(tenant_id).await?;
+    let mut crashed_override = None;
+    if let Some((mut derived, event)) = computed {
+        // Re-read under a row lock: the version may have advanced while we were symbolicating.
+        if let Some(row) = errors::load_error_event(&mut tx, project_id, p.event_id).await? {
+            derived.derived_version = row.derived_version + 1;
+            errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
+            crashed_override = Some(group(&mut tx, tenant_id, project_id, &row, &event, &derived).await?);
+        }
+    }
+    if let Some(mut row) = errors::load_timeline_row(&mut tx, project_id, p.event_id, p.received_at).await? {
+        if let Some(crashed) = crashed_override {
+            row.fatal = crashed;
+        }
+        rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await?;
+    }
+    finish(tx, worker, job).await
+}
+
+/// Session/release rollups, applied exactly once per event however often the job runs.
+async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>, row: &TimelineRow) -> anyhow::Result<()> {
+    if !errors::ledger_mark(tx, tenant_id, project_id, event_id, TIMELINE_PROCESSOR, 1).await? {
+        return Ok(());
+    }
+    if let Some(release) = &row.release {
+        errors::touch_release(tx, tenant_id, project_id, release, received_at).await?;
+    }
+    if let Some(session_id) = row.session_id {
+        errors::rollup_session(tx, tenant_id, project_id, session_id, row, received_at).await?;
+    }
+    Ok(())
+}
+
+/// Fingerprints and assigns the issue. Returns whether the event counts as a session crash.
+async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventRow, event: &Event, derived: &Derived) -> anyhow::Result<bool> {
+    let classification = derived.crash.as_ref().map(|c| c.classification.as_str());
+    let fatal = match classification {
+        Some("crash") => true,
+        // OS kills, exits already captured by our own handler, estimates: recorded on the
+        // timeline but neither an issue nor a crashed session.
+        Some("observation") => return Ok(false),
+        Some(_) => false,
+        None => row.kind == "crash" || event.exception.as_ref().and_then(|e| e.fatal).unwrap_or(false),
+    };
+    // Release must exist before the regression check compares release order.
+    if let Some(release) = &row.release {
+        errors::touch_release(tx, tenant_id, project_id, release, row.received_at).await?;
+    }
+    let route = event.attributes.as_ref().and_then(|a| a.get("route").or_else(|| a.get("procedure"))).and_then(|v| v.as_str());
+    let hints = Hints { error_code: event.error_code.as_deref(), name: event.name.as_deref(), route, platform: row.platform.as_deref() };
+    let (fp, provisional) = fingerprint::compute(derived, &hints);
+    let level =
+        if fatal { "fatal" } else { event.level.as_deref().filter(|l| matches!(*l, "debug" | "info" | "warning" | "error" | "fatal")).unwrap_or("error") };
+    let assignment = errors::assign_issue(tx, tenant_id, project_id, row, &IssueInput { fingerprint: &fp, provisional, level }).await?;
+    if assignment.created || assignment.regressed || assignment.moved_from.is_some() {
+        tracing::info!(issue = %assignment.issue_id, event = %row.event_id, created = assignment.created, regressed = assignment.regressed,
+                       moved_from = ?assignment.moved_from, provisional, "issue assignment");
+    }
+    // Alerts only for what a human should look at now: an issue seen for the first time, or a
+    // regression. An event moving to a new issue because its artifacts arrived is bookkeeping,
+    // not a second incident.
+    let trigger = if assignment.regressed {
+        Some("regression")
+    } else if assignment.created && assignment.moved_from.is_none() {
+        Some("new_issue")
+    } else {
+        None
+    };
+    if let Some(trigger) = trigger {
+        argus_storage_postgres::alerts::fan_out(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref()).await?;
+    }
+    Ok(fatal)
+}
+
+async fn symbolicate_blocking(
+    worker: &Worker,
+    event: Event,
+    n: Normalized,
+    resolved: HashMap<ArtifactRequest, Resolution>,
+    version: i32,
+) -> anyhow::Result<Derived> {
+    let config = worker.sym.clone();
+    // Parsing maps/dSYMs is CPU-bound and can take seconds: keep it off the async workers.
+    tokio::task::spawn_blocking(move || argus_symbolication::symbolicate(&event, n, &resolved, &config, version)).await.context("symbolication task panicked")
+}
+
+async fn to_resolution(worker: &Worker, tenant_id: Uuid, project_id: Uuid, lookup: Lookup) -> anyhow::Result<Resolution> {
+    Ok(match lookup {
+        Lookup::Found(a) => match worker.blobs.local_path(tenant_id, project_id, &a.sha256).await? {
+            Some(path) => Resolution::Found { path, sha256: a.sha256, bundle_path: None },
+            // Metadata says ready but the bytes are gone: never pretend, never guess.
+            None => Resolution::Invalid("artifact metadata exists but its blob is missing from the store".into()),
+        },
+        Lookup::Missing => Resolution::Missing,
+        Lookup::NotReady => Resolution::NotReady,
+        Lookup::Invalid(d) => Resolution::Invalid(d),
+    })
+}
+
+async fn resolve(worker: &Worker, tenant_id: Uuid, project_id: Uuid, requests: &[ArtifactRequest]) -> anyhow::Result<HashMap<ArtifactRequest, Resolution>> {
+    let mut out = HashMap::with_capacity(requests.len());
+    if requests.is_empty() {
+        return Ok(out);
+    }
+    let mut tx = worker.db.tenant_tx(tenant_id).await?;
+    for req in requests {
+        let resolution = match req {
+            ArtifactRequest::JsMap { artifact_set_id, file, debug_id } => {
+                let candidates = argus_symbolication::js_file_candidates(file);
+                let lookup = artifacts::lookup_js_map(&mut tx, project_id, artifact_set_id, &candidates, debug_id.as_deref()).await?;
+                let mut res = to_resolution(worker, tenant_id, project_id, lookup).await?;
+                if let Resolution::Found { bundle_path, .. } = &mut res {
+                    // Optional companion bundle: lets regular source maps name enclosing functions.
+                    for c in &candidates {
+                        if let Lookup::Found(b) = artifacts::lookup_js_bundle(&mut tx, project_id, artifact_set_id, c).await? {
+                            *bundle_path = worker.blobs.local_path(tenant_id, project_id, &b.sha256).await?;
+                            break;
+                        }
+                    }
+                }
+                res
+            }
+            ArtifactRequest::Native { debug_id } => {
+                let lookup = artifacts::lookup_debug_id(&mut tx, project_id, debug_id).await?;
+                to_resolution(worker, tenant_id, project_id, lookup).await?
+            }
+            ArtifactRequest::Proguard { artifact_set_id } => {
+                let lookup = artifacts::lookup_kind_in_set(&mut tx, project_id, artifact_set_id, ArtifactKind::Proguard).await?;
+                to_resolution(worker, tenant_id, project_id, lookup).await?
+            }
+        };
+        out.insert(req.clone(), resolution);
+    }
+    tx.commit().await?;
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct DeleteSubject {
+    request_id: Uuid,
+    subject_id: String,
+}
+
+async fn delete_subject(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let p: DeleteSubject = serde_json::from_value(job.payload.clone()).context("delete_subject payload")?;
+    let project_id = job.project_id.ok_or_else(|| anyhow!("delete_subject job without project"))?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let detail = maintenance::delete_subject(&mut tx, project_id, p.request_id, &p.subject_id).await?;
+    tracing::info!(request = %p.request_id, %detail, "subject deletion completed");
+    finish(tx, worker, job).await
+}

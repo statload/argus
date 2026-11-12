@@ -1,0 +1,197 @@
+//! Retention, partition management and subject deletion.
+
+use chrono::{DateTime, Duration, Utc};
+use serde_json::json;
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{Db, Result, Tx};
+
+#[derive(Debug, Clone, Copy)]
+pub struct Retention {
+    pub timeline_days: i64,
+    pub error_days: i64,
+    pub aggregate_days: i64,
+    pub tombstone_days: i64,
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        // RFC §14 starting points. Tombstones outlive the dedup/retry window so a late offline
+        // upload cannot re-create a deleted subject.
+        Retention { timeline_days: 14, error_days: 30, aggregate_days: 90, tombstone_days: 30 }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct CleanupReport {
+    pub dropped_partitions: Vec<String>,
+    pub dedup_rows: u64,
+    pub error_events: u64,
+    pub sessions: u64,
+    pub ledger_rows: u64,
+}
+
+impl Db {
+    pub async fn ensure_event_partitions(&self) -> Result<i32> {
+        let r = sqlx::query("SELECT argus_ensure_event_partitions(4) AS n").fetch_one(self.pool()).await?;
+        Ok(r.get("n"))
+    }
+
+    /// Global (cross-tenant) part of retention: whole-partition drops and control tables.
+    pub async fn retention_global(&self, retention: Retention, now: DateTime<Utc>) -> Result<Vec<String>> {
+        let cutoff = now - Duration::days(retention.timeline_days);
+        let r = sqlx::query("SELECT argus_drop_event_partitions($1) AS dropped").bind(cutoff).fetch_one(self.pool()).await?;
+        sqlx::query("DELETE FROM user_sessions WHERE expires_at < now()").execute(self.pool()).await?;
+        sqlx::query("DELETE FROM jobs WHERE state = 'dead' AND created_at < now() - interval '30 days'").execute(self.pool()).await?;
+        Ok(r.get("dropped"))
+    }
+
+    /// Tenant-scoped retention in bounded batches (keeps vacuum and lock pressure small).
+    pub async fn retention_tenant(&self, tenant_id: Uuid, retention: Retention, now: DateTime<Utc>) -> Result<CleanupReport> {
+        let mut report = CleanupReport::default();
+        const BATCH: i64 = 5000;
+        loop {
+            let mut tx = self.tenant_tx(tenant_id).await?;
+            let n = sqlx::query("DELETE FROM event_dedup WHERE ctid IN (SELECT ctid FROM event_dedup WHERE expires_at < $1 LIMIT $2)")
+                .bind(now)
+                .bind(BATCH)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            tx.commit().await?;
+            report.dedup_rows += n;
+            if n < BATCH as u64 {
+                break;
+            }
+        }
+        let error_cutoff = now - Duration::days(retention.error_days);
+        loop {
+            let mut tx = self.tenant_tx(tenant_id).await?;
+            let n = sqlx::query("DELETE FROM error_events WHERE ctid IN (SELECT ctid FROM error_events WHERE received_at < $1 LIMIT $2)")
+                .bind(error_cutoff)
+                .bind(BATCH)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            sqlx::query("DELETE FROM issue_occurrences WHERE ctid IN (SELECT ctid FROM issue_occurrences WHERE received_at < $1 LIMIT $2)")
+                .bind(error_cutoff)
+                .bind(BATCH)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            report.error_events += n;
+            if n < BATCH as u64 {
+                break;
+            }
+        }
+        let mut tx = self.tenant_tx(tenant_id).await?;
+        // The ledger must outlive every retry/replay path of the events it guards.
+        report.ledger_rows = sqlx::query("DELETE FROM processing_ledger WHERE completed_at < $1")
+            .bind(error_cutoff - Duration::days(1))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        report.sessions = sqlx::query("DELETE FROM sessions WHERE last_seen_at < $1")
+            .bind(now - Duration::days(retention.aggregate_days))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        sqlx::query("DELETE FROM subject_tombstones WHERE expires_at < $1").bind(now).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(report)
+    }
+}
+
+/// Registers a deletion request + tombstone. The heavy delete runs in the worker.
+pub async fn request_subject_deletion(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    subject_id: &str,
+    requested_by: &str,
+    tombstone_days: i64,
+) -> Result<Uuid> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO subject_tombstones (tenant_id, project_id, subject_id, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(days => $4))
+         ON CONFLICT (project_id, subject_id) DO UPDATE SET expires_at = EXCLUDED.expires_at",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(subject_id)
+    .bind(tombstone_days as i32)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("INSERT INTO deletion_requests (id, tenant_id, project_id, subject_id, requested_by) VALUES ($1, $2, $3, $4, $5)")
+        .bind(id)
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(requested_by)
+        .execute(&mut **tx)
+        .await?;
+    Ok(id)
+}
+
+/// Deletes everything attributable to a subject: its events, the full timeline of its sessions
+/// (events in those sessions without a subject id are still that person's activity), error
+/// projections and occurrences. Issue counters are reconciled from the ledger afterwards.
+pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, subject_id: &str) -> Result<serde_json::Value> {
+    let sessions: Vec<Uuid> = sqlx::query("SELECT session_id FROM sessions WHERE project_id = $1 AND subject_id = $2")
+        .bind(project_id)
+        .bind(subject_id)
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(|r| r.get("session_id"))
+        .collect();
+
+    let events = sqlx::query("DELETE FROM events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(&sessions)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    let affected: Vec<Uuid> =
+        sqlx::query("DELETE FROM issue_occurrences WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) RETURNING issue_id")
+            .bind(project_id)
+            .bind(subject_id)
+            .bind(&sessions)
+            .fetch_all(&mut **tx)
+            .await?
+            .iter()
+            .map(|r| r.get("issue_id"))
+            .collect();
+    let errors = sqlx::query("DELETE FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(&sessions)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM sessions WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(&sessions)
+        .execute(&mut **tx)
+        .await?;
+    if !affected.is_empty() {
+        sqlx::query(
+            "UPDATE issues i SET occurrence_count = (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
+             WHERE i.id = ANY($1)",
+        )
+        .bind(&affected)
+        .execute(&mut **tx)
+        .await?;
+    }
+    let detail = json!({ "events": events, "error_events": errors, "sessions": sessions.len(), "issues_touched": affected.len() });
+    sqlx::query("UPDATE deletion_requests SET state = 'completed', completed_at = now(), detail = $2 WHERE id = $1")
+        .bind(request_id)
+        .bind(&detail)
+        .execute(&mut **tx)
+        .await?;
+    Ok(detail)
+}

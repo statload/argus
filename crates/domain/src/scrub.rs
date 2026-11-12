@@ -1,0 +1,426 @@
+//! PII scrubbing, wire-v1 §10. Runs in the server before anything is written durably.
+//! The SDKs implement the same rules before spooling; this is the second line of defence.
+
+use regex::{Captures, Regex};
+use serde_json::{Map, Value};
+use std::borrow::Cow;
+use std::sync::LazyLock;
+
+use crate::limits;
+
+pub const REDACTED: &str = "[redacted]";
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ScrubStats {
+    pub redactions: u32,
+    pub truncations: u32,
+}
+
+const SUBSTRING_KEYS: &[&str] = &[
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "api_key",
+    "apikey",
+    "sessionid",
+    "session_id",
+    "creditcard",
+    "credit_card",
+    "cardnumber",
+    "card_number",
+];
+const WORD_KEYS: &[&str] = &["pin", "otp", "cvv", "cvc", "ssn", "tckn", "iban", "card"];
+
+pub fn is_sensitive_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    if SUBSTRING_KEYS.iter().any(|k| lower.contains(k)) {
+        return true;
+    }
+    key_segments(key).any(|seg| WORD_KEYS.iter().any(|w| seg.eq_ignore_ascii_case(w)))
+}
+
+/// Splits on non-alphanumerics and camelCase boundaries (`userPin`, `OTPCode`).
+fn key_segments(key: &str) -> impl Iterator<Item = &str> {
+    let chars: Vec<(usize, char)> = key.char_indices().collect();
+    let mut bounds = vec![0usize];
+    for i in 1..chars.len() {
+        let (idx, cur) = chars[i];
+        let prev = chars[i - 1].1;
+        let next = chars.get(i + 1).map(|c| c.1);
+        let lower_to_upper = (prev.is_lowercase() || prev.is_ascii_digit()) && cur.is_uppercase();
+        let acronym_end = prev.is_uppercase() && cur.is_uppercase() && next.is_some_and(|n| n.is_lowercase());
+        if lower_to_upper || acronym_end {
+            bounds.push(idx);
+        }
+    }
+    bounds.push(key.len());
+    let pieces: Vec<&str> = bounds.windows(2).map(|w| &key[w[0]..w[1]]).collect();
+    pieces.into_iter().flat_map(|p| p.split(|c: char| !c.is_alphanumeric())).filter(|s| !s.is_empty())
+}
+
+static RE_JWT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}").unwrap());
+static RE_BEARER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}").unwrap());
+static RE_EMAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").unwrap());
+static RE_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?://[^\s"'<>)]+"#).unwrap());
+static RE_CARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:\d[ -]?){12,18}\d\b").unwrap());
+static RE_PHONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\+90|0090|\b0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b").unwrap());
+static RE_TCKN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[1-9]\d{10}\b").unwrap());
+static RE_UUID_ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}").unwrap());
+static RE_UUID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").unwrap());
+
+fn luhn_ok(digits: &[u8]) -> bool {
+    let mut sum = 0u32;
+    for (i, d) in digits.iter().rev().enumerate() {
+        let mut v = u32::from(*d);
+        if i % 2 == 1 {
+            v *= 2;
+            if v > 9 {
+                v -= 9;
+            }
+        }
+        sum += v;
+    }
+    sum.is_multiple_of(10)
+}
+
+fn tckn_ok(s: &str) -> bool {
+    let d: Vec<u32> = s.bytes().map(|b| u32::from(b - b'0')).collect();
+    if d.len() != 11 || d[0] == 0 {
+        return false;
+    }
+    let odd = d[0] + d[2] + d[4] + d[6] + d[8];
+    let even = d[1] + d[3] + d[5] + d[7];
+    let d10 = (odd * 7 + 100 - even) % 10; // +100 keeps the subtraction non-negative
+    let d11 = (d[..10].iter().sum::<u32>()) % 10;
+    d10 == d[9] && d11 == d[10]
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    /// All value rules including embedded URL normalization.
+    Full,
+    /// Rules 1-3 and 5-7: for code-location text (raw stacks, report payloads).
+    NoUrl,
+}
+
+/// Byte ranges of UUID-shaped tokens. The digit rules (card, phone, identity number) must not
+/// fire inside them: debug ids and event ids are identifiers, and mangling one silently breaks
+/// artifact matching.
+fn uuid_spans(s: &str) -> Vec<(usize, usize)> {
+    RE_UUID_ANY.find_iter(s).map(|m| (m.start(), m.end())).collect()
+}
+
+fn replace_digits(re: &Regex, input: String, n: &mut u32, f: impl Fn(&Captures) -> Option<String>) -> String {
+    if !re.is_match(&input) {
+        return input;
+    }
+    let spans = uuid_spans(&input);
+    re.replace_all(&input, |c: &Captures| {
+        let m = c.get(0).expect("group 0");
+        if spans.iter().any(|(a, b)| m.start() < *b && *a < m.end()) {
+            return c[0].to_string();
+        }
+        match f(c) {
+            Some(r) => {
+                *n += 1;
+                r
+            }
+            None => c[0].to_string(),
+        }
+    })
+    .into_owned()
+}
+
+fn replace(re: &Regex, input: Cow<'_, str>, n: &mut u32, f: impl Fn(&Captures) -> Option<String>) -> String {
+    if !re.is_match(&input) {
+        return input.into_owned();
+    }
+    re.replace_all(&input, |c: &Captures| match f(c) {
+        Some(r) => {
+            *n += 1;
+            r
+        }
+        None => c[0].to_string(),
+    })
+    .into_owned()
+}
+
+fn scrub_str(input: &str, mode: Mode, stats: &mut ScrubStats) -> String {
+    let n = &mut stats.redactions;
+    let mut s = replace(&RE_JWT, Cow::Borrowed(input), n, |_| Some("[jwt]".into()));
+    s = replace(&RE_BEARER, Cow::Owned(s), n, |_| Some("Bearer [redacted]".into()));
+    s = replace(&RE_EMAIL, Cow::Owned(s), n, |_| Some("[email]".into()));
+    if mode == Mode::Full && RE_URL.is_match(&s) {
+        // Not counted as a redaction unless something actually changed.
+        s = RE_URL
+            .replace_all(&s, |c: &Captures| {
+                let norm = normalize_url(&c[0]);
+                if norm != c[0] {
+                    *n += 1;
+                }
+                norm
+            })
+            .into_owned();
+    }
+    s = replace_digits(&RE_CARD, s, n, |c| {
+        let digits: Vec<u8> = c[0].bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect();
+        ((13..=19).contains(&digits.len()) && luhn_ok(&digits)).then(|| "[card]".into())
+    });
+    s = replace_digits(&RE_PHONE, s, n, |_| Some("[phone]".into()));
+    s = replace_digits(&RE_TCKN, s, n, |c| tckn_ok(&c[0]).then(|| "[tckn]".into()));
+    s
+}
+
+/// Full value scrubbing for free text (exception messages, attribute strings).
+pub fn scrub_text(input: &str, stats: &mut ScrubStats) -> String {
+    scrub_str(input, Mode::Full, stats)
+}
+
+/// Value scrubbing without URL normalization (raw stacks, component stacks, report leaves).
+pub fn scrub_code_text(input: &str, stats: &mut ScrubStats) -> String {
+    scrub_str(input, Mode::NoUrl, stats)
+}
+
+fn is_id_segment(seg: &str) -> bool {
+    if seg.is_empty() {
+        return false;
+    }
+    seg.bytes().all(|b| b.is_ascii_digit())
+        || RE_UUID.is_match(seg)
+        || (seg.len() >= 16 && seg.bytes().all(|b| b.is_ascii_hexdigit()))
+        || seg.contains('@')
+        || seg.contains("%40")
+}
+
+fn normalize_path(path: &str) -> String {
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    path.split('/').map(|seg| if is_id_segment(seg) { ":id" } else { seg }).collect::<Vec<_>>().join("/")
+}
+
+/// `scheme://[userinfo@]host[:port]/path?query#frag` → without userinfo/query/fragment and with
+/// id-like path segments replaced by `:id`.
+pub fn normalize_url(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return normalize_path(url);
+    };
+    let (authority, path) = match rest.find(['/', '?', '#']) {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    format!("{scheme}://{host}{}", normalize_path(path))
+}
+
+/// Frame `file`: only query string and fragment are removed so hashed chunk names survive.
+pub fn strip_query(file: &str) -> &str {
+    file.split(['?', '#']).next().unwrap_or(file)
+}
+
+fn truncate_utf8(s: &mut String, max: usize) -> bool {
+    if s.len() <= max {
+        return false;
+    }
+    let mut end = max;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+    true
+}
+
+/// Bounded copy of a string field; returns true when it was cut.
+pub fn bound_string(s: &mut String, max: usize, stats: &mut ScrubStats) {
+    if truncate_utf8(s, max) {
+        stats.truncations += 1;
+    }
+}
+
+fn looks_like_path(s: &str) -> bool {
+    s.starts_with('/') && !s.contains(char::is_whitespace)
+}
+
+/// Recursive attribute scrubbing with structural bounds.
+pub fn scrub_attributes(map: &mut Map<String, Value>, stats: &mut ScrubStats) {
+    scrub_map(map, Mode::Full, 2, stats);
+}
+
+/// Report payloads: sensitive keys + code-text rules, same structural depth cap as the request.
+pub fn scrub_report_payload(value: &mut Value, stats: &mut ScrubStats) {
+    scrub_value(value, Mode::NoUrl, 1, stats, false);
+}
+
+fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, stats: &mut ScrubStats) {
+    let bounded = mode == Mode::Full;
+    if bounded && map.len() > limits::MAX_ATTR_KEYS {
+        let drop: Vec<String> = map.keys().skip(limits::MAX_ATTR_KEYS).cloned().collect();
+        for k in drop {
+            map.remove(&k);
+        }
+        stats.truncations += 1;
+    }
+    if bounded {
+        let long: Vec<String> = map.keys().filter(|k| k.len() > limits::MAX_ATTR_KEY_LEN).cloned().collect();
+        for k in long {
+            map.remove(&k);
+            stats.truncations += 1;
+        }
+    }
+    for (key, value) in map.iter_mut() {
+        if is_sensitive_key(key) {
+            if !value.is_null() {
+                *value = Value::String(REDACTED.into());
+                stats.redactions += 1;
+            }
+            continue;
+        }
+        scrub_value(value, mode, depth, stats, bounded);
+    }
+}
+
+fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubStats, bounded: bool) {
+    match value {
+        Value::String(s) => {
+            let mut out = if mode == Mode::Full && looks_like_path(s) {
+                let norm = normalize_path(s);
+                if norm != *s {
+                    stats.redactions += 1;
+                }
+                scrub_str(&norm, mode, stats)
+            } else {
+                scrub_str(s, mode, stats)
+            };
+            if bounded {
+                bound_string(&mut out, limits::MAX_ATTR_STRING_BYTES, stats);
+            }
+            *s = out;
+        }
+        Value::Array(items) => {
+            if bounded && depth >= limits::MAX_ATTR_DEPTH {
+                *value = Value::String("[truncated]".into());
+                stats.truncations += 1;
+                return;
+            }
+            if bounded && items.len() > limits::MAX_ATTR_ARRAY_LEN {
+                items.truncate(limits::MAX_ATTR_ARRAY_LEN);
+                stats.truncations += 1;
+            }
+            for item in items {
+                scrub_value(item, mode, depth + 1, stats, bounded);
+            }
+        }
+        Value::Object(map) => {
+            if bounded && depth >= limits::MAX_ATTR_DEPTH {
+                *value = Value::String("[truncated]".into());
+                stats.truncations += 1;
+                return;
+            }
+            scrub_map(map, mode, depth + 1, stats);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn text(s: &str) -> String {
+        scrub_text(s, &mut ScrubStats::default())
+    }
+
+    #[test]
+    fn sensitive_keys() {
+        for k in [
+            "password",
+            "userPassword",
+            "auth_token",
+            "Authorization",
+            "apiKey",
+            "API_KEY",
+            "pin",
+            "userPin",
+            "OTPCode",
+            "otp_code",
+            "card",
+            "cardNumber",
+            "iban",
+            "session_id",
+            "set-cookie",
+        ] {
+            assert!(is_sensitive_key(k), "{k} should be sensitive");
+        }
+        for k in ["shipping", "ping", "opinion", "hotpath", "session_count", "cardinality", "pinned", "duration_ms", "error_code", "route"] {
+            assert!(!is_sensitive_key(k), "{k} should not be sensitive");
+        }
+    }
+
+    #[test]
+    fn value_patterns() {
+        assert_eq!(text("mail ali.veli+x@example.com.tr now"), "mail [email] now");
+        assert_eq!(text("got eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefghijk"), "got [jwt]");
+        assert_eq!(text("Authorization: Bearer abcdef123456.xyz"), "Authorization: Bearer [redacted]");
+        assert_eq!(text("card 4111 1111 1111 1111 declined"), "card [card] declined");
+        assert_eq!(text("order 4111111111111112 ok"), "order 4111111111111112 ok"); // fails Luhn
+        assert_eq!(text("ara +90 532 123 45 67"), "ara [phone]");
+        assert_eq!(text("tel 05321234567."), "tel [phone].");
+        assert_eq!(text("kimlik 10000000146"), "kimlik [tckn]");
+        assert_eq!(text("id 12345678901"), "id 12345678901"); // bad checksum
+    }
+
+    #[test]
+    fn identifiers_survive() {
+        let uuid = "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f";
+        assert_eq!(text(uuid), uuid);
+        // All-digit UUIDs look like card/phone numbers to the digit rules; they must survive.
+        for id in ["11111111-2222-3333-4444-555555555555", "40000000-0000-4111-8111-111111111111", "00000000-0000-0000-0000-053212345670"] {
+            assert_eq!(text(id), id);
+            assert_eq!(scrub_code_text(&format!("uuid {id} end"), &mut ScrubStats::default()), format!("uuid {id} end"));
+        }
+        let trace = "4bf92f3577b34da6a3ce929d0e0e4736";
+        assert_eq!(text(trace), trace);
+    }
+
+    #[test]
+    fn urls() {
+        assert_eq!(
+            normalize_url("https://user:pw@api.example.com:8443/users/123/offers/0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f?token=abc#x"),
+            "https://api.example.com:8443/users/:id/offers/:id"
+        );
+        assert_eq!(normalize_url("https://x.io/u/a%40b.com/p"), "https://x.io/u/:id/p");
+        assert_eq!(text("GET https://api.example.com/v1/users/42?email=a@b.co failed"), "GET https://api.example.com/v1/users/:id failed");
+        assert_eq!(strip_query("https://a/_next/static/0123456789abcdef0123/x.js?v=1#h"), "https://a/_next/static/0123456789abcdef0123/x.js");
+    }
+
+    #[test]
+    fn nested_attributes() {
+        let mut v = json!({
+            "user": {"email": "a@b.co", "profile": {"password": "hunter2", "note": "tckn 10000000146"}},
+            "path": "/offers/987654/edit?x=1",
+            "list": ["ok", "Bearer abcdefghijkl"],
+            "count": 3,
+            "deep": {"a": {"b": {"c": {"d": {"e": {"f": 1}}}}}}
+        });
+        let mut stats = ScrubStats::default();
+        scrub_attributes(v.as_object_mut().unwrap(), &mut stats);
+        assert_eq!(v["user"]["email"], "[email]");
+        assert_eq!(v["user"]["profile"]["password"], REDACTED);
+        assert_eq!(v["user"]["profile"]["note"], "tckn [tckn]");
+        assert_eq!(v["path"], "/offers/:id/edit");
+        assert_eq!(v["list"][1], "Bearer [redacted]");
+        assert_eq!(v["count"], 3);
+        assert_eq!(v["deep"]["a"]["b"]["c"]["d"], "[truncated]");
+        assert!(stats.redactions >= 5);
+    }
+
+    #[test]
+    fn code_text_keeps_urls() {
+        let raw = "at f (https://app.example/_next/static/chunks/a.js?v=1:1:200)\n mail a@b.co";
+        let out = scrub_code_text(raw, &mut ScrubStats::default());
+        assert!(out.contains("a.js?v=1:1:200"));
+        assert!(out.contains("[email]"));
+    }
+}

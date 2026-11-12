@@ -1,0 +1,527 @@
+// Types of the Argus query API, hand-written from the server sources:
+//   crates/server/src/query.rs            (routes, envelope, coverage/warnings)
+//   crates/server/src/session.rs          (auth)
+//   crates/storage-postgres/src/query.rs  (row shapes built in SQL)
+//   crates/domain/src/derived.rs          (symbolicated model)
+//   docs/protocol/wire-v1.md              (raw event payload)
+//
+// Every string that originates in an application (messages, attributes, stacks, names) is
+// untrusted. These types never promise more than the server does: fields that SQL can leave
+// NULL are nullable here, and fields removed by `jsonb_strip_nulls` are optional.
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+export interface Envelope<T, C = Record<string, Json>> {
+  schema_version: number;
+  data: T;
+  evidence_refs: string[];
+  coverage: C;
+  truncated: boolean;
+  next_cursor: string | null;
+  warnings: string[];
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; detail?: Json };
+}
+
+// ---- auth -------------------------------------------------------------------------------
+
+export interface Project {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface LoginResponse {
+  email: string;
+  csrf_token: string;
+}
+
+export type Me =
+  | { kind: 'user'; email: string; csrf_token: string; projects: Project[] }
+  | { kind: 'key'; key_kind: string; projects: Project[] };
+
+// ---- shared enums -----------------------------------------------------------------------
+
+export type IssueState = 'new' | 'acknowledged' | 'resolved' | 'regressed';
+export type Platform = 'ios' | 'android' | 'web' | 'node';
+export type Level = 'debug' | 'info' | 'warning' | 'error' | 'fatal';
+export type EventKind = 'error' | 'crash' | 'domain' | 'network' | 'navigation' | 'lifecycle' | 'session' | 'span' | 'health';
+export type Outcome = 'ok' | 'error' | 'cancelled' | 'timeout';
+
+export type SymbolicationStatus =
+  | 'pending'
+  | 'not_applicable'
+  | 'symbolicated'
+  | 'partial'
+  | 'missing_artifact'
+  | 'invalid_artifact'
+  | 'unsupported'
+  | 'premapped'
+  | 'failed';
+
+export type FrameStatus = 'symbolicated' | 'missing_artifact' | 'invalid_artifact' | 'unmapped' | 'not_applicable';
+
+// ---- issues -----------------------------------------------------------------------------
+
+export interface Issue {
+  id: string;
+  short_id: number;
+  title: string;
+  culprit: string | null;
+  error_type: string | null;
+  level: string | null;
+  platform: string | null;
+  state: IssueState;
+  provisional: boolean;
+  occurrence_count: number;
+  first_seen_at: string;
+  last_seen_at: string;
+  first_occurred_at: string | null;
+  last_occurred_at: string | null;
+  first_release: string | null;
+  last_release: string | null;
+  resolved_at: string | null;
+  resolved_in_release: string | null;
+  merged_into: string | null;
+  sessions_affected: number;
+  subjects_affected: number;
+}
+
+export interface IssueFingerprint {
+  fingerprint: string;
+  grouping_version: number;
+  provisional: boolean;
+  /** Human readable grouping inputs, e.g. `type:TypeError`, `frame:submitOffer@OfferForm.tsx`. */
+  components: string[] | null;
+}
+
+export interface IssueReleaseCount {
+  release: string | null;
+  count: number;
+  first: string;
+  last: string;
+}
+
+export interface IssueDetail extends Issue {
+  fingerprints: IssueFingerprint[];
+  releases: IssueReleaseCount[];
+  environments: string[];
+  sample_event_ids: string[];
+  symbolication: Partial<Record<SymbolicationStatus, number>>;
+}
+
+export interface IssueOccurrence {
+  event_id: string;
+  occurred_at: string;
+  received_at: string;
+  release: string | null;
+  environment: string | null;
+  session_id: string | null;
+  subject_id: string | null;
+  symbolication_status: SymbolicationStatus | null;
+  title: string;
+}
+
+export interface IssuePatchResult {
+  id: string;
+  state: IssueState;
+  previous_state: IssueState;
+}
+
+export interface IssueListParams {
+  state?: IssueState;
+  release?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+// ---- raw wire event (docs/protocol/wire-v1.md) --------------------------------------------
+
+export interface RawFrame {
+  function?: string;
+  module?: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  debug_id?: string;
+  in_app?: boolean;
+  instruction_addr?: string;
+  image_addr?: string;
+  image_uuid?: string;
+  symbol_addr?: string;
+  package?: string;
+}
+
+export interface RawExceptionValue {
+  type?: string;
+  message?: string;
+  stack?: { format?: string; premapped?: boolean; frames?: RawFrame[]; raw?: string };
+}
+
+export interface RawException {
+  handled?: boolean;
+  fatal?: boolean;
+  mechanism?: string;
+  capture_id?: string;
+  values?: RawExceptionValue[];
+  component_stack?: string;
+  debug_images?: Array<{ type?: string; uuid?: string; build_id?: string; arch?: string; image_addr?: string; image_size?: number; name?: string }>;
+}
+
+export interface CrashContext {
+  context_revision?: number;
+  context_persisted_at?: string;
+  identity_epoch?: number;
+  collector_report_id?: string;
+  installation_id?: string;
+  uncertain?: boolean;
+}
+
+export interface DeviceInfo {
+  os?: string;
+  os_version?: string;
+  model?: string;
+  arch?: string;
+  api_level?: number;
+}
+
+export interface AppInfo {
+  version?: string;
+  build?: string;
+  runtime_version?: string;
+  update_id?: string;
+  is_embedded?: boolean;
+}
+
+export interface SpanInfo {
+  kind?: 'server' | 'client' | 'internal' | 'producer' | 'consumer' | string;
+  start?: string;
+  status?: 'ok' | 'error' | 'unset' | string;
+  links?: Array<{ trace_id: string; span_id: string }>;
+}
+
+/** The stored payload. Unknown fields are possible (forward compatibility), all fields optional. */
+export interface RawEvent {
+  event_id?: string;
+  kind?: string;
+  name?: string;
+  occurred_at?: string;
+  sequence?: number;
+  session_id?: string;
+  runtime_id?: string;
+  process_run_id?: string;
+  operation_id?: string;
+  subject_id?: string;
+  trace_id?: string;
+  span_id?: string;
+  parent_span_id?: string;
+  request_id?: string;
+  release?: string;
+  dist?: string;
+  environment?: string;
+  platform?: string;
+  artifact_set_id?: string;
+  level?: string;
+  duration_ms?: number;
+  outcome?: string;
+  error_code?: string;
+  device?: DeviceInfo;
+  app?: AppInfo;
+  attributes?: Record<string, Json>;
+  exception?: RawException;
+  report?: { format?: string; version?: string; payload?: Json; payload_b64?: string };
+  crash_context?: CrashContext;
+  span?: SpanInfo;
+}
+
+// ---- derived (crates/domain/src/derived.rs) ------------------------------------------------
+
+export interface SourceContext {
+  pre: string[];
+  line: string;
+  post: string[];
+}
+
+export interface DerivedFrame {
+  function?: string;
+  module?: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  in_app: boolean;
+  status: FrameStatus;
+  /** Synthesized from inlining information; shares `raw` with its parent frame. */
+  inlined?: boolean;
+  /** SHA-256 of the artifact that produced this frame. */
+  artifact?: string;
+  context?: SourceContext;
+  raw: RawFrame;
+}
+
+export interface DerivedException {
+  type?: string;
+  message?: string;
+  frames: DerivedFrame[];
+}
+
+export interface ArtifactRef {
+  kind: string;
+  /** `set:<artifact_set_id>:<file>` / `debug_id:<id>` / `proguard:<set>` */
+  request: string;
+  resolution: 'resolved' | 'missing' | 'not_ready' | 'invalid' | string;
+  sha256?: string;
+  detail?: string;
+}
+
+export interface CrashInfo {
+  signal?: string;
+  code?: string;
+  address?: string;
+  thread?: string;
+  /** `crash` when proven; `observation` for exit records that are not provably crashes. */
+  classification: 'crash' | 'observation' | string;
+  exit_reason?: string;
+}
+
+export interface Derived {
+  derived_version: number;
+  processor_version: number;
+  status: SymbolicationStatus;
+  detail?: string;
+  exceptions: DerivedException[];
+  artifacts: ArtifactRef[];
+  crash?: CrashInfo;
+  waiting_on: string[];
+}
+
+export interface EventDetail {
+  event_id: string;
+  kind: EventKind | string | null;
+  name: string | null;
+  received_at: string | null;
+  occurred_at: string | null;
+  session_id: string | null;
+  trace_id: string | null;
+  release: string | null;
+  environment: string | null;
+  platform: string | null;
+  artifact_set_id: string | null;
+  raw: RawEvent | null;
+  raw_state: 'stored' | 'timeline_expired';
+  derived: Derived | null;
+  derived_version: number | null;
+  symbolication_status: SymbolicationStatus;
+  issue_id: string | null;
+  fingerprint: string | null;
+  provisional: boolean | null;
+  processed: boolean;
+}
+
+export interface EventCoverage {
+  processed?: boolean;
+  symbolication_status?: SymbolicationStatus;
+  [key: string]: Json | undefined;
+}
+
+// ---- sessions & timeline ------------------------------------------------------------------
+
+export interface SessionSummary {
+  session_id: string;
+  started_at: string;
+  last_seen_at: string;
+  platform: string | null;
+  release: string | null;
+  environment: string | null;
+  /** Unverified client claim. */
+  subject_id: string | null;
+  event_count: number;
+  error_count: number;
+  crashed: boolean;
+  sdk_dropped: number;
+  max_sequence: number | null;
+}
+
+/** `TIMELINE_EVENT_JSON`: nulls are stripped, so everything but the id/kind/time is optional. */
+export interface TimelineEvent {
+  event_id: string;
+  kind: EventKind | string;
+  name?: string;
+  level?: string;
+  occurred_at: string;
+  received_at?: string;
+  sequence?: number;
+  runtime_id?: string;
+  operation_id?: string;
+  trace_id?: string;
+  span_id?: string;
+  parent_span_id?: string;
+  request_id?: string;
+  duration_ms?: number;
+  outcome?: Outcome | string;
+  error_code?: string;
+  release?: string;
+  platform?: string;
+  attributes?: Record<string, Json>;
+  span?: SpanInfo;
+  exception?: { type?: string; message?: string; handled?: boolean; mechanism?: string };
+  /** Present (possibly null) on trace and operation events only. */
+  session_id?: string | null;
+}
+
+export interface SessionTimeline {
+  session: SessionSummary | null;
+  events: TimelineEvent[];
+}
+
+export interface TimelineCoverage {
+  returned?: number;
+  events_received?: number;
+  sdk_reported_dropped?: number;
+  max_sequence?: number | null;
+  timeline_retention_days?: number;
+  /** `"missing"` when no summary row exists yet. */
+  session_summary?: string;
+  [key: string]: Json | undefined;
+}
+
+// ---- traces & operations ------------------------------------------------------------------
+
+export interface TraceSpan extends TimelineEvent {
+  missing_parent?: boolean;
+  events: TimelineEvent[];
+  children: TraceSpan[];
+}
+
+export interface TraceData {
+  spans: TraceSpan[];
+  unattached_events: TimelineEvent[];
+}
+
+export interface TraceCoverage {
+  events?: number;
+  spans?: number;
+  missing_parents?: number;
+  platforms?: string[];
+  [key: string]: Json | undefined;
+}
+
+export interface OperationData {
+  operation_id: string;
+  events: TimelineEvent[];
+}
+
+// ---- releases -----------------------------------------------------------------------------
+
+export interface Release {
+  release: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  sessions: number;
+  crashed_sessions: number;
+  error_occurrences: number;
+}
+
+export type CompareClass = 'new_in_target' | 'only_in_target' | 'only_in_base' | 'regressed' | 'in_both';
+
+export interface CompareSide {
+  release: string;
+  sessions: number;
+  crashed_sessions: number;
+  first_seen_at: string | null;
+}
+
+export interface CompareIssue {
+  issue_id: string;
+  short_id: number;
+  title: string;
+  culprit: string | null;
+  state: IssueState;
+  provisional: boolean;
+  base_count: number;
+  target_count: number;
+  base_sessions: number;
+  target_sessions: number;
+  classification: CompareClass;
+}
+
+export interface ReleaseComparison {
+  base: CompareSide;
+  target: CompareSide;
+  issues: CompareIssue[];
+  issue_groups_total: number;
+}
+
+// ---- artifacts ----------------------------------------------------------------------------
+
+export interface ArtifactFile {
+  name: string;
+  kind: string;
+  bundle_name?: string | null;
+  sha256?: string;
+  size?: number;
+  debug_id?: string | null;
+  state: 'missing' | 'uploaded' | 'invalid' | string;
+  detail?: string | null;
+  debug_ids?: Array<{ debug_id: string; arch: string | null }>;
+}
+
+/** A registered set, or `{artifact_set_id, status: "missing", files: []}` when never registered. */
+export interface ArtifactSet {
+  artifact_set_id: string;
+  status: 'pending' | 'ready' | 'invalid' | 'missing' | string;
+  platform?: string;
+  release?: string | null;
+  dist?: string | null;
+  runtime_version?: string | null;
+  update_id?: string | null;
+  is_embedded?: boolean | null;
+  git_sha?: string | null;
+  parent_artifact_set_id?: string | null;
+  created_at?: string;
+  ready_at?: string | null;
+  files: ArtifactFile[];
+}
+
+// ---- health & stats -----------------------------------------------------------------------
+
+export interface SdkHealthReport {
+  platform: string | null;
+  release: string | null;
+  occurred_at: string;
+  runtime_id: string | null;
+  attributes: Record<string, Json> | null;
+}
+
+export interface SdkHealth {
+  sdk: {
+    since: string;
+    runtimes_reporting: number;
+    by_platform: Array<{ platform: string | null; runtimes: number; queue_depth_max: number | null; last_report_at: string }>;
+    drops_by_reason: Record<string, number>;
+    sessions: { total: number; with_drops: number; crashed: number; sdk_dropped: number };
+    symbolication: Partial<Record<SymbolicationStatus, number>>;
+    recent_reports: SdkHealthReport[];
+  };
+  server: {
+    jobs_queued: number;
+    jobs_running: number;
+    jobs_dead: number;
+    oldest_queued_age_seconds: number | null;
+    ingest_backpressure: boolean;
+  };
+}
+
+export interface ErrorBucket {
+  hour: string;
+  count: number;
+}
+
+export interface SubjectDeletion {
+  request_id: string;
+  state: string;
+}

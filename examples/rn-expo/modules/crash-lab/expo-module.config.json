@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["CrashLabModule"],
+    "appDelegateSubscribers": ["CrashLabAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["dev.argus.example.crashlab.CrashLabModule"]
+  }
+}

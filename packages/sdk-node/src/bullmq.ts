@@ -1,0 +1,243 @@
+/**
+ * BullMQ integration (`@argus-sdk/node/bullmq`) for the CUSTOMER's queues. Structurally typed:
+ * no dependency on bullmq. Job `data` and return values are never read.
+ *
+ *   const worker = new Worker('mail', wrapProcessor(async (job) => { … }), opts);
+ *   instrumentWorker(worker);
+ *   await queue.add('send', data, withJobTrace({ attempts: 3 }));   // producer side
+ */
+import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@argus-sdk/core';
+import { runWithContext } from './context';
+import { getTraceparent, startSpan } from './spans';
+
+export interface JobLike {
+  id?: string | undefined;
+  name?: string;
+  queueName?: string;
+  /** `bull:<queue>` on real BullMQ jobs. */
+  queueQualifiedName?: string;
+  attemptsMade?: number;
+  attemptsStarted?: number;
+  /** Creation time of this job instance (ms). */
+  timestamp?: number;
+  finishedOn?: number | null;
+  opts?: { attempts?: number; telemetry?: { metadata?: string } | undefined; [key: string]: unknown };
+}
+
+export interface WorkerLike {
+  name?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- must accept BullMQ's typed overloads
+  on(event: string, listener: (...args: any[]) => void): unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  off?(event: string, listener: (...args: any[]) => void): unknown;
+}
+
+export interface BullmqOptions {
+  /** Overrides the queue namespace (default: `job.queueQualifiedName` or `bull:<queueName>`). */
+  queueNamespace?: string;
+  /** Where the producer stored the trace context. Default: `job.opts.telemetry.metadata`. */
+  getTraceparent?: (job: JobLike) => string | undefined;
+}
+
+interface AttemptRecord {
+  attempt: number;
+  captureId: string | undefined;
+}
+
+// (queue_namespace, job_id, execution_id) → attempt already reported by the processor boundary.
+// Shared across bundles; bounded so a worker that never emits `failed` cannot leak.
+const attempts = (): Map<string, AttemptRecord> => globalSingleton('bullmq.attempts', () => new Map<string, AttemptRecord>());
+const MAX_TRACKED = 2_000;
+
+function namespaceOf(job: JobLike | undefined, opts: BullmqOptions, workerName?: string): string {
+  return opts.queueNamespace ?? job?.queueQualifiedName ?? `bull:${job?.queueName ?? workerName ?? 'unknown'}`;
+}
+
+/**
+ * A job id can be reused or manually re-run; the creation timestamp distinguishes executions of
+ * the same id, so identity is (queue_namespace, job_id, execution_id, attempt).
+ */
+function executionId(job: JobLike): string {
+  return `${job.id ?? 'unknown'}@${job.timestamp ?? 0}`;
+}
+
+function identity(job: JobLike, ns: string, attempt: number): Record<string, unknown> {
+  return {
+    queue_namespace: ns,
+    job_id: job.id,
+    job_name: job.name,
+    execution_id: executionId(job),
+    attempt,
+    max_attempts: job.opts?.attempts ?? 1,
+  };
+}
+
+function defaultTraceparent(job: JobLike): string | undefined {
+  const meta = job.opts?.telemetry?.metadata;
+  if (typeof meta !== 'string' || !meta) return undefined;
+  if (parseTraceparent(meta)) return meta;
+  try {
+    const parsed = JSON.parse(meta) as { traceparent?: unknown };
+    return typeof parsed.traceparent === 'string' ? parsed.traceparent : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Producer side: carries the current trace context in job metadata so the attempt span can link to it. */
+export function withJobTrace<T extends object>(opts?: T): T & { telemetry?: { metadata?: string } } {
+  type Out = T & { telemetry?: { metadata?: string } };
+  const current = (opts as Out | undefined)?.telemetry;
+  const traceparent = getTraceparent();
+  if (!traceparent || current?.metadata) return (opts ?? {}) as Out;
+  return { ...(opts as T), telemetry: { ...current, metadata: traceparent } };
+}
+
+/**
+ * Processor boundary. Each attempt runs in its own context and `consumer` span (parented to the
+ * producer's trace when present). A failure is captured ONCE here with the real stack and then
+ * re-thrown unchanged, so BullMQ's retry/backoff behaviour is exactly as without the wrapper.
+ */
+export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
+  processor: (job: J, ...rest: Rest) => Promise<R> | R,
+  options: BullmqOptions = {},
+): (job: J, ...rest: Rest) => Promise<R> {
+  return async (job, ...rest) => {
+    if (!getClient()?.enabled) return processor(job, ...rest);
+    let ns: string;
+    let attempt: number;
+    let span: ReturnType<typeof startSpan>;
+    try {
+      ns = namespaceOf(job, options);
+      // attemptsMade counts finished attempts; the running one is +1.
+      attempt = Math.max(job.attemptsStarted ?? 0, (job.attemptsMade ?? 0) + 1);
+      span = startSpan(`bullmq.${job.queueName ?? ns}.process`, {
+        kind: 'consumer',
+        root: true,
+        traceparent: (options.getTraceparent ?? defaultTraceparent)(job),
+        attributes: identity(job, ns, attempt),
+      });
+    } catch {
+      return processor(job, ...rest);
+    }
+    return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
+      try {
+        const result = await processor(job, ...rest);
+        span.end('ok');
+        return result;
+      } catch (err) {
+        try {
+          const maxAttempts = job.opts?.attempts ?? 1;
+          const opts: CaptureOptions = {
+            mechanism: 'bullmq',
+            handled: false,
+            name: 'bullmq.job.attempt_failed',
+            // Estimate only: custom backoff/unrecoverable errors are reconciled in the `failed` listener.
+            attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
+          };
+          const captureId = captureException(err, opts);
+          const map = attempts();
+          if (map.size >= MAX_TRACKED) map.delete(map.keys().next().value as string);
+          map.set(`${ns}|${executionId(job)}`, { attempt, captureId });
+          span.end('error');
+        } catch {
+          /* telemetry must not change the job outcome */
+        }
+        throw err;
+      }
+    });
+  };
+}
+
+/**
+ * Worker listeners:
+ *  - `failed`: does NOT count the attempt again when the processor boundary already reported it;
+ *    emits `bullmq.job.retries_exhausted` (domain event) when the job reached its terminal failed
+ *    state. Failures that never went through the wrapper are captured here.
+ *  - `error`: infrastructure error of the worker (connection, lock renewal) — not a job failure.
+ *  - `stalled`: a signal, recorded as a domain event; no exception is invented for it.
+ */
+export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}): Unsubscribe {
+  let lastWorkerError = { message: '', at: 0 };
+
+  const onFailed = (job: JobLike | undefined, err: unknown, _prev?: string): void => {
+    try {
+      if (!getClient()?.enabled) return;
+      const ns = namespaceOf(job, options, worker.name);
+      if (!job) {
+        captureException(err, { mechanism: 'bullmq', handled: false, name: 'bullmq.job.attempt_failed', attributes: { queue_namespace: ns, signal: 'attempt_failed', job_missing: true } });
+        return;
+      }
+      const key = `${ns}|${executionId(job)}`;
+      const seen = attempts().get(key);
+      attempts().delete(key);
+      // After a failure BullMQ has already incremented attemptsMade.
+      const attempt = seen?.attempt ?? Math.max(1, job.attemptsMade ?? 1);
+      const maxAttempts = job.opts?.attempts ?? 1;
+      let captureId = seen?.captureId;
+      if (!seen) {
+        // Not reported by the processor boundary (unwrapped processor, or a failure outside it
+        // such as "job stalled more than allowable limit").
+        captureId = captureException(err, {
+          mechanism: 'bullmq',
+          handled: false,
+          name: 'bullmq.job.attempt_failed',
+          attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
+        });
+      }
+      // Terminal state: `finishedOn` is only set when the job moved to the failed set. Without it
+      // fall back to the attempts estimate and say so — attemptsMade alone does not describe every retry policy.
+      const finished = typeof job.finishedOn === 'number';
+      const unrecoverable = (err as { name?: string } | null)?.name === 'UnrecoverableError';
+      const exhausted = finished || unrecoverable || attempt >= maxAttempts;
+      if (exhausted) {
+        track(
+          'bullmq.job.retries_exhausted',
+          { ...identity(job, ns, attempt), capture_id: captureId, final_state_source: finished ? 'finished_on' : unrecoverable ? 'unrecoverable_error' : 'attempts_estimate' },
+          { level: 'error', outcome: 'error' },
+        );
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onError = (err: unknown): void => {
+    try {
+      if (!getClient()?.enabled) return;
+      // Reconnect loops emit the same error repeatedly: report a given message at most once a minute.
+      const message = String((err as { message?: unknown } | null)?.message ?? err);
+      const now = Date.now();
+      if (message === lastWorkerError.message && now - lastWorkerError.at < 60_000) {
+        getClient()?.health.drop('throttled');
+        return;
+      }
+      lastWorkerError = { message, at: now };
+      captureException(err, {
+        mechanism: 'bullmq',
+        handled: true,
+        name: 'bullmq.worker.error',
+        attributes: { queue_namespace: namespaceOf(undefined, options, worker.name), signal: 'worker_error', infrastructure: true },
+      });
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onStalled = (jobId: string, _prev?: string): void => {
+    try {
+      track('bullmq.job.stalled', { queue_namespace: namespaceOf(undefined, options, worker.name), job_id: jobId, signal: 'stalled' }, { level: 'warning' });
+    } catch {
+      /* ignore */
+    }
+  };
+
+  worker.on('failed', onFailed as (...args: unknown[]) => void);
+  worker.on('error', onError as (...args: unknown[]) => void);
+  worker.on('stalled', onStalled as (...args: unknown[]) => void);
+  return () => {
+    worker.off?.('failed', onFailed as (...args: unknown[]) => void);
+    worker.off?.('error', onError as (...args: unknown[]) => void);
+    worker.off?.('stalled', onStalled as (...args: unknown[]) => void);
+  };
+}

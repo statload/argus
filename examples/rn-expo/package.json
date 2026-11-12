@@ -1,0 +1,34 @@
+{
+  "name": "argus-example-rn-expo",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "description": "Generic Expo app wired to Argus (JS + native crash capture). Source only: not part of the pnpm workspace.",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "prebuild": "expo prebuild --clean",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "ios:release": "expo run:ios --configuration Release",
+    "android:release": "expo run:android --variant release",
+    "export": "expo export --dump-sourcemap",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@argus-sdk/expo": "^0.1.0",
+    "@argus-sdk/react-native": "^0.1.0",
+    "expo": "~57.0.0",
+    "expo-application": "~57.0.0",
+    "expo-build-properties": "~57.0.0",
+    "expo-dev-client": "~57.0.0",
+    "expo-sqlite": "~57.0.0",
+    "expo-updates": "~57.0.0",
+    "react": "19.3.1",
+    "react-native": "0.86.3"
+  },
+  "devDependencies": {
+    "@argus-sdk/build-tools": "^0.1.0",
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.0"
+  }
+}

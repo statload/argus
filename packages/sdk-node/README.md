@@ -1,0 +1,65 @@
+# @argus-sdk/node
+
+Argus for Node.js servers and workers.
+
+```ts
+import { init, runWithContext, captureException, flush } from '@argus-sdk/node';
+
+init({
+  dsn: process.env.ARGUS_DSN,
+  release: 'api@1.2.0',
+  spoolDir: '/var/lib/argus',   // persistent mount on self-hosted workers; omit on serverless
+});
+```
+
+## Fatal policy
+
+* Only `uncaughtExceptionMonitor` is installed. No `uncaughtException` listener, the exit code
+  and Node's default crash output are unchanged, nothing asynchronous is awaited while crashing.
+* A bounded, already-scrubbed emergency record is written synchronously
+  (`<spoolDir>/emergency`, or a temp dir) and drained on the next start with the same
+  `event_id`. If the disk write fails the record is printed to stderr (`argus-emergency {...}`).
+* Unhandled rejections: by default they are observed when they are fatal (monitor origin
+  `unhandledRejection`). The SDK does not add an `unhandledRejection` listener because that would
+  stop Node from terminating. `unhandledRejections: 'track'` is an explicit opt-in for
+  non-fatal tracking (with late-handled records) and has exactly that side effect.
+* `getHealth().capabilities` states what is covered: `unhandled_rejection` is
+  `fatal_via_monitor`, `tracked_nonfatal` or `not_covered` (e.g. `--unhandled-rejections=warn`
+  or an application listener), `fatal_delivery` is `next_start` or `best_effort`.
+
+Serverless / ephemeral disks: there is no durable queue; `await flush(2000)` before the
+invocation ends. Fatal delivery there is best effort.
+
+## Context
+
+`runWithContext({ subject_id, request_id, … }, fn)` uses `AsyncLocalStorage`; there is no
+process-global user or session. `setContext()` updates the current request only.
+
+## Integrations (no dependency on the libraries; structurally typed)
+
+```ts
+// Next.js — instrumentation.ts (Node runtime; use '@argus-sdk/node/next-edge' on Edge)
+import { register, onRequestError } from '@argus-sdk/node/next';
+
+// tRPC
+import { createTrpcOnError, createTrpcMiddleware } from '@argus-sdk/node/trpc';
+fetchRequestHandler({ …, onError: createTrpcOnError() });
+const procedure = t.procedure.use(createTrpcMiddleware());
+
+// BullMQ
+import { wrapProcessor, instrumentWorker, withJobTrace } from '@argus-sdk/node/bullmq';
+const worker = new Worker('mail', wrapProcessor(processor), opts);
+instrumentWorker(worker);
+await queue.add('send', data, withJobTrace({ attempts: 3 }));
+
+// Spans (kind: "span" events with W3C context)
+import { wrapHttpHandler, withSpan, startSpan } from '@argus-sdk/node';
+```
+
+* tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
+  downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
+  capture in its own span; adapter, middleware and Next hook share one capture id.
+* BullMQ: identity is `(queue_namespace, job_id, execution_id, attempt)`. The processor wrapper
+  re-throws the original error; `failed` does not count the attempt twice and emits
+  `bullmq.job.retries_exhausted` at the terminal state; worker `error` is an infrastructure
+  signal; `stalled` is a domain event. Job data is never read.

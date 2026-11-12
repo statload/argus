@@ -1,0 +1,250 @@
+/**
+ * @argus-sdk/browser — wires @argus-sdk/core to the browser: IndexedDB spool (memory fallback),
+ * fetch/gzip transport with keepalive/beacon flush, and the automatic collectors.
+ */
+import {
+  FallbackSpool,
+  eventsEndpoint,
+  getClient,
+  hashToUnit,
+  init as coreInit,
+  parseDsn,
+  type ArgusClient,
+  type ArgusOptions,
+  type FetchLike,
+  type FlushLock,
+  type Lifecycle,
+  type PersistedSession,
+  type SessionStore,
+  type Unsubscribe,
+} from '@argus-sdk/core';
+import { installErrorCollectors } from './collectors/errors';
+import { installNavigationCollector } from './collectors/navigation';
+import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
+import { IndexedDbSpool } from './idb-spool';
+import { createBrowserTransport } from './transport';
+
+export const SDK_NAME = 'argus-browser';
+export const SDK_VERSION = '0.1.0';
+
+export interface BrowserOptions extends ArgusOptions {
+  /** Persist the queue in IndexedDB. Default true; failures fall back to memory (see health). */
+  persist?: boolean;
+  /** Toggle individual collectors. All default to true. */
+  collect?: {
+    errors?: boolean;
+    unhandledRejections?: boolean;
+    resourceErrors?: boolean;
+    fetch?: boolean;
+    xhr?: boolean;
+    navigation?: boolean;
+    lifecycle?: boolean;
+  };
+  /** Additional hosts whose host/route may appear in network events. */
+  networkHosts?: NetworkCollectorOptions['networkHosts'];
+  ignoreUrls?: NetworkCollectorOptions['ignoreUrls'];
+}
+
+const SESSION_KEY = 'argus.session.v1';
+
+/** sessionStorage-backed session so a reload continues the same product session. */
+export function createSessionStore(win: Window = window): SessionStore {
+  return {
+    load(): PersistedSession | null {
+      try {
+        const raw = win.sessionStorage.getItem(SESSION_KEY);
+        return raw ? (JSON.parse(raw) as PersistedSession) : null;
+      } catch {
+        return null;
+      }
+    },
+    save(s: PersistedSession): void {
+      try {
+        win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+      } catch {
+        /* storage blocked: sessions simply do not survive a reload */
+      }
+    },
+  };
+}
+
+export function createLifecycle(win: Window = window): Lifecycle {
+  const doc = win.document;
+  const on = (target: EventTarget, type: string, fn: () => void): Unsubscribe => {
+    target.addEventListener(type, fn);
+    return () => target.removeEventListener(type, fn);
+  };
+  return {
+    onBackground(cb) {
+      // pagehide + hidden are the last reliable signals; `unload` is not used (breaks bfcache).
+      const a = on(win, 'pagehide', cb);
+      const b = on(doc, 'visibilitychange', () => {
+        if (doc.visibilityState === 'hidden') cb();
+      });
+      return () => (a(), b());
+    },
+    onForeground(cb) {
+      const a = on(win, 'pageshow', cb);
+      const b = on(doc, 'visibilitychange', () => {
+        if (doc.visibilityState === 'visible') cb();
+      });
+      return () => (a(), b());
+    },
+    onOnline: (cb) => on(win, 'online', cb),
+  };
+}
+
+/** Web Locks based flush ownership so several tabs sharing one IndexedDB spool do not double-send. */
+export function createFlushLock(name: string, win: Window = window): FlushLock | undefined {
+  const locks = (win.navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks || typeof locks.request !== 'function') return undefined;
+  return async (run) => {
+    let ran = false;
+    await locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (!lock) return;
+      ran = true;
+      await run();
+    });
+    return ran;
+  };
+}
+
+let teardown: Unsubscribe[] = [];
+
+/**
+ * Initialises the browser SDK. Call as early as possible (before the framework boots) so the
+ * global error/rejection listeners are in place. Safe to call on the server (returns a
+ * disabled client) and never throws.
+ */
+export function init(options: BrowserOptions): ArgusClient {
+  for (const t of teardown.splice(0)) {
+    try {
+      t();
+    } catch {
+      /* ignore */
+    }
+  }
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return coreInit({ ...options, enabled: false });
+  }
+  const win = window;
+  let client: ArgusClient;
+  let storageError = false;
+  try {
+    const opts: ArgusOptions = { platform: 'web', sdk: { name: SDK_NAME, version: SDK_VERSION }, ...options };
+    let scope = 'default';
+    if (!opts.transport) {
+      let base = options.endpoint;
+      let key = options.ingestKey;
+      if (options.dsn) ({ base, key } = parseDsn(options.dsn));
+      // Capture the native fetch BEFORE the network collector patches it.
+      const nativeFetch = (options.fetch ?? (win.fetch ? win.fetch.bind(win) : undefined)) as FetchLike | undefined;
+      if (base && key && nativeFetch) {
+        scope = Math.floor(hashToUnit(`${base}|${key}`) * 0xffffffff).toString(36);
+        const nav = win.navigator;
+        const transportOpts = { endpoint: eventsEndpoint(base), ingestKey: key, fetch: nativeFetch };
+        opts.transport = createBrowserTransport(
+          typeof nav.sendBeacon === 'function' ? { ...transportOpts, sendBeacon: (u: string, d: Blob) => nav.sendBeacon(u, d) } : transportOpts,
+        );
+        opts.endpoint = base;
+      }
+    }
+    if (!opts.spool && options.persist !== false) {
+      opts.spool = new FallbackSpool(IndexedDbSpool.open(`argus-spool-${scope}`), {
+        onDegrade: () => {
+          storageError = true;
+          coreClient()?.setCapability('durable_spool', false);
+        },
+      });
+      if (!opts.flushLock) {
+        const lock = createFlushLock(`argus-flush-${scope}`, win);
+        if (lock) opts.flushLock = lock;
+      }
+    }
+    opts.sessionStore ??= createSessionStore(win);
+    opts.lifecycle ??= createLifecycle(win);
+    client = coreInit(opts);
+  } catch {
+    return coreInit({ ...options, enabled: false });
+  }
+  const coreClient = (): ArgusClient | undefined => client;
+  if (!client.enabled) return client;
+
+  const collect = options.collect ?? {};
+  const cap = (name: string, value: boolean | string): void => client.setCapability(name, value);
+  cap('durable_spool', options.persist !== false && !options.spool ? !storageError : options.spool !== undefined);
+  cap('gzip', typeof CompressionStream !== 'undefined');
+  cap('beacon', typeof win.navigator.sendBeacon === 'function');
+  const safely = (name: string, enabled: boolean, install: () => Unsubscribe): void => {
+    if (!enabled) return cap(name, false);
+    try {
+      teardown.push(install());
+      cap(name, true);
+    } catch {
+      client.health.sdkError();
+      cap(name, false);
+    }
+  };
+  safely('errors', collect.errors !== false, () =>
+    installErrorCollectors(client, { unhandledRejections: collect.unhandledRejections !== false, resourceErrors: collect.resourceErrors !== false }, win),
+  );
+  cap('unhandled_rejections', collect.errors !== false && collect.unhandledRejections !== false && 'onunhandledrejection' in win);
+  safely('network', collect.fetch !== false || collect.xhr !== false, () => {
+    const net: NetworkCollectorOptions = { fetch: collect.fetch !== false, xhr: collect.xhr !== false };
+    if (options.networkHosts) net.networkHosts = options.networkHosts;
+    if (options.ignoreUrls) net.ignoreUrls = options.ignoreUrls;
+    return installNetworkCollectors(client, net, win as Window & typeof globalThis);
+  });
+  safely('navigation', collect.navigation !== false, () => installNavigationCollector(client, win));
+  safely('lifecycle', collect.lifecycle !== false, () => {
+    client.emit({ kind: 'lifecycle', name: 'app.cold_start', level: 'info' });
+    const onVisibility = (): void => {
+      client.emit({ kind: 'lifecycle', name: document.visibilityState === 'hidden' ? 'app.background' : 'app.foreground', level: 'info' });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  });
+  return client;
+}
+
+/** Removes every listener/patch installed by `init` and stops the client. */
+export function close(): void {
+  for (const t of teardown.splice(0)) {
+    try {
+      t();
+    } catch {
+      /* ignore */
+    }
+  }
+  teardown = [];
+  getClient()?.close();
+}
+
+
+export { IndexedDbSpool } from './idb-spool';
+export { createBrowserTransport, gzip, KEEPALIVE_MAX_BYTES } from './transport';
+export type { BrowserTransportOptions } from './transport';
+export { installErrorCollectors } from './collectors/errors';
+export { installNetworkCollectors } from './collectors/network';
+export type { NetworkCollectorOptions } from './collectors/network';
+export { installNavigationCollector, currentRoute } from './collectors/navigation';
+export {
+  identify,
+  reset,
+  track,
+  captureException,
+  startOperation,
+  flush,
+  getHealth,
+  getClient,
+  emit,
+} from '@argus-sdk/core';
+export type {
+  ArgusClient,
+  ArgusOptions,
+  ArgusEvent,
+  CaptureOptions,
+  TrackOptions,
+  OperationHandle,
+  HealthSnapshot,
+} from '@argus-sdk/core';

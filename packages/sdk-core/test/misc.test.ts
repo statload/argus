@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  FallbackSpool,
+  MemorySpool,
+  PRIORITY,
+  createFetchTransport,
+  createIdGenerator,
+  formatTraceparent,
+  generateTraceContext,
+  parseDsn,
+  parseRetryAfter,
+  parseTraceparent,
+  propagationHeaders,
+  truncateUtf8,
+  utf8Length,
+  type Spool,
+  type SpoolRecord,
+} from '../src/index';
+
+describe('ids', () => {
+  it('UUIDv7 is time-ordered, unique and monotonic within a millisecond', () => {
+    const ids = createIdGenerator({ now: () => 1794477600000 });
+    const list = Array.from({ length: 2000 }, () => ids.uuid());
+    expect(new Set(list).size).toBe(2000);
+    expect([...list].sort()).toEqual(list);
+    for (const id of list.slice(0, 20)) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(parseInt(list[0]!.replace(/-/g, '').slice(0, 12), 16)).toBe(1794477600000);
+    expect(ids.traceId()).toMatch(/^[0-9a-f]{32}$/);
+    expect(ids.spanId()).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe('trace context', () => {
+  it('generate / format / parse round trip', () => {
+    const ids = createIdGenerator();
+    const ctx = generateTraceContext(ids);
+    const header = formatTraceparent(ctx);
+    expect(parseTraceparent(header)).toEqual(ctx);
+    const child = generateTraceContext(ids, ctx);
+    expect(child.trace_id).toBe(ctx.trace_id);
+    expect(child.span_id).not.toBe(ctx.span_id);
+  });
+  it('rejects malformed headers', () => {
+    for (const bad of [undefined, '', 'garbage', '00-0-0-01', `00-${'0'.repeat(32)}-00f067aa0ba902b7-01`, `00-4bf92f3577b34da6a3ce929d0e0e4736-${'0'.repeat(16)}-01`, 'ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01']) {
+      expect(parseTraceparent(bad)).toBeUndefined();
+    }
+    expect(parseTraceparent('00-4BF92F3577B34DA6A3CE929D0E0E4736-00F067AA0BA902B7-00')).toEqual({ trace_id: '4bf92f3577b34da6a3ce929d0e0e4736', span_id: '00f067aa0ba902b7', sampled: false });
+  });
+  it('never emits baggage', () => {
+    const h = propagationHeaders('https://api.example.com/x', { trace_id: 'a'.repeat(32), span_id: 'b'.repeat(16) }, ['api.example.com']);
+    expect(Object.keys(h)).toEqual(['traceparent']);
+  });
+});
+
+describe('transport helpers', () => {
+  it('DSN', () => {
+    expect(parseDsn('https://pk_abc@ingest.example.com')).toEqual({ base: 'https://ingest.example.com', key: 'pk_abc' });
+    expect(parseDsn('http://k@localhost:8080/')).toEqual({ base: 'http://localhost:8080', key: 'k' });
+    expect(() => parseDsn('https://ingest.example.com')).toThrow();
+  });
+  it('Retry-After seconds and HTTP date', () => {
+    expect(parseRetryAfter('120', 0)).toBe(120_000);
+    expect(parseRetryAfter('Thu, 12 Nov 2026 10:00:30 GMT', Date.parse('2026-11-12T10:00:00Z'))).toBe(30_000);
+    expect(parseRetryAfter('soon', 0)).toBeUndefined();
+    expect(parseRetryAfter(null, 0)).toBeUndefined();
+  });
+  it('fetch transport: auth header, gzip, response parsing, errors', async () => {
+    const calls: any[] = [];
+    let next: () => Promise<any> = async () => ({ status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ schema_version: 1, batch_id: 'b', results: [{ event_id: 'e', status: 'accepted' }] }) });
+    const t = createFetchTransport({
+      endpoint: 'https://ingest.example.com/v1/events',
+      ingestKey: 'pk',
+      fetch: async (url, init) => {
+        calls.push({ url, init });
+        return next();
+      },
+      gzip: async () => new Uint8Array([1, 2, 3]),
+      gzipMinBytes: 10,
+    });
+    const batch = { schema_version: 1 as const, batch_id: 'b', sdk: { name: 't', version: '0' }, events: [] };
+    const ok = await t.send({ batch, body: JSON.stringify(batch), timeoutMs: 1000 });
+    expect(ok).toMatchObject({ type: 'response', status: 200, response: { results: [{ status: 'accepted' }] } });
+    expect(calls[0].url).toBe('https://ingest.example.com/v1/events');
+    expect(calls[0].init.headers).toMatchObject({ Authorization: 'Bearer pk', 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' });
+    expect(calls[0].init.body).toBeInstanceOf(Uint8Array);
+    expect(calls[0].init.credentials).toBe('omit');
+    // keepalive bodies are not compressed (async compression may not finish during unload)
+    await t.send({ batch, body: JSON.stringify(batch), timeoutMs: 1000, keepalive: true });
+    expect(typeof calls[1].init.body).toBe('string');
+    expect(calls[1].init.keepalive).toBe(true);
+    next = async () => ({ status: 429, headers: { get: (n: string) => (n === 'retry-after' ? '7' : null) }, text: async () => '' });
+    expect(await t.send({ batch, body: '{}', timeoutMs: 1000 })).toEqual({ type: 'response', status: 429, retryAfterMs: 7000 });
+    next = async () => ({ status: 200, headers: { get: () => null }, text: async () => '<html>proxy</html>' });
+    expect(await t.send({ batch, body: '{}', timeoutMs: 1000 })).toEqual({ type: 'response', status: 200 });
+    next = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await t.send({ batch, body: '{}', timeoutMs: 1000 })).toMatchObject({ type: 'network_error', timeout: false });
+    vi.useFakeTimers();
+    next = () => new Promise(() => {});
+    const p = t.send({ batch, body: '{}', timeoutMs: 1000 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await p).toMatchObject({ type: 'network_error', timeout: true });
+    vi.useRealTimers();
+  });
+});
+
+describe('utf8 helpers', () => {
+  it('length and truncation are byte-accurate and never split a code point', () => {
+    for (const s of ['abc', 'çğış', '日本語', '😀😀', 'a😀b']) expect(utf8Length(s)).toBe(new TextEncoder().encode(s).length);
+    const t = truncateUtf8('😀'.repeat(100), 50);
+    expect(new TextEncoder().encode(t).length).toBeLessThanOrEqual(50);
+    expect(t.endsWith('…')).toBe(true);
+    expect(() => encodeURIComponent(t)).not.toThrow(); // no lone surrogate
+    expect(truncateUtf8('short', 50)).toBe('short');
+  });
+});
+
+describe('FallbackSpool', () => {
+  const rec = (id: string): SpoolRecord => ({ id, kind: 'domain', priority: PRIORITY.NORMAL, bytes: 10, createdAt: 0, expiresAt: 1e15, event: { event_id: id, kind: 'domain', occurred_at: '' } });
+  it('degrades to memory when the primary fails to open', async () => {
+    const onDegrade = vi.fn();
+    const s = new FallbackSpool(Promise.reject(new Error('private mode')), { onDegrade });
+    await s.put([rec('a')]);
+    expect(await s.size()).toEqual({ count: 1, bytes: 10 });
+    expect(s.kind).toBe('memory_fallback');
+    expect(s.isDegraded).toBe(true);
+    expect(onDegrade).toHaveBeenCalledTimes(1);
+  });
+  it('degrades on a later failure (quota / eviction) without losing the failing write', async () => {
+    const primary = new MemorySpool('durable') as Spool & { put: Spool['put'] };
+    const s = new FallbackSpool(Promise.resolve(primary));
+    await s.put([rec('a')]);
+    expect(s.kind).toBe('durable');
+    primary.put = () => Promise.reject(new Error('QuotaExceededError'));
+    await s.put([rec('b')]);
+    expect(s.kind).toBe('memory_fallback');
+    expect((await s.peekBatch({ maxEvents: 10, maxBytes: 1e9 })).map((r) => r.id)).toEqual(['b']);
+  });
+});

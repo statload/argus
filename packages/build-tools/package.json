@@ -1,0 +1,34 @@
+{
+  "name": "@argus-sdk/build-tools",
+  "version": "0.1.0",
+  "description": "Argus build integration: artifact set ids, source-map-safe id injection for Metro and Next.js, artifact discovery and the upload wrapper around the argus CLI.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=18.17" },
+  "bin": { "argus-build": "./bin/argus-build.cjs" },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    },
+    "./metro": {
+      "import": { "types": "./dist/metro.d.ts", "default": "./dist/metro.js" },
+      "require": { "types": "./dist/metro.d.cts", "default": "./dist/metro.cjs" }
+    },
+    "./next": {
+      "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
+      "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "bin", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

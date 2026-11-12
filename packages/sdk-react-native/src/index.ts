@@ -1,0 +1,451 @@
+/**
+ * @argus-sdk/react-native — wires @argus-sdk/core to React Native / Hermes: SQLite spool (memory
+ * fallback), un-instrumented fetch transport, JS error + rejection collectors with single
+ * ownership, XHR network collector, AppState lifecycle and the bridge to native crash capture.
+ */
+import {
+  FallbackSpool,
+  LIMITS,
+  MemorySpool,
+  getClient,
+  init as coreInit,
+  type ArgusClient,
+  type ArgusEvent,
+  type ArgusOptions,
+  type FetchLike,
+  type HealthSnapshot,
+  type OperationHandle,
+  type Platform,
+  type Spool,
+  type Unsubscribe,
+} from '@argus-sdk/core';
+import {
+  installGlobalErrorHandler,
+  installRejectionTracker,
+  type ErrorUtilsLike,
+  type HermesInternalLike,
+  type RejectionTrackingModuleLike,
+} from './errors';
+import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, type UpdatesInfoLike } from './identity';
+import { AppStateTracker, type AppStateLike } from './lifecycle';
+import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
+import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
+import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
+import {
+  SqliteSpool,
+  expoSqliteDriver,
+  isExpoSqliteDatabase,
+  isSqlDriver,
+  type ExpoSqliteDatabaseLike,
+  type ExpoSqliteModuleLike,
+  type SqlDriver,
+} from './sqlite-spool';
+
+export const SDK_NAME = 'argus-rn';
+export const SDK_VERSION = '0.1.0';
+export const DEFAULT_DATABASE_NAME = 'argus-spool.db';
+
+export type SqliteSource = SqlDriver | ExpoSqliteDatabaseLike | ExpoSqliteModuleLike;
+
+export interface ReactNativeOptions extends ArgusOptions {
+  /** Persist the queue in SQLite. Default true; any failure falls back to memory (see health). */
+  persist?: boolean;
+  /**
+   * Where the queue lives: a `SqlDriver`, an opened expo-sqlite database (use a dedicated one),
+   * or the `expo-sqlite` module itself. When omitted, `expo-sqlite` is loaded if installed.
+   */
+  sqlite?: SqliteSource | Promise<SqliteSource>;
+  /** File name used when the SDK opens the database itself. Default `argus-spool.db`. */
+  databaseName?: string;
+  /** Cap for the spooled event payload bytes. Default 10 MiB. */
+  maxSpoolBytes?: number;
+
+  /** `@argus-sdk/expo` (structural). Omit to load it if installed; `null` disables the native bridge. */
+  native?: NativeModuleLike | null;
+  /** Upper bound in ms between a non-critical context update and its native write (native default 500). */
+  nativeContextDebounceMs?: number;
+  /** expo-updates constants: pass `import * as Updates from 'expo-updates'`. */
+  updates?: UpdatesInfoLike | null;
+
+  collect?: {
+    /** `ErrorUtils` global handler. Default true. */
+    errors?: boolean;
+    /** Promise rejection tracker. Default true. */
+    unhandledRejections?: boolean;
+    /** XHR / fetch collector. Default true. */
+    network?: boolean;
+    /** AppState foreground / background / cold start events. Default true. */
+    lifecycle?: boolean;
+    /** Drain and send native crash reports of previous runs. Default true. */
+    nativeCrashes?: boolean;
+  };
+  networkHosts?: NetworkCollectorOptions['networkHosts'];
+  ignoreUrls?: NetworkCollectorOptions['ignoreUrls'];
+  requestIdHeader?: NetworkCollectorOptions['requestIdHeader'];
+  /** See `GlobalHandlerOptions.fatalPersistTimeoutMs`. Default 300. */
+  fatalPersistTimeoutMs?: number;
+
+  /** Runtime objects. Defaults are taken from `globalThis` / `react-native`; override for tests or bare setups. */
+  runtime?: {
+    errorUtils?: ErrorUtilsLike | null;
+    hermesInternal?: HermesInternalLike | null;
+    /** Rejection tracking module for runtimes without Hermes' native Promise. */
+    rejectionTracking?: RejectionTrackingModuleLike | null;
+    appState?: AppStateLike | null;
+    /** Object holding `XMLHttpRequest` and `fetch`. Default `globalThis`. */
+    networkHost?: NetworkHost;
+  };
+}
+
+interface Current {
+  client: ArgusClient;
+  bridge: NativeBridge | undefined;
+  teardown: Unsubscribe[];
+  ready: Promise<void>;
+}
+
+let current: Current | undefined;
+
+function teardownCurrent(): void {
+  const c = current;
+  current = undefined;
+  if (!c) return;
+  for (const t of c.teardown.splice(0)) {
+    try {
+      t();
+    } catch {
+      /* ignore */
+    }
+  }
+  c.bridge?.stop();
+}
+
+async function resolveDriver(source: ReactNativeOptions['sqlite'], databaseName: string): Promise<SqlDriver> {
+  const s = (await source) ?? loadExpoSqlite();
+  if (isSqlDriver(s)) return s;
+  if (isExpoSqliteDatabase(s)) return expoSqliteDriver(s);
+  if (s && typeof (s as ExpoSqliteModuleLike).openDatabaseAsync === 'function') {
+    return expoSqliteDriver(await (s as ExpoSqliteModuleLike).openDatabaseAsync(databaseName));
+  }
+  throw new Error('Argus: no SQLite driver (install expo-sqlite or pass `sqlite`)');
+}
+
+/**
+ * Initialises the SDK. Call it as early as possible in the JS entry file. Returns synchronously
+ * and never throws; the native part (run info, context mirror, crash drain) continues in the
+ * background — await `ready()` to observe it.
+ */
+export function init(options: ReactNativeOptions): ArgusClient {
+  teardownCurrent();
+  const g = globalThis as unknown as {
+    ErrorUtils?: ErrorUtilsLike;
+    HermesInternal?: HermesInternalLike;
+    __DEV__?: boolean;
+    console?: { warn?(message: string): void };
+  };
+  let client: ArgusClient;
+  let clientRef: ArgusClient | undefined;
+  const getCurrentClient = (): ArgusClient | undefined => clientRef;
+  let bridge: NativeBridge | undefined;
+  let ackSpool: AckObservingSpool | undefined;
+  let appState: AppStateTracker | undefined;
+  let storageError = false;
+  const runtime = options.runtime ?? {};
+  const pick = <T>(override: T | null | undefined, fallback: () => T | undefined): T | undefined =>
+    override === null ? undefined : (override ?? fallback());
+  const hermes = pick(runtime.hermesInternal, () => g.HermesInternal);
+  const host: NetworkHost = runtime.networkHost ?? (globalThis as NetworkHost);
+  const durableWanted = options.persist !== false && !options.spool;
+  const startedAt = Date.now();
+
+  try {
+    const rn = loadReactNative();
+    const os = rn?.Platform?.OS;
+    const {
+      persist: _persist,
+      sqlite: _sqlite,
+      databaseName: _databaseName,
+      maxSpoolBytes: _maxSpoolBytes,
+      native: _native,
+      nativeContextDebounceMs: _debounce,
+      updates: _updates,
+      collect: _collect,
+      networkHosts: _networkHosts,
+      ignoreUrls: _ignoreUrls,
+      requestIdHeader: _requestIdHeader,
+      fatalPersistTimeoutMs: _fatal,
+      runtime: _runtime,
+      ...core
+    } = options;
+    const opts: ArgusOptions = { sdk: { name: SDK_NAME, version: SDK_VERSION }, ...core };
+    if (!opts.platform && (os === 'ios' || os === 'android' || os === 'web')) opts.platform = os as Platform;
+    // `stack.format` is NOT forced to `hermes`: core's parser labels a stack `hermes` only when it
+    // contains bytecode frames (`address at …`, column = bytecode offset). Dev / source-mode
+    // Hermes stacks carry ordinary 1-based line:column positions and must stay `js`.
+
+    // The ORIGINAL fetch, captured before the network collector touches anything; additionally
+    // marked so the collector ignores requests the SDK starts itself.
+    if (!opts.transport) {
+      const original = options.fetch ?? (typeof host.fetch === 'function' ? (host.fetch as FetchLike).bind(globalThis) : undefined);
+      if (original) opts.fetch = markOwnRequests(original);
+    }
+
+    let spool: Spool;
+    if (options.spool) spool = options.spool;
+    else if (durableWanted) {
+      spool = new FallbackSpool(SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME)), {
+        onDegrade: () => {
+          storageError = true;
+          getCurrentClient()?.setCapability('durable_spool', false);
+        },
+      });
+    } else spool = new MemorySpool();
+    ackSpool = new AckObservingSpool(spool);
+    opts.spool = ackSpool;
+    opts.delivery = { maxSpoolBytes: options.maxSpoolBytes ?? LIMITS.SPOOL_MAX_BYTES, ...options.delivery };
+
+    const appStateSource = pick(runtime.appState, () => rn?.AppState);
+    if (appStateSource && typeof appStateSource.addEventListener === 'function') {
+      appState = new AppStateTracker(appStateSource);
+      opts.lifecycle ??= appState.lifecycle();
+    }
+
+    const injected = injectedArtifactSetId();
+    const early = resolveArtifactSetId({ explicit: options.artifactSetId, injected, updates: options.updates });
+    if (early.artifactSetId) opts.artifactSetId = early.artifactSetId;
+    else delete opts.artifactSetId;
+    const app = resolveAppInfo(options.app, options.updates);
+    if (app) opts.app = app;
+
+    const userBeforeSend = options.beforeSend;
+    opts.beforeSend = (event: ArgusEvent): ArgusEvent | null => {
+      // Values only native knows arrive after `init` returned: stamp them once available.
+      const b = bridge;
+      if (b) {
+        if (!event.process_run_id && b.processRunId) event.process_run_id = b.processRunId;
+        if (!event.artifact_set_id && b.artifactSet.artifactSetId) event.artifact_set_id = b.artifactSet.artifactSetId;
+        if (!event.platform && (b.platform === 'ios' || b.platform === 'android')) event.platform = b.platform;
+      }
+      let out: ArgusEvent | null = event;
+      if (userBeforeSend) {
+        try {
+          out = userBeforeSend(event);
+        } catch {
+          getCurrentClient()?.health.sdkError();
+          out = event;
+        }
+      }
+      if (out) b?.observeEvent(out);
+      return out;
+    };
+
+    client = coreInit(opts);
+    clientRef = client;
+  } catch {
+    appState?.dispose();
+    return coreInit({ ...options, enabled: false });
+  }
+  const teardown: Unsubscribe[] = [];
+  if (appState) teardown.push(() => appState!.dispose());
+  if (!client.enabled) {
+    current = { client, bridge: undefined, teardown, ready: Promise.resolve() };
+    return client;
+  }
+
+  const collect = options.collect ?? {};
+  const cap = (name: string, value: boolean | string | number): void => client.setCapability(name, value);
+  const safely = <T>(name: string, fallback: T, install: () => T): T => {
+    try {
+      return install();
+    } catch {
+      client.health.sdkError();
+      cap(name, false);
+      return fallback;
+    }
+  };
+
+  cap('durable_spool', durableWanted ? !storageError : options.spool !== undefined);
+  cap('hermes', !!hermes);
+
+  // Native bridge first: its run info is stamped on everything that follows.
+  const nativeModule = options.native === null ? undefined : (options.native ?? loadNativeModule());
+  bridge = safely('native_module', undefined, () => {
+    const b = new NativeBridge(client, {
+      module: nativeModule,
+      spool: ackSpool,
+      explicitArtifactSetId: options.artifactSetId,
+      injectedArtifactSetId: injectedArtifactSetId(),
+      updates: options.updates,
+      release: options.release,
+      environment: options.environment,
+      contextDebounceMs: options.nativeContextDebounceMs,
+      drainReports: collect.nativeCrashes !== false,
+    });
+    void b.start();
+    return b;
+  });
+  if (options.updates?.channel) cap('updates_channel', String(options.updates.channel).slice(0, 64));
+
+  // JS error paths. Health states exactly which hooks exist — never more.
+  if (collect.errors === false) cap('js_global_handler', false);
+  else {
+    const res = safely('js_global_handler', undefined, () => {
+      const handlerOpts = options.fatalPersistTimeoutMs === undefined ? {} : { fatalPersistTimeoutMs: options.fatalPersistTimeoutMs };
+      return installGlobalErrorHandler(client, pick(runtime.errorUtils, () => g.ErrorUtils), handlerOpts);
+    });
+    if (res) {
+      teardown.push(res.uninstall);
+      cap('js_global_handler', res.status === 'installed');
+    }
+  }
+  if (collect.unhandledRejections === false) {
+    cap('unhandled_rejections', false);
+    cap('rejection_tracker', 'disabled');
+  } else {
+    const res = safely('unhandled_rejections', undefined, () =>
+      installRejectionTracker(client, {
+        hermes,
+        trackingModule: runtime.rejectionTracking,
+        warn: g.__DEV__ === true && typeof g.console?.warn === 'function' ? (m: string) => g.console!.warn!(m) : undefined,
+      }),
+    );
+    if (res) {
+      teardown.push(res.uninstall);
+      // `unavailable` = this runtime exposes no tracker API: rejections are NOT covered.
+      cap('unhandled_rejections', res.status !== 'unavailable');
+      cap('rejection_tracker', res.status);
+    } else cap('rejection_tracker', 'unavailable');
+  }
+
+  if (collect.network === false) cap('network', 'disabled');
+  else {
+    const res = safely('network', undefined, () => {
+      const net: NetworkCollectorOptions = {};
+      if (options.networkHosts) net.networkHosts = options.networkHosts;
+      if (options.ignoreUrls) net.ignoreUrls = options.ignoreUrls;
+      if (options.requestIdHeader) net.requestIdHeader = options.requestIdHeader;
+      return installNetworkCollector(client, net, host);
+    });
+    if (res) {
+      teardown.push(res.uninstall);
+      cap('network', res.owner);
+    }
+  }
+
+  const b = bridge;
+  if (collect.lifecycle === false) cap('lifecycle', false);
+  else {
+    cap('lifecycle', !!appState);
+    if (appState) teardown.push(appState.emitTo(client));
+    // Emitted once the native run id is known (immediately when there is no native module), so
+    // the cold start can be tied to its process run; `occurred_at` stays the init time.
+    const coldStart = (): void => void client.emit({ kind: 'lifecycle', name: 'app.cold_start', level: 'info', occurredAtMs: startedAt });
+    if (b?.available) void b.runInfoReady.then(coldStart);
+    else coldStart();
+  }
+
+  current = { client, bridge, teardown, ready: b ? b.ready : Promise.resolve() };
+  return client;
+}
+
+/** Resolves when the native startup sequence (run info, context mirror, crash drain, health) finished. Never rejects. */
+export function ready(): Promise<void> {
+  return current ? current.ready : Promise.resolve();
+}
+
+/** Removes every hook installed by `init` and stops the client. Spooled events stay spooled. */
+export function close(): void {
+  const c = current;
+  teardownCurrent();
+  (c?.client ?? getClient())?.close();
+}
+
+/**
+ * Sets the opaque subject id. The returned promise resolves `true` once the identity change is
+ * durable in the native pre-crash context (`false` without the native module).
+ */
+export function identify(subjectId: string): Promise<boolean> {
+  const c = current;
+  const client = c?.client ?? getClient();
+  if (!client) return Promise.resolve(false);
+  client.identify(subjectId);
+  if (!c?.bridge || typeof subjectId !== 'string' || !subjectId) return Promise.resolve(false);
+  return c.bridge.identified(subjectId);
+}
+
+/**
+ * Logout. The native identity epoch bump is issued FIRST, then the JS scope is cleared
+ * synchronously (so an `identify` of the next user right after `reset()` is never undone).
+ * Resolves when the native reset is on disk.
+ */
+export function reset(): Promise<void> {
+  const c = current;
+  const client = c?.client ?? getClient();
+  const native = c?.bridge ? c.bridge.resetIdentity() : Promise.resolve(false);
+  client?.reset();
+  return native.then(() => undefined);
+}
+
+export interface RnOperationHandle extends OperationHandle {
+  /** Resolves `true` when the operation id reached the native pre-crash context (on disk for `critical`). */
+  readonly persisted: Promise<boolean>;
+}
+
+/**
+ * Like core's `startOperation`, and mirrors the operation into the native pre-crash context so a
+ * native crash during it can be attributed. `{ critical: true }` makes that write durable before
+ * `persisted` resolves — await it before starting work that must not be lost.
+ */
+export function startOperation(name: string, attrs?: Record<string, unknown>, opts: { critical?: boolean } = {}): RnOperationHandle {
+  const c = current;
+  const client = c?.client ?? getClient();
+  const noop: OperationHandle = { operation_id: '', name, succeed() {}, fail() {}, cancel() {}, track() {}, captureException: () => undefined };
+  const op = client ? client.startOperation(name, attrs) : noop;
+  const bridge = c?.bridge;
+  if (!bridge || !op.operation_id) return { ...op, persisted: Promise.resolve(false) };
+  const persisted = bridge.operationStarted(op.operation_id, opts.critical === true);
+  const done = (): void => bridge.operationFinished(op.operation_id);
+  return {
+    ...op,
+    persisted,
+    succeed: (a) => (op.succeed(a), done()),
+    fail: (code, err, a) => (op.fail(code, err, a), done()),
+    cancel: (a) => (op.cancel(a), done()),
+  };
+}
+
+/** Core health plus freshly merged native capture health (`capabilities.native_*`). */
+export async function getHealth(): Promise<HealthSnapshot | undefined> {
+  const c = current;
+  const client = c?.client ?? getClient();
+  if (!client) return undefined;
+  await c?.bridge?.refreshHealth();
+  return client.getHealth();
+}
+
+export { SqliteSpool, expoSqliteDriver } from './sqlite-spool';
+export type { SqlDriver, SqlRow, SqlValue, ExpoSqliteDatabaseLike, ExpoSqliteModuleLike, SqliteSpoolOptions } from './sqlite-spool';
+export { installGlobalErrorHandler, installRejectionTracker } from './errors';
+export type {
+  ErrorUtilsLike,
+  GlobalErrorHandler,
+  GlobalHandlerOptions,
+  HermesInternalLike,
+  RejectionTrackerOptions,
+  RejectionTrackerStatus,
+  RejectionTrackingModuleLike,
+} from './errors';
+export { installNetworkCollector, markOwnRequests } from './network';
+export type { NetworkCollectorOptions, NetworkHost, NetworkOwner } from './network';
+export { createNavigationTracker, trackRoute, focusedRoute } from './navigation';
+export type { NavigationTracker, NavigationTrackerOptions, NavigationRefLike, NavigationStateLike, RouteLike } from './navigation';
+export { AppStateTracker } from './lifecycle';
+export type { AppStateLike } from './lifecycle';
+export { NativeBridge, AckObservingSpool, toCrashEvent } from './native';
+export type { NativeModuleLike, NativeRunInfo, NativeContextPatch, NativeCaptureHealth, NativeDrainedReport } from './native';
+export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunch, ARTIFACT_SET_GLOBAL } from './identity';
+export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
+export { ArgusErrorBoundary } from './error-boundary';
+export type { ArgusErrorBoundaryProps } from './error-boundary';
+export { track, captureException, flush, getClient, emit } from '@argus-sdk/core';
+export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@argus-sdk/core';

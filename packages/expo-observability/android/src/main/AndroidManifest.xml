@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!--
+    No permissions, no components. ActivityManager.getHistoricalProcessExitReasons needs no
+    permission for the caller's own package. Build identity meta-data is written into the APP
+    manifest by the config plugin (plugin/index.js), not here.
+  -->
+</manifest>

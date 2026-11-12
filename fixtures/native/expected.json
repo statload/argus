@@ -1,0 +1,14 @@
+{
+  "uuid": "DF0B2850-BE16-351F-9095-E4457A8FBEBD",
+  "arch": "arm64",
+  "load_address": "0x100000000",
+  "crash_pc": "0x100000460",
+  "return_address": "0x0000000100000480",
+  "atos_crash_pc": [
+    "read_through (in fixture) (crash.c:5)",
+    "argus_fixture_crash (in fixture) (crash.c:9)"
+  ],
+  "atos_return_address_minus_1": [
+    "argus_fixture_caller (in fixture) (crash.c:14)"
+  ]
+}

@@ -1,0 +1,129 @@
+# Argus
+
+Agent-native error and session observability. Argus answers one question with linked evidence:
+
+> *What happened when the user tried to submit an offer — which release and which source line ran, what failed in the
+> backend, who else was affected, and which code has to change?*
+
+It does that by correlating the app's **domain timeline**, the user **session**, **network** requests and **backend**
+operations; resolving minified/native stacks with the **exact** build artifact; grouping deterministically; and handing
+coding agents a small, bounded, source-citing **investigation bundle** over MCP.
+
+Own SDKs, own wire protocol, own backend. No vendor telemetry SDK, transport or build plugin.
+
+**What is verified and what is not: [`docs/STATUS.md`](docs/STATUS.md).** The server pipeline (P0-A + the server side of
+P1) passes end-to-end tests. The mobile native path is written but has **not** run on a device yet.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/domain` | Wire protocol types, validation, PII scrubbing, derived model, fingerprinting. No I/O |
+| `crates/storage-postgres` | Migrations, tenant-scoped transactions (RLS), all SQL |
+| `crates/symbolication` | KSCrash / Android report parsers; `sourcemap`, `symbolic`, `proguard` adapters |
+| `crates/blobstore` | Private content-addressed artifact store (filesystem adapter) |
+| `crates/server` | axum: ingest, artifact upload, query API, dashboard login, static dashboard |
+| `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention |
+| `crates/mcp` | Read-only MCP server (stdio) backed by the query API |
+| `crates/cli` | The `argus` binary |
+| `crates/e2e` | End-to-end acceptance tests (real Postgres, HTTP server, worker) |
+| `packages/sdk-core` | Platform-neutral TS client: delivery engine, scrubber, stack parsers |
+| `packages/sdk-browser` | Browser collectors, IndexedDB spool, React boundary, Next client helpers |
+| `packages/sdk-node` | Node fatal/rejection capture, request/job context, Next server, tRPC, BullMQ |
+| `packages/sdk-react-native` | RN/Hermes collectors, SQLite spool, native crash bridge |
+| `packages/expo-observability` | One Expo native module: iOS KSCrash, Android uncaught handler + exit info |
+| `packages/build-tools` | Artifact set id injection and upload helpers for Metro / Next / Expo |
+| `apps/dashboard` | React/Vite static dashboard |
+| `examples` | Generic node / web / Expo apps (nothing customer-specific) |
+| `deploy` | Dockerfile, Compose "Lite" profile, Caddy, backup + restore drill |
+| `fixtures` | Golden symbolication inputs with independent references |
+| `docs` | RFC, protocol specs, ADRs, status |
+
+## Run it locally (no Docker)
+
+Needs Rust (pinned in `rust-toolchain.toml`), Node 24 + pnpm, and Postgres 18 binaries (`brew install postgresql@18`).
+
+```bash
+scripts/dev-pg.sh start                       # throwaway cluster on :54329
+export ARGUS_MIGRATE_DATABASE_URL=postgres://postgres@127.0.0.1:54329/argus
+export ARGUS_APP_DB_PASSWORD=argus_app_dev
+export ARGUS_DATABASE_URL=postgres://argus_app:argus_app_dev@127.0.0.1:54329/argus
+export ARGUS_DATA_DIR=$PWD/.dev/data
+
+cargo run -p argus-cli -- migrate --set-app-password
+ARGUS_ADMIN_PASSWORD='a-long-dev-password' \
+  cargo run -p argus-cli -- bootstrap --project demo --admin-email you@example.com
+pnpm install && pnpm --filter @argus/dashboard build
+ARGUS_INSECURE_COOKIES=true ARGUS_DASHBOARD_DIR=apps/dashboard/dist \
+  cargo run -p argus-cli -- all               # server + worker on http://127.0.0.1:8787
+```
+
+`bootstrap` prints the DSN (public, for apps) and the upload / read / admin keys (secret, shown once).
+`argus doctor` checks the database, schema version, that the runtime role is bound by row level security, the queue and
+the data directory.
+
+## Send an error and see it resolved
+
+```bash
+# 1. Build identity: generate at build start, embed in the app, upload artifacts under it.
+SET=$(argus artifacts new-id --prefix web-1.0.0)
+ARGUS_UPLOAD_KEY=… argus artifacts upload --set-id "$SET" --platform web --release web@1.0.0 \
+  --strip-prefix dist --url-prefix /assets/ dist
+
+# 2. The SDK sends events carrying artifact_set_id = $SET (see examples/).
+# 3. Ask what happened:
+ARGUS_API_KEY=<read key> ARGUS_PROJECT=demo argus event <event-id>
+```
+
+An event that arrives before its artifacts is stored with `symbolication_status: missing_artifact` (raw frames, no
+invented source lines) and is reprocessed automatically when the artifact set is finalized.
+
+## Coding agents (MCP)
+
+```json
+{ "mcpServers": { "argus": {
+    "command": "argus", "args": ["mcp"],
+    "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
+```
+
+Eight read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+`compare_releases`, `get_artifact_status`, `get_investigation_bundle`. Every response is an envelope
+`{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
+for complete data. There is no SQL, shell, URL fetch or bulk export tool.
+
+## Deploy (single server)
+
+```bash
+cd deploy && cp .env.example .env && $EDITOR .env
+docker compose up -d
+docker compose run --rm bootstrap
+```
+
+Caddy (TLS) → `server` + `worker` (same image) → Postgres. One host means no high availability: schedule
+`deploy/backup.sh` and run `deploy/restore-drill.sh` regularly. See the limits in `docs/STATUS.md`.
+
+## Tests
+
+```bash
+scripts/dev-pg.sh start
+cargo test --workspace          # unit + end-to-end (fresh database per test, runs as the RLS-bound role)
+pnpm -r build && pnpm -r typecheck && pnpm -r test
+```
+
+## Documents
+
+* [`docs/rfc/architecture-rfc-v0.3.md`](docs/rfc/architecture-rfc-v0.3.md) — architecture RFC (Turkish)
+* [`docs/protocol/wire-v1.md`](docs/protocol/wire-v1.md), [`docs/protocol/artifacts-v1.md`](docs/protocol/artifacts-v1.md) — normative protocols
+* [`docs/adr/`](docs/adr) — decisions and deviations
+* [`THIRD_PARTY.md`](THIRD_PARTY.md) — locked dependencies, licenses, pinned symbolication libraries
+
+## Support statement (v1)
+
+| Platform / failure | Scope | Stated limit |
+|---|---|---|
+| RN JavaScript / Hermes | Own TS collector | Supported RN/Hermes versions are those in the tested matrix (none device-tested yet) |
+| iOS native | KSCrash + exact dSYM | No complete stack guarantee for OS kills / OOM |
+| Android Java/Kotlin | Own UncaughtExceptionHandler + R8 retrace | Handler scope, startup and OOM limits apply |
+| Android C/C++ | **Only OS tombstones on Android 12+ (API 31+)**, processed on next launch when available | No NDK signal handler of our own; no "full native coverage" claim |
+| Android 11 (API 30) | Exit reason from ApplicationExitInfo | Not native stack coverage |
+| Browser / Next / Node | Own collectors | Edge runtime: no process/FS capture |

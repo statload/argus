@@ -1,0 +1,263 @@
+/**
+ * `argus-build` — id generation, artifact discovery (`collect`) and the upload wrapper around the
+ * Rust `argus` binary (`upload`).
+ */
+import { rmSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
+import {
+  browserSourceMaps,
+  formatCommand,
+  manifestName,
+  planExpoExport,
+  planFiles,
+  planNative,
+  planNext,
+  uploadArgs,
+  type ExpoExportPlanOptions,
+  type MobilePlatform,
+  type UploadMeta,
+  type UploadPlan,
+} from './collect';
+import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
+import { runUploads, type RunOptions } from './upload';
+
+export const USAGE = `argus-build <command>
+
+  new-id [--prefix <p>]                     print a new artifact set id (same format as \`argus artifacts new-id\`)
+  prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
+  collect <target> [options]                print what would be uploaded, per artifact set (no network)
+  upload  <target> [options]                run \`argus artifacts upload\` for each artifact set
+
+Targets
+  next          --set-id <web id> [--server-set-id <id>] [--dir <project>] [--dist-dir .next] [--url-prefix /_next/]
+                browser chunks and server chunks go to two different sets (default server id: <web id>-node)
+  expo-export   --ios-set-id <id> --android-set-id <id> [--dir dist] [--platform ios|android]
+                [--update-id <id> | --ios-update-id <id> --android-update-id <id>]
+                [--parent-set-id <id> | --ios-parent-set-id <id> --android-parent-set-id <id>] [--runtime-version <v>]
+  ios           --set-id <id> --dir <xcarchive | dSYMs | build dir>... [--bundle <main.jsbundle>] [--sourcemap <map>]
+  android       --set-id <id> --dir <android/app/build>... [--bundle <f>] [--sourcemap <map>] [--native-libs]
+  files         --set-id <id> --platform <ios|android|web|node> --dir <dir or file>... [--strip-prefix <p>] [--url-prefix <p>]
+
+Common options
+  --release <r> --dist <d> --native-release <v> --native-build <b> --runtime-version <v> --git-sha <sha>
+  --no-bundles          upload source maps only (next, files)
+  --json                collect: machine readable output
+  --dry-run             upload: the argus CLI prints the manifests and uploads nothing
+  --print               upload: only print the commands
+  --delete-maps         upload next: delete browser .map files from the build output after a successful upload
+  --argus-bin <path>    the argus binary (default $ARGUS_BIN, else "argus")
+  --url <base url>      server (default: $ARGUS_URL as read by the argus CLI)
+
+Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA.
+`;
+
+const BOOLEAN_FLAGS = new Set(['json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'help']);
+const MULTI_FLAGS = new Set(['dir']);
+
+export interface ParsedArgs {
+  positionals: string[];
+  flags: Record<string, string | boolean | undefined>;
+  multi: Record<string, string[]>;
+}
+
+export function parseArgs(argv: string[]): ParsedArgs {
+  const out: ParsedArgs = { positionals: [], flags: {}, multi: {} };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (!a.startsWith('--')) {
+      out.positionals.push(a);
+      continue;
+    }
+    const eq = a.indexOf('=');
+    const name = a.slice(2, eq === -1 ? undefined : eq);
+    if (BOOLEAN_FLAGS.has(name)) {
+      out.flags[name] = true;
+      continue;
+    }
+    const value = eq === -1 ? argv[++i] : a.slice(eq + 1);
+    if (value === undefined) throw new Error(`missing value for --${name}`);
+    if (MULTI_FLAGS.has(name)) (out.multi[name] ??= []).push(value);
+    else out.flags[name] = value;
+  }
+  return out;
+}
+
+const s = (v: string | boolean | undefined): string | undefined => (typeof v === 'string' ? v : undefined);
+
+function need(args: ParsedArgs, name: string): string {
+  const v = s(args.flags[name]);
+  if (!v) throw new Error(`--${name} is required`);
+  return v;
+}
+
+function metaOf(args: ParsedArgs, env: Record<string, string | undefined>): UploadMeta {
+  return {
+    release: s(args.flags.release),
+    dist: s(args.flags.dist),
+    nativeRelease: s(args.flags['native-release']),
+    nativeBuild: s(args.flags['native-build']),
+    runtimeVersion: s(args.flags['runtime-version']),
+    gitSha: s(args.flags['git-sha']) ?? env.ARGUS_GIT_SHA,
+  };
+}
+
+/** Builds the upload plans for a target from CLI arguments. Exported for tests. */
+export function plansFor(target: string, args: ParsedArgs, env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): UploadPlan[] {
+  const meta = metaOf(args, env);
+  const dirs = (args.multi.dir ?? []).map((d) => resolve(cwd, d));
+  const setId = (): string => s(args.flags['set-id']) ?? env.ARGUS_ARTIFACT_SET_ID ?? need(args, 'set-id');
+  switch (target) {
+    case 'next': {
+      const opts: Parameters<typeof planNext>[0] = { ...meta, projectDir: dirs[0] ?? cwd, artifactSetId: setId(), includeBundles: !args.flags['no-bundles'] };
+      const serverId = s(args.flags['server-set-id']) ?? env.ARGUS_ARTIFACT_SET_ID_NODE;
+      if (serverId) opts.serverArtifactSetId = serverId;
+      const distDir = s(args.flags['dist-dir']);
+      if (distDir) opts.distDir = distDir;
+      const urlPrefix = s(args.flags['url-prefix']);
+      if (urlPrefix !== undefined) opts.urlPrefix = urlPrefix;
+      return planNext(opts);
+    }
+    case 'expo-export': {
+      const per = (flag: string, envName?: string): Partial<Record<MobilePlatform, string>> => {
+        const out: Partial<Record<MobilePlatform, string>> = {};
+        for (const p of ['ios', 'android'] as const) {
+          const v = s(args.flags[`${p}-${flag}`]) ?? (envName ? env[`${envName}_${p.toUpperCase()}`] : undefined);
+          if (v) out[p] = v;
+        }
+        return out;
+      };
+      const opts: ExpoExportPlanOptions = { ...meta, exportDir: dirs[0] ?? resolve(cwd, 'dist'), artifactSetIds: per('set-id', 'ARGUS_ARTIFACT_SET_ID') };
+      const platform = s(args.flags.platform);
+      if (platform) {
+        if (platform !== 'ios' && platform !== 'android') throw new Error('--platform must be ios or android for expo-export');
+        opts.platforms = [platform];
+        // A single platform may use the generic flags.
+        const generic = s(args.flags['set-id']) ?? env.ARGUS_ARTIFACT_SET_ID;
+        if (!opts.artifactSetIds[platform] && generic) opts.artifactSetIds[platform] = generic;
+      }
+      const updateIds = per('update-id');
+      const oneUpdate = s(args.flags['update-id']);
+      if (Object.keys(updateIds).length > 0) opts.updateId = updateIds;
+      else if (oneUpdate) opts.updateId = oneUpdate;
+      const parents = per('parent-set-id');
+      const oneParent = s(args.flags['parent-set-id']);
+      if (oneParent && platform) parents[platform as MobilePlatform] ??= oneParent;
+      else if (oneParent) throw new Error('--parent-set-id needs --platform; a native build set belongs to one platform (use --ios-parent-set-id / --android-parent-set-id)');
+      if (Object.keys(parents).length > 0) opts.parentSetIds = parents;
+      return planExpoExport(opts);
+    }
+    case 'ios':
+    case 'android': {
+      if (dirs.length === 0) throw new Error('--dir is required (where the build left its dSYMs / mapping.txt / bundle map)');
+      const opts: Parameters<typeof planNative>[0] = { ...meta, platform: target, artifactSetId: setId(), searchPaths: dirs };
+      const bundle = s(args.flags.bundle);
+      const sourcemap = s(args.flags.sourcemap);
+      if (bundle) opts.bundle = resolve(cwd, bundle);
+      if (sourcemap) opts.sourcemap = resolve(cwd, sourcemap);
+      if (args.flags['native-libs']) opts.includeNativeLibs = true;
+      return [planNative(opts)];
+    }
+    case 'files': {
+      const platform = need(args, 'platform');
+      if (!['ios', 'android', 'web', 'node'].includes(platform)) throw new Error('--platform must be ios, android, web or node');
+      if (dirs.length === 0) throw new Error('--dir is required');
+      const opts: Parameters<typeof planFiles>[0] = { ...meta, artifactSetId: setId(), platform: platform as BuildPlatform, paths: dirs, includeBundles: !args.flags['no-bundles'] };
+      const strip = s(args.flags['strip-prefix']);
+      if (strip) opts.stripPrefix = resolve(cwd, strip);
+      const urlPrefix = s(args.flags['url-prefix']);
+      if (urlPrefix !== undefined) opts.urlPrefix = urlPrefix;
+      return [planFiles(opts)];
+    }
+    default:
+      throw new Error(`unknown target "${target}" (next, expo-export, ios, android, files)`);
+  }
+}
+
+/** Human readable listing of the plans: what `collect` prints. */
+export function renderPlans(plans: UploadPlan[], bin: string, cwd: string): string {
+  const lines: string[] = [];
+  const rel = (p: string): string => (p.startsWith(cwd + sep) ? relative(cwd, p) : p);
+  for (const plan of plans) {
+    lines.push(`${plan.label}  set=${plan.artifactSetId}  platform=${plan.platform}${plan.ota ? '  ota' : ''}${plan.updateId ? `  update=${plan.updateId}` : ''}${plan.parentSetId ? `  parent=${plan.parentSetId}` : ''}`);
+    for (const f of plan.files) {
+      const name = f.kind === 'sourcemap' || f.kind === 'js_bundle' ? `  → ${manifestName(plan, f.path)}` : '';
+      lines.push(`  ${f.kind.padEnd(9)} ${String(f.size).padStart(9)}  ${rel(f.path)}${name}`);
+    }
+    for (const w of plan.warnings) lines.push(`  warning: ${w}`);
+    lines.push(`  $ ${formatCommand(bin, uploadArgs(plan), cwd)}`);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+export interface CliIo {
+  out?: (text: string) => void;
+  err?: (text: string) => void;
+  env?: Record<string, string | undefined>;
+  cwd?: string;
+  exec?: RunOptions['exec'];
+}
+
+/** Runs the CLI. Returns the process exit code; never throws. */
+export async function main(argv: string[], io: CliIo = {}): Promise<number> {
+  const out = io.out ?? ((t: string) => void process.stdout.write(`${t}\n`));
+  const err = io.err ?? ((t: string) => void process.stderr.write(`${t}\n`));
+  const env = io.env ?? process.env;
+  const cwd = io.cwd ?? process.cwd();
+  try {
+    const args = parseArgs(argv);
+    const [command, target] = args.positionals;
+    if (!command || args.flags.help || command === 'help') {
+      out(USAGE);
+      return command || args.flags.help ? 0 : 2;
+    }
+    const bin = s(args.flags['argus-bin']) ?? env.ARGUS_BIN ?? 'argus';
+    switch (command) {
+      case 'new-id':
+        out(newArtifactSetId(s(args.flags.prefix) ?? 'build'));
+        return 0;
+      case 'prelude': {
+        const res = writeArtifactSetModule({ file: resolve(cwd, need(args, 'out')), artifactSetId: s(args.flags['set-id']) ?? env.ARGUS_ARTIFACT_SET_ID ?? need(args, 'set-id') });
+        out(res.file);
+        return 0;
+      }
+      case 'collect': {
+        if (!target) throw new Error('collect needs a target (next, expo-export, ios, android, files)');
+        const plans = plansFor(target, args, env, cwd);
+        if (args.flags.json) out(JSON.stringify(plans.map((p) => ({ ...p, args: uploadArgs(p) })), null, 2));
+        else out(renderPlans(plans, bin, cwd));
+        return 0;
+      }
+      case 'upload': {
+        if (!target) throw new Error('upload needs a target (next, expo-export, ios, android, files)');
+        const plans = plansFor(target, args, env, cwd);
+        if (args.flags.print) {
+          for (const p of plans) out(formatCommand(bin, uploadArgs(p, args.flags['dry-run'] ? { dryRun: true } : {}), cwd));
+          return 0;
+        }
+        const runOpts: RunOptions = { bin, env, cwd, log: err };
+        if (args.flags['dry-run']) runOpts.dryRun = true;
+        const url = s(args.flags.url);
+        if (url) runOpts.url = url;
+        if (io.exec) runOpts.exec = io.exec;
+        const results = await runUploads(plans, runOpts);
+        const failed = results.find((r) => r.code !== 0);
+        if (failed) {
+          err(`[argus] upload failed for ${failed.plan.label} (exit ${failed.code}): ${failed.command}`);
+          return failed.code || 1;
+        }
+        if (target === 'next' && args.flags['delete-maps'] && !args.flags['dry-run']) {
+          const maps = browserSourceMaps((args.multi.dir ?? [])[0] ? resolve(cwd, args.multi.dir![0]!) : cwd, s(args.flags['dist-dir']) ?? '.next');
+          for (const m of maps) rmSync(m, { force: true });
+          err(`[argus] deleted ${maps.length} browser source map(s) from the build output`);
+        }
+        return 0;
+      }
+      default:
+        throw new Error(`unknown command "${command}"`);
+    }
+  } catch (e) {
+    err(`argus-build: ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+}

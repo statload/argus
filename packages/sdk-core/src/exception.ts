@@ -1,0 +1,140 @@
+import { LIMITS, type ExceptionValue } from './wire';
+import { parseStack, type StackParseOptions } from './stack';
+import { globalSingleton } from './util';
+
+function typeName(err: object): string {
+  const e = err as { name?: unknown; constructor?: { name?: unknown } };
+  try {
+    if (typeof e.name === 'string' && e.name) return e.name;
+    if (e.constructor && typeof e.constructor.name === 'string' && e.constructor.name) return e.constructor.name;
+  } catch {
+    /* hostile getters */
+  }
+  return 'Error';
+}
+
+function describeNonError(value: unknown): { type: string; message: string } {
+  switch (typeof value) {
+    case 'string':
+      return { type: 'NonError', message: value };
+    case 'number':
+    case 'boolean':
+    case 'bigint':
+      return { type: 'NonError', message: String(value) };
+    case 'undefined':
+      return { type: 'NonError', message: 'undefined' };
+    case 'symbol':
+      return { type: 'NonError', message: value.toString() };
+    case 'function':
+      return { type: 'NonError', message: `[function ${value.name || 'anonymous'}]` };
+  }
+  if (value === null) return { type: 'NonError', message: 'null' };
+  const obj = value as Record<string, unknown>;
+  try {
+    if (typeof obj.message === 'string') return { type: typeName(obj), message: obj.message };
+    // Only key names are recorded: values of an arbitrary thrown object are not safe to ship.
+    const keys = Object.keys(obj).slice(0, 20).join(', ');
+    return { type: 'NonError', message: `Non-Error object thrown with keys: ${keys}` };
+  } catch {
+    return { type: 'NonError', message: 'Non-Error object thrown' };
+  }
+}
+
+function isErrorLike(v: unknown): v is { name?: unknown; message?: unknown; stack?: unknown; cause?: unknown } {
+  if (v === null || typeof v !== 'object') return false;
+  if (v instanceof Error) return true;
+  const o = v as Record<string, unknown>;
+  try {
+    return typeof o.message === 'string' && (typeof o.stack === 'string' || typeof o.name === 'string');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Error → `exception.values[]`: values[0] is the thrown value, then the `cause` chain
+ * (bounded, cycle-safe). Non-Error throwables are normalised and never throw.
+ */
+export function normalizeException(thrown: unknown, opts: StackParseOptions = {}): ExceptionValue[] {
+  const values: ExceptionValue[] = [];
+  const seen = new Set<unknown>();
+  let current: unknown = thrown;
+  let first = true;
+  while (values.length < LIMITS.MAX_CAUSE_CHAIN) {
+    if (!first && (current === undefined || current === null)) break;
+    if (typeof current === 'object' && current !== null) {
+      if (seen.has(current)) break;
+      seen.add(current);
+    }
+    if (isErrorLike(current)) {
+      let message = '';
+      let stackStr: string | undefined;
+      let cause: unknown;
+      try {
+        message = typeof current.message === 'string' ? current.message : String(current.message ?? '');
+        stackStr = typeof current.stack === 'string' ? current.stack : undefined;
+        cause = current.cause;
+      } catch {
+        /* hostile getters */
+      }
+      const value: ExceptionValue = { type: typeName(current), message };
+      const stack = parseStack(stackStr, opts);
+      if (stack) value.stack = stack;
+      values.push(value);
+      current = cause;
+    } else {
+      values.push(describeNonError(current));
+      current = undefined;
+    }
+    first = false;
+  }
+  return values;
+}
+
+/* --------------------------------------------------------- capture dedup */
+
+export interface CaptureMark {
+  captureId: string;
+  /** The event that reported this error, once one has been emitted. */
+  eventId?: string;
+}
+
+// Process-wide so that explicit capture, global handlers, boundaries and server integrations
+// loaded from different bundles still agree on "already captured".
+const marks = (): WeakMap<object, CaptureMark> => globalSingleton('captureMarks', () => new WeakMap<object, CaptureMark>());
+
+function markable(v: unknown): v is object {
+  return (typeof v === 'object' && v !== null) || typeof v === 'function';
+}
+
+export function getCaptureMark(thrown: unknown): CaptureMark | undefined {
+  return markable(thrown) ? marks().get(thrown) : undefined;
+}
+
+/** Capture id already assigned to this throwable (or any error in its cause chain), if any. */
+export function getCaptureId(thrown: unknown): string | undefined {
+  return getCaptureMark(thrown)?.captureId;
+}
+
+/**
+ * Associates a throwable with a capture id. All objects sharing the mark (e.g. a wrapper error
+ * and its cause) are treated as one occurrence.
+ */
+export function markCaptured(thrown: unknown, mark: CaptureMark): void {
+  if (markable(thrown)) marks().set(thrown, mark);
+}
+
+/** The throwable plus its cause chain (bounded, cycle-safe) — the set that shares one capture id. */
+export function causeChain(thrown: unknown): object[] {
+  const out: object[] = [];
+  let cur: unknown = thrown;
+  while (markable(cur) && out.length < LIMITS.MAX_CAUSE_CHAIN && !out.includes(cur)) {
+    out.push(cur);
+    try {
+      cur = (cur as { cause?: unknown }).cause;
+    } catch {
+      break;
+    }
+  }
+  return out;
+}

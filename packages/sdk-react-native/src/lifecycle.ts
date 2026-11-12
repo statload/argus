@@ -1,0 +1,74 @@
+/** AppState → core `Lifecycle` adapter and `app.foreground` / `app.background` events. */
+import type { ArgusClient, Lifecycle, Unsubscribe } from '@argus-sdk/core';
+
+/** React Native's `AppState` (structural). */
+export interface AppStateLike {
+  currentState?: string | null;
+  addEventListener(type: 'change', listener: (state: string) => void): { remove(): void } | void;
+}
+
+type Listener = (state: 'foreground' | 'background') => void;
+
+/**
+ * One AppState subscription shared by the delivery engine (flush on background, resume on
+ * foreground) and the lifecycle events. iOS `inactive` is transient (app switcher, system
+ * dialogs) and is not treated as background.
+ */
+export class AppStateTracker {
+  /** Event emitters run first so that `app.background` is part of the flush it triggers. */
+  private readonly early = new Set<Listener>();
+  private readonly listeners = new Set<Listener>();
+  private subscription: { remove(): void } | void = undefined;
+  private state: 'foreground' | 'background';
+
+  constructor(appState: AppStateLike) {
+    this.state = appState.currentState === 'background' ? 'background' : 'foreground';
+    this.subscription = appState.addEventListener('change', (next) => this.onChange(next));
+  }
+
+  private onChange(next: string): void {
+    const mapped = next === 'active' ? 'foreground' : next === 'background' ? 'background' : undefined;
+    if (!mapped || mapped === this.state) return;
+    this.state = mapped;
+    for (const l of [...this.early, ...this.listeners]) {
+      try {
+        l(mapped);
+      } catch {
+        /* a listener must not break the others */
+      }
+    }
+  }
+
+  on(listener: Listener): Unsubscribe {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  /** For the delivery engine: best-effort flush when backgrounding, resume when foregrounding. */
+  lifecycle(): Lifecycle {
+    return {
+      onBackground: (cb) => this.on((s) => s === 'background' && cb()),
+      onForeground: (cb) => this.on((s) => s === 'foreground' && cb()),
+    };
+  }
+
+  /** Emits `app.foreground` / `app.background`. */
+  emitTo(client: ArgusClient): Unsubscribe {
+    const listener: Listener = (s) => {
+      client.emit({ kind: 'lifecycle', name: s === 'background' ? 'app.background' : 'app.foreground', level: 'info' });
+    };
+    this.early.add(listener);
+    return () => void this.early.delete(listener);
+  }
+
+  dispose(): void {
+    this.listeners.clear();
+    this.early.clear();
+    try {
+      (this.subscription as { remove?: () => void } | undefined)?.remove?.();
+    } catch {
+      /* ignore */
+    }
+    this.subscription = undefined;
+  }
+}

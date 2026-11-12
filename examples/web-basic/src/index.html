@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Argus web-basic</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+      button { font: inherit; margin: 0.25rem 0.25rem 0.25rem 0; padding: 0.4rem 0.8rem; }
+      pre { background: #f4f4f5; padding: 0.75rem; min-height: 8rem; white-space: pre-wrap; }
+      @media (prefers-color-scheme: dark) { body { background: #18181b; color: #f4f4f5; } pre { background: #27272a; } }
+    </style>
+  </head>
+  <body>
+    <h1>Argus web-basic</h1>
+    <p id="status">starting…</p>
+    <p>
+      <button id="throw">Throw (uncaught)</button>
+      <button id="reject">Reject a promise</button>
+      <button id="handled">Handled error</button>
+      <button id="fetch-404">Fetch → 404</button>
+      <button id="fetch-fail">Fetch → network error</button>
+      <button id="navigate">Navigate</button>
+      <button id="operation">Operation</button>
+      <button id="flush">Flush + health</button>
+    </p>
+    <pre id="log"></pre>
+    <script src="/app.js"></script>
+  </body>
+</html>

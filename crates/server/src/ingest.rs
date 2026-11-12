@@ -1,0 +1,178 @@
+//! `POST /v1/events` — durable ingest (wire-v1).
+//!
+//! Order (RFC §11): credential → quota/body/decompression limits → schema validation →
+//! redaction → identity check → durable transaction → ACK. Nothing is acknowledged before commit.
+
+use argus_domain::limits;
+use argus_domain::validate::{self, EnvelopeError, Prepared};
+use argus_domain::wire::{BatchResponse, EventResult, ResultStatus, SCHEMA_VERSION};
+use argus_storage_postgres::auth::KeyKind;
+use argus_storage_postgres::ingest as store;
+use axum::Json;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
+use chrono::Utc;
+use serde::Deserialize;
+use std::collections::HashSet;
+use std::io::Read;
+use uuid::Uuid;
+
+use crate::SharedState;
+use crate::auth;
+use crate::error::{ApiError, ApiResult};
+
+#[derive(Deserialize, Default)]
+pub struct IngestQuery {
+    key: Option<String>,
+}
+
+fn cors(mut res: Response) -> Response {
+    // The ingest key is public and no cookies are involved, so any origin may post.
+    // CORS is not authentication; quota and validation are what protect this endpoint.
+    let h = res.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("POST, OPTIONS"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, content-encoding"));
+    h.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("retry-after"));
+    h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    res
+}
+
+pub async fn preflight() -> Response {
+    cors(StatusCode::NO_CONTENT.into_response())
+}
+
+fn decode_body(headers: &HeaderMap, body: Bytes) -> ApiResult<Vec<u8>> {
+    let encoding = headers.get(header::CONTENT_ENCODING).and_then(|v| v.to_str().ok()).map(|s| s.trim().to_ascii_lowercase());
+    match encoding.as_deref() {
+        None | Some("") | Some("identity") => Ok(body.to_vec()),
+        Some("gzip") => {
+            // Read one byte past the limit so "exactly at the limit" and "over" are distinguishable.
+            let mut out = Vec::with_capacity(body.len().saturating_mul(4).min(limits::MAX_REQUEST_DECOMPRESSED));
+            let mut reader = flate2::read::GzDecoder::new(&body[..]).take(limits::MAX_REQUEST_DECOMPRESSED as u64 + 1);
+            reader.read_to_end(&mut out).map_err(|e| ApiError::bad_request("bad_encoding", format!("gzip body does not decode: {e}")))?;
+            if out.len() > limits::MAX_REQUEST_DECOMPRESSED {
+                return Err(ApiError::too_large(format!("decompressed body exceeds {} bytes", limits::MAX_REQUEST_DECOMPRESSED)));
+            }
+            Ok(out)
+        }
+        Some(other) => Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_encoding",
+            format!("content-encoding {other:?} is not accepted (identity, gzip)"),
+        )),
+    }
+}
+
+pub async fn post_events(State(state): State<SharedState>, Query(q): Query<IngestQuery>, headers: HeaderMap, body: Bytes) -> Response {
+    let result = handle(&state, q, &headers, body).await;
+    cors(match result {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => {
+            state.metrics.inc(&format!("argus_ingest_requests_total{{status=\"{}\"}}", e.status.as_u16()));
+            e.into_response()
+        }
+    })
+}
+
+async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: Bytes) -> ApiResult<BatchResponse> {
+    // 1. credential
+    let token = auth::bearer(headers).or(q.key.as_deref());
+    let key = auth::require_key(state, token, &[KeyKind::Ingest]).await?;
+    let project_id = key.project_id.ok_or_else(|| ApiError::forbidden("ingest key is not bound to a project"))?;
+
+    // 2. backpressure + limits. The request is charged before parsing so abusive traffic cannot
+    //    buy CPU for free; the event-count charge follows once the batch size is known.
+    if state.backpressure.engaged() {
+        return Err(ApiError::unavailable("backpressure", 30));
+    }
+    let bucket = project_id.to_string();
+    state.limiter.take(&bucket, 1.0).map_err(ApiError::throttled)?;
+    let bytes = decode_body(headers, body)?;
+
+    // 3. schema validation
+    let envelope = validate::parse_envelope(&bytes).map_err(|e| match e {
+        EnvelopeError::TooManyEvents(..) => ApiError::too_large(e.to_string()),
+        other => ApiError::bad_request("invalid_batch", other.to_string()),
+    })?;
+    state.limiter.take(&bucket, envelope.events.len() as f64).map_err(ApiError::throttled)?;
+
+    let received_at = Utc::now();
+    let batch_id = envelope.batch_id;
+    let defaults = envelope.defaults.as_ref();
+
+    // 4. per-event validation + redaction; one bad event never fails the batch
+    let mut results: Vec<EventResult> = Vec::with_capacity(envelope.events.len());
+    let mut prepared: Vec<(usize, Prepared)> = Vec::new();
+    let mut seen: HashSet<Uuid> = HashSet::new();
+    for (index, raw) in envelope.events.into_iter().enumerate() {
+        match validate::prepare_event(raw, defaults, received_at) {
+            Ok(p) => {
+                let id = p.event.event_id;
+                if !seen.insert(id) {
+                    results.push(EventResult {
+                        event_id: Some(id),
+                        index: None,
+                        status: ResultStatus::Rejected,
+                        reason: Some("duplicate_in_batch".into()),
+                        detail: None,
+                    });
+                    continue;
+                }
+                results.push(EventResult { event_id: Some(id), index: None, status: ResultStatus::Retryable, reason: None, detail: None });
+                prepared.push((index, p));
+            }
+            Err(r) => results.push(EventResult {
+                event_id: r.event_id,
+                index: r.event_id.is_none().then_some(index),
+                status: ResultStatus::Rejected,
+                reason: Some(r.reason.into()),
+                detail: Some(r.detail),
+            }),
+        }
+    }
+
+    // 5. durable transaction: event + dedup + error projection + job
+    if !prepared.is_empty() {
+        let mut tx = state.db.tenant_tx(key.tenant_id).await?;
+        let subjects: Vec<String> = prepared.iter().filter_map(|(_, p)| p.event.subject_id.clone()).collect::<HashSet<_>>().into_iter().collect();
+        let tombstoned = store::tombstoned_subjects(&mut tx, project_id, &subjects).await?;
+        let mut to_store: Vec<Prepared> = Vec::with_capacity(prepared.len());
+        for (index, p) in prepared {
+            if p.event.subject_id.as_ref().is_some_and(|s| tombstoned.contains(s)) {
+                // Deleted subject: a late offline upload must not bring the person back.
+                results[index].status = ResultStatus::Rejected;
+                results[index].reason = Some("subject_deleted".into());
+            } else {
+                to_store.push(p);
+            }
+        }
+        let accepted = store::insert_batch(&mut tx, key.tenant_id, project_id, received_at, &to_store).await?;
+        tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+
+        // 6. only now — after commit — do results become accepted/duplicate
+        let stored: HashSet<Uuid> = to_store.iter().map(|p| p.event.event_id).collect();
+        let redactions: u64 = to_store.iter().map(|p| u64::from(p.stats.redactions)).sum();
+        state.metrics.add("argus_ingest_server_redactions_total", redactions);
+        for r in &mut results {
+            let Some(id) = r.event_id else { continue };
+            if r.status == ResultStatus::Retryable && stored.contains(&id) {
+                r.status = if accepted.contains(&id) { ResultStatus::Accepted } else { ResultStatus::Duplicate };
+            }
+        }
+    }
+
+    for r in &results {
+        let name = match r.status {
+            ResultStatus::Accepted => "accepted",
+            ResultStatus::Duplicate => "duplicate",
+            ResultStatus::Rejected => "rejected",
+            ResultStatus::Retryable => "retryable",
+        };
+        state.metrics.event_result(name, r.reason.as_deref(), 1);
+    }
+    state.metrics.inc("argus_ingest_requests_total{status=\"200\"}");
+    Ok(BatchResponse { schema_version: SCHEMA_VERSION, batch_id, results })
+}

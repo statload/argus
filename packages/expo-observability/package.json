@@ -1,0 +1,54 @@
+{
+  "name": "@argus-sdk/expo",
+  "version": "0.1.0",
+  "description": "Argus native crash capture for Expo / React Native: KSCrash on iOS, UncaughtExceptionHandler + ApplicationExitInfo on Android, pre-crash persisted context",
+  "license": "UNLICENSED",
+  "author": "Argus",
+  "homepage": "https://github.com/argus-sdk/argus",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/argus-sdk/argus.git",
+    "directory": "packages/expo-observability"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "react-native": "src/index.ts",
+  "publishConfig": {
+    "access": "public",
+    "main": "build/index.js",
+    "types": "build/index.d.ts"
+  },
+  "sideEffects": false,
+  "files": [
+    "src",
+    "build",
+    "plugin",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "ArgusObservability.podspec",
+    "ios",
+    "android/build.gradle",
+    "android/src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test plugin/__tests__/plugin.test.js"
+  },
+  "peerDependencies": {
+    "expo": ">=57.0.0 <58.0.0",
+    "react-native": ">=0.86.0 <0.87.0"
+  },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

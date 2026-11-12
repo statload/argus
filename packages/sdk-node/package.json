@@ -1,0 +1,44 @@
+{
+  "name": "@argus-sdk/node",
+  "version": "0.1.0",
+  "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=18.17" },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    },
+    "./next": {
+      "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
+      "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
+    },
+    "./next-edge": {
+      "import": { "types": "./dist/next-edge.d.ts", "default": "./dist/next-edge.js" },
+      "require": { "types": "./dist/next-edge.d.cts", "default": "./dist/next-edge.cjs" }
+    },
+    "./trpc": {
+      "import": { "types": "./dist/trpc.d.ts", "default": "./dist/trpc.js" },
+      "require": { "types": "./dist/trpc.d.cts", "default": "./dist/trpc.cjs" }
+    },
+    "./bullmq": {
+      "import": { "types": "./dist/bullmq.d.ts", "default": "./dist/bullmq.js" },
+      "require": { "types": "./dist/bullmq.d.cts", "default": "./dist/bullmq.cjs" }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@argus-sdk/core": "workspace:*"
+  }
+}

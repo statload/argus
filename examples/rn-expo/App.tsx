@@ -1,0 +1,139 @@
+import React, { useEffect, useState } from 'react';
+import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ArgusErrorBoundary, captureException, flush, getHealth, identify, ready, reset, startOperation, track } from '@argus-sdk/react-native';
+import { CrashLab } from './src/crash-lab';
+
+function Bomb({ armed }: { armed: boolean }) {
+  if (armed) throw new Error('Argus example: render error');
+  return null;
+}
+
+export default function App() {
+  const [lines, setLines] = useState<string[]>([]);
+  const [renderBomb, setRenderBomb] = useState(false);
+  const log = (line: string) => setLines((prev) => [`${new Date().toISOString().slice(11, 19)}  ${line}`, ...prev].slice(0, 40));
+
+  const showHealth = async () => {
+    const h = await getHealth();
+    if (!h) return log('Argus is not initialised');
+    const c = h.capabilities;
+    log(`queue=${h.queue_depth} delivered=${h.delivered} storage=${h.storage} last_failure=${h.last_failure ?? '-'}`);
+    log(`native=${c.native_crash_capture} before_js=${c.native_installed_before_js} pending_reports=${c.native_pending_reports} rejections=${c.rejection_tracker} artifact_set=${c.artifact_set_source}`);
+  };
+
+  useEffect(() => {
+    // `ready()` resolves after the native startup sequence: crash reports of the previous run
+    // have been drained and handed to the delivery queue by then.
+    void ready().then(showHealth);
+    track('example.screen_shown', { screen: 'home' });
+  }, []);
+
+  const section = (title: string) => <Text style={styles.section}>{title}</Text>;
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Argus RN example</Text>
+
+        {section('JavaScript')}
+        <Button
+          title="JS error (uncaught, in an event handler)"
+          onPress={() => {
+            const listing = {} as { price: { amount: number } };
+            log(String(listing.price.amount)); // TypeError → ErrorUtils global handler
+          }}
+        />
+        <Button
+          title="JS fatal error (thrown from a timer)"
+          onPress={() => {
+            setTimeout(() => {
+              throw new Error('Argus example: fatal JS error'); // release builds: the app is terminated
+            }, 0);
+          }}
+        />
+        <Button
+          title="Unhandled promise rejection"
+          onPress={() => {
+            void Promise.reject(new Error('Argus example: unhandled rejection'));
+            log('rejected a promise nobody handles');
+          }}
+        />
+        <Button
+          title="Rejection handled late"
+          onPress={() => {
+            const p = Promise.reject(new Error('Argus example: handled late'));
+            setTimeout(() => p.catch(() => log('late handler attached')), 1500);
+          }}
+        />
+        <ArgusErrorBoundary
+          fallback={({ reset: retry, captureId }) => (
+            <Button title={`Render error captured (${captureId?.slice(0, 8)}) — reset`} onPress={() => (setRenderBomb(false), retry())} />
+          )}
+        >
+          <Bomb armed={renderBomb} />
+          <Button title="Render error (error boundary)" onPress={() => setRenderBomb(true)} />
+        </ArgusErrorBoundary>
+        <Button
+          title="Handled error"
+          onPress={() => {
+            try {
+              JSON.parse('{not json');
+            } catch (e) {
+              log(`captured ${captureException(e)}`);
+            }
+          }}
+        />
+
+        {section('Native (needs a dev or release build)')}
+        {Platform.OS === 'ios' && <Button title="Native iOS crash" color="#b91c1c" disabled={!CrashLab?.crashNative} onPress={() => CrashLab?.crashNative?.()} />}
+        {Platform.OS === 'android' && <Button title="Android Java crash" color="#b91c1c" disabled={!CrashLab?.crashJava} onPress={() => CrashLab?.crashJava?.()} />}
+        <Button
+          title="Arm pre-JS crash for the next launch"
+          color="#b91c1c"
+          disabled={!CrashLab}
+          onPress={() => {
+            CrashLab?.armPreJsCrash();
+            log('armed: close the app and open it again; it will crash during startup, then open it once more');
+          }}
+        />
+
+        {section('Context')}
+        <Button
+          title="Critical operation, then crash inside it"
+          onPress={async () => {
+            const op = startOperation('checkout.pay', { cart: 'C1' }, { critical: true });
+            log(`operation ${op.operation_id} persisted natively: ${await op.persisted}`);
+            log('now press a native crash button: the report will carry this operation_id');
+          }}
+        />
+        <Button title="identify('user-1')" onPress={async () => log(`identify durable natively: ${await identify('user-1')}`)} />
+        <Button title="reset() — logout" onPress={async () => (await reset(), log('logged out: identity epoch advanced'))} />
+        <Button
+          title="fetch"
+          onPress={async () => {
+            const res = await fetch(`${process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://example.com'}/listings/1234?token=never-recorded`).catch((e: Error) => e);
+            log(res instanceof Error ? `fetch failed: ${res.message}` : `fetch → ${res.status}`);
+          }}
+        />
+        <Button title="Flush + health" onPress={async () => (await flush(5000), showHealth())} />
+
+        <View style={styles.log}>
+          {lines.map((l, i) => (
+            <Text key={i} style={styles.line}>
+              {l}
+            </Text>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { padding: 16, gap: 8 },
+  title: { fontSize: 22, fontWeight: '600' },
+  section: { marginTop: 12, fontSize: 13, fontWeight: '600', opacity: 0.6, textTransform: 'uppercase' },
+  log: { marginTop: 16 },
+  line: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11, marginBottom: 2 },
+});

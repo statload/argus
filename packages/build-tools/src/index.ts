@@ -1,0 +1,46 @@
+/**
+ * @argus-sdk/build-tools — Argus' own build integration (no vendor Metro/Next wrappers):
+ * artifact set ids, source-map-safe id injection, artifact discovery and upload planning.
+ */
+export {
+  ARTIFACT_SET_GLOBAL,
+  NEXT_PUBLIC_ENV,
+  NEXT_SERVER_ENV,
+  newArtifactSetId,
+  isValidArtifactSetId,
+  assertArtifactSetId,
+  resolveArtifactSetId,
+  artifactSetPrelude,
+  writeArtifactSetModule,
+  injectArtifactSetId,
+} from './ids';
+export type { ArtifactSetIdInput, BuildPlatform, WriteArtifactSetModuleOptions } from './ids';
+export { withArgus as withArgusMetro } from './metro';
+export type { MetroArgusOptions, MetroConfigLike } from './metro';
+export { withArgus as withArgusNext, nextArtifactSetIds } from './next';
+export type { NextArgusOptions, NextConfigLike } from './next';
+export {
+  classifyArtifact,
+  walkFiles,
+  planNext,
+  planExpoExport,
+  planNative,
+  planFiles,
+  browserSourceMaps,
+  uploadArgs,
+  manifestName,
+  formatCommand,
+} from './collect';
+export type {
+  ArtifactFileKind,
+  UploadPlan,
+  UploadMeta,
+  NextPlanOptions,
+  ExpoExportPlanOptions,
+  NativePlanOptions,
+  FilesPlanOptions,
+  MobilePlatform,
+} from './collect';
+export { runUploads } from './upload';
+export type { RunOptions, RunResult } from './upload';
+export { main as runCli } from './cli';

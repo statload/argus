@@ -1,0 +1,423 @@
+//! Processing-side writes: derived frames, issue assignment, session/release rollups.
+//! All of these run inside the worker's per-job tenant transaction.
+
+use argus_domain::derived::Derived;
+use argus_domain::fingerprint::Fingerprint;
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{Result, Tx};
+
+#[derive(Debug, Clone)]
+pub struct ErrorEventRow {
+    pub event_id: Uuid,
+    pub received_at: DateTime<Utc>,
+    pub occurred_at: DateTime<Utc>,
+    pub kind: String,
+    pub session_id: Option<Uuid>,
+    pub subject_id: Option<String>,
+    pub release: Option<String>,
+    pub environment: Option<String>,
+    pub platform: Option<String>,
+    pub artifact_set_id: Option<String>,
+    pub payload: Value,
+    pub derived_version: i32,
+    pub issue_id: Option<Uuid>,
+}
+
+/// Loads (and row-locks) the error projection of an event.
+pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<ErrorEventRow>> {
+    let row = sqlx::query(
+        "SELECT event_id, received_at, occurred_at, kind, session_id, subject_id, release, environment, platform,
+                artifact_set_id, payload, derived_version, issue_id
+         FROM error_events WHERE project_id = $1 AND event_id = $2 FOR UPDATE",
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(row.map(|r| ErrorEventRow {
+        event_id: r.get("event_id"),
+        received_at: r.get("received_at"),
+        occurred_at: r.get("occurred_at"),
+        kind: r.get("kind"),
+        session_id: r.get("session_id"),
+        subject_id: r.get("subject_id"),
+        release: r.get("release"),
+        environment: r.get("environment"),
+        platform: r.get("platform"),
+        artifact_set_id: r.get("artifact_set_id"),
+        payload: r.get("payload"),
+        derived_version: r.get("derived_version"),
+        issue_id: r.get("issue_id"),
+    }))
+}
+
+#[derive(Debug, Clone)]
+pub struct TimelineRow {
+    pub occurred_at: DateTime<Utc>,
+    pub kind: String,
+    pub session_id: Option<Uuid>,
+    pub subject_id: Option<String>,
+    pub release: Option<String>,
+    pub environment: Option<String>,
+    pub platform: Option<String>,
+    pub sequence: Option<i64>,
+    pub sdk_dropped: i64,
+    pub fatal: bool,
+}
+
+/// Minimal projection of any event for rollups. `received_at` routes to the partition.
+pub async fn load_timeline_row(tx: &mut Tx, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>) -> Result<Option<TimelineRow>> {
+    let row = sqlx::query(
+        r#"SELECT occurred_at, kind, session_id, subject_id, release, environment, platform, sequence,
+                  CASE WHEN kind = 'health' AND jsonb_typeof(payload #> '{attributes,dropped}') = 'object'
+                       THEN (SELECT COALESCE(sum((v)::numeric), 0)::bigint
+                             FROM jsonb_each_text(payload #> '{attributes,dropped}') AS d(k, v) WHERE v ~ '^[0-9]{1,12}$')
+                       ELSE 0 END AS sdk_dropped,
+                  (kind = 'crash' OR COALESCE((payload #>> '{exception,fatal}')::boolean, false)) AS fatal
+           FROM events WHERE received_at = $3 AND project_id = $1 AND event_id = $2"#,
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .bind(received_at)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(row.map(|r| TimelineRow {
+        occurred_at: r.get("occurred_at"),
+        kind: r.get("kind"),
+        session_id: r.get("session_id"),
+        subject_id: r.get("subject_id"),
+        release: r.get("release"),
+        environment: r.get("environment"),
+        platform: r.get("platform"),
+        sequence: r.get("sequence"),
+        sdk_dropped: r.get("sdk_dropped"),
+        fatal: r.get("fatal"),
+    }))
+}
+
+/// Idempotency ledger. Returns true when this (event, processor, version) is recorded for the
+/// first time; false means the effects guarded by it were already applied.
+pub async fn ledger_mark(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, processor: &str, version: i32) -> Result<bool> {
+    let n = sqlx::query(
+        "INSERT INTO processing_ledger (tenant_id, project_id, event_id, processor, processor_version)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(event_id)
+    .bind(processor)
+    .bind(version)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
+pub async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, session_id: Uuid, row: &TimelineRow, received_at: DateTime<Utc>) -> Result<()> {
+    let is_error = row.kind == "error" || row.kind == "crash";
+    sqlx::query(
+        r#"
+        INSERT INTO sessions AS s (tenant_id, project_id, session_id, started_at, last_seen_at, platform, release,
+                                   environment, subject_id, event_count, error_count, crashed, sdk_dropped, max_sequence)
+        VALUES ($1, $2, $3, LEAST($4, $5), $5, $6, $7, $8, $9, 1, $10, $11, $12, $13)
+        ON CONFLICT (project_id, session_id) DO UPDATE SET
+          started_at   = LEAST(s.started_at, EXCLUDED.started_at),
+          last_seen_at = GREATEST(s.last_seen_at, EXCLUDED.last_seen_at),
+          platform     = COALESCE(s.platform, EXCLUDED.platform),
+          release      = COALESCE(s.release, EXCLUDED.release),
+          environment  = COALESCE(s.environment, EXCLUDED.environment),
+          subject_id   = COALESCE(EXCLUDED.subject_id, s.subject_id),
+          event_count  = s.event_count + 1,
+          error_count  = s.error_count + EXCLUDED.error_count,
+          crashed      = s.crashed OR EXCLUDED.crashed,
+          sdk_dropped  = s.sdk_dropped + EXCLUDED.sdk_dropped,
+          max_sequence = GREATEST(s.max_sequence, EXCLUDED.max_sequence)
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(session_id)
+    .bind(row.occurred_at)
+    .bind(received_at)
+    .bind(&row.platform)
+    .bind(&row.release)
+    .bind(&row.environment)
+    .bind(&row.subject_id)
+    .bind(i64::from(is_error))
+    .bind(row.fatal)
+    .bind(row.sdk_dropped)
+    .bind(row.sequence)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Tracks release first/last seen. The WHERE on the update skips most writes for hot releases.
+pub async fn touch_release(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, release: &str, at: DateTime<Utc>) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO releases AS r (tenant_id, project_id, release, first_seen_at, last_seen_at)
+        VALUES ($1, $2, $3, $4, $4)
+        ON CONFLICT (project_id, release) DO UPDATE SET
+          first_seen_at = LEAST(r.first_seen_at, EXCLUDED.first_seen_at),
+          last_seen_at  = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at)
+        WHERE r.first_seen_at > EXCLUDED.first_seen_at OR r.last_seen_at < EXCLUDED.last_seen_at - interval '1 minute'
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(release)
+    .bind(at)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Stores the derived view and replaces the artifact wait keys. Raw payload is never touched.
+pub async fn save_derived(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, derived: &Derived) -> Result<()> {
+    sqlx::query(
+        "UPDATE error_events SET derived = $3, derived_version = $4, symbolication_status = $5, processed_at = now()
+         WHERE project_id = $1 AND event_id = $2",
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .bind(serde_json::to_value(derived)?)
+    .bind(derived.derived_version)
+    .bind(derived.status.as_str())
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("DELETE FROM error_event_waits WHERE project_id = $1 AND event_id = $2").bind(project_id).bind(event_id).execute(&mut **tx).await?;
+    if !derived.waiting_on.is_empty() {
+        sqlx::query(
+            "INSERT INTO error_event_waits (tenant_id, project_id, event_id, wait_key)
+             SELECT $1, $2, $3, k FROM unnest($4::text[]) AS k ON CONFLICT DO NOTHING",
+        )
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(event_id)
+        .bind(&derived.waiting_on)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Queues reprocessing for every event parked on one of `keys`. Returns the number of jobs.
+pub async fn enqueue_reprocess_for_keys(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, keys: &[String]) -> Result<u64> {
+    let n = sqlx::query(
+        r#"
+        INSERT INTO jobs (tenant_id, project_id, kind, payload)
+        SELECT $1, $2, 'process_event',
+               jsonb_build_object('event_id', e.event_id, 'received_at', e.received_at, 'kind', e.kind, 'reprocess', true)
+        FROM error_events e
+        WHERE e.project_id = $2
+          AND e.event_id IN (SELECT w.event_id FROM error_event_waits w WHERE w.project_id = $2 AND w.wait_key = ANY($3))
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(keys)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueAssignment {
+    pub issue_id: Uuid,
+    pub created: bool,
+    pub regressed: bool,
+    /// The event previously counted towards another issue and was moved.
+    pub moved_from: Option<Uuid>,
+}
+
+pub struct IssueInput<'a> {
+    pub fingerprint: &'a Fingerprint,
+    pub provisional: bool,
+    pub level: &'a str,
+}
+
+/// Assigns the event to the issue owning `fingerprint`, creating the issue if needed, and keeps
+/// occurrence counts exact under retries and reprocessing:
+/// * the occurrence row is keyed by event id, so replays never add a second occurrence;
+/// * if reprocessing changes the fingerprint, the occurrence moves and both counters reconcile.
+pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &ErrorEventRow, input: &IssueInput<'_>) -> Result<IssueAssignment> {
+    let fp = input.fingerprint;
+    // Serialize creators of the same fingerprint; different fingerprints do not contend.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(format!("{project_id}:{}", fp.hash)).execute(&mut **tx).await?;
+
+    let existing = sqlx::query(
+        "SELECT COALESCE(i.merged_into, i.id) AS issue_id
+         FROM issue_fingerprints f JOIN issues i ON i.id = f.issue_id
+         WHERE f.project_id = $1 AND f.fingerprint = $2",
+    )
+    .bind(project_id)
+    .bind(&fp.hash)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    let (issue_id, created) = match existing {
+        Some(r) => (r.get::<Uuid, _>("issue_id"), false),
+        None => {
+            let short_id: i64 = sqlx::query("UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = $1 RETURNING issue_counter")
+                .bind(project_id)
+                .fetch_one(&mut **tx)
+                .await?
+                .get("issue_counter");
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO issues (id, tenant_id, project_id, short_id, title, culprit, error_type, level, platform, provisional,
+                                     grouping_version, first_seen_at, last_seen_at, first_occurred_at, last_occurred_at, first_release, last_release)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $13, $14, $14)",
+            )
+            .bind(id)
+            .bind(tenant_id)
+            .bind(project_id)
+            .bind(short_id)
+            .bind(&fp.title)
+            .bind(&fp.culprit)
+            .bind(&fp.error_type)
+            .bind(input.level)
+            .bind(&ev.platform)
+            .bind(input.provisional)
+            .bind(fp.grouping_version)
+            .bind(ev.received_at)
+            .bind(ev.occurred_at)
+            .bind(&ev.release)
+            .execute(&mut **tx)
+            .await?;
+            sqlx::query(
+                "INSERT INTO issue_fingerprints (tenant_id, project_id, fingerprint, grouping_version, issue_id, provisional, components)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(tenant_id)
+            .bind(project_id)
+            .bind(&fp.hash)
+            .bind(fp.grouping_version)
+            .bind(id)
+            .bind(input.provisional)
+            .bind(serde_json::to_value(&fp.components)?)
+            .execute(&mut **tx)
+            .await?;
+            (id, true)
+        }
+    };
+
+    let previous: Option<Uuid> = sqlx::query("SELECT issue_id FROM issue_occurrences WHERE project_id = $1 AND event_id = $2 FOR UPDATE")
+        .bind(project_id)
+        .bind(ev.event_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|r| r.get("issue_id"));
+
+    let mut regressed = false;
+    let mut moved_from = None;
+    match previous {
+        Some(prev) if prev == issue_id => {}
+        Some(prev) => {
+            sqlx::query("UPDATE issue_occurrences SET issue_id = $3 WHERE project_id = $1 AND event_id = $2")
+                .bind(project_id)
+                .bind(ev.event_id)
+                .bind(issue_id)
+                .execute(&mut **tx)
+                .await?;
+            // The old issue loses the occurrence. An emptied provisional issue becomes an alias
+            // of the issue its events moved to, so its URL keeps resolving.
+            sqlx::query(
+                "UPDATE issues SET occurrence_count = GREATEST(occurrence_count - 1, 0),
+                        merged_into = CASE WHEN occurrence_count <= 1 AND provisional THEN $2 ELSE merged_into END
+                 WHERE id = $1",
+            )
+            .bind(prev)
+            .bind(issue_id)
+            .execute(&mut **tx)
+            .await?;
+            bump_issue(tx, issue_id, ev).await?;
+            moved_from = Some(prev);
+        }
+        None => {
+            sqlx::query(
+                "INSERT INTO issue_occurrences (tenant_id, project_id, event_id, issue_id, occurred_at, received_at, release, environment, session_id, subject_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            )
+            .bind(tenant_id)
+            .bind(project_id)
+            .bind(ev.event_id)
+            .bind(issue_id)
+            .bind(ev.occurred_at)
+            .bind(ev.received_at)
+            .bind(&ev.release)
+            .bind(&ev.environment)
+            .bind(ev.session_id)
+            .bind(&ev.subject_id)
+            .execute(&mut **tx)
+            .await?;
+            regressed = maybe_regress(tx, project_id, issue_id, ev).await?;
+            bump_issue(tx, issue_id, ev).await?;
+        }
+    }
+
+    sqlx::query("UPDATE error_events SET issue_id = $3, fingerprint = $4, provisional = $5 WHERE project_id = $1 AND event_id = $2")
+        .bind(project_id)
+        .bind(ev.event_id)
+        .bind(issue_id)
+        .bind(&fp.hash)
+        .bind(input.provisional)
+        .execute(&mut **tx)
+        .await?;
+
+    Ok(IssueAssignment { issue_id, created, regressed, moved_from })
+}
+
+async fn bump_issue(tx: &mut Tx, issue_id: Uuid, ev: &ErrorEventRow) -> Result<()> {
+    sqlx::query(
+        r#"
+        UPDATE issues SET
+          occurrence_count  = occurrence_count + 1,
+          first_seen_at     = LEAST(first_seen_at, $2),
+          last_seen_at      = GREATEST(last_seen_at, $2),
+          first_occurred_at = LEAST(first_occurred_at, $3),
+          last_release      = CASE WHEN $3 >= last_occurred_at AND $4::text IS NOT NULL THEN $4 ELSE last_release END,
+          first_release     = CASE WHEN $3 < first_occurred_at AND $4::text IS NOT NULL THEN $4 ELSE first_release END,
+          last_occurred_at  = GREATEST(last_occurred_at, $3)
+        WHERE id = $1
+        "#,
+    )
+    .bind(issue_id)
+    .bind(ev.received_at)
+    .bind(ev.occurred_at)
+    .bind(&ev.release)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// resolved → regressed only for an occurrence that happened after the resolution AND does not
+/// come from a release older than the one the fix shipped in. A late upload from an old offline
+/// build is not a regression (RFC §16).
+async fn maybe_regress(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, ev: &ErrorEventRow) -> Result<bool> {
+    let n = sqlx::query(
+        r#"
+        UPDATE issues i SET state = 'regressed'
+        WHERE i.id = $1 AND i.state = 'resolved' AND i.resolved_at IS NOT NULL AND $3 > i.resolved_at
+          AND (
+            i.resolved_in_release IS NULL OR $4::text IS NULL OR $4 = i.resolved_in_release
+            OR COALESCE((SELECT r.first_seen_at FROM releases r WHERE r.project_id = $2 AND r.release = $4), $3)
+               >= COALESCE((SELECT r.first_seen_at FROM releases r WHERE r.project_id = $2 AND r.release = i.resolved_in_release), '-infinity')
+          )
+        "#,
+    )
+    .bind(issue_id)
+    .bind(project_id)
+    .bind(ev.occurred_at)
+    .bind(&ev.release)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}

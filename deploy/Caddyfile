@@ -1,0 +1,24 @@
+{$ARGUS_DOMAIN} {
+	encode zstd gzip
+
+	# Operational endpoints stay on the internal network.
+	@internal path /metrics /ready
+	respond @internal 404
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
+		-Server
+	}
+
+	# Artifact uploads can be large and slow; everything else is small.
+	@upload path /v1/artifact-sets/*
+	request_body @upload {
+		max_size 600MB
+	}
+
+	reverse_proxy server:8787
+}

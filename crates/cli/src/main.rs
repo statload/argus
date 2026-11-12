@@ -1,0 +1,441 @@
+//! `argus` — one binary: server, worker, migrations, bootstrap, artifact upload, doctor, MCP.
+
+mod client;
+mod upload;
+
+use anyhow::{Context, bail};
+use argus_blobstore::BlobStore;
+use argus_server::ServerConfig;
+use argus_storage_postgres::auth::KeyKind;
+use argus_storage_postgres::{Db, migrate};
+use argus_worker::{Worker, WorkerConfig};
+use clap::{Args, Parser, Subcommand};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+#[derive(Parser)]
+#[command(name = "argus", version, about = "Agent-native error and session observability")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Args, Clone)]
+struct DbArgs {
+    /// Runtime connection (role `argus_app`; never an owner/superuser in production).
+    #[arg(long, env = "ARGUS_DATABASE_URL", hide_env_values = true)]
+    database_url: String,
+    #[arg(long, env = "ARGUS_DB_MAX_CONNECTIONS", default_value_t = 16)]
+    db_max_connections: u32,
+}
+
+#[derive(Args, Clone)]
+struct DataArgs {
+    /// Private directory for artifact blobs and derived caches.
+    #[arg(long, env = "ARGUS_DATA_DIR", default_value = "./data")]
+    data_dir: PathBuf,
+}
+
+#[derive(Args, Clone)]
+struct ServerArgs {
+    #[arg(long, env = "ARGUS_BIND", default_value = "127.0.0.1:8787")]
+    bind: SocketAddr,
+    /// Built dashboard directory (served as a static SPA).
+    #[arg(long, env = "ARGUS_DASHBOARD_DIR")]
+    dashboard_dir: Option<PathBuf>,
+    #[arg(long, env = "ARGUS_INGEST_RATE", default_value_t = 200.0)]
+    ingest_rate_per_sec: f64,
+    #[arg(long, env = "ARGUS_INGEST_BURST", default_value_t = 2000.0)]
+    ingest_burst: f64,
+    #[arg(long, env = "ARGUS_MAX_QUEUED_JOBS", default_value_t = 500_000)]
+    max_queued_jobs: i64,
+    /// Allow session cookies over plain HTTP (local development only).
+    #[arg(long, env = "ARGUS_INSECURE_COOKIES")]
+    insecure_cookies: bool,
+}
+
+#[derive(Args, Clone)]
+struct WorkerArgs {
+    #[arg(long, env = "ARGUS_WORKER_CONCURRENCY", default_value_t = 4)]
+    concurrency: usize,
+    #[arg(long, env = "ARGUS_RETENTION_TIMELINE_DAYS", default_value_t = 14)]
+    retention_timeline_days: i64,
+    #[arg(long, env = "ARGUS_RETENTION_ERROR_DAYS", default_value_t = 30)]
+    retention_error_days: i64,
+    /// Do not run retention/partition maintenance in this worker.
+    #[arg(long)]
+    no_maintenance: bool,
+}
+
+#[derive(Args, Clone)]
+struct ApiArgs {
+    /// Base URL of the Argus server.
+    #[arg(long, env = "ARGUS_URL", default_value = "http://127.0.0.1:8787")]
+    url: String,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Apply database migrations (run once per deploy, before server/worker start).
+    Migrate {
+        /// Owner/migration connection.
+        #[arg(long, env = "ARGUS_MIGRATE_DATABASE_URL", hide_env_values = true)]
+        migrate_database_url: String,
+        /// Also set the login password of the runtime role from ARGUS_APP_DB_PASSWORD.
+        #[arg(long)]
+        set_app_password: bool,
+    },
+    /// Create a tenant, a project, its keys and (optionally) a dashboard admin user.
+    Bootstrap {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        project_name: Option<String>,
+        /// Admin e-mail; the password is read from ARGUS_ADMIN_PASSWORD.
+        #[arg(long)]
+        admin_email: Option<String>,
+        /// Public base URL used to print the DSN.
+        #[arg(long, env = "ARGUS_PUBLIC_URL", default_value = "http://127.0.0.1:8787")]
+        public_url: String,
+        /// Print machine readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run the HTTP server (ingest, artifact upload, query API, dashboard).
+    Server {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+        #[command(flatten)]
+        server: ServerArgs,
+    },
+    /// Run the processing worker.
+    Worker {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+        #[command(flatten)]
+        worker: WorkerArgs,
+    },
+    /// Run server and worker in one process (development / tiny installs).
+    All {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+        #[command(flatten)]
+        server: ServerArgs,
+        #[command(flatten)]
+        worker: WorkerArgs,
+    },
+    /// Create an API key for an existing project.
+    Key {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[arg(long)]
+        project: String,
+        /// ingest | upload | read | admin
+        #[arg(long)]
+        kind: String,
+        #[arg(long, default_value = "")]
+        name: String,
+    },
+    /// Build artifact upload and status.
+    Artifacts {
+        #[command(subcommand)]
+        command: upload::ArtifactsCommand,
+    },
+    /// Fetch one event (raw + derived state) from the query API.
+    Event {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: String,
+        event_id: String,
+    },
+    /// Post a wire-v1 batch JSON file to the ingest endpoint (fixtures, smoke tests).
+    Send {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_INGEST_KEY", hide_env_values = true)]
+        ingest_key: String,
+        file: PathBuf,
+    },
+    /// Internal: validate one artifact file and print the verdict as JSON (run by the server in a
+    /// separate process so untrusted files are never parsed inside it).
+    #[command(hide = true)]
+    CheckArtifact {
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        path: PathBuf,
+        #[arg(long)]
+        debug_id: Option<String>,
+    },
+    /// Check database, schema version, blob store and queue health.
+    Doctor {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+    },
+    /// Model Context Protocol server over stdio (read-only tools backed by the query API).
+    Mcp {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        /// Default project (id or slug) when a tool call does not name one.
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: Option<String>,
+    },
+}
+
+fn init_logging() {
+    use tracing_subscriber::EnvFilter;
+    let filter = EnvFilter::try_from_env("ARGUS_LOG").unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn"));
+    // Logs go to stderr: stdout is reserved for command output and the MCP stdio transport.
+    let builder = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr);
+    if std::env::var("ARGUS_LOG_FORMAT").is_ok_and(|v| v == "json") {
+        builder.json().init();
+    } else {
+        builder.init();
+    }
+}
+
+async fn open(db: &DbArgs) -> anyhow::Result<Db> {
+    let db = Db::connect(&db.database_url, db.db_max_connections).await.context("cannot connect to Postgres")?;
+    let (have, want) = (migrate::current_version(db.pool()).await.unwrap_or(0), migrate::latest_version());
+    if have != want {
+        bail!("database schema is at version {have}, this binary needs {want}; run `argus migrate` first");
+    }
+    Ok(db)
+}
+
+fn server_config(a: &ServerArgs) -> ServerConfig {
+    ServerConfig {
+        bind: a.bind,
+        dashboard_dir: a.dashboard_dir.clone(),
+        ingest_rate_per_sec: a.ingest_rate_per_sec,
+        ingest_burst: a.ingest_burst,
+        max_queued_jobs: a.max_queued_jobs,
+        secure_cookies: !a.insecure_cookies,
+        allow_insecure_webhooks: false,
+        artifact_checker: std::env::current_exe().ok(),
+        artifact_check_timeout_secs: 120,
+    }
+}
+
+fn worker_config(a: &WorkerArgs) -> WorkerConfig {
+    let mut c = WorkerConfig { concurrency: a.concurrency.max(1), maintenance: !a.no_maintenance, ..Default::default() };
+    c.retention.timeline_days = a.retention_timeline_days;
+    c.retention.error_days = a.retention_error_days;
+    c
+}
+
+async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs) -> anyhow::Result<()> {
+    let state = argus_server::build_state(db, blobs, server_config(args));
+    // Queue depth for ingest backpressure is refreshed off the request path.
+    let bp = state.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Ok(q) = bp.db.queue_stats().await {
+                bp.backpressure.update(q.queued, bp.config.max_queued_jobs);
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+    argus_server::serve(state).await
+}
+
+async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs) -> anyhow::Result<()> {
+    let worker = Worker::new(db, blobs, worker_config(args));
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        argus_server::shutdown_signal().await;
+        let _ = tx.send(true);
+    });
+    worker.run(rx).await
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    init_logging();
+    match cli.command {
+        Command::Migrate { migrate_database_url, set_app_password } => {
+            let ran = migrate::run(&migrate_database_url).await?;
+            if ran.is_empty() {
+                println!("schema up to date (version {})", migrate::latest_version());
+            } else {
+                println!("applied: {}", ran.join(", "));
+            }
+            if set_app_password {
+                let pw = std::env::var("ARGUS_APP_DB_PASSWORD").context("ARGUS_APP_DB_PASSWORD is not set")?;
+                migrate::set_app_role_password(&migrate_database_url, &pw).await?;
+                println!("runtime role argus_app can now log in");
+            }
+        }
+        Command::Bootstrap { db, tenant, project, project_name, admin_email, public_url, json } => {
+            let db = open(&db).await?;
+            let tenant_id = match db.find_tenant_by_name(&tenant).await? {
+                Some(id) => id,
+                None => db.create_tenant(&tenant).await?,
+            };
+            let proj = match db.find_project(tenant_id, &project).await? {
+                Some(p) => p,
+                None => db.create_project(tenant_id, &project, project_name.as_deref().unwrap_or(&project)).await?,
+            };
+            let ingest = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Ingest, "bootstrap").await?;
+            let upload = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Upload, "bootstrap").await?;
+            let read = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Read, "bootstrap").await?;
+            let admin = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Admin, "bootstrap").await?;
+            if let Some(email) = &admin_email {
+                let pw = std::env::var("ARGUS_ADMIN_PASSWORD").context("ARGUS_ADMIN_PASSWORD is not set")?;
+                let hash = argus_server::session::hash_password(&pw).map_err(anyhow::Error::msg)?;
+                db.create_user(tenant_id, &email.trim().to_ascii_lowercase(), &hash, "owner").await?;
+            }
+            let dsn = match public_url.split_once("://") {
+                Some((scheme, rest)) => format!("{scheme}://{ingest}@{}", rest.trim_end_matches('/')),
+                None => format!("https://{ingest}@{public_url}"),
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "tenant_id": tenant_id, "project_id": proj.id, "project": proj.slug, "dsn": dsn,
+                                        "ingest_key": ingest, "upload_key": upload, "read_key": read, "admin_key": admin, "admin_email": admin_email })
+                );
+            } else {
+                println!("project      {} ({})", proj.slug, proj.id);
+                println!("DSN          {dsn}");
+                println!("ingest key   {ingest}   (public: embed in apps)");
+                println!("upload key   {upload}   (secret: CI artifact upload)");
+                println!("read key     {read}   (secret: MCP / query API, read only)");
+                println!("admin key    {admin}   (secret: issue state, deletion requests)");
+                if let Some(email) = admin_email {
+                    println!("dashboard    {email} (password from ARGUS_ADMIN_PASSWORD)");
+                }
+                println!("\nKeys are shown once; only their hashes are stored.");
+            }
+        }
+        Command::Server { db, data, server } => {
+            let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
+            run_server(open(&db).await?, blobs, &server).await?;
+        }
+        Command::Worker { db, data, worker } => {
+            let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
+            run_worker(open(&db).await?, blobs, &worker).await?;
+        }
+        Command::All { db, data, server, worker } => {
+            let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
+            let db = open(&db).await?;
+            tokio::try_join!(run_server(db.clone(), blobs.clone(), &server), run_worker(db, blobs, &worker))?;
+        }
+        Command::Key { db, tenant, project, kind, name } => {
+            let db = open(&db).await?;
+            let kind = KeyKind::parse(&kind).context("kind must be ingest|upload|read|admin")?;
+            let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
+            let proj = db.find_project(tenant_id, &project).await?.context("project not found")?;
+            println!("{}", db.create_api_key(tenant_id, Some(proj.id), kind, &name).await?);
+        }
+        Command::Artifacts { command } => upload::run(command).await?,
+        Command::Event { api, api_key, project, event_id } => {
+            let v = client::get_json(&api.url, &api_key, &format!("/api/v1/projects/{project}/events/{event_id}"), &[]).await?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Command::Send { api, ingest_key, file } => {
+            let body = tokio::fs::read(&file).await.with_context(|| format!("cannot read {}", file.display()))?;
+            let v = client::post_bytes(&api.url, &ingest_key, "/v1/events", body, "application/json").await?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Command::CheckArtifact { kind, path, debug_id } => {
+            let verdict = match argus_domain::artifact::ArtifactKind::parse(&kind) {
+                Some(kind) => argus_symbolication::artifact_check::check(kind, &path, debug_id.as_deref()),
+                None => Err(format!("unknown artifact kind {kind}")),
+            };
+            println!("{}", serde_json::to_string(&verdict)?);
+        }
+        Command::Doctor { db, data } => doctor(&db, &data).await?,
+        Command::Mcp { api, api_key, project } => argus_mcp::serve_stdio(argus_mcp::McpConfig { base_url: api.url, api_key, default_project: project }).await?,
+    }
+    Ok(())
+}
+
+async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
+    let mut failed = false;
+    let mut check = |name: &str, result: Result<String, String>| match result {
+        Ok(msg) => println!("ok    {name}: {msg}"),
+        Err(msg) => {
+            failed = true;
+            println!("FAIL  {name}: {msg}");
+        }
+    };
+    match Db::connect(&db_args.database_url, 2).await {
+        Err(e) => check("database", Err(e.to_string())),
+        Ok(db) => {
+            check("database", Ok("connected".into()));
+            let (have, want) = (migrate::current_version(db.pool()).await.unwrap_or(0), migrate::latest_version());
+            check(
+                "schema",
+                if have == want { Ok(format!("version {have}")) } else { Err(format!("version {have}, binary needs {want}; run `argus migrate`")) },
+            );
+            // The runtime role must be bound by row level security.
+            let role: Result<(String, bool, bool), _> = {
+                use argus_storage_postgres::sqlx::Row;
+                argus_storage_postgres::sqlx::query("SELECT current_user::text, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+                    .fetch_one(db.pool())
+                    .await
+                    .map(|r| (r.get(0), r.get(1), r.get(2)))
+            };
+            match role {
+                Ok((name, superuser, bypass)) if superuser || bypass => check(
+                    "tenant isolation",
+                    Err(format!("role {name} bypasses row level security (superuser={superuser}, bypassrls={bypass}); use the argus_app role")),
+                ),
+                Ok((name, ..)) => check("tenant isolation", Ok(format!("role {name} is subject to row level security"))),
+                Err(e) => check("tenant isolation", Err(e.to_string())),
+            }
+            match db.queue_stats().await {
+                Ok(q) => check(
+                    "queue",
+                    // Dead-lettered jobs need a human, but the service itself is healthy: report, don't fail.
+                    Ok(format!(
+                        "queued {}, running {}, oldest {:.0}s{}",
+                        q.queued,
+                        q.running,
+                        q.oldest_queued_age_secs.unwrap_or(0.0),
+                        if q.dead > 0 { format!(" — WARNING: {} dead-lettered job(s), see jobs.last_error", q.dead) } else { String::new() }
+                    )),
+                ),
+                Err(e) => check("queue", Err(e.to_string())),
+            }
+        }
+    }
+    match BlobStore::open_fs(&data.data_dir).await {
+        Ok(store) => {
+            let probe = store.temp_path();
+            let ok = tokio::fs::write(&probe, b"probe").await.is_ok();
+            let _ = tokio::fs::remove_file(&probe).await;
+            check(
+                "data dir",
+                if ok { Ok(format!("{} is writable", data.data_dir.display())) } else { Err(format!("{} is not writable", data.data_dir.display())) },
+            );
+        }
+        Err(e) => check("data dir", Err(e.to_string())),
+    }
+    if failed {
+        bail!("doctor found problems");
+    }
+    Ok(())
+}

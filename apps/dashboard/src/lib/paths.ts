@@ -1,0 +1,18 @@
+const e = encodeURIComponent;
+
+/** Client-side routes. Every screen is deep-linkable. */
+export const paths = {
+  login: () => '/login',
+  project: (project: string) => `/p/${e(project)}`,
+  issues: (project: string) => `/p/${e(project)}/issues`,
+  issue: (project: string, issue: string | number, eventId?: string) => `/p/${e(project)}/issues/${e(String(issue))}${eventId ? `?event=${e(eventId)}` : ''}`,
+  event: (project: string, eventId: string) => `/p/${e(project)}/events/${e(eventId)}`,
+  sessions: (project: string) => `/p/${e(project)}/sessions`,
+  session: (project: string, sessionId: string) => `/p/${e(project)}/sessions/${e(sessionId)}`,
+  trace: (project: string, traceId: string) => `/p/${e(project)}/traces/${e(traceId)}`,
+  operation: (project: string, operationId: string) => `/p/${e(project)}/operations/${e(operationId)}`,
+  releases: (project: string) => `/p/${e(project)}/releases`,
+  compare: (project: string, base?: string, target?: string) =>
+    `/p/${e(project)}/releases/compare${base && target ? `?base=${e(base)}&target=${e(target)}` : ''}`,
+  health: (project: string) => `/p/${e(project)}/health`,
+};

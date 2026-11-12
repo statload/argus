@@ -1,0 +1,11 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "podspecPath": "./ArgusObservability.podspec",
+    "modules": ["ArgusObservabilityModule"],
+    "appDelegateSubscribers": ["ArgusAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["dev.argus.observability.ArgusObservabilityModule"]
+  }
+}

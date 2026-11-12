@@ -1,0 +1,226 @@
+//! Argus worker: claims jobs with a Postgres lease, symbolicates, groups and rolls up.
+//!
+//! Correctness rules (RFC §11):
+//! * no row lock is held while symbolicating — claim commits first, work happens outside;
+//! * a job's effects and its completion commit in ONE transaction, guarded by a compare-and-swap
+//!   on the lease, so a worker that lost its lease cannot apply (or double-apply) effects;
+//! * every effect is idempotent per event (occurrence keyed by event id, ledger for rollups), so
+//!   a crash between any two steps is repaired by simply running the job again.
+
+mod alert;
+mod process;
+
+use argus_blobstore::BlobStore;
+use argus_storage_postgres::jobs::Job;
+use argus_storage_postgres::maintenance::Retention;
+use argus_storage_postgres::{Db, jobs};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+
+#[derive(Debug, Clone)]
+pub struct WorkerConfig {
+    /// Lease owner identity; unique per worker process.
+    pub owner: String,
+    pub concurrency: usize,
+    pub lease_secs: f64,
+    pub poll_interval: Duration,
+    pub retention: Retention,
+    /// Run retention/partition maintenance from this worker.
+    pub maintenance: bool,
+    /// Allow alert webhooks to plain-http and private/loopback targets. Development and tests
+    /// only: in production this would let a project admin reach the internal network.
+    pub allow_private_webhook_targets: bool,
+}
+
+impl Default for WorkerConfig {
+    fn default() -> Self {
+        WorkerConfig {
+            owner: format!("worker-{}-{}", std::process::id(), uuid::Uuid::new_v4().simple()),
+            concurrency: 4,
+            lease_secs: 120.0,
+            poll_interval: Duration::from_millis(500),
+            retention: Retention::default(),
+            maintenance: true,
+            allow_private_webhook_targets: false,
+        }
+    }
+}
+
+pub struct Worker {
+    pub db: Db,
+    pub blobs: BlobStore,
+    pub config: WorkerConfig,
+    pub sym: argus_symbolication::Config,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct BatchOutcome {
+    pub completed: usize,
+    pub failed: usize,
+    /// Lease was lost mid-flight; another worker owns the job now.
+    pub lost: usize,
+}
+
+impl Worker {
+    pub fn new(db: Db, blobs: BlobStore, config: WorkerConfig) -> Arc<Self> {
+        let sym = argus_symbolication::Config { cache_dir: Some(blobs.cache_dir()) };
+        Arc::new(Worker { db, blobs, config, sym })
+    }
+
+    /// Claims up to `concurrency` jobs and runs them to completion. Returns what happened.
+    /// Used by the main loop and directly by integration tests.
+    pub async fn run_batch(self: &Arc<Self>) -> anyhow::Result<BatchOutcome> {
+        let claimed = self.db.claim_jobs(&self.config.owner, self.config.concurrency as i64, self.config.lease_secs).await?;
+        let mut outcome = BatchOutcome::default();
+        if claimed.is_empty() {
+            return Ok(outcome);
+        }
+        let mut set = JoinSet::new();
+        for job in claimed {
+            let worker = self.clone();
+            set.spawn(async move { worker.run_job(job).await });
+        }
+        while let Some(res) = set.join_next().await {
+            match res {
+                Ok(JobResult::Completed) => outcome.completed += 1,
+                Ok(JobResult::Failed) => outcome.failed += 1,
+                Ok(JobResult::LeaseLost) => outcome.lost += 1,
+                Err(e) => {
+                    // A panicking job leaves its lease to expire; stale-lease recovery retries it.
+                    tracing::error!(error = %e, "job task panicked");
+                    outcome.failed += 1;
+                }
+            }
+        }
+        Ok(outcome)
+    }
+
+    /// Drains the queue (bounded). Test/CLI helper.
+    pub async fn drain(self: &Arc<Self>, max_batches: usize) -> anyhow::Result<BatchOutcome> {
+        let mut total = BatchOutcome::default();
+        for _ in 0..max_batches {
+            let o = self.run_batch().await?;
+            if o == BatchOutcome::default() {
+                break;
+            }
+            total.completed += o.completed;
+            total.failed += o.failed;
+            total.lost += o.lost;
+        }
+        Ok(total)
+    }
+
+    async fn run_job(self: Arc<Self>, job: Job) -> JobResult {
+        // Keep the lease alive while a long symbolication runs.
+        let (stop_tx, mut stop_rx) = watch::channel(false);
+        let hb = {
+            let worker = self.clone();
+            let job = job.clone();
+            tokio::spawn(async move {
+                let period = Duration::from_secs_f64((worker.config.lease_secs / 3.0).max(1.0));
+                loop {
+                    tokio::select! {
+                        _ = tokio::time::sleep(period) => {
+                            match worker.db.heartbeat_job(&job, &worker.config.owner, worker.config.lease_secs).await {
+                                Ok(true) => {}
+                                Ok(false) => break,
+                                Err(e) => tracing::warn!(job = job.id, error = %e, "heartbeat failed"),
+                            }
+                        }
+                        _ = stop_rx.changed() => break,
+                    }
+                }
+            })
+        };
+
+        let result = process::run(&self, &job).await;
+        let _ = stop_tx.send(true);
+        let _ = hb.await;
+
+        match result {
+            Ok(true) => JobResult::Completed,
+            Ok(false) => {
+                tracing::warn!(job = job.id, kind = %job.kind, "lease lost before completion; effects rolled back");
+                JobResult::LeaseLost
+            }
+            Err(e) => {
+                let msg = format!("{e:#}");
+                // Exponential backoff, capped at 1 h; dead-lettered by storage after max_attempts.
+                let retry_in = (5.0 * 2f64.powi(job.attempts.clamp(1, 10) - 1)).min(3600.0);
+                tracing::warn!(job = job.id, kind = %job.kind, attempt = job.attempts, error = %msg, retry_in, "job failed");
+                if let Err(e) = self.db.fail_job(&job, &self.config.owner, &msg, retry_in).await {
+                    tracing::error!(job = job.id, error = %e, "could not record job failure; lease expiry will retry it");
+                }
+                JobResult::Failed
+            }
+        }
+    }
+
+    /// Main loop: process until `shutdown` flips to true, finishing in-flight jobs.
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) -> anyhow::Result<()> {
+        tracing::info!(owner = %self.config.owner, concurrency = self.config.concurrency, "argus worker started");
+        let mut last_recover = tokio::time::Instant::now();
+        let mut last_maintenance: Option<tokio::time::Instant> = None;
+        loop {
+            if *shutdown.borrow() {
+                break;
+            }
+            if last_recover.elapsed() > Duration::from_secs(15) {
+                last_recover = tokio::time::Instant::now();
+                match self.db.recover_stale_jobs().await {
+                    Ok(n) if n > 0 => tracing::warn!(jobs = n, "recovered jobs with expired leases"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "stale job recovery failed"),
+                }
+            }
+            if self.config.maintenance && last_maintenance.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
+                last_maintenance = Some(tokio::time::Instant::now());
+                if let Err(e) = self.maintenance().await {
+                    tracing::error!(error = %e, "maintenance failed");
+                }
+            }
+            let idle = match self.run_batch().await {
+                Ok(o) => o == BatchOutcome::default(),
+                Err(e) => {
+                    tracing::error!(error = %e, "claim failed");
+                    true
+                }
+            };
+            if idle {
+                tokio::select! {
+                    _ = tokio::time::sleep(self.config.poll_interval) => {}
+                    _ = shutdown.changed() => {}
+                }
+            }
+        }
+        tracing::info!("argus worker stopped");
+        Ok(())
+    }
+
+    /// Partition pre-creation, retention and temp cleanup. Safe to run from several workers.
+    pub async fn maintenance(&self) -> anyhow::Result<()> {
+        let now = chrono::Utc::now();
+        let created = self.db.ensure_event_partitions().await?;
+        let dropped = self.db.retention_global(self.config.retention, now).await?;
+        let mut dedup = 0;
+        let mut errors = 0;
+        for tenant in self.db.list_tenant_ids().await? {
+            let r = self.db.retention_tenant(tenant, self.config.retention, now).await?;
+            dedup += r.dedup_rows;
+            errors += r.error_events;
+        }
+        let swept = self.blobs.sweep_temp(Duration::from_secs(6 * 3600)).await.unwrap_or(0);
+        tracing::info!(partitions_created = created, partitions_dropped = ?dropped, dedup_rows = dedup, error_events = errors, temp_files = swept, "maintenance done");
+        Ok(())
+    }
+}
+
+enum JobResult {
+    Completed,
+    Failed,
+    LeaseLost,
+}
+
+pub use jobs::QueueStats;

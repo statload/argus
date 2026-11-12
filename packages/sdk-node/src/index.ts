@@ -1,0 +1,145 @@
+/**
+ * @argus-sdk/node — process capture, AsyncLocalStorage context, durable file spool and
+ * server-side integrations (subpaths: /next, /trpc, /bullmq).
+ */
+import { randomUUID } from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
+import {
+  FallbackSpool,
+  MemorySpool,
+  getClient,
+  hashToUnit,
+  init as coreInit,
+  type ArgusClient,
+  type ArgusOptions,
+  type Unsubscribe,
+} from '@argus-sdk/core';
+import { getContext } from './context';
+import { FileSpool } from './file-spool';
+import { drainEmergencyRecords, installProcessCapture, sourceMapsEnabled } from './process';
+
+export const SDK_NAME = 'argus-node';
+export const SDK_VERSION = '0.1.0';
+
+export interface NodeOptions extends ArgusOptions {
+  /**
+   * Directory for the durable JSONL spool (self-hosted workers with a persistent mount).
+   * Omit on serverless / ephemeral disks: a memory spool is used and you should
+   * `await flush(timeoutMs)` at the end of the invocation.
+   */
+  spoolDir?: string;
+  /**
+   * Where the synchronous fatal record is written. Default: `<spoolDir>/emergency`, or a
+   * per-key directory under the OS temp dir. `false` → scrubbed stderr line only.
+   */
+  emergencyDir?: string | false;
+  /** Install `uncaughtExceptionMonitor`. Default true. */
+  captureProcessErrors?: boolean;
+  /** See `ProcessCaptureOptions.unhandledRejections`. Default `monitor`. */
+  unhandledRejections?: 'monitor' | 'track';
+}
+
+const gzipAsync = promisify(zlib.gzip);
+let teardown: Unsubscribe[] = [];
+
+/** Initialises the Node SDK. Never throws; a misconfiguration yields a disabled client. */
+export function init(options: NodeOptions): ArgusClient {
+  for (const t of teardown.splice(0)) t();
+  let client: ArgusClient;
+  let durable = false;
+  let degraded = false;
+  try {
+    const opts: ArgusOptions = {
+      platform: 'node',
+      sdk: { name: SDK_NAME, version: SDK_VERSION },
+      sessions: false,
+      processRunId: randomUUID(),
+      device: { os: process.platform, os_version: os.release(), arch: process.arch },
+      contextProvider: getContext,
+      gzip: async (body) => new Uint8Array(await gzipAsync(body)),
+      ...options,
+      stack: { premapped: sourceMapsEnabled(), ...options.stack },
+    };
+    if (!opts.spool) {
+      if (options.spoolDir) {
+        durable = true;
+        opts.spool = new FallbackSpool(FileSpool.open(path.join(options.spoolDir, 'events')), {
+          onDegrade: () => {
+            degraded = true;
+            getClient()?.setCapability('durable_spool', false);
+          },
+        });
+      } else {
+        opts.spool = new MemorySpool();
+      }
+    }
+    client = coreInit(opts);
+  } catch {
+    return coreInit({ enabled: false });
+  }
+  if (!client.enabled) return client;
+  client.setCapability('durable_spool', durable && !degraded);
+  client.setCapability('source_maps_premapped', sourceMapsEnabled());
+  // Fatal delivery is best effort without a persistent spool (serverless, ephemeral disks).
+  client.setCapability('fatal_delivery', durable ? 'next_start' : 'best_effort');
+
+  if (options.captureProcessErrors !== false) {
+    let emergencyDir: string | false;
+    if (options.emergencyDir !== undefined) emergencyDir = options.emergencyDir;
+    else if (options.spoolDir) emergencyDir = path.join(options.spoolDir, 'emergency');
+    else {
+      const scope = Math.floor(hashToUnit(`${options.dsn ?? options.endpoint ?? ''}|${options.ingestKey ?? ''}`) * 0xffffffff).toString(36);
+      emergencyDir = path.join(os.tmpdir(), `argus-emergency-${scope}`);
+    }
+    try {
+      const rejections = options.unhandledRejections;
+      teardown.push(installProcessCapture(client, rejections ? { emergencyDir, unhandledRejections: rejections } : { emergencyDir }));
+      if (emergencyDir) void drainEmergencyRecords(client, emergencyDir, { durable }).catch(() => client.health.sdkError());
+    } catch {
+      client.health.sdkError();
+    }
+  } else {
+    client.setCapability('uncaught_exception', false);
+    client.setCapability('unhandled_rejection', 'not_covered');
+  }
+  return client;
+}
+
+/** Removes process listeners and stops the client (events stay in the spool). */
+export function close(): void {
+  for (const t of teardown.splice(0)) t();
+  teardown = [];
+  getClient()?.close();
+}
+
+export { runWithContext, getContext, setContext, getErrorContext } from './context';
+export type { ArgusContext } from './context';
+export { FileSpool } from './file-spool';
+export { installProcessCapture, drainEmergencyRecords, unhandledRejectionsMode, sourceMapsEnabled, EMERGENCY_STDERR_PREFIX } from './process';
+export type { ProcessCaptureOptions } from './process';
+export { startSpan, withSpan, wrapHttpHandler, extractTraceContext, getTraceparent, getHeader } from './spans';
+export type { SpanHandle, SpanOptions, HeadersLike } from './spans';
+export {
+  identify,
+  reset,
+  track,
+  captureException,
+  startOperation,
+  flush,
+  getHealth,
+  getClient,
+  emit,
+  MemorySpool,
+} from '@argus-sdk/core';
+export type {
+  ArgusClient,
+  ArgusOptions,
+  ArgusEvent,
+  CaptureOptions,
+  TrackOptions,
+  OperationHandle,
+  HealthSnapshot,
+} from '@argus-sdk/core';

@@ -1,0 +1,15 @@
+{
+  "name": "argus-example-node-basic",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal Node.js usage of @argus-sdk/node: handled error, operation, HTTP server span with a failing handler, uncaught exception.",
+  "scripts": {
+    "start": "node src/main.mjs",
+    "crash": "node src/crash.mjs",
+    "all": "node src/crash.mjs; node src/main.mjs"
+  },
+  "dependencies": {
+    "@argus-sdk/node": "workspace:*"
+  }
+}

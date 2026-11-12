@@ -1,0 +1,158 @@
+//! Credential resolution and authorization.
+//!
+//! * ingest key  — public, selects project + quota, nothing else.
+//! * upload key  — artifact upload for one project.
+//! * read/admin  — query API and MCP (PAT). `admin` may change issue state / request deletions.
+//! * dashboard   — HttpOnly session cookie + CSRF header for mutations.
+//!
+//! The tenant always comes from the credential. A project reference in a URL is only ever looked
+//! up *inside* that tenant, so another tenant's project is indistinguishable from a missing one.
+
+use argus_storage_postgres::auth::{KeyKind, Project, ResolvedKey, UserSession, resolve_key};
+use axum::http::{HeaderMap, header};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult};
+
+pub const SESSION_COOKIE: &str = "argus_session";
+pub const CSRF_HEADER: &str = "x-argus-csrf";
+const KEY_CACHE_TTL: Duration = Duration::from_secs(30);
+
+/// Short-lived cache so the hot ingest path does not hit Postgres for every request.
+/// Revocation takes effect within `KEY_CACHE_TTL`.
+type CachedKey = (Option<ResolvedKey>, Instant);
+
+#[derive(Default)]
+pub struct KeyCache {
+    entries: Mutex<HashMap<Vec<u8>, CachedKey>>,
+}
+
+impl KeyCache {
+    pub async fn resolve(&self, state: &AppState, token: &str) -> ApiResult<Option<ResolvedKey>> {
+        // Cheap shape check keeps garbage out of the cache and the database.
+        if !token.starts_with("argus_") || token.len() > 128 {
+            return Ok(None);
+        }
+        let hash = argus_storage_postgres::auth::hash_token(token);
+        {
+            let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((key, at)) = entries.get(&hash)
+                && at.elapsed() < KEY_CACHE_TTL
+            {
+                return Ok(key.clone());
+            }
+        }
+        let resolved = resolve_key(state.db.pool(), token).await?;
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if entries.len() > 10_000 {
+            entries.retain(|_, (_, at)| at.elapsed() < KEY_CACHE_TTL);
+        }
+        entries.insert(hash, (resolved.clone(), Instant::now()));
+        Ok(resolved)
+    }
+}
+
+pub fn bearer(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").map(str::trim).filter(|t| !t.is_empty())
+}
+
+pub fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v)
+}
+
+/// Resolves an API key of one of the allowed kinds.
+pub async fn require_key(state: &AppState, token: Option<&str>, kinds: &[KeyKind]) -> ApiResult<ResolvedKey> {
+    let token = token.ok_or_else(ApiError::unauthorized)?;
+    let key = state.keys.resolve(state, token).await?.ok_or_else(ApiError::unauthorized)?;
+    if !kinds.contains(&key.kind) {
+        return Err(ApiError::forbidden(format!("this endpoint does not accept {} keys", key.kind.as_str())));
+    }
+    Ok(key)
+}
+
+#[derive(Debug, Clone)]
+pub struct Access {
+    pub project: Project,
+    pub actor: String,
+    pub can_write: bool,
+}
+
+pub enum Principal {
+    Key(ResolvedKey),
+    User(UserSession),
+}
+
+pub async fn principal(state: &AppState, headers: &HeaderMap) -> ApiResult<Principal> {
+    if let Some(token) = bearer(headers) {
+        let key = require_key(state, Some(token), &[KeyKind::Read, KeyKind::Admin]).await?;
+        return Ok(Principal::Key(key));
+    }
+    if let Some(token) = cookie(headers, SESSION_COOKIE)
+        && let Some(session) = state.db.resolve_user_session(token).await?
+    {
+        return Ok(Principal::User(session));
+    }
+    Err(ApiError::unauthorized())
+}
+
+/// Authorizes access to one project for the query API / dashboard.
+pub async fn authorize_project(state: &AppState, headers: &HeaderMap, project_ref: &str, write: bool) -> ApiResult<Access> {
+    match principal(state, headers).await? {
+        Principal::Key(key) => {
+            let project = state.db.find_project(key.tenant_id, project_ref).await?.ok_or_else(|| ApiError::not_found("project"))?;
+            if key.project_id.is_some_and(|p| p != project.id) {
+                return Err(ApiError::not_found("project"));
+            }
+            let can_write = key.kind == KeyKind::Admin;
+            if write && !can_write {
+                return Err(ApiError::forbidden("a read key cannot modify data"));
+            }
+            Ok(Access { project, actor: format!("key:{}", key.key_id), can_write })
+        }
+        Principal::User(session) => {
+            for (tenant_id, role) in &session.memberships {
+                if let Some(project) = state.db.find_project(*tenant_id, project_ref).await? {
+                    let can_write = role != "viewer";
+                    if write {
+                        if !can_write {
+                            return Err(ApiError::forbidden("viewer role cannot modify data"));
+                        }
+                        let sent = headers.get(CSRF_HEADER).and_then(|v| v.to_str().ok());
+                        if sent != Some(session.csrf_token.as_str()) {
+                            return Err(ApiError::forbidden("missing or wrong CSRF token"));
+                        }
+                    }
+                    return Ok(Access { project, actor: format!("user:{}", session.email), can_write });
+                }
+            }
+            Err(ApiError::not_found("project"))
+        }
+    }
+}
+
+/// Projects visible to the caller.
+pub async fn visible_projects(state: &AppState, headers: &HeaderMap) -> ApiResult<Vec<Project>> {
+    match principal(state, headers).await? {
+        Principal::Key(key) => {
+            let all = state.db.list_projects(key.tenant_id).await?;
+            Ok(all.into_iter().filter(|p| key.project_id.is_none_or(|id| id == p.id)).collect())
+        }
+        Principal::User(session) => {
+            let mut out = Vec::new();
+            for (tenant_id, _) in &session.memberships {
+                out.extend(state.db.list_projects(*tenant_id).await?);
+            }
+            Ok(out)
+        }
+    }
+}

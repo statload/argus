@@ -1,0 +1,105 @@
+/**
+ * Next.js server integration (`@argus-sdk/node/next`). No dependency on `next`.
+ *
+ * instrumentation.ts:
+ *   export async function register() {
+ *     if (process.env.NEXT_RUNTIME === 'nodejs') {
+ *       const { register } = await import('@argus-sdk/node/next');
+ *       register({ dsn: process.env.ARGUS_DSN! });
+ *     }
+ *   }
+ *   export const onRequestError = async (...args) => {
+ *     if (process.env.NEXT_RUNTIME === 'nodejs') {
+ *       const { onRequestError } = await import('@argus-sdk/node/next');
+ *       return onRequestError(...args);
+ *     }
+ *   };
+ *
+ * Process capture guarantees are for the Node runtime only; the Edge runtime has no process/FS.
+ */
+import { captureException, flush, getClient, normalizePath, parseTraceparent, type ArgusClient, type CaptureOptions } from '@argus-sdk/core';
+import { init, type NodeOptions } from './index';
+import { getHeader, type HeadersLike } from './spans';
+
+export interface NextRequestInfo {
+  path?: string;
+  method?: string;
+  headers?: HeadersLike;
+}
+
+export interface NextErrorContext {
+  routerKind?: string; // 'Pages Router' | 'App Router'
+  routePath?: string; // route template, e.g. /listings/[id]
+  routeType?: string; // 'render' | 'route' | 'action' | 'middleware'
+  renderSource?: string;
+  revalidateReason?: string;
+  renderType?: string;
+}
+
+export interface OnRequestErrorOptions {
+  /** Request header names that may be recorded (lower-case). Default: none. Bodies are never recorded. */
+  headerAllowlist?: string[];
+  /**
+   * Await a bounded flush before returning (serverless: the instance may freeze right after the
+   * response). Default: true unless a durable `spoolDir` is configured.
+   */
+  awaitFlush?: boolean;
+  flushTimeoutMs?: number;
+}
+
+let durableSpool = false;
+
+/** Call from `register()` in instrumentation.ts (Node runtime). Returns undefined on Edge. */
+export function register(options: NodeOptions): ArgusClient | undefined {
+  if (process.env.NEXT_RUNTIME === 'edge') return undefined;
+  durableSpool = !!options.spoolDir;
+  const client = init(options);
+  client.setCapability('next_request_error', true);
+  return client;
+}
+
+export function createOnRequestError(options: OnRequestErrorOptions = {}) {
+  return async function onRequestError(error: unknown, request: NextRequestInfo = {}, context: NextErrorContext = {}): Promise<void> {
+    try {
+      if (!getClient()?.enabled) return;
+      const digest = (error as { digest?: unknown } | null)?.digest;
+      const attributes: Record<string, unknown> = {
+        route: context.routePath,
+        router_kind: context.routerKind,
+        route_type: context.routeType,
+        render_source: context.renderSource,
+        render_type: context.renderType,
+        revalidate_reason: context.revalidateReason,
+        runtime: process.env.NEXT_RUNTIME ?? 'nodejs',
+        method: request.method,
+        path: request.path ? normalizePath(request.path) : undefined,
+        // The digest is what the browser sees for this error; it is the client↔server join key.
+        digest: typeof digest === 'string' ? digest.slice(0, 128) : undefined,
+      };
+      if (options.headerAllowlist?.length) {
+        const headers: Record<string, string> = {};
+        for (const name of options.headerAllowlist) {
+          const v = getHeader(request.headers, name.toLowerCase());
+          if (typeof v === 'string') headers[name.toLowerCase()] = v;
+        }
+        attributes.headers = headers; // still passes the scrubber (cookie/authorization → redacted)
+      }
+      const opts: CaptureOptions = { mechanism: 'next_request', handled: false, attributes };
+      const remote = parseTraceparent(getHeader(request.headers, 'traceparent'));
+      if (remote) {
+        opts.traceId = remote.trace_id;
+        opts.parentSpanId = remote.span_id;
+      }
+      const requestId = getHeader(request.headers, 'x-request-id');
+      if (requestId) opts.requestId = requestId.slice(0, 128);
+      // Same Error instance already reported by tRPC/another layer → shared capture id, no new event.
+      captureException(error, opts);
+      if (options.awaitFlush ?? !durableSpool) await flush({ timeoutMs: options.flushTimeoutMs ?? 2_000 });
+    } catch {
+      /* telemetry must never turn into a second request error */
+    }
+  };
+}
+
+/** Default handler: `export { onRequestError } from '@argus-sdk/node/next'` (Node runtime only). */
+export const onRequestError = createOnRequestError();

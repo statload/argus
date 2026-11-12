@@ -1,0 +1,503 @@
+//! Read queries behind the query API, the dashboard and MCP (one shared layer).
+//!
+//! Rules (RFC §12, §17): every query is tenant-scoped by RLS and carries the project predicate,
+//! is time or key bounded, uses keyset pagination, and has a hard row limit. Rows are shaped as
+//! JSON in SQL so API responses stay close to the stored facts.
+
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{Result, Tx};
+
+pub const MAX_ISSUES: i64 = 50;
+pub const MAX_TIMELINE: i64 = 200;
+pub const MAX_TRACE_EVENTS: i64 = 500;
+pub const MAX_OCCURRENCES: i64 = 100;
+
+fn col<T>(row: Option<sqlx::postgres::PgRow>) -> Option<T>
+where
+    T: for<'r> sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
+{
+    row.map(|r| r.get::<T, _>(0))
+}
+
+/// Full detail of one event: raw payload, derived frames, artifact resolution, processing state.
+pub async fn get_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<Value>> {
+    let row = sqlx::query(
+        r#"
+        SELECT jsonb_build_object(
+          'event_id', k.event_id,
+          'kind', COALESCE(ev.kind, ee.kind),
+          'name', ev.name,
+          'received_at', COALESCE(ee.received_at, d.first_received_at),
+          'occurred_at', COALESCE(ev.occurred_at, ee.occurred_at),
+          'session_id', COALESCE(ev.session_id, ee.session_id),
+          'trace_id', COALESCE(ev.trace_id, ee.trace_id),
+          'release', COALESCE(ev.release, ee.release),
+          'environment', COALESCE(ev.environment, ee.environment),
+          'platform', COALESCE(ev.platform, ee.platform),
+          'artifact_set_id', COALESCE(ev.artifact_set_id, ee.artifact_set_id),
+          'raw', COALESCE(ee.payload, ev.payload),
+          'raw_state', CASE WHEN ev.event_id IS NULL AND ee.event_id IS NOT NULL THEN 'timeline_expired' ELSE 'stored' END,
+          'derived', ee.derived,
+          'derived_version', ee.derived_version,
+          'symbolication_status', CASE WHEN ee.event_id IS NULL THEN 'not_applicable' ELSE ee.symbolication_status END,
+          'issue_id', ee.issue_id,
+          'fingerprint', ee.fingerprint,
+          'provisional', ee.provisional,
+          'processed', EXISTS (SELECT 1 FROM processing_ledger l WHERE l.project_id = k.project_id AND l.event_id = k.event_id)
+        )
+        FROM (SELECT $1::uuid AS project_id, $2::uuid AS event_id) k
+        LEFT JOIN error_events ee ON ee.project_id = k.project_id AND ee.event_id = k.event_id
+        LEFT JOIN event_dedup d ON d.project_id = k.project_id AND d.event_id = k.event_id
+        LEFT JOIN events ev ON ev.received_at = COALESCE(ee.received_at, d.first_received_at)
+                           AND ev.project_id = k.project_id AND ev.event_id = k.event_id
+        WHERE ee.event_id IS NOT NULL OR ev.event_id IS NOT NULL
+        "#,
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(col(row))
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct IssueFilter {
+    pub state: Option<String>,
+    pub release: Option<String>,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub query: Option<String>,
+    pub cursor: Option<(DateTime<Utc>, Uuid)>,
+    pub limit: i64,
+}
+
+const ISSUE_JSON: &str = r#"
+  jsonb_build_object(
+    'id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'error_type', i.error_type,
+    'level', i.level, 'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
+    'occurrence_count', i.occurrence_count,
+    'first_seen_at', i.first_seen_at, 'last_seen_at', i.last_seen_at,
+    'first_occurred_at', i.first_occurred_at, 'last_occurred_at', i.last_occurred_at,
+    'first_release', i.first_release, 'last_release', i.last_release,
+    'resolved_at', i.resolved_at, 'resolved_in_release', i.resolved_in_release, 'merged_into', i.merged_into,
+    'sessions_affected', (SELECT count(DISTINCT o.session_id) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id),
+    'subjects_affected', (SELECT count(DISTINCT o.subject_id) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
+  )"#;
+
+/// Issue list, newest activity first. Returns up to `limit + 1` rows (the extra row tells the
+/// caller there is a next page).
+pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Result<Vec<(Value, DateTime<Utc>, Uuid)>> {
+    let limit = f.limit.clamp(1, MAX_ISSUES);
+    let sql = format!(
+        r#"
+        SELECT {ISSUE_JSON}, i.last_seen_at, i.id
+        FROM issues i
+        WHERE i.project_id = $1 AND i.merged_into IS NULL AND i.occurrence_count > 0
+          AND ($2::text IS NULL OR i.state = $2)
+          AND ($3::timestamptz IS NULL OR i.last_seen_at >= $3)
+          AND ($4::timestamptz IS NULL OR i.first_seen_at <= $4)
+          AND ($5::text IS NULL OR EXISTS (
+                SELECT 1 FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id AND o.release = $5))
+          AND ($6::text IS NULL OR i.title ILIKE '%' || $6 || '%' OR i.culprit ILIKE '%' || $6 || '%')
+          AND ($7::timestamptz IS NULL OR (i.last_seen_at, i.id) < ($7, $8))
+        ORDER BY i.last_seen_at DESC, i.id DESC
+        LIMIT $9
+        "#
+    );
+    let like = f.query.as_ref().map(|q| q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(project_id)
+        .bind(&f.state)
+        .bind(f.from)
+        .bind(f.to)
+        .bind(&f.release)
+        .bind(like)
+        .bind(f.cursor.map(|c| c.0))
+        .bind(f.cursor.map(|c| c.1))
+        .bind(limit + 1)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+}
+
+/// Issue detail with fingerprints, release distribution and sample event ids. Follows merge
+/// aliases, so an old issue URL resolves to where its events went.
+pub async fn get_issue(tx: &mut Tx, project_id: Uuid, issue_ref: &str) -> Result<Option<Value>> {
+    let id: Option<Uuid> = match Uuid::parse_str(issue_ref) {
+        Ok(id) => sqlx::query("SELECT COALESCE(merged_into, id) FROM issues WHERE project_id = $1 AND id = $2")
+            .bind(project_id)
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .map(|r| r.get(0)),
+        Err(_) => match issue_ref.trim_start_matches('#').parse::<i64>() {
+            Ok(short) => sqlx::query("SELECT COALESCE(merged_into, id) FROM issues WHERE project_id = $1 AND short_id = $2")
+                .bind(project_id)
+                .bind(short)
+                .fetch_optional(&mut **tx)
+                .await?
+                .map(|r| r.get(0)),
+            Err(_) => None,
+        },
+    };
+    let Some(id) = id else { return Ok(None) };
+    let sql = format!(
+        r#"
+        SELECT {ISSUE_JSON} || jsonb_build_object(
+          'fingerprints', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                'fingerprint', f.fingerprint, 'grouping_version', f.grouping_version, 'provisional', f.provisional, 'components', f.components)
+                ORDER BY f.created_at) FROM issue_fingerprints f WHERE f.issue_id = i.id), '[]'::jsonb),
+          'releases', COALESCE((SELECT jsonb_agg(x ORDER BY (x->>'count')::bigint DESC) FROM (
+                SELECT jsonb_build_object('release', o.release, 'count', count(*), 'first', min(o.occurred_at), 'last', max(o.occurred_at)) AS x
+                FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id
+                GROUP BY o.release ORDER BY count(*) DESC LIMIT 10) s), '[]'::jsonb),
+          'environments', COALESCE((SELECT jsonb_agg(DISTINCT o.environment) FROM issue_occurrences o
+                WHERE o.project_id = i.project_id AND o.issue_id = i.id AND o.environment IS NOT NULL), '[]'::jsonb),
+          'sample_event_ids', COALESCE((SELECT jsonb_agg(s.event_id) FROM (
+                SELECT o.event_id FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id
+                ORDER BY o.occurred_at DESC LIMIT 5) s), '[]'::jsonb),
+          'symbolication', COALESCE((SELECT jsonb_object_agg(s.symbolication_status, s.n) FROM (
+                SELECT e.symbolication_status, count(*) AS n FROM error_events e
+                WHERE e.project_id = i.project_id AND e.issue_id = i.id GROUP BY 1) s), '{{}}'::jsonb)
+        )
+        FROM issues i WHERE i.project_id = $1 AND i.id = $2
+        "#
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(id).fetch_optional(&mut **tx).await?;
+    Ok(col(row))
+}
+
+/// Occurrences of an issue, newest first, keyset paginated on (occurred_at, event_id).
+pub async fn issue_events(
+    tx: &mut Tx,
+    project_id: Uuid,
+    issue_id: Uuid,
+    cursor: Option<(DateTime<Utc>, Uuid)>,
+    limit: i64,
+) -> Result<Vec<(Value, DateTime<Utc>, Uuid)>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT jsonb_build_object(
+                 'event_id', o.event_id, 'occurred_at', o.occurred_at, 'received_at', o.received_at, 'release', o.release,
+                 'environment', o.environment, 'session_id', o.session_id, 'subject_id', o.subject_id,
+                 'symbolication_status', e.symbolication_status,
+                 'title', concat_ws(': ', e.derived #>> '{exceptions,0,type}', e.derived #>> '{exceptions,0,message}')),
+               o.occurred_at, o.event_id
+        FROM issue_occurrences o
+        LEFT JOIN error_events e ON e.project_id = o.project_id AND e.event_id = o.event_id
+        WHERE o.project_id = $1 AND o.issue_id = $2
+          AND ($3::timestamptz IS NULL OR (o.occurred_at, o.event_id) < ($3, $4))
+        ORDER BY o.occurred_at DESC, o.event_id DESC
+        LIMIT $5
+        "#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(cursor.map(|c| c.0))
+    .bind(cursor.map(|c| c.1))
+    .bind(limit.clamp(1, MAX_OCCURRENCES) + 1)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+}
+
+/// Sets an issue's lifecycle state. Returns the previous state, or None if not found.
+pub async fn set_issue_state(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, state: &str, resolved_in_release: Option<&str>) -> Result<Option<String>> {
+    let row = sqlx::query(
+        r#"
+        UPDATE issues i SET
+          state = $3,
+          resolved_at = CASE WHEN $3 = 'resolved' THEN now() ELSE NULL END,
+          resolved_in_release = CASE WHEN $3 = 'resolved' THEN $4 ELSE NULL END
+        FROM (SELECT id, state AS previous FROM issues WHERE project_id = $1 AND id = $2 FOR UPDATE) old
+        WHERE i.id = old.id
+        RETURNING old.previous
+        "#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(state)
+    .bind(resolved_in_release)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(col(row))
+}
+
+const TIMELINE_EVENT_JSON: &str = r#"
+  jsonb_strip_nulls(jsonb_build_object(
+    'event_id', e.event_id, 'kind', e.kind, 'name', e.name, 'level', e.level,
+    'occurred_at', e.occurred_at, 'received_at', e.received_at, 'sequence', e.sequence,
+    'runtime_id', e.runtime_id, 'operation_id', e.operation_id,
+    'trace_id', e.trace_id, 'span_id', e.span_id, 'parent_span_id', e.parent_span_id, 'request_id', e.request_id,
+    'duration_ms', e.duration_ms, 'outcome', e.outcome, 'error_code', e.error_code,
+    'release', e.release, 'platform', e.platform,
+    'attributes', NULLIF(e.payload -> 'attributes', '{}'::jsonb),
+    'span', e.payload -> 'span',
+    'exception', CASE WHEN e.payload ? 'exception' THEN jsonb_build_object(
+        'type', e.payload #>> '{exception,values,0,type}',
+        'message', e.payload #>> '{exception,values,0,message}',
+        'handled', e.payload #> '{exception,handled}',
+        'mechanism', e.payload #>> '{exception,mechanism}') END
+  ))"#;
+
+/// Session summary row (coverage facts for the timeline).
+pub async fn get_session(tx: &mut Tx, project_id: Uuid, session_id: Uuid) -> Result<Option<Value>> {
+    let row = sqlx::query("SELECT to_jsonb(s) - 'tenant_id' - 'project_id' FROM sessions s WHERE s.project_id = $1 AND s.session_id = $2")
+        .bind(project_id)
+        .bind(session_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    Ok(col(row))
+}
+
+/// Timeline of a session in causal-ish order: (occurred_at, sequence, event_id).
+/// `window` restricts to occurred_at in [from, to]. `since` bounds the partition scan.
+pub async fn session_timeline(
+    tx: &mut Tx,
+    project_id: Uuid,
+    session_id: Uuid,
+    since: DateTime<Utc>,
+    window: (Option<DateTime<Utc>>, Option<DateTime<Utc>>),
+    cursor: Option<(DateTime<Utc>, Uuid)>,
+    limit: i64,
+) -> Result<Vec<(Value, DateTime<Utc>, Uuid)>> {
+    let sql = format!(
+        r#"
+        SELECT {TIMELINE_EVENT_JSON}, e.occurred_at, e.event_id
+        FROM events e
+        WHERE e.project_id = $1 AND e.session_id = $2 AND e.received_at >= $3
+          AND ($4::timestamptz IS NULL OR e.occurred_at >= $4)
+          AND ($5::timestamptz IS NULL OR e.occurred_at <= $5)
+          AND ($6::timestamptz IS NULL OR (e.occurred_at, e.event_id) > ($6, $7))
+        ORDER BY e.occurred_at, e.event_id
+        LIMIT $8
+        "#
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(project_id)
+        .bind(session_id)
+        .bind(since)
+        .bind(window.0)
+        .bind(window.1)
+        .bind(cursor.map(|c| c.0))
+        .bind(cursor.map(|c| c.1))
+        .bind(limit.clamp(1, MAX_TIMELINE) + 1)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+}
+
+/// Every stored event of a trace (client spans, server spans, errors), oldest first.
+pub async fn trace_events(tx: &mut Tx, project_id: Uuid, trace_id: &str, since: DateTime<Utc>) -> Result<Vec<Value>> {
+    let sql = format!(
+        r#"
+        SELECT {TIMELINE_EVENT_JSON} || jsonb_build_object('session_id', e.session_id)
+        FROM events e
+        WHERE e.project_id = $1 AND e.trace_id = $2 AND e.received_at >= $3
+        ORDER BY e.occurred_at, e.event_id
+        LIMIT $4
+        "#
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(trace_id).bind(since).bind(MAX_TRACE_EVENTS + 1).fetch_all(&mut **tx).await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// Events sharing an operation id (client domain event ↔ server procedure), oldest first.
+pub async fn operation_events(tx: &mut Tx, project_id: Uuid, operation_id: Uuid, since: DateTime<Utc>) -> Result<Vec<Value>> {
+    let sql = format!(
+        r#"
+        SELECT {TIMELINE_EVENT_JSON} || jsonb_build_object('session_id', e.session_id)
+        FROM events e
+        WHERE e.project_id = $1 AND e.operation_id = $2 AND e.received_at >= $3
+        ORDER BY e.occurred_at, e.event_id LIMIT 200
+        "#
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(operation_id).bind(since).fetch_all(&mut **tx).await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// Issue-level comparison of two releases inside a time window.
+pub async fn compare_releases(tx: &mut Tx, project_id: Uuid, base: &str, target: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Value> {
+    let row = sqlx::query(
+        r#"
+        WITH occ AS (
+          SELECT o.issue_id,
+                 count(*) FILTER (WHERE o.release = $2) AS base_count,
+                 count(*) FILTER (WHERE o.release = $3) AS target_count,
+                 count(DISTINCT o.session_id) FILTER (WHERE o.release = $2) AS base_sessions,
+                 count(DISTINCT o.session_id) FILTER (WHERE o.release = $3) AS target_sessions
+          FROM issue_occurrences o
+          WHERE o.project_id = $1 AND o.release IN ($2, $3) AND o.occurred_at >= $4 AND o.occurred_at <= $5
+          GROUP BY o.issue_id
+        ), rel AS (
+          SELECT
+            (SELECT count(*) FROM sessions s WHERE s.project_id = $1 AND s.release = $2 AND s.last_seen_at >= $4 AND s.started_at <= $5) AS base_total,
+            (SELECT count(*) FROM sessions s WHERE s.project_id = $1 AND s.release = $3 AND s.last_seen_at >= $4 AND s.started_at <= $5) AS target_total,
+            (SELECT count(*) FROM sessions s WHERE s.project_id = $1 AND s.release = $2 AND s.crashed AND s.last_seen_at >= $4 AND s.started_at <= $5) AS base_crashed,
+            (SELECT count(*) FROM sessions s WHERE s.project_id = $1 AND s.release = $3 AND s.crashed AND s.last_seen_at >= $4 AND s.started_at <= $5) AS target_crashed
+        )
+        SELECT jsonb_build_object(
+          'base', jsonb_build_object('release', $2::text, 'sessions', rel.base_total, 'crashed_sessions', rel.base_crashed,
+                                     'first_seen_at', (SELECT first_seen_at FROM releases WHERE project_id = $1 AND release = $2)),
+          'target', jsonb_build_object('release', $3::text, 'sessions', rel.target_total, 'crashed_sessions', rel.target_crashed,
+                                       'first_seen_at', (SELECT first_seen_at FROM releases WHERE project_id = $1 AND release = $3)),
+          'issues', COALESCE((
+            SELECT jsonb_agg(x ORDER BY (x->>'target_count')::bigint DESC, (x->>'base_count')::bigint DESC) FROM (
+              SELECT jsonb_build_object(
+                'issue_id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'state', i.state,
+                'provisional', i.provisional,
+                'base_count', occ.base_count, 'target_count', occ.target_count,
+                'base_sessions', occ.base_sessions, 'target_sessions', occ.target_sessions,
+                'classification', CASE
+                    WHEN occ.base_count = 0 AND i.first_release = $3 THEN 'new_in_target'
+                    WHEN occ.base_count = 0 THEN 'only_in_target'
+                    WHEN occ.target_count = 0 THEN 'only_in_base'
+                    WHEN i.state = 'regressed' THEN 'regressed'
+                    ELSE 'in_both' END) AS x
+              FROM occ JOIN issues i ON i.id = occ.issue_id
+              ORDER BY occ.target_count DESC, occ.base_count DESC
+              LIMIT 50) s), '[]'::jsonb),
+          'issue_groups_total', (SELECT count(*) FROM occ)
+        )
+        FROM rel
+        "#,
+    )
+    .bind(project_id)
+    .bind(base)
+    .bind(target)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(row.get(0))
+}
+
+pub async fn list_releases(tx: &mut Tx, project_id: Uuid) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT jsonb_build_object('release', r.release, 'first_seen_at', r.first_seen_at, 'last_seen_at', r.last_seen_at,
+          'sessions', (SELECT count(*) FROM sessions s WHERE s.project_id = r.project_id AND s.release = r.release),
+          'crashed_sessions', (SELECT count(*) FROM sessions s WHERE s.project_id = r.project_id AND s.release = r.release AND s.crashed),
+          'error_occurrences', (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = r.project_id AND o.release = r.release))
+        FROM releases r WHERE r.project_id = $1 ORDER BY r.first_seen_at DESC LIMIT 100
+        "#,
+    )
+    .bind(project_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+pub async fn list_sessions(tx: &mut Tx, project_id: Uuid, subject_id: Option<&str>, only_errors: bool, limit: i64) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT to_jsonb(s) - 'tenant_id' - 'project_id' FROM sessions s
+        WHERE s.project_id = $1 AND ($2::text IS NULL OR s.subject_id = $2) AND (NOT $3 OR s.error_count > 0)
+        ORDER BY s.last_seen_at DESC LIMIT $4
+        "#,
+    )
+    .bind(project_id)
+    .bind(subject_id)
+    .bind(only_errors)
+    .bind(limit.clamp(1, 100))
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// Hourly error occurrence counts (dashboard chart), bounded to 14 days.
+pub async fn error_series(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT jsonb_build_object('hour', h, 'count', COALESCE(c.n, 0))
+        FROM generate_series(date_trunc('hour', $2::timestamptz), date_trunc('hour', $3::timestamptz), interval '1 hour') h
+        LEFT JOIN (
+          SELECT date_trunc('hour', o.received_at) AS hr, count(*) AS n FROM issue_occurrences o
+          WHERE o.project_id = $1 AND o.received_at >= $2 AND o.received_at <= $3 GROUP BY 1
+        ) c ON c.hr = h
+        ORDER BY h
+        "#,
+    )
+    .bind(project_id)
+    .bind(from.max(to - chrono::Duration::days(14)))
+    .bind(to)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// SDK/collector health: what clients report about their own queues, drops and capabilities.
+pub async fn sdk_health(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>) -> Result<Value> {
+    let row = sqlx::query(
+        r#"
+        WITH h AS (
+          SELECT e.platform, e.release, e.payload, e.occurred_at, e.runtime_id,
+                 row_number() OVER (PARTITION BY e.runtime_id ORDER BY e.occurred_at DESC) AS rn
+          FROM events e
+          WHERE e.project_id = $1 AND e.kind = 'health' AND e.received_at >= $2
+        ), latest AS (SELECT * FROM h WHERE rn = 1 ORDER BY occurred_at DESC LIMIT 200)
+        SELECT jsonb_build_object(
+          'since', $2::timestamptz,
+          'runtimes_reporting', (SELECT count(*) FROM latest),
+          'by_platform', COALESCE((SELECT jsonb_agg(x) FROM (
+              SELECT jsonb_build_object('platform', platform, 'runtimes', count(*),
+                       'queue_depth_max', max(NULLIF(payload #>> '{attributes,queue_depth}', '')::numeric),
+                       'last_report_at', max(occurred_at)) AS x
+              FROM latest GROUP BY platform) s), '[]'::jsonb),
+          'drops_by_reason', COALESCE((SELECT jsonb_object_agg(k, total) FROM (
+              SELECT d.k, sum(d.v::numeric) AS total
+              FROM h, jsonb_each_text(CASE WHEN jsonb_typeof(h.payload #> '{attributes,dropped}') = 'object'
+                                           THEN h.payload #> '{attributes,dropped}' ELSE '{}'::jsonb END) AS d(k, v)
+              WHERE d.v ~ '^[0-9]{1,12}$' GROUP BY d.k) s), '{}'::jsonb),
+          'sessions', (SELECT jsonb_build_object('total', count(*), 'with_drops', count(*) FILTER (WHERE sdk_dropped > 0),
+                                                 'crashed', count(*) FILTER (WHERE crashed), 'sdk_dropped', COALESCE(sum(sdk_dropped), 0))
+                       FROM sessions s WHERE s.project_id = $1 AND s.last_seen_at >= $2),
+          'symbolication', COALESCE((SELECT jsonb_object_agg(symbolication_status, n) FROM (
+              SELECT symbolication_status, count(*) AS n FROM error_events
+              WHERE project_id = $1 AND received_at >= $2 GROUP BY 1) s), '{}'::jsonb),
+          'recent_reports', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'platform', platform, 'release', release, 'occurred_at', occurred_at, 'runtime_id', runtime_id,
+              'attributes', payload -> 'attributes') ORDER BY occurred_at DESC)
+              FROM (SELECT * FROM latest LIMIT 20) l), '[]'::jsonb)
+        )
+        "#,
+    )
+    .bind(project_id)
+    .bind(since)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(row.get(0))
+}
+
+/// Latest error events of an issue with their derived frames (for investigation bundles).
+pub async fn issue_samples(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, limit: i64) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT jsonb_build_object(
+          'event_id', e.event_id, 'occurred_at', e.occurred_at, 'received_at', e.received_at, 'kind', e.kind,
+          'release', e.release, 'environment', e.environment, 'platform', e.platform,
+          'artifact_set_id', e.artifact_set_id, 'session_id', e.session_id, 'trace_id', e.trace_id,
+          'operation_id', e.payload ->> 'operation_id', 'request_id', e.payload ->> 'request_id',
+          'symbolication_status', e.symbolication_status, 'derived', e.derived,
+          'exception_meta', jsonb_build_object('handled', e.payload #> '{exception,handled}', 'fatal', e.payload #> '{exception,fatal}',
+                                               'mechanism', e.payload #>> '{exception,mechanism}'),
+          'crash_context', e.payload -> 'crash_context',
+          'device', e.payload -> 'device', 'app', e.payload -> 'app',
+          'attributes', e.payload -> 'attributes')
+        FROM error_events e
+        WHERE e.project_id = $1 AND e.issue_id = $2
+        ORDER BY (e.symbolication_status = 'symbolicated') DESC, e.occurred_at DESC
+        LIMIT $3
+        "#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(limit.clamp(1, 10))
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
