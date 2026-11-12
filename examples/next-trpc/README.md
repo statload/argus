@@ -37,6 +37,15 @@ renders `argusMetaTags()` per request (`dynamic = 'force-dynamic'`), `next start
 without a DSN. The checker asserts that browser sessions carry the environment that exists only
 in the server's runtime environment.
 
+## Artifact set id without wiring
+
+Neither `instrumentation.ts` nor `instrumentation-client.ts` passes an `artifactSetId`: `withArgus`
+puts the build's ids into Next's `env`, and `register()` / `initClient()` read them from literals
+Next replaces inside the SDK. The script checks the ids are in the browser chunks, the Node server
+chunks and the Edge instrumentation bundle (`app/api/edge-ping` exists to have one), starts the
+server without any id in its environment, and the frame-level assertions above prove browser and
+server errors still symbolicate.
+
 ## Web Vitals in real Chrome
 
 `scripts/p1-drive-vitals.mjs` runs four page views, each in its own Chrome process and profile

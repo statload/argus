@@ -74,6 +74,28 @@ describe('Next withArgus', () => {
     expect(config.webpack).toBeUndefined(); // no bundler hook unless asked for
   });
 
+  // Seen in a real `next build`: with the SDK in serverExternalPackages the id is not inlined into it.
+  it('warns once when @getargus/node is external (its register() cannot get the id compiled in)', () => {
+    const log: string[] = [];
+    const env: Record<string, string | undefined> = { NODE_ENV: 'production' };
+    const options = { artifactSetId: 'web-set', env, log: (l: string) => log.push(l) };
+    withNext({ serverExternalPackages: ['sharp', '@getargus/node'] }, options);
+    withNext({ serverExternalPackages: ['@getargus/node'] }, options); // build workers evaluate the config again
+    expect(log).toHaveLength(1);
+    expect(log[0]).toContain('serverExternalPackages');
+    expect(log[0]).toContain('register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID })');
+    expect(log[0]).toContain('ARGUS_SERVER_ARTIFACT_SET_ID=web-set-node');
+
+    const quiet: string[] = [];
+    const say = (l: string) => quiet.push(l);
+    withNext({ serverExternalPackages: ['sharp'] }, { artifactSetId: 'w', env: { NODE_ENV: 'production' }, log: say });
+    withNext({ serverExternalPackages: ['@getargus/node'] }, { env: { NODE_ENV: 'production' }, log: say }); // no id: nothing to lose
+    withNext(() => ({ serverExternalPackages: ['@getargus/node'] }), { artifactSetId: 'w', env: {}, log: say })('phase-development-server');
+    expect(quiet).toEqual([]);
+    withNext({ experimental: { serverComponentsExternalPackages: ['@getargus/node'] } }, { artifactSetId: 'w', env: { NODE_ENV: 'production' }, log: say });
+    expect(quiet).toHaveLength(1); // the older config key counts too
+  });
+
   it('ids: env wins, server id derived unless given; an explicit user choice for source maps is respected', () => {
     expect(nextArtifactSetIds({ artifactSetId: 'cfg', env: { ARGUS_ARTIFACT_SET_ID: 'ci' } })).toEqual({ web: 'ci', node: 'ci-node' });
     expect(nextArtifactSetIds({ artifactSetId: 'cfg', serverArtifactSetId: 'srv', env: {} })).toEqual({ web: 'cfg', node: 'srv' });

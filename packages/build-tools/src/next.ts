@@ -82,6 +82,14 @@ export function nextArtifactSetIds(options: NextArgusOptions = {}): { web: strin
 const PHASE_PRODUCTION_BUILD = 'phase-production-build';
 // Set in the environment so it is said once per build: Next evaluates the config again in each worker.
 const WARNED_ENV = '__ARGUS_NEXT_UPLOAD_WARNED';
+const WARNED_EXTERNAL_ENV = '__ARGUS_NEXT_EXTERNAL_WARNED';
+const NODE_SDK = '@getargus/node';
+
+/** True when the app tells Next not to compile the server SDK (then `env` values are not inlined into it). */
+function serverSdkIsExternal(config: NextConfigLike): boolean {
+  const lists = [config.serverExternalPackages, (config.experimental as { serverComponentsExternalPackages?: unknown } | undefined)?.serverComponentsExternalPackages];
+  return lists.some((list) => Array.isArray(list) && list.includes(NODE_SDK));
+}
 
 /** Version of the `next` the project resolves, or undefined (then the hook is assumed to exist). */
 function installedNextVersion(): [number, number] | undefined {
@@ -135,6 +143,16 @@ function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions, p
     // the same id into the bundles that the upload hook (main process) puts on the manifest.
     env.ARGUS_ARTIFACT_SET_ID_WEB = newArtifactSetId('next');
     ids = nextArtifactSetIds(options);
+  }
+
+  // register() from @getargus/node/next reads the server id from a literal that Next replaces
+  // when it compiles the SDK (the default). An external SDK is loaded by Node as it is: say so
+  // once, with the two ways out, instead of silently producing unsymbolicated server errors.
+  if (ids.node && building && serverSdkIsExternal(config) && !env[WARNED_EXTERNAL_ENV]) {
+    env[WARNED_EXTERNAL_ENV] = '1';
+    (options.log ?? console.warn)(
+      `[argus] ${NODE_SDK} is in serverExternalPackages, so the server artifact set id cannot be compiled into it. Pass it yourself in instrumentation.ts — register({ artifactSetId: process.env.${NEXT_SERVER_ENV} }) — or set ${NEXT_SERVER_ENV}=${ids.node} in the server's environment; otherwise server errors of this build are not symbolicated.`,
+    );
   }
 
   const out: NextConfigLike = { ...config, env: { ...config.env } };

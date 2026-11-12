@@ -110,10 +110,15 @@ uploaded and nothing is printed.
 
 * **Id.** Adds `env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID` (browser set) and
   `env.ARGUS_SERVER_ARTIFACT_SET_ID` (server set, default `<id>-node`). Next inlines `env` values
-  at build time; no DefinePlugin and no post-processing. Pass them to the SDKs:
-  `initClient({ artifactSetId: process.env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID })` in the browser,
-  `register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID })` on the server
-  (`argus-build init` writes both). The id comes from `ARGUS_ARTIFACT_SET_ID[_WEB]`, else the
+  at build time; no DefinePlugin and no post-processing. The SDK entry points read them by
+  themselves: `initClient()` from `@getargus/browser/next`, `register()` from
+  `@getargus/node/next` and `@getargus/node/next-edge` (an explicit `artifactSetId` option wins;
+  `argus-build init` still writes the explicit form, which is equivalent). Verified in real
+  webpack and Turbopack builds with the packages installed from tarballs. One exception: with
+  `@getargus/node` in `serverExternalPackages` Next does not compile the SDK, nothing is inlined
+  into it and the build prints a warning — pass
+  `register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID })` in `instrumentation.ts`
+  (app code is always compiled) or set that variable in the server's environment. The id comes from `ARGUS_ARTIFACT_SET_ID[_WEB]`, else the
   `artifactSetId` option; a build that uploads and has neither generates one
   (`next-<uuidv7>`) and keeps it in `ARGUS_ARTIFACT_SET_ID_WEB`, so Next's build workers compile
   in the same id the upload uses. Do not hard-code an id: a set is one build.

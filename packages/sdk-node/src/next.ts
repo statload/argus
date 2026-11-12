@@ -5,7 +5,7 @@
  *   export async function register() {
  *     if (process.env.NEXT_RUNTIME === 'nodejs') {
  *       const { register } = await import('@getargus/node/next');
- *       register({ dsn: process.env.ARGUS_DSN! });
+ *       register(); // ARGUS_DSN from the environment, artifact set id from the build (withArgus)
  *     }
  *   }
  *   export const onRequestError = async (...args) => {
@@ -53,9 +53,31 @@ export interface OnRequestErrorOptions {
 
 let durableSpool = false;
 
-/** Call from `register()` in instrumentation.ts (Node runtime). Returns undefined on Edge. */
-export function register(options: NodeOptions = {}): ArgusClient | undefined {
+/**
+ * The server artifact set id of this build. `withArgus` puts it into Next's `env`, and Next
+ * replaces this LITERAL when it compiles the SDK into the server bundle (the default). Where the
+ * SDK is left external (`serverExternalPackages`) nothing is replaced and this reads the real
+ * environment of the running server instead.
+ */
+function serverArtifactSetId(): string | undefined {
+  try {
+    return process.env.ARGUS_SERVER_ARTIFACT_SET_ID || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Call from `register()` in instrumentation.ts (Node runtime). Returns undefined on Edge.
+ * `artifactSetId` defaults to the build's server set id; an explicit option wins.
+ */
+export function register(input: NodeOptions = {}): ArgusClient | undefined {
   if (process.env.NEXT_RUNTIME === 'edge') return undefined;
+  const options: NodeOptions = { ...input };
+  if (options.artifactSetId === undefined) {
+    const artifactSetId = serverArtifactSetId();
+    if (artifactSetId) options.artifactSetId = artifactSetId;
+  }
   durableSpool = !!options.spoolDir;
   const client = init(options);
   client.setCapability('next_request_error', true);

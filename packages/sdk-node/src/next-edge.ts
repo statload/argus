@@ -9,7 +9,24 @@ import { captureException, flush, getClient, init, normalizePath, parseTracepare
 export { ARGUS_META, argusBrowserConfig, argusConnectSrc, argusMetaHtml, argusMetaTags } from './browser-config';
 export type { ArgusBrowserConfig, ArgusMetaTag, BrowserConfigOptions } from './browser-config';
 
-export function register(options: ArgusOptions): ArgusClient {
+// No Node typings are assumed on Edge; the access must stay literal for the bundler to replace it.
+declare const process: { env: Record<string, string | undefined> };
+/** The server artifact set id `withArgus` puts into Next's `env` (Edge bundles are always compiled). */
+function serverArtifactSetId(): string | undefined {
+  try {
+    return process.env.ARGUS_SERVER_ARTIFACT_SET_ID || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `artifactSetId` defaults to the build's server set id; an explicit option wins. */
+export function register(input: ArgusOptions): ArgusClient {
+  const options: ArgusOptions = { ...input };
+  if (options.artifactSetId === undefined) {
+    const artifactSetId = serverArtifactSetId();
+    if (artifactSetId) options.artifactSetId = artifactSetId;
+  }
   const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.3.0' }, sessions: false, ...options });
   client.setCapability('uncaught_exception', false);
   client.setCapability('unhandled_rejection', 'not_covered');

@@ -32,6 +32,12 @@ pnpm build:worker > /dev/null
 # One build for every environment: the ingest key must not be in what the browser downloads.
 INGEST_KEY="$(python3 -c "import os,re;print(re.sub(r'^https?://([^@]+)@.*$', r'\1', os.environ['ARGUS_DSN']))")"
 if grep -rqF "$INGEST_KEY" .next/static; then echo "the DSN was inlined into the client bundle at build time"; exit 1; fi
+# The app passes no artifactSetId anywhere: the SDK entry points must have got the build's ids
+# compiled in (withArgus → Next `env` → the literal inside the SDK), for browser, Node and Edge.
+has_id() { grep -rlF --include='*.js' "$1" "$2" > /dev/null; }
+has_id "$ARGUS_ARTIFACT_SET_ID" .next/static || { echo "the browser artifact set id is not in the client bundle"; exit 1; }
+has_id "$ARGUS_ARTIFACT_SET_ID-node" .next/server/chunks || { echo "the server artifact set id is not in the Node server bundle"; exit 1; }
+has_id "$ARGUS_ARTIFACT_SET_ID-node" .next/server/edge-instrumentation.js || { echo "the server artifact set id is not in the Edge instrumentation bundle"; exit 1; }
 
 # The server must be able to process events that arrive BEFORE their maps: trigger one now.
 echo "== upload artifacts"
@@ -40,14 +46,16 @@ argus artifacts upload --set-id "$ARGUS_ARTIFACT_SET_ID-worker" --platform node 
 
 echo "== run"
 # ARGUS_ENVIRONMENT reaches the browser only through the runtime meta tags (the checker asserts it).
-ARGUS_BROWSER_DSN="$ARGUS_DSN" ARGUS_ENVIRONMENT=e2e-runtime \
-ARGUS_SERVER_ARTIFACT_SET_ID="$ARGUS_ARTIFACT_SET_ID-node" node node_modules/next/dist/bin/next start -p "$APP_PORT" > "$WORK/next.log" 2>&1 &
+# No artifact set id in the server's environment: only the compiled-in one can symbolicate.
+ARGUS_BROWSER_DSN="$ARGUS_DSN" ARGUS_ENVIRONMENT=e2e-runtime ARGUS_ARTIFACT_SET_ID= \
+node node_modules/next/dist/bin/next start -p "$APP_PORT" > "$WORK/next.log" 2>&1 &
 NEXT_PID=$!
 trap 'kill $NEXT_PID 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do curl -fs -o /dev/null "http://127.0.0.1:$APP_PORT/" && break; sleep 0.2; done
 
 curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/rsc-boom"
 curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/api/boom"
+curl -fs "http://127.0.0.1:$APP_PORT/api/edge-ping" | grep -q '"runtime":"edge"' || { echo "the Edge route (and its instrumentation) does not run"; exit 1; }
 node "$ROOT/scripts/p1-drive-browser.mjs" "http://127.0.0.1:$APP_PORT" "$WORK" | tee "$WORK/browser.log"
 node "$ROOT/scripts/p1-drive-vitals.mjs" "http://127.0.0.1:$APP_PORT" "$WORK" | tee "$WORK/vitals.log"
 

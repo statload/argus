@@ -23,6 +23,15 @@ function nextPublicDsn(): string | undefined {
   }
 }
 
+/** The browser artifact set id `withArgus` (`@getargus/build-tools/next`) puts into Next's `env`. */
+function nextPublicArtifactSetId(): string | undefined {
+  try {
+    return process.env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID || undefined; // literal: replaced by the bundler
+  } catch {
+    return undefined;
+  }
+}
+
 /** Meta tag names written by `argusMetaTags()` from `@getargus/node/next`. */
 export const ARGUS_META = { dsn: 'argus-dsn', environment: 'argus-environment', release: 'argus-release' } as const;
 
@@ -84,6 +93,11 @@ function resolve(input: BrowserOptions): { options: BrowserOptions; source: DsnS
       source = 'build';
     }
   }
+  // The build's own id: without it the uploaded source maps are never matched to this bundle.
+  if (options.artifactSetId === undefined) {
+    const artifactSetId = nextPublicArtifactSetId();
+    if (artifactSetId) options.artifactSetId = artifactSetId;
+  }
   if (options.environment === undefined && runtime.environment) options.environment = runtime.environment;
   if (options.release === undefined && runtime.release) options.release = runtime.release;
   return { options, source };
@@ -101,7 +115,8 @@ function start(input: BrowserOptions): ArgusClient {
  *
  * DSN: explicit option → runtime `<meta name="argus-dsn">` (see `argusMetaTags()` in
  * `@getargus/node/next`) → `NEXT_PUBLIC_ARGUS_DSN` inlined at build time. `environment` and
- * `release` are taken from their meta tags when the options do not set them.
+ * `release` are taken from their meta tags when the options do not set them. `artifactSetId`
+ * defaults to the build's `NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID` (set by `withArgus`).
  *
  * instrumentation-client runs before hydration, normally with the document's `<head>` already
  * parsed. If the document is still loading and no DSN was found anywhere, the lookup is repeated

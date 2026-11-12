@@ -101,6 +101,30 @@ describe('initClient: where the DSN comes from', () => {
     expect(probe).toMatchObject({ environment: 'staging', release: 'web@1.0.0' });
   });
 
+  // `withArgus` puts the id into Next's `env`; the bundler replaces the literal inside the SDK
+  // (asserted on the real build by scripts/p1-real-e2e.sh). stubEnv stands in for the replacement.
+  it('artifactSetId defaults to the build’s NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID; an explicit option wins', async () => {
+    const batches: any[] = [];
+    window.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const batch = JSON.parse(String(init?.body));
+      batches.push(batch);
+      return new Response(JSON.stringify({ schema_version: 1, batch_id: batch.batch_id, results: batch.events.map((e: any) => ({ event_id: e.event_id, status: 'accepted' })) }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const setId = async (options: Parameters<typeof initClient>[0]): Promise<unknown> => {
+      batches.length = 0;
+      const client = initClient({ dsn: OPTION_DSN, ...quiet, ...options });
+      client.track('probe');
+      await client.flush();
+      close();
+      setClient(undefined);
+      return batches.flatMap((b) => b.events.map((e: any) => ({ ...b.defaults, ...e }))).find((e) => e.name === 'probe').artifact_set_id;
+    };
+    expect(await setId({})).toBeUndefined(); // not a withArgus build
+    vi.stubEnv('NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID', 'next-build-1');
+    expect(await setId({})).toBe('next-build-1');
+    expect(await setId({ artifactSetId: 'explicit' })).toBe('explicit');
+  });
+
   it('a second call keeps the running client (fast refresh / duplicate import)', () => {
     meta('argus-dsn', META_DSN);
     const first = initClient(quiet);

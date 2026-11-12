@@ -1,12 +1,11 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { register } = await import('@getargus/node/next');
-    register({
-      dsn: process.env.ARGUS_DSN!,
-      release: 'next-trpc@1.0.0',
-      environment: 'e2e',
-      artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID,
-    });
+    // No artifactSetId: register() takes the server set id withArgus compiled into this build.
+    register({ dsn: process.env.ARGUS_DSN!, release: 'next-trpc@1.0.0', environment: 'e2e' });
+  } else if (process.env.NEXT_RUNTIME === 'edge') {
+    const { register } = await import('@getargus/node/next-edge');
+    register({ dsn: process.env.ARGUS_DSN!, release: 'next-trpc@1.0.0', environment: 'e2e' });
   }
 }
 

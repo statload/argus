@@ -89,6 +89,11 @@ new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeat
 import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
 ```
 
+* Next.js artifact set id: `register()` (`/next` and `/next-edge`) defaults `artifactSetId` to
+  `ARGUS_SERVER_ARTIFACT_SET_ID`, which `withArgus` from `@getargus/build-tools/next` compiles
+  into the server bundle — no `artifactSetId: process.env.…` in `instrumentation.ts`. If you list
+  `@getargus/node` in `serverExternalPackages`, Next does not compile the SDK: pass the option
+  yourself or set the variable in the server's environment (the build warns about it).
 * Next.js runtime browser config: `argusMetaTags()` returns `{ name, content }[]` for
   `<meta name="argus-dsn | argus-environment | argus-release">` in the root layout, read from
   `ARGUS_BROWSER_DSN`, `ARGUS_ENVIRONMENT` and `ARGUS_RELEASE` each time it is called;

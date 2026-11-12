@@ -94,6 +94,8 @@ useEffect(() => { captureNextError(error, 'error'); }, [error]);
 `initClient()` takes the DSN from, in this order: the `dsn` option → the runtime
 `<meta name="argus-dsn">` tag → `NEXT_PUBLIC_ARGUS_DSN`. With none of them the client is disabled;
 it never throws. `getHealth().capabilities.dsn_source` says which one won (`option | meta | build`).
+`artifactSetId` defaults to the id `withArgus` (`@getargus/build-tools/next`) compiled into the
+build (`NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID`), so uploaded source maps match without any wiring.
 
 ### One build, several environments (runtime DSN)
 
