@@ -206,13 +206,21 @@ pub async fn issue_events(
 }
 
 /// Sets an issue's lifecycle state. Returns the previous state, or None if not found.
+///
+/// Resolving takes the fix-verification snapshot (pre-fix rate, traffic of the fixed release so
+/// far) in the same statement's transaction; any other state drops it.
 pub async fn set_issue_state(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, state: &str, resolved_in_release: Option<&str>) -> Result<Option<String>> {
+    let baseline = match state {
+        "resolved" => Some(crate::regressions::fix_baseline(tx, project_id, issue_id, resolved_in_release).await?),
+        _ => None,
+    };
     let row = sqlx::query(
         r#"
         UPDATE issues i SET
           state = $3,
           resolved_at = CASE WHEN $3 = 'resolved' THEN now() ELSE NULL END,
-          resolved_in_release = CASE WHEN $3 = 'resolved' THEN $4 ELSE NULL END
+          resolved_in_release = CASE WHEN $3 = 'resolved' THEN $4 ELSE NULL END,
+          fix_baseline = $5
         FROM (SELECT id, state AS previous FROM issues WHERE project_id = $1 AND id = $2 FOR UPDATE) old
         WHERE i.id = old.id
         RETURNING old.previous
@@ -222,6 +230,7 @@ pub async fn set_issue_state(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, stat
     .bind(issue_id)
     .bind(state)
     .bind(resolved_in_release)
+    .bind(baseline)
     .fetch_optional(&mut **tx)
     .await?;
     Ok(col(row))

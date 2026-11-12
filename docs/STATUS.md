@@ -10,7 +10,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone **ertelendi** (cihaz yok; TestFlight/canlıda bakılacak). İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Sürüyor: staging sunucusu AWS'te ayakta; workers entegrasyonu taslak PR'da (env ile seçilir, varsayılan Sentry). Web, mobil, admin, ajans sırada |
-| **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
+| **P3** inceleme, etki, ajan | Sürüyor. **Geçiyor:** otomatik regresyon tespiti (D1), etki analizi (D2), düzeltme doğrulaması (D5) — `crates/e2e/tests/insight.rs` (8 test), ADR 0007; yalnız API + MCP. Ajan kök neden hipotezleri (D3) ve inceleme öncelikli panel (D4) başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
 | **P4** ClickHouse, mobil Rust core, fix runner, hosted auth | Kapsam dışı (ADR gerekir) |
 
 ## RFC §23 test matrisi

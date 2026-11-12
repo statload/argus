@@ -1,4 +1,5 @@
-//! Durable ingest: event + dedup + (error projection) + processing job in ONE transaction.
+//! Durable ingest: event + dedup + (error projection) + processing job + release traffic in ONE
+//! transaction.
 //! The caller ACKs only after `commit` returns.
 
 use argus_domain::limits::DEDUP_RETENTION_DAYS;
@@ -101,6 +102,21 @@ pub async fn insert_batch(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, receiv
           SELECT $1, $2, 'process_event',
                  jsonb_build_object('event_id', i.event_id, 'received_at', $4::timestamptz, 'kind', i.kind)
           FROM input i JOIN fresh f USING (event_id)
+        ), ins_scopes AS (
+          -- Release order and traffic per environment + platform (docs/adr/0007): one upsert per
+          -- batch and scope, never one per event. Ordered, so two batches that touch the same
+          -- rows lock them in the same order.
+          INSERT INTO release_scopes AS rs (tenant_id, project_id, environment, platform, release, first_seen_at, last_seen_at, events)
+          SELECT $1, $2, g.environment, g.platform, g.release, $4, $4, g.events
+          FROM (SELECT COALESCE(i.environment, '') AS environment, COALESCE(i.platform, '') AS platform, i.release,
+                       count(*) FILTER (WHERE i.kind NOT IN ('error', 'crash', 'health')) AS events
+                FROM input i JOIN fresh f USING (event_id)
+                WHERE i.release IS NOT NULL
+                GROUP BY 1, 2, 3 ORDER BY 1, 2, 3) g
+          ON CONFLICT (project_id, environment, platform, release) DO UPDATE SET
+            events = rs.events + EXCLUDED.events,
+            first_seen_at = LEAST(rs.first_seen_at, EXCLUDED.first_seen_at),
+            last_seen_at = GREATEST(rs.last_seen_at, EXCLUDED.last_seen_at)
         )
         SELECT event_id FROM fresh
         "#,

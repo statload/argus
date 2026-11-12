@@ -14,6 +14,34 @@ Own SDKs, own wire protocol, own backend. No vendor telemetry SDK, transport or 
 **What is verified and what is not: [`docs/STATUS.md`](docs/STATUS.md).** The server pipeline (P0-A + the server side of
 P1) passes end-to-end tests. The mobile native path is written but has **not** run on a device yet.
 
+## What Argus answers
+
+Each row is a question the server answers by itself, where to ask it, and the test that proves it against a real
+Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are under `/api/v1/projects/{project}`.
+
+| Question | Endpoint | MCP tool | Proof |
+|---|---|---|---|
+| **What did this release break?** Verdicts are computed and stored by the worker as the release's events arrive — nobody runs a comparison: `introduced` (never seen in an earlier release that had the traffic to show it), `regressed` (was resolved, came back), `escalated` (rate at least doubled, significant) | `GET /releases/{release}/regressions`; counts per release in `GET /releases` | `get_release_regressions` | `insight::a_release_is_judged_as_its_events_arrive`, `no_verdict_below_the_minimum_volume`, `sessionless_scopes_are_measured_per_stored_event` |
+| **Is a regression announced once?** A `regression` alert rule fires once per reopened issue and once per escalation, however often the release is re-evaluated | alert rules (below) | — | `insight::regression_alerts_are_delivered_exactly_once`, `product::alerts_fire_once_per_incident_…` |
+| **Who and what did an issue affect?** Distinct subjects (users), sessions and business operations by name — critical flows (`startOperation(name, attrs, { critical: true })`) first, with how they ended — in a time window, per release | `GET /issues/{issue}/impact`; also in the issue detail and the bundle | `get_issue_impact` | `insight::impact_counts_users_sessions_and_critical_operations_honestly`, `subject_deletion_takes_the_user_out_of_the_rollups` |
+| **Did the fix hold?** After "resolved in release X": `awaiting_traffic` → `verified` (enough traffic of the fixed release without recurrence) or `recurred` | `GET /issues/{issue}/fix-verification`, `GET /fix-verifications` | `get_fix_verification` | `insight::a_fix_is_verified_only_by_enough_traffic_without_recurrence` |
+| **How do two releases I pick compare?** Raw issue counts and session denominators, no verdict | `GET /releases/compare?base=&target=` | `compare_releases` | `product::regression_requires_a_release_that_is_not_older_than_the_fix` |
+| **What is the evidence for this issue?** Symbolicated stacks, the user's timeline, the backend trace, artifacts, impact, release verdicts and a list of uncertainties, in a byte budget | `GET /issues/{issue}/bundle` | `get_investigation_bundle` | `product::failed_operation_is_correlated_across_client_server_and_bundle` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `product::tenant_isolation_holds_at_api_and_database_level` |
+
+What the numbers mean, stated in every response instead of here only:
+
+* **No verdict without volume.** A release needs 30 sessions (or, without sessions, 300 stored telemetry events) and an
+  earlier release of the same environment + platform with as much; until then `status` is `insufficient_data` or
+  `no_baseline`. "Previous release" is the order in which the server first saw releases, not semver.
+* **Lower bounds are labelled.** `coverage` marks `occurrences`, `sessions`, `subjects`, `operations` as `exact` or
+  `lower_bound`, and `warnings` say why: anonymous sessions have no subject, backend errors have no session, the error
+  quota rejects errors, sampling drops the events that name an operation. Subject ids are unverified client claims.
+* **`verified` has a definition.** The fixed release (and later ones) must carry the traffic in which the pre-fix rate
+  would have produced three occurrences, at least 30 sessions; without a known pre-fix rate nothing is ever `verified`.
+
+Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-verification.md`](docs/adr/0007-release-regressions-impact-fix-verification.md).
+
 ## Layout
 
 | Path | What |
@@ -86,14 +114,17 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Eight read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
-`compare_releases`, `get_artifact_status`, `get_investigation_bundle`. Every response is an envelope
+Eleven read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+`compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
+`get_investigation_bundle`. Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
 
 ## Alerts
 
-Nothing is sent unless a rule exists. A rule picks one channel (admin key or dashboard session):
+Nothing is sent unless a rule exists. A rule picks a `trigger` — `new_issue`, `regression` (a resolved issue came
+back, or an issue's rate escalated in a new release; `reason` in the payload says which) or `monitor` — and one channel
+(admin key or dashboard session):
 
 ```bash
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/alert-rules" -H "authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \

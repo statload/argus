@@ -8,6 +8,7 @@ use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
+use crate::regressions::{self, Scope};
 use crate::{Result, Tx};
 
 #[derive(Debug, Clone)]
@@ -22,16 +23,27 @@ pub struct ErrorEventRow {
     pub environment: Option<String>,
     pub platform: Option<String>,
     pub artifact_set_id: Option<String>,
+    /// Business operation the error happened in (`startOperation`), when the SDK reported one.
+    pub operation_id: Option<Uuid>,
     pub payload: Value,
     pub derived_version: i32,
     pub issue_id: Option<Uuid>,
+}
+
+impl ErrorEventRow {
+    /// The release scope the event counts towards; `None` for events without a release.
+    pub fn scope(&self) -> Option<Scope<'_>> {
+        Scope::of(self.release.as_deref(), self.environment.as_deref(), self.platform.as_deref())
+    }
 }
 
 /// Loads (and row-locks) the error projection of an event.
 pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<ErrorEventRow>> {
     let row = sqlx::query(
         "SELECT event_id, received_at, occurred_at, kind, session_id, subject_id, release, environment, platform,
-                artifact_set_id, payload, derived_version, issue_id
+                artifact_set_id, payload, derived_version, issue_id,
+                CASE WHEN payload ->> 'operation_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                     THEN (payload ->> 'operation_id')::uuid END AS operation_id
          FROM error_events WHERE project_id = $1 AND event_id = $2 FOR UPDATE",
     )
     .bind(project_id)
@@ -49,6 +61,7 @@ pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> 
         environment: r.get("environment"),
         platform: r.get("platform"),
         artifact_set_id: r.get("artifact_set_id"),
+        operation_id: r.get("operation_id"),
         payload: r.get("payload"),
         derived_version: r.get("derived_version"),
         issue_id: r.get("issue_id"),
@@ -119,8 +132,11 @@ pub async fn ledger_mark(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_i
 
 pub async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, session_id: Uuid, row: &TimelineRow, received_at: DateTime<Utc>) -> Result<()> {
     let is_error = row.kind == "error" || row.kind == "crash";
-    sqlx::query(
+    // `prev` is the row as it was before this event: a session counts towards its release scope
+    // once — when the row is created with a release, or when a release-less row first gets one.
+    let r = sqlx::query(
         r#"
+        WITH prev AS (SELECT release FROM sessions WHERE project_id = $2 AND session_id = $3)
         INSERT INTO sessions AS s (tenant_id, project_id, session_id, started_at, last_seen_at, platform, release,
                                    environment, subject_id, event_count, error_count, crashed, sdk_dropped, max_sequence)
         VALUES ($1, $2, $3, LEAST($4, $5), $5, $6, $7, $8, $9, 1, $10, $11, $12, $13)
@@ -136,6 +152,9 @@ pub async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, sess
           crashed      = s.crashed OR EXCLUDED.crashed,
           sdk_dropped  = s.sdk_dropped + EXCLUDED.sdk_dropped,
           max_sequence = GREATEST(s.max_sequence, EXCLUDED.max_sequence)
+        RETURNING s.release, s.environment, s.platform,
+                  -- xmax = 0 only on a real insert: two workers racing on a new session count it once.
+                  CASE WHEN EXISTS (SELECT 1 FROM prev) THEN (SELECT release FROM prev) IS NULL ELSE s.xmax = 0 END AS first_with_release
         "#,
     )
     .bind(tenant_id)
@@ -151,8 +170,14 @@ pub async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, sess
     .bind(row.fatal)
     .bind(row.sdk_dropped)
     .bind(row.sequence)
-    .execute(&mut **tx)
+    .fetch_one(&mut **tx)
     .await?;
+    let (release, environment, platform): (Option<String>, Option<String>, Option<String>) = (r.get("release"), r.get("environment"), r.get("platform"));
+    if r.get::<bool, _>("first_with_release")
+        && let Some(scope) = Scope::of(release.as_deref(), environment.as_deref(), platform.as_deref())
+    {
+        regressions::count_session(tx, tenant_id, project_id, &scope, received_at).await?;
+    }
     Ok(())
 }
 
@@ -234,6 +259,8 @@ pub struct IssueAssignment {
     pub regressed: bool,
     /// The event previously counted towards another issue and was moved.
     pub moved_from: Option<Uuid>,
+    /// The event's release shows this issue for the first time.
+    pub first_in_release: bool,
 }
 
 pub struct IssueInput<'a> {
@@ -317,6 +344,7 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
 
     let mut regressed = false;
     let mut moved_from = None;
+    let mut first_in_release = false;
     match previous {
         Some(prev) if prev == issue_id => {}
         Some(prev) => {
@@ -338,12 +366,17 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
             .execute(&mut **tx)
             .await?;
             bump_issue(tx, issue_id, ev).await?;
+            if let Some(scope) = ev.scope() {
+                regressions::remove_occurrence(tx, project_id, &scope, prev, ev.session_id).await?;
+                first_in_release = regressions::record_occurrence(tx, tenant_id, project_id, &scope, issue_id, ev).await?;
+            }
             moved_from = Some(prev);
         }
         None => {
             sqlx::query(
-                "INSERT INTO issue_occurrences (tenant_id, project_id, event_id, issue_id, occurred_at, received_at, release, environment, session_id, subject_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                "INSERT INTO issue_occurrences (tenant_id, project_id, event_id, issue_id, occurred_at, received_at, release, environment, session_id, subject_id,
+                                                platform, operation_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
             )
             .bind(tenant_id)
             .bind(project_id)
@@ -355,10 +388,19 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
             .bind(&ev.environment)
             .bind(ev.session_id)
             .bind(&ev.subject_id)
+            .bind(&ev.platform)
+            .bind(ev.operation_id)
             .execute(&mut **tx)
             .await?;
             regressed = maybe_regress(tx, project_id, issue_id, ev).await?;
             bump_issue(tx, issue_id, ev).await?;
+            if let Some(scope) = ev.scope() {
+                first_in_release = regressions::record_occurrence(tx, tenant_id, project_id, &scope, issue_id, ev).await?;
+                if regressed {
+                    // The release that brought a fixed issue back: a fact, recorded as it happens.
+                    regressions::mark_regressed(tx, project_id, &scope, issue_id, ev.event_id).await?;
+                }
+            }
         }
     }
 
@@ -371,7 +413,7 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
         .execute(&mut **tx)
         .await?;
 
-    Ok(IssueAssignment { issue_id, created, regressed, moved_from })
+    Ok(IssueAssignment { issue_id, created, regressed, moved_from, first_in_release })
 }
 
 async fn bump_issue(tx: &mut Tx, issue_id: Uuid, ev: &ErrorEventRow) -> Result<()> {
@@ -465,13 +507,18 @@ pub async fn enqueue_reprocess_all(tx: &mut Tx, tenant_id: Uuid, project_id: Uui
 /// Removes an event's occurrence (used when reprocessing reclassifies it as an observation).
 /// The issue's counter follows; an issue left without occurrences drops out of the lists.
 pub async fn unassign_issue(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<Uuid>> {
-    let row = sqlx::query("DELETE FROM issue_occurrences WHERE project_id = $1 AND event_id = $2 RETURNING issue_id")
-        .bind(project_id)
-        .bind(event_id)
-        .fetch_optional(&mut **tx)
-        .await?;
+    let row =
+        sqlx::query("DELETE FROM issue_occurrences WHERE project_id = $1 AND event_id = $2 RETURNING issue_id, release, environment, platform, session_id")
+            .bind(project_id)
+            .bind(event_id)
+            .fetch_optional(&mut **tx)
+            .await?;
     let Some(row) = row else { return Ok(None) };
     let issue_id: Uuid = row.get("issue_id");
+    let (release, environment, platform): (Option<String>, Option<String>, Option<String>) = (row.get("release"), row.get("environment"), row.get("platform"));
+    if let Some(scope) = Scope::of(release.as_deref(), environment.as_deref(), platform.as_deref()) {
+        regressions::remove_occurrence(tx, project_id, &scope, issue_id, row.get("session_id")).await?;
+    }
     sqlx::query("UPDATE issues SET occurrence_count = GREATEST(occurrence_count - 1, 0) WHERE id = $1").bind(issue_id).execute(&mut **tx).await?;
     sqlx::query("UPDATE error_events SET issue_id = NULL, fingerprint = NULL WHERE project_id = $1 AND event_id = $2")
         .bind(project_id)

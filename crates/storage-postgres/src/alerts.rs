@@ -94,6 +94,20 @@ pub async fn list_deliveries(tx: &mut Tx, project_id: Uuid, rule_id: Uuid) -> Re
 ///
 /// The payload carries an issue summary only: no stack, no attributes, no subject ids.
 pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: Uuid, trigger: &str, environment: Option<&str>) -> Result<usize> {
+    fan_out_with(tx, tenant_id, project_id, issue_id, trigger, environment, None).await
+}
+
+/// [`fan_out`] with extra top-level payload fields (why a `regression` fired, in which release).
+/// `detail` must be an object of summary facts: the secrecy rule of `fan_out` still holds.
+pub async fn fan_out_with(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    trigger: &str,
+    environment: Option<&str>,
+    detail: Option<&Value>,
+) -> Result<usize> {
     let rows = sqlx::query(
         r#"
         INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
@@ -109,6 +123,7 @@ pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: U
                  'environment', $5::text,
                  'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' ELSE 'New issue' END
                          || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
+               || COALESCE($6::jsonb, '{}'::jsonb)
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
@@ -125,6 +140,7 @@ pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: U
     .bind(issue_id)
     .bind(trigger)
     .bind(environment)
+    .bind(detail)
     .fetch_all(&mut **tx)
     .await?;
     for row in &rows {

@@ -37,6 +37,9 @@ pub struct WorkerConfig {
     pub public_url: Option<String>,
     /// SMTP relay for the `email` alert channel. `None`: e-mail deliveries fail visibly.
     pub smtp: Option<email::SmtpConfig>,
+    /// Debounce of release regression evaluation: a release is re-evaluated at most once per
+    /// this many seconds however many events arrive (0 in tests: evaluate on the next drain).
+    pub release_eval_delay_secs: f64,
 }
 
 impl Default for WorkerConfig {
@@ -51,6 +54,7 @@ impl Default for WorkerConfig {
             allow_private_webhook_targets: false,
             public_url: None,
             smtp: None,
+            release_eval_delay_secs: 30.0,
         }
     }
 }

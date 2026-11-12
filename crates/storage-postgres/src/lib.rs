@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod artifacts;
 pub mod auth;
 pub mod errors;
+pub mod impact;
 pub mod ingest;
 pub mod jobs;
 pub mod maintenance;
@@ -15,6 +16,7 @@ pub mod migrate;
 pub mod monitors;
 pub mod query;
 pub mod quota;
+pub mod regressions;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};

@@ -121,7 +121,15 @@ impl Harness {
         let worker = Worker::new(
             db.clone(),
             blobs.clone(),
-            WorkerConfig { owner: "test-worker".into(), concurrency: 4, lease_secs: 30.0, allow_private_webhook_targets: true, ..worker_config },
+            // No debounce: a drain also evaluates the releases the drained events touched.
+            WorkerConfig {
+                owner: "test-worker".into(),
+                concurrency: 4,
+                lease_secs: 30.0,
+                allow_private_webhook_targets: true,
+                release_eval_delay_secs: 0.0,
+                ..worker_config
+            },
         );
         Harness { base, db, blobs, worker, http: reqwest::Client::new(), a, _tmp: tmp }
     }

@@ -4,6 +4,7 @@ pub mod artifacts;
 pub mod auth;
 pub mod error;
 pub mod ingest;
+pub mod insight;
 pub mod metrics;
 pub mod query;
 pub mod quota;

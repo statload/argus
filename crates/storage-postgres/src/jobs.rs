@@ -20,6 +20,8 @@ pub const KIND_DELETE_SUBJECT: &str = "delete_subject";
 pub const KIND_DELIVER_ALERT: &str = "deliver_alert";
 /// Per-tenant singleton (unique index `jobs_monitor_evaluator`) that re-queues itself.
 pub const KIND_EVALUATE_MONITORS: &str = "evaluate_monitors";
+/// Debounced re-evaluation of one release's regression verdicts (docs/adr/0007).
+pub const KIND_EVALUATE_RELEASE: &str = "evaluate_release";
 
 #[derive(Debug, Clone)]
 pub struct Job {

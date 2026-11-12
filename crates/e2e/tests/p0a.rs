@@ -108,6 +108,9 @@ async fn js_event_before_artifact_then_reprocess() {
     assert_eq!(alias["data"]["id"], issue.as_str());
     assert_eq!(h.count("SELECT count(*) FROM issue_occurrences").await, 1);
     assert_eq!(h.count("SELECT count(*) FROM error_event_waits").await, 0);
+    // The per-release rollup followed the move: nothing left on the provisional issue.
+    assert_eq!(h.count("SELECT count(*) FROM release_issues WHERE occurrences = 1 AND sessions = 1").await, 1);
+    assert_eq!(h.count("SELECT COALESCE(sum(occurrences) + sum(sessions), -1)::bigint FROM release_issues WHERE occurrences <> 1").await, 0);
     let list = h.get("/issues").await;
     assert_eq!(list["data"].as_array().unwrap().len(), 1);
 
@@ -161,7 +164,8 @@ async fn worker_crash_after_claim_is_recovered_without_double_effects() {
     // Lease expires → recovery re-queues it → worker B completes it.
     sqlx::query("UPDATE jobs SET lease_expires_at = now() - interval '1 second'").execute(h.db.pool()).await.unwrap();
     assert_eq!(h.db.recover_stale_jobs().await.unwrap(), 1);
-    assert_eq!(h.drain().await.completed, 1);
+    // Two jobs: the event, then the release evaluation it queued.
+    assert_eq!(h.drain().await.completed, 2);
 
     // Zombie worker A wakes up and tries to finish with its stale lease: refused, no effects.
     let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();

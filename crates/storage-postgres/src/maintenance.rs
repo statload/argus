@@ -97,6 +97,13 @@ impl Db {
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        // Release rollups are aggregates without identities: kept as long as the session aggregate.
+        for table in ["release_issues", "release_scopes"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE last_seen_at < $1")))
+                .bind(now - Duration::days(retention.aggregate_days))
+                .execute(&mut *tx)
+                .await?;
+        }
         sqlx::query("DELETE FROM subject_tombstones WHERE expires_at < $1").bind(now).execute(&mut *tx).await?;
         // Drop counters describe the timeline's gaps; they are kept exactly as long as the timeline.
         crate::quota::delete_drops_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
@@ -157,16 +164,35 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
         .execute(&mut **tx)
         .await?
         .rows_affected();
-    let affected: Vec<Uuid> =
-        sqlx::query("DELETE FROM issue_occurrences WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) RETURNING issue_id")
-            .bind(project_id)
-            .bind(subject_id)
-            .bind(&sessions)
-            .fetch_all(&mut **tx)
-            .await?
-            .iter()
-            .map(|r| r.get("issue_id"))
-            .collect();
+    // The per-release rollups lose exactly what the ledger loses, in the same statement.
+    let affected: Vec<Uuid> = sqlx::query(
+        r#"
+        WITH gone AS (
+          DELETE FROM issue_occurrences WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))
+          RETURNING issue_id, release, environment, platform, session_id
+        ), per_release AS (
+          SELECT issue_id, release, COALESCE(environment, '') AS environment, COALESCE(platform, '') AS platform,
+                 count(*) AS occurrences, count(DISTINCT session_id) AS sessions
+          FROM gone WHERE release IS NOT NULL GROUP BY 1, 2, 3, 4
+        ), rolled AS (
+          UPDATE release_issues ri SET
+            occurrences = GREATEST(ri.occurrences - p.occurrences, 0),
+            sessions = GREATEST(ri.sessions - p.sessions, 0)
+          FROM per_release p
+          WHERE ri.project_id = $1 AND ri.environment = p.environment AND ri.platform = p.platform
+            AND ri.release = p.release AND ri.issue_id = p.issue_id
+        )
+        SELECT issue_id FROM gone
+        "#,
+    )
+    .bind(project_id)
+    .bind(subject_id)
+    .bind(&sessions)
+    .fetch_all(&mut **tx)
+    .await?
+    .iter()
+    .map(|r| r.get("issue_id"))
+    .collect();
     let errors = sqlx::query("DELETE FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
         .bind(project_id)
         .bind(subject_id)
@@ -174,12 +200,17 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
         .execute(&mut **tx)
         .await?
         .rows_affected();
-    sqlx::query("DELETE FROM sessions WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
-        .bind(project_id)
-        .bind(subject_id)
-        .bind(&sessions)
-        .execute(&mut **tx)
-        .await?;
+    let forgotten: Vec<(Option<String>, Option<String>, Option<String>)> =
+        sqlx::query("DELETE FROM sessions WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) RETURNING release, environment, platform")
+            .bind(project_id)
+            .bind(subject_id)
+            .bind(&sessions)
+            .fetch_all(&mut **tx)
+            .await?
+            .iter()
+            .map(|r| (r.get("release"), r.get("environment"), r.get("platform")))
+            .collect();
+    crate::regressions::forget_sessions(tx, project_id, &forgotten).await?;
     if !affected.is_empty() {
         sqlx::query(
             "UPDATE issues i SET occurrence_count = (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)

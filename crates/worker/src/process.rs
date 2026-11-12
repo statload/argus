@@ -10,6 +10,7 @@ use argus_domain::wire::Event;
 use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
+use argus_storage_postgres::regressions::{self, Scope};
 use argus_storage_postgres::{Tx, maintenance, monitors};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
@@ -28,6 +29,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_DELETE_SUBJECT => delete_subject(worker, job).await,
         jobs::KIND_DELIVER_ALERT => crate::alert::deliver(worker, job).await,
         jobs::KIND_EVALUATE_MONITORS => evaluate_monitors(worker, job).await,
+        jobs::KIND_EVALUATE_RELEASE => evaluate_release(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -74,13 +76,19 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // ---- phase 2: one transaction for all effects + job completion ---------------------------
     let mut tx = worker.db.tenant_tx(tenant_id).await?;
     let mut crashed_override = None;
+    // (release, environment, platform) of the event: the release summary it may have changed.
+    let mut touched: Option<(Option<String>, Option<String>, Option<String>)> = None;
+    let mut new_in_release: Option<Uuid> = None;
     if let Some((mut derived, event)) = computed {
         // Re-read under a row lock: the version may have advanced while we were symbolicating.
         if let Some(row) = errors::load_error_event(&mut tx, project_id, p.event_id).await? {
             derived.derived_version = row.derived_version + 1;
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
-            crashed_override = Some(group(&mut tx, tenant_id, project_id, &row, &event, &derived).await?);
+            let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived).await?;
+            crashed_override = Some(grouped.fatal);
+            new_in_release = grouped.new_in_release;
+            touched = Some((row.release, row.environment, row.platform));
         }
     }
     if let Some(mut row) = errors::load_timeline_row(&mut tx, project_id, p.event_id, p.received_at).await? {
@@ -88,6 +96,17 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             row.fatal = crashed;
         }
         rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await?;
+        touched = Some((row.release, row.environment, row.platform));
+    }
+    if let Some((release, environment, platform)) = &touched
+        && let Some(scope) = Scope::of(release.as_deref(), environment.as_deref(), platform.as_deref())
+    {
+        // Verdicts follow the data without anyone asking: one debounced job per release scope.
+        let delay = worker.config.release_eval_delay_secs;
+        regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await?;
+        if let Some(issue_id) = new_in_release {
+            regressions::recheck_later_releases(&mut tx, tenant_id, project_id, &scope, issue_id, delay).await?;
+        }
     }
     if p.kind == "health" {
         check_in(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
@@ -138,6 +157,35 @@ async fn evaluate_monitors(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     Ok(true)
 }
 
+#[derive(Deserialize)]
+struct EvaluateRelease {
+    environment: String,
+    platform: String,
+    release: String,
+}
+
+/// Recomputes one release's regression verdicts from its rollups (docs/adr/0007).
+async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let p: EvaluateRelease = serde_json::from_value(job.payload.clone()).context("evaluate_release payload")?;
+    let project_id = job.project_id.ok_or_else(|| anyhow!("evaluate_release job without project"))?;
+    let scope = Scope { environment: &p.environment, platform: &p.platform, release: &p.release };
+    // Re-open the queue flag first, in its own transaction: an event that commits while the
+    // evaluation runs must be able to queue the next one. If this worker dies after the commit,
+    // the job is still leased and is retried.
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    regressions::begin_evaluation(&mut tx, project_id, &scope).await?;
+    tx.commit().await?;
+
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    if let Some(e) = regressions::evaluate(&mut tx, job.tenant_id, project_id, &scope).await?
+        && (e.verdicts_changed > 0 || e.alerts > 0)
+    {
+        tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, status = e.status, baseline = ?e.baseline_release,
+                       verdicts_changed = e.verdicts_changed, alerts = e.alerts, "release regression verdicts updated");
+    }
+    finish(tx, worker, job).await
+}
+
 /// One failure, one occurrence: a native report that only wraps a fatal JS exception becomes a timeline observation when the JS error event of the same
 /// process run was delivered. If the JS event never made it to disk, the native report stays
 /// the crash — the failure is never lost, only never counted twice.
@@ -173,8 +221,15 @@ async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, 
     Ok(())
 }
 
-/// Fingerprints and assigns the issue. Returns whether the event counts as a session crash.
-async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventRow, event: &Event, derived: &Derived) -> anyhow::Result<bool> {
+struct Grouped {
+    /// The event counts as a session crash.
+    fatal: bool,
+    /// The issue the event's release showed for the first time, if it did.
+    new_in_release: Option<Uuid>,
+}
+
+/// Fingerprints and assigns the issue.
+async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventRow, event: &Event, derived: &Derived) -> anyhow::Result<Grouped> {
     let classification = derived.crash.as_ref().map(|c| c.classification.as_str());
     let fatal = match classification {
         Some("crash") => true,
@@ -183,7 +238,7 @@ async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventR
         Some("observation") => {
             // Reprocessing may turn an earlier "crash" into an observation: take its occurrence back.
             errors::unassign_issue(tx, project_id, row.event_id).await?;
-            return Ok(false);
+            return Ok(Grouped { fatal: false, new_in_release: None });
         }
         Some(_) => false,
         None => row.kind == "crash" || event.exception.as_ref().and_then(|e| e.fatal).unwrap_or(false),
@@ -219,9 +274,13 @@ async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventR
         None
     };
     if let Some(trigger) = trigger {
-        argus_storage_postgres::alerts::fan_out(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref()).await?;
+        // The one alert for a regression: the release summary records the same event
+        // (`regressions::mark_regressed`) and never announces it again.
+        let detail = assignment.regressed.then(|| serde_json::json!({ "reason": "recurred_after_fix", "release": row.release }));
+        argus_storage_postgres::alerts::fan_out_with(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref())
+            .await?;
     }
-    Ok(fatal)
+    Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id) })
 }
 
 async fn symbolicate_blocking(
