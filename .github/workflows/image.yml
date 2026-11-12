@@ -52,3 +52,18 @@ jobs:
           docker run --rm "$IMAGE" --version
           docker run --rm "$IMAGE" artifacts new-id --prefix smoke
           docker run --rm --entrypoint ls "$IMAGE" /usr/share/argus/dashboard/index.html
+      # The image as a file, for deployments that cannot pull from GHCR: download the artifact and
+      # push it to the deployment registry with your own credentials (deploy/aws/deploy.sh does this).
+      - name: Export the image
+        run: |
+          IMAGE="$(echo "${{ steps.meta.outputs.tags }}" | head -1)"
+          docker pull "$IMAGE"
+          docker tag "$IMAGE" argus:export
+          docker save argus:export | gzip > argus-image-arm64.tar.gz
+          ls -lh argus-image-arm64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: argus-image-arm64
+          path: argus-image-arm64.tar.gz
+          retention-days: 14
+          compression-level: 0
