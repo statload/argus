@@ -9,7 +9,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, 8 test) + gerçek binary ile duman testi |
 | **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone **ertelendi** (cihaz yok; TestFlight/canlıda bakılacak). İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
-| **P2** SNK geçişi | Başlanmadı (SNK reposuna dokunulmadı) |
+| **P2** SNK geçişi | Sürüyor: staging sunucusu AWS'te ayakta; workers entegrasyonu taslak PR'da (env ile seçilir, varsayılan Sentry). Web, mobil, admin, ajans sırada |
 | **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
 | **P4** ClickHouse, mobil Rust core, fix runner, hosted auth | Kapsam dışı (ADR gerekir) |
 
@@ -69,6 +69,16 @@ Kendi `.so` testi bir hata buldu: tombstone'daki çağıran frame adresleri (`re
 Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurulum sonrası ilk (yavaş) açılış için ısınma adımı eklendi. Tek cihaz ve tek Android sürümü: üretici kısıtları (Xiaomi/Huawei), Android 11 ve altı, düşük bellek denenmedi.
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
+
+## P2: ilk gerçek kurulumun bulduğu ve düzeltilen hatalar
+
+| Bulgu | Düzeltme |
+|---|---|
+| İmajda veri dizini yoktu; named volume root sahipli oluştu, server `cannot open data dir` ile döngüye girdi | Dizin imajda servis kullanıcısıyla oluşturuluyor; CI imaj testi artık gerçek compose profilini (migrate + server + worker + bootstrap) ayağa kaldırıyor |
+| `deploy.sh` uzak komutu ~100 sn sonra beklemeyi bırakıp başarı gibi bitiyordu | Komut durumu bitene kadar izleniyor; server sağlıklı değilse ve `/health` dönmüyorsa betik hata ile çıkıyor |
+| SNK alarmları `captureMessage` + sabit fingerprint kullanıyor; SDK'da karşılığı yoktu | `captureMessage` ve uygulama seçimli `fingerprint` (wire-v1, sunucu, dört SDK) |
+| Source map yüklemek için build ortamında Rust `argus` binary'si gerekiyordu | `argus-build upload` JS setlerini Node'dan HTTP ile yüklüyor; binary yalnız native semboller için |
+| Yayınlanmamış SDK'yı `file:` tarball ile bağlamak Docker `pnpm fetch` adımını düşürüyor | SNK Dockerfile'larında `vendor/` fetch'ten önce kopyalanıyor (kalıcı çözüm: paketleri bir registry'de yayınlamak) |
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
