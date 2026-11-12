@@ -86,11 +86,19 @@ export default withArgus({ /* your config */ }, { /* artifactSetId, serverSource
 argus-build new-id [--prefix <p>]
 argus-build prelude --set-id <id> --out <file>
 argus-build collect <target> [options]      # print the per-set file list and the argus commands; no network
-argus-build upload  <target> [options]      # run `argus artifacts upload` per set (--dry-run, --print)
+argus-build upload  <target> [options]      # upload each set (--dry-run, --print, --transport)
 ```
 
-The upload key is read by the `argus` binary from `ARGUS_UPLOAD_KEY`; it is never put on a
-command line. `ARGUS_URL` selects the server, `ARGUS_BIN` the binary.
+The upload key is read from `ARGUS_UPLOAD_KEY`; it is never put on a command line. `ARGUS_URL`
+selects the server.
+
+**No binary needed for JavaScript.** Sets that contain only source maps and bundles (`next`,
+`expo-export`, `files` with JS) are uploaded from Node over HTTP: manifest, missing blobs,
+finalize. Re-running uploads nothing that is already there, and the command fails unless the set
+ends up `ready`. Sets with native symbols (dSYM, ELF, R8 mapping) go through the `argus` binary,
+which validates them with the server's own parser; `ARGUS_BIN` / `--argus-bin` selects it and
+also forces it for JS sets. `--transport http|cli|auto` (env `ARGUS_UPLOAD_TRANSPORT`) overrides
+the choice.
 
 | Target | Artifact sets | Files | Naming (`--strip-prefix` / `--url-prefix`) |
 |---|---|---|---|

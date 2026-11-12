@@ -42,5 +42,7 @@ export type {
   MobilePlatform,
 } from './collect';
 export { runUploads } from './upload';
+export { uploadPlanOverHttp, buildManifest, isJsOnlyPlan } from './http-upload';
+export type { HttpUploadOptions, HttpFetch } from './http-upload';
 export type { RunOptions, RunResult } from './upload';
 export { main as runCli } from './cli';

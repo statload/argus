@@ -1,6 +1,10 @@
-/** Runs upload plans through the Rust CLI (`argus artifacts upload`). */
+/**
+ * Runs upload plans: JavaScript sets go straight to the server over HTTP (no binary needed),
+ * sets with native symbols through the Rust CLI (`argus artifacts upload`).
+ */
 import { spawn } from 'node:child_process';
 import { formatCommand, uploadArgs, type UploadPlan } from './collect';
+import { isJsOnlyPlan, uploadPlanOverHttp, type HttpFetch } from './http-upload';
 
 export interface RunResult {
   plan: UploadPlan;
@@ -17,6 +21,14 @@ export interface RunOptions {
   url?: string;
   env?: Record<string, string | undefined>;
   cwd?: string;
+  /**
+   * `http`: upload from Node (JS artifacts only). `cli`: run the `argus` binary. Default `auto`
+   * (env `ARGUS_UPLOAD_TRANSPORT`): HTTP for JS-only sets unless `ARGUS_BIN` names a binary,
+   * the CLI for sets with native symbols.
+   */
+  transport?: 'auto' | 'http' | 'cli';
+  /** HTTP client for the `http` transport, replaceable in tests. */
+  fetch?: HttpFetch;
   /** Process launcher, replaceable in tests. Resolves with the exit code. */
   exec?: (bin: string, args: string[], opts: { env: Record<string, string | undefined>; cwd: string }) => Promise<number>;
   log?: (line: string) => void;
@@ -43,6 +55,9 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
   const bin = options.bin ?? env.ARGUS_BIN ?? 'argus';
   const exec = options.exec ?? defaultExec;
   const log = options.log ?? ((line: string) => console.error(line));
+  const requested = options.transport ?? env.ARGUS_UPLOAD_TRANSPORT ?? 'auto';
+  if (requested !== 'auto' && requested !== 'http' && requested !== 'cli') throw new Error(`Argus: unknown upload transport "${requested}" (auto, http or cli)`);
+  const transport: 'auto' | 'http' | 'cli' = requested;
   const results: RunResult[] = [];
   if (!options.dryRun && !env.ARGUS_UPLOAD_KEY) throw new Error('Argus: ARGUS_UPLOAD_KEY is not set (an upload key, never the public ingest key)');
   for (const plan of plans) {
@@ -53,6 +68,24 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
     const command = formatCommand(bin, args, cwd);
     for (const w of plan.warnings) log(`[argus] warning: ${w}`);
     log(`[argus] ${plan.label}: ${plan.files.length} file(s) → set ${plan.artifactSetId}`);
+    const viaHttp = transport === 'http' || (transport === 'auto' && !options.exec && !env.ARGUS_BIN && isJsOnlyPlan(plan));
+    if (viaHttp) {
+      const url = options.url ?? env.ARGUS_URL;
+      if (!url) throw new Error('Argus: ARGUS_URL is not set (the server base URL, e.g. https://argus.example.com)');
+      const http: Parameters<typeof uploadPlanOverHttp>[1] = { url, uploadKey: env.ARGUS_UPLOAD_KEY ?? '', log };
+      if (options.dryRun) http.dryRun = true;
+      if (options.fetch) http.fetch = options.fetch;
+      let code = 0;
+      try {
+        await uploadPlanOverHttp(plan, http);
+      } catch (e) {
+        log(`[argus] ${e instanceof Error ? e.message : String(e)}`);
+        code = 1;
+      }
+      results.push({ plan, command: `http upload → ${url}`, code });
+      if (code !== 0) break;
+      continue;
+    }
     const code = await exec(bin, args, { env, cwd });
     results.push({ plan, command, code });
     if (code !== 0) break;

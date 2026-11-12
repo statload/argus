@@ -26,7 +26,7 @@ export const USAGE = `argus-build <command>
   new-id [--prefix <p>]                     print a new artifact set id (same format as \`argus artifacts new-id\`)
   prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
   collect <target> [options]                print what would be uploaded, per artifact set (no network)
-  upload  <target> [options]                run \`argus artifacts upload\` for each artifact set
+  upload  <target> [options]                upload each artifact set (JS sets over HTTP, native symbols via the argus CLI)
 
 Targets
   next          --set-id <web id> [--server-set-id <id>] [--dir <project>] [--dist-dir .next] [--url-prefix /_next/]
@@ -42,8 +42,10 @@ Common options
   --release <r> --dist <d> --native-release <v> --native-build <b> --runtime-version <v> --git-sha <sha>
   --no-bundles          upload source maps only (next, files)
   --json                collect: machine readable output
-  --dry-run             upload: the argus CLI prints the manifests and uploads nothing
+  --dry-run             upload: print the manifests and upload nothing
   --print               upload: only print the commands
+  --transport <t>       upload: http (from Node, JS artifacts only), cli (the argus binary) or auto (default:
+                        http for JS-only sets, cli for native symbols)
   --delete-maps         upload next: delete browser .map files from the build output after a successful upload
   --argus-bin <path>    the argus binary (default $ARGUS_BIN, else "argus")
   --url <base url>      server (default: $ARGUS_URL as read by the argus CLI)
@@ -240,6 +242,10 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         const url = s(args.flags.url);
         if (url) runOpts.url = url;
         if (io.exec) runOpts.exec = io.exec;
+        const transport = s(args.flags.transport);
+        if (transport) runOpts.transport = transport as NonNullable<RunOptions['transport']>;
+        // An explicit --bin means "use this binary".
+        else if (s(args.flags['argus-bin'])) runOpts.transport = 'cli';
         const results = await runUploads(plans, runOpts);
         const failed = results.find((r) => r.code !== 0);
         if (failed) {
