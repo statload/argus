@@ -46,6 +46,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/health/sdk", get(sdk_health))
         .route("/projects/{project}/stats/errors", get(error_series))
         .route("/projects/{project}/stats/web-vitals", get(web_vitals))
+        .route("/projects/{project}/stats/mobile-vitals", get(mobile_vitals))
         .route("/projects/{project}/subjects/delete", post(delete_subject))
         .route("/projects/{project}/alert-rules", get(list_alert_rules).post(create_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::delete(delete_alert_rule))
@@ -805,6 +806,88 @@ async fn web_vitals(
     }
     env.warnings.push(
         "Vitals are reported by clients when the page is hidden; page views sampled out or lost before delivery are not counted, and a p75 over few samples is not reliable.".into(),
+    );
+    Ok(env.into_json())
+}
+
+#[derive(Deserialize, Default)]
+struct MobileVitalsParams {
+    from: Option<DateTime<Utc>>,
+    to: Option<DateTime<Utc>>,
+    hours: Option<i64>,
+    limit: Option<i64>,
+    platform: Option<String>,
+}
+
+/// Mobile vitals thresholds; must match `MOBILE_VITAL_THRESHOLDS` / `rateMobileVital` in the React
+/// Native SDK (where each number is justified). Durations: good `<=` first, poor `>` second. The
+/// stall metrics are the longest stall of a view, so good means "none" (below the 250 ms a stall
+/// starts at) and poor means a severe one (2 s or more). `js_boot` has no defensible bar: no rating.
+fn mobile_vital_rating(metric: &str, p75: f64) -> Option<&'static str> {
+    let rate = |good: bool, poor: bool| {
+        if good {
+            "good"
+        } else if poor {
+            "poor"
+        } else {
+            "needs-improvement"
+        }
+    };
+    Some(match metric {
+        "cold_start" => rate(p75 <= 2000.0, p75 > 5000.0),
+        "warm_start" => rate(p75 <= 1000.0, p75 > 2000.0),
+        "transition" => rate(p75 <= 250.0, p75 > 1000.0),
+        "js_stall" | "hang" => rate(p75 < 250.0, p75 >= 2000.0),
+        _ => return None,
+    })
+}
+
+fn rate_mobile_metrics(row: &mut Value) {
+    let Some(metrics) = row["metrics"].as_object_mut() else { return };
+    for (name, m) in metrics.iter_mut() {
+        if let Some(rating) = m["p75"].as_f64().and_then(|v| mobile_vital_rating(name, v)) {
+            m["rating"] = json!(rating);
+        }
+    }
+}
+
+/// Mobile counterpart of `web_vitals`: p75 per metric — app starts per platform, screen metrics
+/// per (platform, route).
+async fn mobile_vitals(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    Query(p): Query<MobileVitalsParams>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let platform = match p.platform.as_deref() {
+        None | Some("") => None,
+        Some(v @ ("ios" | "android")) => Some(v),
+        Some(_) => return Err(ApiError::bad_request("invalid_platform", "platform must be ios|android")),
+    };
+    let to = p.to.unwrap_or_else(Utc::now);
+    // Vitals live in the timeline events table: nothing older than its retention can be there.
+    let window = Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * TIMELINE_RETENTION_DAYS));
+    let from = p.from.unwrap_or(to - window).max(to - Duration::days(TIMELINE_RETENTION_DAYS));
+    let limit = p.limit.unwrap_or(50).clamp(1, q::MAX_VITALS_ROUTES);
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let mut starts = q::mobile_app_starts(&mut tx, access.project.id, from, to, platform).await?;
+    let mut screens = q::mobile_screen_vitals(&mut tx, access.project.id, from, to, limit, platform).await?;
+    let truncated = screens.len() as i64 > limit;
+    screens.truncate(limit as usize);
+    starts.iter_mut().chain(screens.iter_mut()).for_each(rate_mobile_metrics);
+    let mut env = Envelope::new(json!({ "app_start": starts, "screens": screens }));
+    env.truncated = truncated;
+    env.coverage = json!({
+        "from": from, "to": to, "percentile": 75, "time_basis": "server received_at",
+        "units": { "cold_start": "ms", "warm_start": "ms", "js_boot": "ms", "transition": "ms", "js_stall": "ms (longest per view)", "hang": "ms (longest per view)" },
+        "source": "React Native SDK app_start events (one per start) and screen_vitals events (one per sampled screen view); cold_start, warm_start and hang need the native module, transition needs a navigation start mark",
+    });
+    if truncated {
+        env.warnings.push(format!("More than {limit} screens reported vitals in the window; only the busiest are listed."));
+    }
+    env.warnings.push(
+        "Reported by clients when a view ends or the app is backgrounded; views sampled out or lost before delivery are not counted, starts the SDK excluded (see `excluded`) carry no value, and a p75 over few samples is not reliable.".into(),
     );
     Ok(env.into_json())
 }

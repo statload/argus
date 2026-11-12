@@ -509,6 +509,134 @@ async fn web_vitals_p75_per_route_is_queryable_and_tenant_scoped() {
     assert!(status == 401 || status == 403, "ingest key read answered {status}");
 }
 
+fn mobile_event(name: &str, platform: &str, attrs: Value) -> Value {
+    json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": name, "occurred_at": now_iso(), "platform": platform, "attributes": attrs })
+}
+
+/// One `screen_vitals` event as the React Native SDK sends it: the stall metrics are always
+/// present (0 = none), `transition` only when the navigation start was marked.
+fn screen_view(platform: &str, route: &str, transition: Option<f64>, hang: Option<f64>, js_stall: f64) -> Value {
+    let stall = |v: f64| json!({ "value": v, "rating": "good", "count": if v > 0.0 { 1 } else { 0 }, "severe": 0, "total": v });
+    let mut a = json!({ "route": route, "view_type": "navigation", "reported_on": "route_change", "js_stall": stall(js_stall) });
+    if let Some(t) = transition {
+        a["transition"] = json!({ "value": t, "rating": "good" });
+    }
+    if let Some(hg) = hang {
+        a["hang"] = stall(hg);
+    }
+    mobile_event("screen_vitals", platform, a)
+}
+
+#[tokio::test]
+async fn mobile_vitals_p75_per_platform_and_route_is_queryable_and_tenant_scoped() {
+    let h = Harness::start().await;
+    let b = Harness::make_tenant(&h.db, "tenant-b", "app").await;
+    let start = |platform: &str, kind: &str, metric: &str, v: f64| {
+        mobile_event(
+            "app_start",
+            platform,
+            json!({ "start_type": kind, "source": "native", metric: { "value": v, "rating": "good" }, "js_boot": { "value": v / 2.0 } }),
+        )
+    };
+    let mut events: Vec<Value> = Vec::new();
+    // iOS /offers/[id]: four views, transition 100..400 → p75 (continuous) = 325; one view hung for 1 s.
+    for (t, hang) in [(100.0, 0.0), (200.0, 0.0), (300.0, 0.0), (400.0, 1000.0)] {
+        events.push(screen_view("ios", "/offers/[id]", Some(t), Some(hang), 0.0));
+    }
+    // A view that began on resume: no transition sample, but its stalls count.
+    events.push(screen_view("ios", "/offers/[id]", None, Some(0.0), 600.0));
+    // The same route on Android is its own row; without the native module there is no `hang` at all.
+    events.push(screen_view("android", "/offers/[id]", Some(1500.0), None, 2600.0));
+    events.push(screen_view("android", "/offers/[id]", Some(1700.0), None, 2600.0));
+    // Hostile shapes and ids: ignored / scrubbed, never an error.
+    events.push(mobile_event(
+        "screen_vitals",
+        "ios",
+        json!({ "route": "/users/1234567/settings?tab=x", "transition": { "value": "fast" }, "hang": { "value": -1 }, "js_stall": "n/a" }),
+    ));
+    // Not mobile: a browser event with the same name, and an ordinary navigation event.
+    events.push(mobile_event("screen_vitals", "web", json!({ "route": "/offers/[id]", "transition": { "value": 99999 } })));
+    events.push(mobile_event("navigation", "ios", json!({ "to": "/offers/[id]", "transition": { "value": 99999 } })));
+    // App starts. iOS cold 800 / 1200 / 6000 → p75 = 3600; a pre-warmed one and a background launch carry no value.
+    for v in [800.0, 1200.0, 6000.0] {
+        events.push(start("ios", "cold", "cold_start", v));
+    }
+    events.push(mobile_event("app_start", "ios", json!({ "start_type": "cold", "source": "native", "excluded": "prewarmed", "js_boot": { "value": 300 } })));
+    events.push(mobile_event("app_start", "ios", json!({ "start_type": "cold", "source": "native", "excluded": "background_launch" })));
+    events.push(start("ios", "warm", "warm_start", 180.0));
+    events.push(start("android", "cold", "cold_start", 1900.0));
+    events.push(start("android", "warm", "warm_start", 2400.0));
+    let ack = h.ingest(events, json!({})).await;
+    assert!(ack["results"].as_array().unwrap().iter().all(|r| r["status"] == "accepted"), "{ack}");
+    let (status, _) = h.ingest_as(&b.ingest_key, vec![screen_view("ios", "/offers/[id]", Some(90000.0), Some(0.0), 0.0)], json!({})).await;
+    assert_eq!(status, 200);
+    h.drain().await;
+
+    let res = h.get("/stats/mobile-vitals?hours=2").await;
+    assert_eq!(res["schema_version"], 1);
+    assert_eq!(res["truncated"], false);
+    assert_eq!(res["coverage"]["percentile"], 75);
+
+    let screens = res["data"]["screens"].as_array().unwrap();
+    let keys: Vec<(&str, &str)> = screens.iter().map(|r| (r["platform"].as_str().unwrap(), r["route"].as_str().unwrap())).collect();
+    assert_eq!(keys, [("ios", "/offers/[id]"), ("android", "/offers/[id]"), ("ios", "/users/:id/settings")]);
+    let ios = &screens[0];
+    assert_eq!(ios["views"], 5);
+    assert_eq!(ios["metrics"]["transition"], json!({ "p75": 325, "samples": 4, "rating": "needs-improvement" }));
+    // hang: 0,0,0,1000,0 → p75 = 0 ("good"), but one of five views did hang.
+    assert_eq!(ios["metrics"]["hang"], json!({ "p75": 0, "samples": 5, "affected": 1, "rating": "good" }));
+    assert_eq!(ios["metrics"]["js_stall"], json!({ "p75": 0, "samples": 5, "affected": 1, "rating": "good" }));
+    let android = &screens[1];
+    assert_eq!(android["views"], 2);
+    assert_eq!(android["metrics"]["transition"], json!({ "p75": 1650, "samples": 2, "rating": "poor" }));
+    assert_eq!(android["metrics"]["js_stall"], json!({ "p75": 2600, "samples": 2, "affected": 2, "rating": "poor" }));
+    assert!(android["metrics"].get("hang").is_none(), "a metric nobody measured must be absent, not 0");
+    assert_eq!(screens[2]["metrics"], json!({}));
+
+    let starts = res["data"]["app_start"].as_array().unwrap();
+    assert_eq!(starts.iter().map(|r| r["platform"].as_str().unwrap()).collect::<Vec<_>>(), ["android", "ios"]);
+    let ios = &starts[1];
+    assert_eq!((ios["starts"].as_i64(), ios["cold"].as_i64(), ios["warm"].as_i64()), (Some(6), Some(5), Some(1)));
+    assert_eq!(ios["excluded"], json!({ "prewarmed": 1, "background_launch": 1 }));
+    assert_eq!(ios["metrics"]["cold_start"], json!({ "p75": 3600, "samples": 3, "rating": "needs-improvement" }));
+    assert_eq!(ios["metrics"]["warm_start"], json!({ "p75": 180, "samples": 1, "rating": "good" }));
+    assert_eq!(ios["metrics"]["js_boot"]["samples"], 5); // three cold, the pre-warmed one, the warm helper's
+    assert!(ios["metrics"]["js_boot"].get("rating").is_none());
+    assert_eq!(starts[0]["metrics"]["cold_start"], json!({ "p75": 1900, "samples": 1, "rating": "good" }));
+    assert_eq!(starts[0]["metrics"]["warm_start"], json!({ "p75": 2400, "samples": 1, "rating": "poor" }));
+    assert_eq!(starts[0]["excluded"], json!({}));
+
+    // Platform filter, validated.
+    let only = h.get("/stats/mobile-vitals?hours=2&platform=android").await;
+    assert_eq!(only["data"]["screens"].as_array().unwrap().len(), 1);
+    assert_eq!(only["data"]["app_start"].as_array().unwrap().len(), 1);
+    assert_eq!(only["data"]["app_start"][0]["platform"], "android");
+    let (status, body) = h.get_as(&h.a.read_key, "/api/v1/projects/app/stats/mobile-vitals?platform=web").await;
+    assert_eq!(status, 400, "{body}");
+
+    // Screen cap: the busiest stay, the envelope says the list is cut; app starts are not capped.
+    let top = h.get("/stats/mobile-vitals?hours=2&limit=1").await;
+    assert_eq!(top["data"]["screens"].as_array().unwrap().len(), 1);
+    assert_eq!(top["data"]["screens"][0]["platform"], "ios");
+    assert_eq!(top["truncated"], true);
+    assert_eq!(top["data"]["app_start"].as_array().unwrap().len(), 2);
+
+    // A window that ends before the events were received is empty, not an error.
+    let past = (chrono::Utc::now() - chrono::Duration::hours(3)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    assert_eq!(h.get(&format!("/stats/mobile-vitals?to={past}&hours=1")).await["data"], json!({ "app_start": [], "screens": [] }));
+
+    // Tenant isolation and key kinds.
+    let (status, theirs) = h.get_as(&b.read_key, "/api/v1/projects/app/stats/mobile-vitals").await;
+    assert_eq!(status, 200);
+    assert_eq!(theirs["data"]["screens"].as_array().unwrap().len(), 1);
+    assert_eq!(theirs["data"]["screens"][0]["metrics"]["transition"]["p75"], 90000);
+    assert_eq!(theirs["data"]["app_start"], json!([]));
+    let (status, body) = h.get_as(&b.read_key, &format!("/api/v1/projects/{}/stats/mobile-vitals", h.a.project_id)).await;
+    assert_eq!(status, 404, "cross-tenant read leaked: {body}");
+    let (status, _) = h.get_as(&h.a.ingest_key, "/api/v1/projects/app/stats/mobile-vitals").await;
+    assert!(status == 401 || status == 403, "ingest key read answered {status}");
+}
+
 #[tokio::test]
 async fn dashboard_login_cookie_and_csrf() {
     let h = Harness::start().await;

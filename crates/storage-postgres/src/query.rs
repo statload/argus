@@ -488,6 +488,119 @@ pub async fn web_vitals_by_route(tx: &mut Tx, project_id: Uuid, from: DateTime<U
     Ok(rows.iter().map(|r| r.get(0)).collect())
 }
 
+/// p75 of each mobile screen metric per (platform, route), from the React Native SDK's
+/// `navigation` / `screen_vitals` events (one per screen view). Busiest screens first; fetches
+/// `limit + 1` rows so the caller can tell whether screens were cut off.
+///
+/// For the stall metrics `value` is the longest stall of a view and is 0 for most views, so the
+/// row also says how many views had one at all (`affected`). Values are client-reported JSON and
+/// filtered exactly as in [`web_vitals_by_route`].
+pub async fn mobile_screen_vitals(
+    tx: &mut Tx,
+    project_id: Uuid,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    limit: i64,
+    platform: Option<&str>,
+) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        WITH sv AS (
+          SELECT e.platform,
+                 COALESCE(NULLIF(left(e.payload #>> '{attributes,route}', 512), ''), '(unknown)') AS route,
+                 e.payload -> 'attributes' AS a
+          FROM events e
+          WHERE e.project_id = $1 AND e.kind = 'navigation' AND e.name = 'screen_vitals'
+            AND e.received_at >= $2 AND e.received_at <= $3
+            AND e.platform IN ('ios', 'android') AND ($5::text IS NULL OR e.platform = $5)
+        ), top AS (
+          SELECT platform, route, count(*) AS views FROM sv GROUP BY platform, route
+          ORDER BY views DESC, route, platform LIMIT $4
+        ), m AS (
+          SELECT sv.platform, sv.route, k.name AS metric,
+                 CASE WHEN jsonb_typeof(sv.a #> ARRAY[k.name, 'value']) = 'number'
+                      THEN (sv.a #>> ARRAY[k.name, 'value'])::numeric END AS value
+          FROM sv JOIN top USING (platform, route)
+          CROSS JOIN (VALUES ('transition'), ('js_stall'), ('hang')) AS k(name)
+        ), ok AS (
+          SELECT platform, route, metric, value FROM m WHERE value >= 0 AND value < 1e9
+        ), agg AS (
+          SELECT platform, route, metric, count(*) AS samples, count(*) FILTER (WHERE value > 0) AS affected,
+                 percentile_cont(0.75) WITHIN GROUP (ORDER BY value::double precision) AS p75
+          FROM ok GROUP BY platform, route, metric
+        )
+        SELECT jsonb_build_object(
+          'platform', t.platform,
+          'route', t.route,
+          'views', t.views,
+          'metrics', COALESCE((SELECT jsonb_object_agg(a.metric,
+                                 jsonb_build_object('p75', a.p75, 'samples', a.samples)
+                                 || CASE WHEN a.metric IN ('js_stall', 'hang') THEN jsonb_build_object('affected', a.affected) ELSE '{}'::jsonb END)
+                               FROM agg a WHERE a.platform = t.platform AND a.route = t.route), '{}'::jsonb))
+        FROM top t ORDER BY t.views DESC, t.route, t.platform
+        "#,
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .bind(limit.clamp(1, MAX_VITALS_ROUTES) + 1)
+    .bind(platform)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// App starts per platform, from the React Native SDK's `navigation` / `app_start` events: how
+/// many, how many of each type, how many the SDK excluded and why, and the p75 of each metric
+/// (`cold_start`, `warm_start`, `js_boot`). An excluded start carries no value, so it is counted
+/// but never part of a percentile.
+pub async fn mobile_app_starts(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, platform: Option<&str>) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        WITH st AS (
+          SELECT e.platform, e.payload -> 'attributes' AS a
+          FROM events e
+          WHERE e.project_id = $1 AND e.kind = 'navigation' AND e.name = 'app_start'
+            AND e.received_at >= $2 AND e.received_at <= $3
+            AND e.platform IN ('ios', 'android') AND ($4::text IS NULL OR e.platform = $4)
+        ), totals AS (
+          SELECT platform, count(*) AS starts,
+                 count(*) FILTER (WHERE a ->> 'start_type' = 'cold') AS cold,
+                 count(*) FILTER (WHERE a ->> 'start_type' = 'warm') AS warm
+          FROM st GROUP BY platform
+        ), ex AS (
+          SELECT platform, left(a ->> 'excluded', 64) AS reason, count(*) AS n
+          FROM st WHERE jsonb_typeof(a -> 'excluded') = 'string' GROUP BY 1, 2
+        ), m AS (
+          SELECT st.platform, k.name AS metric,
+                 CASE WHEN jsonb_typeof(st.a #> ARRAY[k.name, 'value']) = 'number'
+                      THEN (st.a #>> ARRAY[k.name, 'value'])::numeric END AS value
+          FROM st CROSS JOIN (VALUES ('cold_start'), ('warm_start'), ('js_boot')) AS k(name)
+        ), agg AS (
+          SELECT platform, metric, count(*) AS samples,
+                 percentile_cont(0.75) WITHIN GROUP (ORDER BY value::double precision) AS p75
+          FROM m WHERE value >= 0 AND value < 1e9 GROUP BY platform, metric
+        )
+        SELECT jsonb_build_object(
+          'platform', t.platform,
+          'starts', t.starts,
+          'cold', t.cold,
+          'warm', t.warm,
+          'excluded', COALESCE((SELECT jsonb_object_agg(ex.reason, ex.n) FROM ex WHERE ex.platform = t.platform), '{}'::jsonb),
+          'metrics', COALESCE((SELECT jsonb_object_agg(a.metric, jsonb_build_object('p75', a.p75, 'samples', a.samples))
+                               FROM agg a WHERE a.platform = t.platform), '{}'::jsonb))
+        FROM totals t ORDER BY t.platform
+        "#,
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .bind(platform)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
 /// SDK/collector health: what clients report about their own queues, drops and capabilities.
 pub async fn sdk_health(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>) -> Result<Value> {
     let row = sqlx::query(

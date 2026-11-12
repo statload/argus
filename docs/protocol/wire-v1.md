@@ -99,6 +99,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id` |
 | `navigation` | `navigation` | `attributes.from`, `attributes.to` (route names; params off by default) |
 | `navigation` | `web_vitals` | one per page view, see below |
+| `navigation` | `app_start` \| `screen_vitals` | mobile vitals: one per app start / per screen view, see below |
 | `lifecycle` | `app.foreground` \| `app.background` \| `app.cold_start` | |
 | `session` | `session.start` \| `session.heartbeat` \| `session.end` | |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
@@ -149,6 +150,54 @@ No dedicated wire field: everything is in `attributes`, so older servers store i
 INP 200/500 ms, TTFB 800/1800 ms, FCP 1800/3000 ms). A metric the browser cannot measure is absent, never `0`.
 `occurred_at` is the report time (end of the view), not its start.
 Read side: `GET /api/v1/projects/{project}/stats/web-vitals` (p75 per metric per route).
+
+### `app_start` and `screen_vitals` (kind `navigation`, React Native)
+
+The mobile counterpart of `web_vitals`, in the same shape: no dedicated wire field, every metric is
+`attributes.<metric> = { "value": <ms>, "rating": "good | needs-improvement | poor" }`, and a metric that could not be
+measured is absent, never `0`. `platform` (`ios` | `android`) is the event's own field.
+
+```jsonc
+{
+  "kind": "navigation", "name": "app_start",
+  "duration_ms": 812,                      // = the start metric's value; absent for an excluded start
+  "attributes": {
+    "start_type": "cold",                  // cold | warm
+    "source": "native",                    // native: measured from the kernel's process start; js: no native module
+    "route": "/home",                      // first screen (cold) / screen returned to (warm), when known
+    "cold_start": { "value": 812, "rating": "good" },  // process start → first screen ready (native only)
+    "js_boot":    { "value": 400 },        // SDK init → first screen ready; no rating
+    "timing": { "native_init": 112, "js_init": 412, "first_native_frame": 300, "first_screen": 812 }, // ms since process start
+    "excluded": "prewarmed",               // prewarmed | background_launch | backgrounded | implausible — then NO cold_start / warm_start
+    "launch_hook": false,                  // only when false: native started from JS, so a background launch cannot be told apart
+    "warm_start": { "value": 180, "rating": "good" },  // start_type warm: return to the foreground → first frame
+    "activity_recreated": false            // warm, Android only
+  }
+}
+{
+  "kind": "navigation", "name": "screen_vitals",
+  "duration_ms": 5400,                     // time the view was on screen (foreground only)
+  "attributes": {
+    "route": "/offers/[id]",               // normalised route / route name of the view, never ids
+    "from": "/home",
+    "view_type": "navigation",             // initial | navigation | resume (same route after a return to the foreground)
+    "reported_on": "route_change",         // route_change | background
+    "transition": { "value": 180, "rating": "good" },  // navigation start → commit of this route; absent without a start mark
+    "js_stall": { "value": 600, "rating": "needs-improvement", "count": 1, "severe": 0, "total": 600 }, // JS thread
+    "hang":     { "value": 0,   "rating": "good", "count": 0, "severe": 0, "total": 0 }                 // native main thread; absent without the native module
+  }
+}
+```
+
+For `js_stall` / `hang`, `value` is the **longest** stall of the view in ms (0 = none), `count` how many there were,
+`severe` how many of those reached 2 s, `total` their sum. A stall is counted from 250 ms.
+
+Ratings: `cold_start` 2000 / 5000 ms, `warm_start` 1000 / 2000 ms, `transition` 250 / 1000 ms (good `≤` first, poor `>`
+second); `js_stall` / `hang`: good = no stall (`value < 250`), poor = a severe one (`value ≥ 2000`). These are Argus'
+own bars (justified in `packages/sdk-react-native/src/vitals.ts`), not a published standard.
+`occurred_at` is the report time; a warm start is stamped with the time of its first frame.
+Read side: `GET /api/v1/projects/{project}/stats/mobile-vitals[?platform=ios|android]` — p75 per metric, app starts
+per platform (with the count of excluded starts per reason), screen metrics per platform and route.
 
 ## 4. `exception`
 
