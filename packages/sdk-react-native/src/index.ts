@@ -290,6 +290,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
       environment: options.environment,
       contextDebounceMs: options.nativeContextDebounceMs,
       drainReports: collect.nativeCrashes !== false,
+      beforeSend: options.beforeSend,
     });
     void b.start();
     return b;

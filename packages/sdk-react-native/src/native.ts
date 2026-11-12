@@ -161,6 +161,11 @@ export interface NativeBridgeDeps {
   contextDebounceMs?: number | undefined;
   /** Drain and send native crash reports. Default true. */
   drainReports?: boolean | undefined;
+  /**
+   * The APP's `beforeSend` (not the SDK's wrapper around it, which stamps values of the current
+   * run). Applied to every drained report before it is spooled; see `applyBeforeSend`.
+   */
+  beforeSend?: ((event: ArgusEvent) => ArgusEvent | null) | undefined;
 }
 
 type ContextKey = keyof NativeContextPatch;
@@ -395,13 +400,54 @@ export class NativeBridge {
         alreadyConfirmed.push(event.event_id);
         continue;
       }
-      this.pending.add(event.event_id);
-      this.client.ingestPrepared(event);
+      const out = this.applyBeforeSend(event);
+      if (!out) {
+        // The app decided this report must not leave the device. That decision is terminal: the
+        // report is deleted natively too, or it would be drained and judged again on every start.
+        this.client.health.drop('before_send');
+        alreadyConfirmed.push(event.event_id);
+        continue;
+      }
+      this.pending.add(out.event_id);
+      this.client.ingestPrepared(out);
       ingested++;
     }
     if (alreadyConfirmed.length > 0) void this.ackNative(alreadyConfirmed);
     if (ingested > 0) void this.client.flush();
     return ingested;
+  }
+
+  /**
+   * The app's `beforeSend` for a crash event, with the contract of JS events: `null` drops, a
+   * throw sends the event as it was (a broken hook must not cost a crash), and the result is still
+   * scrubbed by the SDK afterwards. What the hook cannot change is what the report IS: its
+   * `event_id` (dedup key, and the key of the native ACK), `kind` and `occurred_at` are put back,
+   * and a result without `report` and `exception` is not a crash event — the original is sent.
+   */
+  private applyBeforeSend(event: ArgusEvent): ArgusEvent | null {
+    const hook = this.deps.beforeSend;
+    if (!hook) return event;
+    const { event_id, kind, occurred_at } = event;
+    let pristine: ArgusEvent;
+    try {
+      // The hook may edit in place; keep what a failing hook must fall back to.
+      pristine = JSON.parse(JSON.stringify(event)) as ArgusEvent;
+    } catch {
+      return event; // not serialisable: it could not be sent anyway, core will reject it
+    }
+    let out: ArgusEvent | null;
+    try {
+      out = hook(event);
+    } catch {
+      this.client.health.sdkError();
+      return pristine;
+    }
+    if (out === null || out === undefined) return null;
+    if (typeof out !== 'object' || (out.report === undefined && out.exception === undefined)) {
+      this.client.health.sdkError();
+      return pristine;
+    }
+    return { ...out, event_id, kind, occurred_at };
   }
 
   private onServerAck(ids: string[]): void {

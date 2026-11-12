@@ -111,6 +111,32 @@ acknowledged natively (they are retried on later starts until the native store p
 Without the native module: `capabilities.native_module: false`, `native_crash_capture: false`,
 JS capture unaffected.
 
+**`beforeSend` and native crashes.** Every drained report — KSCrash, Android uncaught exception,
+`ApplicationExitInfo`, tombstone — is passed to the app's `beforeSend` as a `kind: "crash"` event
+before it is written to the queue, so app-specific scrubbing applies to native crashes too. Same
+contract as for JS events: the hook runs before the SDK's own scrubbing (which still runs after
+it); returning `null` drops the report — it is then also deleted from the native store and counted
+as `dropped.before_send`; a hook that throws **fails open**: the report is sent exactly as it was
+drained (a broken hook must not cost a crash) and `sdk_errors` is incremented. A hook written for
+JS events only should start with `if (event.kind === 'crash') …`.
+
+On a crash event the hook receives the ids of the *crashed* run (nothing of the uploading run has
+been stamped on yet) and may edit:
+
+| Field | Typical use |
+|---|---|
+| `report.payload` | string leaves of the raw record: `exceptions[].message` (`argus_android_uncaught`), `description` / `trace_text` (`android_exit_info`), `crash.error.reason`, `user` (`kscrash_json`). Keep the structure: the server parses it. |
+| `exception` | when present: `values[].message` |
+| `subject_id`, `session_id`, `operation_id` | remove or replace |
+| `release`, `dist`, `environment`, `device`, `app`, `attributes`, `fingerprint` | add or correct context, set a grouping key |
+
+It cannot change `event_id`, `kind` or `occurred_at` (they are put back: the id is the server's
+dedup key and the key of the native ACK), and a result with neither `report` nor `exception` is
+treated like a throw. `report.payload_b64` (`android_tombstone_pb`) is an opaque protobuf: it can
+be dropped as a whole, not edited. Leave `report.format`, `report.version`, `crash_context`,
+`process_run_id`, `platform` and `artifact_set_id` alone — they decide how the server reads,
+symbolicates and attributes the report.
+
 The bridge type has one definition, `NativeBridgeModule` in `@getargus/core` (`NativeModuleLike`
 here is an alias). `@getargus/expo` is compiled against it, so the module can be handed over as
 it is — `import * as ArgusNative from '@getargus/expo'; init({ dsn, native: ArgusNative })` —
