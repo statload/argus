@@ -80,8 +80,9 @@ struct AlertArgs {
     #[arg(long, env = "ARGUS_SMTP_HOST")]
     smtp_host: Option<String>,
     /// Default: 587 (starttls), 465 (tls), 25 (none).
+    /// A string so that an empty variable (what a compose file passes for "not set") means unset.
     #[arg(long, env = "ARGUS_SMTP_PORT")]
-    smtp_port: Option<u16>,
+    smtp_port: Option<String>,
     #[arg(long, env = "ARGUS_SMTP_USERNAME")]
     smtp_username: Option<String>,
     #[arg(long, env = "ARGUS_SMTP_PASSWORD", hide_env_values = true)]
@@ -96,9 +97,13 @@ struct AlertArgs {
 
 impl AlertArgs {
     fn smtp(&self) -> anyhow::Result<Option<SmtpConfig>> {
+        let port = match self.smtp_port.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => Some(p.parse::<u16>().map_err(|_| anyhow::anyhow!("invalid SMTP configuration: ARGUS_SMTP_PORT must be a port number"))?),
+            None => None,
+        };
         SmtpConfig::from_parts(
             self.smtp_host.as_deref(),
-            self.smtp_port,
+            port,
             self.smtp_username.as_deref(),
             self.smtp_password.as_deref(),
             self.smtp_from.as_deref(),
