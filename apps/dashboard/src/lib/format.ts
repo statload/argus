@@ -112,3 +112,12 @@ export function percent(part: number, whole: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${fmtInt(n)} ${n === 1 ? one : many}`;
 }
+
+/** A whole number of seconds in its largest exact unit: `90 s`, `5 min`, `2 h`, `1 d`. */
+export function fmtSeconds(seconds: number | null | undefined): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '–';
+  if (seconds !== 0 && seconds % 86_400 === 0) return `${fmtInt(seconds / 86_400)} d`;
+  if (seconds !== 0 && seconds % 3600 === 0) return `${fmtInt(seconds / 3600)} h`;
+  if (seconds !== 0 && seconds % 60 === 0) return `${fmtInt(seconds / 60)} min`;
+  return `${fmtInt(seconds)} s`;
+}

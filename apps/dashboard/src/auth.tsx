@@ -11,6 +11,8 @@ interface AuthValue {
   state: AuthState;
   projects: Project[];
   email: string | null;
+  /** The server lets this login change data (any role but viewer). The server still decides per request. */
+  canWrite: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   retry: () => void;
@@ -60,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     state,
     projects: state.status === 'in' ? state.me.projects : [],
     email: state.status === 'in' && state.me.kind === 'user' ? state.me.email : null,
+    canWrite: state.status === 'in' && state.me.can_write === true,
     login,
     logout,
     retry: () => setTick((t) => t + 1),

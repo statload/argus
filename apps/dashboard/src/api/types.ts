@@ -39,8 +39,8 @@ export interface LoginResponse {
 }
 
 export type Me =
-  | { kind: 'user'; email: string; csrf_token: string; projects: Project[] }
-  | { kind: 'key'; key_kind: string; projects: Project[] };
+  | { kind: 'user'; email: string; csrf_token: string; can_write?: boolean; projects: Project[] }
+  | { kind: 'key'; key_kind: string; can_write?: boolean; projects: Project[] };
 
 // ---- shared enums -----------------------------------------------------------------------
 
@@ -524,4 +524,137 @@ export interface ErrorBucket {
 export interface SubjectDeletion {
   request_id: string;
   state: string;
+}
+
+// ---- web vitals (GET stats/web-vitals) --------------------------------------------------
+
+export type VitalName = 'lcp' | 'cls' | 'inp' | 'ttfb' | 'fcp';
+export type VitalRating = 'good' | 'needs-improvement' | 'poor';
+
+export interface VitalStat {
+  /** 75th percentile: milliseconds, except `cls` which is a unitless score. */
+  p75: number;
+  samples: number;
+  /** Rated by the server against the standard thresholds; absent if it could not be rated. */
+  rating?: VitalRating;
+}
+
+export interface WebVitalsRoute {
+  /** `(unknown)` when the SDK sent no route label. */
+  route: string;
+  page_views: number;
+  /** A metric no page view on the route carried is absent. */
+  metrics: Partial<Record<VitalName, VitalStat>>;
+}
+
+export interface WebVitalsCoverage {
+  from?: string;
+  to?: string;
+  percentile?: number;
+  time_basis?: string;
+  units?: Record<string, string>;
+  source?: string;
+}
+
+// ---- monitors (scheduled jobs) ----------------------------------------------------------
+
+/** `disabled` replaces the stored status while the monitor is switched off. */
+export type MonitorState = 'pending' | 'ok' | 'missed' | 'timed_out' | 'failed' | 'disabled';
+
+export interface MonitorSchedule {
+  cron?: string;
+  timezone?: string;
+  every_seconds?: number;
+  grace_seconds: number;
+  max_runtime_seconds: number;
+}
+
+export interface MonitorCheckIn {
+  /** Client clock. */
+  at: string;
+  status: 'in_progress' | 'ok' | 'error' | string;
+  duration_ms: number | null;
+  environment: string | null;
+}
+
+export interface Monitor {
+  id: string;
+  slug: string;
+  schedule: MonitorSchedule;
+  enabled: boolean;
+  state: MonitorState;
+  state_changed_at: string | null;
+  next_expected_at: string | null;
+  in_progress_since: string | null;
+  last_check_in: MonitorCheckIn | null;
+  issue_id: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+/** Body of `POST monitors`: the schedule object is the one SDKs send with a check-in. */
+export interface MonitorInput {
+  slug: string;
+  schedule: { cron?: string; timezone?: string; every_seconds?: number; grace_seconds?: number; max_runtime_seconds?: number };
+  enabled?: boolean;
+}
+
+export interface MonitorUpsert {
+  created: boolean;
+  monitor: Monitor | null;
+}
+
+// ---- alert rules ------------------------------------------------------------------------
+
+export type AlertChannel = 'webhook' | 'slack' | 'email';
+export type AlertTrigger = 'new_issue' | 'regression' | 'monitor';
+export type AlertDeliveryState = 'pending' | 'sent' | 'retry' | 'dead';
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  trigger: AlertTrigger;
+  environment: string | null;
+  min_level: string;
+  cooldown_secs: number;
+  enabled: boolean;
+  created_by: string | null;
+  created_at: string;
+  channel: AlertChannel;
+  /** Host of the webhook / Slack URL. The URL itself is never returned. */
+  webhook_host: string | null;
+  /** Masked recipients (`d***@example.com`). */
+  email_to: string[] | null;
+  /** Delivery count per state. */
+  deliveries: Partial<Record<AlertDeliveryState, number>>;
+}
+
+export interface AlertRuleInput {
+  name: string;
+  trigger: AlertTrigger;
+  channel: AlertChannel;
+  webhook_url?: string;
+  email_to?: string[];
+  environment?: string;
+  min_level?: string;
+  cooldown_secs?: number;
+}
+
+export interface AlertRuleCreated {
+  id: string;
+  channel: AlertChannel;
+  /** Only for `webhook` rules, and only in this one response. */
+  signing_secret?: string;
+}
+
+export interface AlertDelivery {
+  id: string;
+  issue_id: string | null;
+  trigger: string;
+  state: AlertDeliveryState;
+  attempts: number;
+  response_status: number | null;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
 }

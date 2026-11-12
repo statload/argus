@@ -3,10 +3,12 @@ import { AuthProvider, useAuth } from './auth';
 import { Shell } from './components/Shell';
 import { ErrorPanel, Loading } from './components/ui';
 import { paths } from './lib/paths';
+import { AlertRulesPage } from './pages/AlertRulesPage';
 import { EventPage } from './pages/EventPage';
 import { IssueDetailPage } from './pages/IssueDetailPage';
 import { IssuesPage } from './pages/IssuesPage';
 import { LoginPage } from './pages/LoginPage';
+import { MonitorsPage } from './pages/MonitorsPage';
 import { OperationPage } from './pages/OperationPage';
 import { ReleaseComparePage } from './pages/ReleaseComparePage';
 import { ReleasesPage } from './pages/ReleasesPage';
@@ -14,6 +16,7 @@ import { SdkHealthPage } from './pages/SdkHealthPage';
 import { SessionTimelinePage } from './pages/SessionTimelinePage';
 import { SessionsPage } from './pages/SessionsPage';
 import { TracePage } from './pages/TracePage';
+import { WebVitalsPage } from './pages/WebVitalsPage';
 
 function Home() {
   const { projects, logout } = useAuth();
@@ -72,6 +75,9 @@ function App() {
         <Route path="operations/:operationId" element={<OperationPage />} />
         <Route path="releases" element={<ReleasesPage />} />
         <Route path="releases/compare" element={<ReleaseComparePage />} />
+        <Route path="vitals" element={<WebVitalsPage />} />
+        <Route path="monitors" element={<MonitorsPage />} />
+        <Route path="alerts" element={<AlertRulesPage />} />
         <Route path="health" element={<SdkHealthPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>

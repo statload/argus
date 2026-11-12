@@ -14,5 +14,8 @@ export const paths = {
   releases: (project: string) => `/p/${e(project)}/releases`,
   compare: (project: string, base?: string, target?: string) =>
     `/p/${e(project)}/releases/compare${base && target ? `?base=${e(base)}&target=${e(target)}` : ''}`,
+  vitals: (project: string) => `/p/${e(project)}/vitals`,
+  monitors: (project: string) => `/p/${e(project)}/monitors`,
+  alerts: (project: string) => `/p/${e(project)}/alerts`,
   health: (project: string) => `/p/${e(project)}/health`,
 };

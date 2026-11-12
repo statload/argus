@@ -542,3 +542,22 @@ details.disclose > .panel-body { padding-top: 0; }
 .compare-group table.data { table-layout: fixed; min-width: 760px; }
 .compare-group table.data th.num { width: 132px; }
 .compare-group table.data th.bars { width: 150px; }
+
+/* ---- web vitals, monitors, alert rules ------------------------------------------------------- */
+
+.vital { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.vital small { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.cell-sub { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+.footnote { font-size: 12.5px; color: var(--ink-3); padding: 10px 14px 12px; border-top: 1px solid var(--line); max-width: 96ch; }
+.confirm { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 200px; max-width: 320px; font-size: 13px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 12px; align-items: start; }
+.form-grid .wide { grid-column: 1 / -1; }
+.field small { font-size: 12px; color: var(--ink-3); }
+.field .field-error { font-size: 12.5px; color: var(--bad); }
+.input[aria-invalid='true'] { border-color: var(--bad-mark); }
+.choice { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.choice legend { font-size: 12.5px; color: var(--ink-2); padding: 0; margin-bottom: 4px; }
+.secret-once { border: 1px solid var(--warn-mark); border-radius: var(--r-m); background: var(--warn-bg); color: var(--ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.secret-once h2 { font-size: 14px; font-weight: 650; }
+.secret-once code { font-family: var(--font-code); font-size: 13px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-s); padding: 6px 9px; overflow-wrap: anywhere; user-select: all; }
+.secret-once p { font-size: 13px; max-width: 78ch; }

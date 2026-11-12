@@ -37,5 +37,8 @@ export const NAV_ICONS = {
   issues: <Svg size={16}><path d="M8 2.500 14 13H2z" /><path d="M8 6.500v3" /><path d="M8 11.300v.2" /></Svg>,
   sessions: <Svg size={16}><path d="M4 2.500v11" /><circle cx="4" cy="4.500" r="1.300" fill="currentColor" /><circle cx="4" cy="11.500" r="1.300" fill="currentColor" /><path d="M7.500 4.500h6" /><path d="M7.500 8h4" /><path d="M7.500 11.500h6" /></Svg>,
   releases: <Svg size={16}><path d="M2.500 8.500 8 3h5v5l-5.500 5.500z" /><circle cx="10.500" cy="5.500" r="0.800" fill="currentColor" /></Svg>,
+  vitals: <Svg size={16}><path d="M2.500 11.500a5.500 5.500 0 0 1 11 0" /><path d="M8 11.500 10.500 7" /><circle cx="8" cy="11.500" r="0.800" fill="currentColor" /></Svg>,
+  monitors: <Svg size={16}><circle cx="8" cy="8.500" r="5" /><path d="M8 6v2.500l1.800 1.200" /><path d="M6.500 1.500h3" /></Svg>,
+  alerts: <Svg size={16}><path d="M4 11V7.500a4 4 0 0 1 8 0V11l1.200 1.500H2.800z" /><path d="M6.800 14.200h2.400" /></Svg>,
   health: <Svg size={16}><path d="M1.500 8h3l1.500-4 3 8 1.500-4h4" /></Svg>,
 };

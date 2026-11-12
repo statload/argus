@@ -13,8 +13,10 @@ async function start(): Promise<void> {
   // build never loads.
   if (IS_MOCK) {
     const { mockFetch, resetMock } = await import('./mock/handler');
-    // `?mock-logged-out` starts the fixture server without a session, to work on the login screen.
-    resetMock({ loggedIn: !new URLSearchParams(window.location.search).has('mock-logged-out') });
+    // `?mock-logged-out` starts the fixture server without a session, to work on the login screen;
+    // `?mock-viewer` logs in with a read-only role; `?mock-no-smtp` is a server without e-mail.
+    const flags = new URLSearchParams(window.location.search);
+    resetMock({ loggedIn: !flags.has('mock-logged-out'), canWrite: !flags.has('mock-viewer'), emailEnabled: !flags.has('mock-no-smtp') });
     setTransport(mockFetch);
   }
   createRoot(document.getElementById('root')!).render(

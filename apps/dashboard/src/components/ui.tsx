@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
-import type { ApiError } from '../api/client';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ApiError } from '../api/client';
 import type { IssueState, Json, SymbolicationStatus } from '../api/types';
 import { absTime, fmtInt, percent, relTime } from '../lib/format';
 import { SYMBOLICATION_HELP, SYMBOLICATION_LABEL, SYMBOLICATION_ORDER, symbolicationTone, type Tone } from '../lib/frames';
@@ -158,6 +158,69 @@ export function LoadMore({ hasMore, loading, onClick, shown, noun }: { hasMore: 
     <div style={{ padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
       <button type="button" className="btn" onClick={onClick} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button>
       <span className="muted" style={{ fontSize: 12.5 }}>{fmtInt(shown)} {noun} shown, more on the server.</span>
+    </div>
+  );
+}
+
+// ---- confirmed delete -------------------------------------------------------------------------
+
+/**
+ * Delete in two steps, in place (no modal). Opening moves focus to Cancel, the safe choice;
+ * cancelling returns it to the button that opened the question. After a successful delete the
+ * row is usually gone, so the caller moves focus to its own status message.
+ */
+export function ConfirmDelete({ what, noun, children, onConfirm }: { /** "monitor nightly-report" */ what: string; /** "monitor" */ noun: string; /** The consequence, in a sentence. */ children?: ReactNode; onConfirm: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (open) cancel.current?.focus();
+    else if (wasOpen.current) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+    } catch (e) {
+      const err = e instanceof ApiError ? e : null;
+      setError(err?.status === 403 ? `You cannot delete this ${noun}: ${err.message}.` : `The ${noun} was not deleted: ${err?.message ?? 'unexpected error'}.`);
+      setBusy(false);
+    }
+  }
+
+  if (!open) return <button ref={trigger} type="button" className="btn btn-danger" aria-label={`Delete ${what}`} onClick={() => { setError(null); setOpen(true); }}>Delete…</button>;
+  return (
+    <div className="confirm" role="group" aria-label={`Confirm deleting ${what}`} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) setOpen(false); }}>
+      <p>Delete <b className="break">{what}</b>?{children ? <> {children}</> : null}</p>
+      <div className="actions">
+        <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void confirm()}>{busy ? 'Deleting…' : `Delete ${noun}`}</button>
+        <button ref={cancel} type="button" className="btn" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+// ---- form field -------------------------------------------------------------------------------
+
+/**
+ * A labelled control with an optional hint and a server validation message. Hint and message sit
+ * outside the `<label>` so the control's accessible name stays the label text; the control
+ * points at the message with `aria-describedby={errorId}`.
+ */
+export function FormField({ label, hint, error, errorId, className, children }: { label: ReactNode; hint?: ReactNode; error?: string | null; errorId?: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`field${className ? ` ${className}` : ''}`}>
+      <label className="field"><span>{label}</span>{children}</label>
+      {hint && <small>{hint}</small>}
+      {error && <span className="field-error" id={errorId} role="alert">{error}</span>}
     </div>
   );
 }

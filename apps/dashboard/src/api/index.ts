@@ -1,5 +1,9 @@
 import { envelope, request, seg, setCsrfToken } from './client';
 import type {
+  AlertDelivery,
+  AlertRule,
+  AlertRuleCreated,
+  AlertRuleInput,
   ArtifactSet,
   Envelope,
   ErrorBucket,
@@ -13,6 +17,9 @@ import type {
   Json,
   LoginResponse,
   Me,
+  Monitor,
+  MonitorInput,
+  MonitorUpsert,
   OperationData,
   Release,
   ReleaseComparison,
@@ -23,6 +30,8 @@ import type {
   TimelineCoverage,
   TraceCoverage,
   TraceData,
+  WebVitalsCoverage,
+  WebVitalsRoute,
 } from './types';
 
 export * from './types';
@@ -87,6 +96,21 @@ export const api = {
   sdkHealth: (project: string, hours = 24, o: Opt = {}) => envelope<SdkHealth>('GET', `${p(project)}/health/sdk`, { query: { hours }, ...o }),
   errorSeries: (project: string, params: { hours?: number; from?: string; to?: string } = {}, o: Opt = {}) =>
     envelope<ErrorBucket[]>('GET', `${p(project)}/stats/errors`, { query: params, ...o }),
+  webVitals: (project: string, params: { hours?: number; from?: string; to?: string; limit?: number } = {}, o: Opt = {}) =>
+    envelope<WebVitalsRoute[], WebVitalsCoverage>('GET', `${p(project)}/stats/web-vitals`, { query: params, ...o }),
+
+  // ---- monitors (scheduled jobs) ----
+  listMonitors: (project: string, o: Opt = {}) => envelope<Monitor[]>('GET', `${p(project)}/monitors`, o),
+  /** Creates the monitor or updates its settings; idempotent by slug. */
+  upsertMonitor: (project: string, body: MonitorInput) => envelope<MonitorUpsert>('POST', `${p(project)}/monitors`, { body }),
+  deleteMonitor: (project: string, slug: string) => envelope<{ deleted: string }>('DELETE', `${p(project)}/monitors/${seg(slug)}`),
+
+  // ---- alert rules ----
+  listAlertRules: (project: string, o: Opt = {}) => envelope<AlertRule[]>('GET', `${p(project)}/alert-rules`, o),
+  createAlertRule: (project: string, body: AlertRuleInput) => envelope<AlertRuleCreated>('POST', `${p(project)}/alert-rules`, { body }),
+  deleteAlertRule: (project: string, ruleId: string) => envelope<{ deleted: string }>('DELETE', `${p(project)}/alert-rules/${seg(ruleId)}`),
+  alertDeliveries: (project: string, ruleId: string, o: Opt = {}) =>
+    envelope<AlertDelivery[]>('GET', `${p(project)}/alert-rules/${seg(ruleId)}/deliveries`, o),
 
   // ---- privacy ----
   deleteSubject: (project: string, subjectId: string) =>

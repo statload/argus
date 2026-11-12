@@ -4,13 +4,16 @@
 // plus the derived model (crates/domain/src/derived.rs). `handler.ts` shapes responses with the
 // same projections the SQL uses, so the UI is exercised against the real response shapes.
 //
+// Also: Web Vitals per route in every rating, scheduled-job monitors in every state (two with an
+// open incident issue) and alert rules on each channel with their delivery history.
+//
 // Covered on purpose: a symbolicated JS error, a `missing_artifact` Hermes error, an iOS native
 // crash, an Android R8 crash, a premapped Node error, a session with SDK drops and sequence gaps,
 // and a trace with a missing parent.
 
 import type {
-  ArtifactSet, CompareIssue, Derived, DerivedFrame, IssueDetail, IssueFingerprint, Project, RawEvent, Release, SdkHealth, SessionSummary,
-  SymbolicationStatus,
+  AlertDelivery, AlertRule, ArtifactSet, CompareIssue, Derived, DerivedFrame, IssueDetail, IssueFingerprint, Monitor, Project, RawEvent, Release, SdkHealth, SessionSummary,
+  SymbolicationStatus, VitalName, WebVitalsRoute,
 } from '../api/types';
 
 export const NOW = Date.now();
@@ -104,6 +107,8 @@ export const ISSUE = {
   chunk: '0193b2c4-5000-7000-8000-000000000356',
   anr: '0193b2c4-5000-7000-8000-000000000342',
   timeout: '0193b2c4-5000-7000-8000-000000000331',
+  monitorMissed: '0193b2c4-5000-7000-8000-000000000420',
+  monitorFailed: '0193b2c4-5000-7000-8000-000000000421',
 } as const;
 
 const mobileDefaults = (platform: 'ios' | 'android', runtime: string, session: string): Partial<RawEvent> => ({
@@ -540,6 +545,21 @@ export const ISSUES: IssueSeed[] = [
     releases: [{ release: REL.webPrev, count: 150, first: ago(8 * DAY), last: ago(7 * DAY) }, { release: 'web@2.12.0', count: 42, first: ago(12 * DAY), last: ago(8 * DAY) }],
     environments: ['production'], symbolication: { symbolicated: 192 }, primary_event: null,
   },
+  // Incidents of scheduled-job monitors (see MONITORS): the worker opens one issue per incident.
+  {
+    id: ISSUE.monitorMissed, short_id: 420, title: 'Monitor nightly-report: missed check-in', culprit: 'cron 0 3 * * * (Europe/Istanbul)', error_type: 'MonitorMissed', level: 'error', platform: null,
+    state: 'new', provisional: false, occurrence_count: 1, first_seen_at: ago(5 * HOUR), last_seen_at: ago(5 * HOUR), first_occurred_at: ago(5 * HOUR), last_occurred_at: ago(5 * HOUR),
+    first_release: null, last_release: null, resolved_at: null, resolved_in_release: null, merged_into: null, sessions_affected: 0, subjects_affected: 0,
+    fingerprints: [fp('9d2c44b1e07a6f35', ['monitor:nightly-report'])],
+    releases: [], environments: ['production'], symbolication: { not_applicable: 1 }, primary_event: null,
+  },
+  {
+    id: ISSUE.monitorFailed, short_id: 421, title: 'Monitor mail-digest: run failed', culprit: 'cron */15 * * * * (UTC)', error_type: 'MonitorFailed', level: 'error', platform: null,
+    state: 'new', provisional: false, occurrence_count: 2, first_seen_at: ago(24 * MIN), last_seen_at: ago(9 * MIN), first_occurred_at: ago(24 * MIN), last_occurred_at: ago(9 * MIN),
+    first_release: null, last_release: null, resolved_at: null, resolved_in_release: null, merged_into: null, sessions_affected: 0, subjects_affected: 0,
+    fingerprints: [fp('5a81f3c2d94b0e67', ['monitor:mail-digest'])],
+    releases: [], environments: ['production'], symbolication: { not_applicable: 2 }, primary_event: null,
+  },
 ];
 
 // ---- releases ---------------------------------------------------------------------------------
@@ -636,3 +656,98 @@ export function errorSeriesFixture(from: number, to: number): Array<{ hour: stri
   }
   return out;
 }
+
+// ---- web vitals -------------------------------------------------------------------------------
+
+type VitalSeed = Partial<Record<VitalName, [p75: number, samples: number]>>;
+// Per 24 hours. LCP / TTFB / FCP exist only for full page loads, so a route reached mostly by
+// client-side navigation has fewer samples of those, or none.
+const VITAL_ROUTES: Array<{ route: string; page_views: number; metrics: VitalSeed }> = [
+  { route: '/offers/[id]', page_views: 4_812, metrics: { lcp: [2_140.5, 3_630], inp: [168, 3_902], cls: [0.04, 4_410], ttfb: [610, 3_630], fcp: [1_320, 3_630] } },
+  { route: '/', page_views: 3_920, metrics: { lcp: [2_890, 3_655], inp: [240, 2_911], cls: [0.12, 3_480], ttfb: [905, 3_655], fcp: [1_950, 3_655] } },
+  { route: '/search', page_views: 2_204, metrics: { lcp: [4_310, 1_407], inp: [540, 1_988], cls: [0.31, 2_050], ttfb: [1_920, 1_407], fcp: [3_200, 1_407] } },
+  { route: '/checkout', page_views: 1_310, metrics: { lcp: [1_980, 402], inp: [96, 1_255], cls: [0.004, 1_190], ttfb: [420, 402], fcp: [1_100, 402] } },
+  { route: '/account/settings', page_views: 402, metrics: { inp: [120, 388], cls: [0.02, 402] } },
+  { route: '/legal/terms', page_views: 72, metrics: { lcp: [5_200, 72], ttfb: [300, 72], fcp: [2_100, 72] } },
+  { route: '(unknown)', page_views: 57, metrics: { lcp: [2_600, 51], ttfb: [840, 51], fcp: [1_700, 51] } },
+];
+
+/** Rows as `web_vitals_by_route` returns them (no rating: the handler adds it, like the server). */
+export function webVitalsFixture(hours: number): WebVitalsRoute[] {
+  const scale = (n: number) => Math.max(1, Math.round((n * hours) / 24));
+  return VITAL_ROUTES.map((r) => ({
+    route: r.route,
+    page_views: scale(r.page_views),
+    metrics: Object.fromEntries(Object.entries(r.metrics).map(([name, [p75, samples]]) => [name, { p75, samples: scale(samples) }])),
+  }));
+}
+
+// ---- monitors ---------------------------------------------------------------------------------
+
+/** Stored rows: `state` is the stored status; the list projection reports `disabled` when switched off. */
+export const MONITORS: Monitor[] = [
+  {
+    id: '0193b2c4-6000-7000-8000-00000000f001', slug: 'nightly-report', schedule: { cron: '0 3 * * *', timezone: 'Europe/Istanbul', grace_seconds: 300, max_runtime_seconds: 1_800 },
+    enabled: true, state: 'missed', state_changed_at: ago(5 * HOUR), next_expected_at: ago(-19 * HOUR), in_progress_since: null,
+    last_check_in: { at: ago(29 * HOUR), status: 'ok', duration_ms: 412_300, environment: 'production' }, issue_id: ISSUE.monitorMissed, created_by: 'sdk', created_at: ago(40 * DAY),
+  },
+  {
+    id: '0193b2c4-6000-7000-8000-00000000f002', slug: 'billing-sync', schedule: { every_seconds: 300, grace_seconds: 60, max_runtime_seconds: 240 },
+    enabled: true, state: 'ok', state_changed_at: ago(6 * DAY), next_expected_at: ago(-3 * MIN), in_progress_since: null,
+    last_check_in: { at: ago(2 * MIN), status: 'ok', duration_ms: 8_420, environment: 'production' }, issue_id: null, created_by: 'sdk', created_at: ago(40 * DAY),
+  },
+  {
+    id: '0193b2c4-6000-7000-8000-00000000f003', slug: 'mail-digest', schedule: { cron: '*/15 * * * *', timezone: 'UTC', grace_seconds: 60, max_runtime_seconds: 600 },
+    enabled: true, state: 'failed', state_changed_at: ago(24 * MIN), next_expected_at: ago(-6 * MIN), in_progress_since: null,
+    last_check_in: { at: ago(9 * MIN), status: 'error', duration_ms: 1_930, environment: 'production' }, issue_id: ISSUE.monitorFailed, created_by: 'sdk', created_at: ago(12 * DAY),
+  },
+  {
+    id: '0193b2c4-6000-7000-8000-00000000f004', slug: 'cache-warmup', schedule: { every_seconds: 3_600, grace_seconds: 60, max_runtime_seconds: 1_800 },
+    enabled: true, state: 'pending', state_changed_at: ago(20 * MIN), next_expected_at: ago(-40 * MIN), in_progress_since: null,
+    last_check_in: null, issue_id: null, created_by: `user:${MOCK_USER.email}`, created_at: ago(20 * MIN),
+  },
+  {
+    id: '0193b2c4-6000-7000-8000-00000000f005', slug: 'legacy-export', schedule: { cron: '30 1 * * 1', timezone: 'UTC', grace_seconds: 600, max_runtime_seconds: 7_200 },
+    enabled: false, state: 'ok', state_changed_at: ago(90 * DAY), next_expected_at: ago(-2 * DAY), in_progress_since: null,
+    last_check_in: { at: ago(20 * DAY), status: 'ok', duration_ms: 1_204_000, environment: null }, issue_id: null, created_by: 'sdk', created_at: ago(200 * DAY),
+  },
+];
+
+// ---- alert rules ------------------------------------------------------------------------------
+
+/** A rule as stored: with the full target, which read APIs never return. */
+export type StoredAlertRule = Omit<AlertRule, 'webhook_host' | 'email_to' | 'deliveries'> & { webhook_url: string | null; email_to: string[] | null; signing_secret: string | null };
+
+export const RULE = {
+  webhook: '0193b2c4-7000-7000-8000-0000000000a1',
+  slack: '0193b2c4-7000-7000-8000-0000000000a2',
+  email: '0193b2c4-7000-7000-8000-0000000000a3',
+  disabled: '0193b2c4-7000-7000-8000-0000000000a4',
+} as const;
+
+const admin = `user:${MOCK_USER.email}`;
+export const ALERT_RULES: StoredAlertRule[] = [
+  { id: RULE.webhook, name: 'New issues to the on-call hook', trigger: 'new_issue', environment: null, min_level: 'error', cooldown_secs: 3_600, enabled: true, created_by: admin, created_at: ago(60 * DAY), channel: 'webhook', webhook_url: 'https://hooks.atlas.example/argus/7f3a91c2d4', email_to: null, signing_secret: 'whsec_fixture0000000000000000000000000000000000000000000000000000000000' },
+  { id: RULE.slack, name: 'Regressions to #mobile', trigger: 'regression', environment: 'production', min_level: 'warning', cooldown_secs: 900, enabled: true, created_by: admin, created_at: ago(31 * DAY), channel: 'slack', webhook_url: 'https://hooks.slack.com/services/T0000/B0000/fixturefixturefixture', email_to: null, signing_secret: null },
+  { id: RULE.email, name: 'Job incidents to ops', trigger: 'monitor', environment: null, min_level: 'error', cooldown_secs: 3_600, enabled: true, created_by: admin, created_at: ago(9 * DAY), channel: 'email', webhook_url: null, email_to: ['deniz@atlas.example', 'ops@atlas.example'], signing_secret: null },
+  { id: RULE.disabled, name: 'Old pager hook', trigger: 'new_issue', environment: 'staging', min_level: 'fatal', cooldown_secs: 86_400, enabled: false, created_by: 'key:0193a000-0000-7000-8000-00000000c001', created_at: ago(200 * DAY), channel: 'webhook', webhook_url: 'https://pager.atlas.example/v1/hook', email_to: null, signing_secret: 'whsec_fixture1111111111111111111111111111111111111111111111111111111111' },
+];
+
+const delivery = (n: number, rest: Omit<AlertDelivery, 'id'>): AlertDelivery => ({ id: `0193b2c4-8000-7000-8000-${String(n).padStart(12, '0')}`, ...rest });
+export const ALERT_DELIVERIES: Record<string, AlertDelivery[]> = {
+  [RULE.webhook]: [
+    delivery(1, { issue_id: ISSUE.hermes, trigger: 'new_issue', state: 'sent', attempts: 1, response_status: 200, last_error: null, created_at: ago(19 * HOUR), sent_at: ago(19 * HOUR - 1_200) }),
+    delivery(2, { issue_id: ISSUE.webType, trigger: 'new_issue', state: 'sent', attempts: 2, response_status: 204, last_error: null, created_at: ago(2 * DAY + 3 * HOUR), sent_at: ago(2 * DAY + 3 * HOUR - 31_000) }),
+    delivery(3, { issue_id: ISSUE.androidCrash, trigger: 'new_issue', state: 'dead', attempts: 5, response_status: 500, last_error: 'endpoint answered HTTP 500', created_at: ago(4 * DAY), sent_at: null }),
+    delivery(4, { issue_id: ISSUE.monitorMissed, trigger: 'new_issue', state: 'sent', attempts: 1, response_status: 200, last_error: null, created_at: ago(5 * HOUR), sent_at: ago(5 * HOUR - 900) }),
+  ],
+  [RULE.slack]: [
+    delivery(11, { issue_id: ISSUE.iosCrash, trigger: 'regression', state: 'retry', attempts: 2, response_status: null, last_error: 'connection timed out', created_at: ago(26 * MIN), sent_at: null }),
+    delivery(12, { issue_id: ISSUE.anr, trigger: 'regression', state: 'sent', attempts: 1, response_status: 200, last_error: null, created_at: ago(6 * DAY), sent_at: ago(6 * DAY - 800) }),
+  ],
+  [RULE.email]: [
+    delivery(21, { issue_id: ISSUE.monitorFailed, trigger: 'monitor', state: 'pending', attempts: 0, response_status: null, last_error: null, created_at: ago(9 * MIN), sent_at: null }),
+    delivery(22, { issue_id: ISSUE.monitorFailed, trigger: 'monitor', state: 'sent', attempts: 1, response_status: null, last_error: null, created_at: ago(24 * MIN), sent_at: ago(24 * MIN - 2_000) }),
+    delivery(23, { issue_id: ISSUE.monitorMissed, trigger: 'monitor', state: 'sent', attempts: 1, response_status: null, last_error: null, created_at: ago(5 * HOUR), sent_at: ago(5 * HOUR - 3_100) }),
+  ],
+};
