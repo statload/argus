@@ -204,7 +204,7 @@ export function MonitorsPage() {
             <Panel title="All monitors" hint="by slug" flush>
               {monitors.length === 0 ? (
                 <Empty title="No monitors yet">
-                  A monitor appears when a job checks in with a schedule (<span className="mono">monitor()</span> in <span className="mono">@argus-sdk/node</span>, or the BullMQ helper)
+                  A monitor appears when a job checks in with a schedule (<span className="mono">monitor()</span> in <span className="mono">@getargus/node</span>, or the BullMQ helper)
                   {canWrite ? ', or when you declare one below before its first run.' : '.'}
                 </Empty>
               ) : (

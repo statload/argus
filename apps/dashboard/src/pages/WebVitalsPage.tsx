@@ -75,7 +75,7 @@ export function WebVitalsPage() {
       <Panel title="Routes" hint="busiest first" flush>
         {routes.length === 0 ? (
           <Empty title="No Web Vitals in this window">
-            These numbers come from the browser SDK (<span className="mono">@argus-sdk/browser</span>), which sends one report per sampled page view when the page is
+            These numbers come from the browser SDK (<span className="mono">@getargus/browser</span>), which sends one report per sampled page view when the page is
             hidden. No report arrived for this project in this window: check that the browser SDK is installed in the web application and that
             its <span className="mono">webVitals</span> option is not switched off, or pick a longer window. Mobile and server SDKs do not report Web Vitals.
           </Empty>
