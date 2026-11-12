@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SRC="${1:?usage: restore-drill.sh <backup dir>}"
-( cd "$SRC" && shasum -a 256 -c SHA256SUMS )
+SUM="$(command -v sha256sum || true)"; [ -n "$SUM" ] || SUM="shasum -a 256"
+( cd "$SRC" && $SUM -c SHA256SUMS )
 docker compose exec -T postgres psql -U argus_owner -d postgres -c "DROP DATABASE IF EXISTS argus_restore_drill" -c "CREATE DATABASE argus_restore_drill"
 docker compose exec -T postgres pg_restore -U argus_owner -d argus_restore_drill --no-owner < "$SRC/argus.pgdump"
 docker compose exec -T postgres psql -U argus_owner -d argus_restore_drill -v ON_ERROR_STOP=1 -c "
