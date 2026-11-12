@@ -38,6 +38,13 @@ class CrashLabModule : Module() {
       android.system.Os.kill(android.os.Process.myPid(), android.system.OsConstants.SIGSEGV)
     }
 
+    // A crash inside the app's own shared library (null dereference in C++). On API 31+ the OS
+    // tombstone carries the frames with the library's build id; Argus resolves them with the
+    // unstripped .so.
+    Function("crashNativeLib") {
+      android.os.Handler(android.os.Looper.getMainLooper()).post { CrashLabNative.nativeCrash() }
+    }
+
     // Automation hook: `adb shell am start -n <pkg>/.MainActivity --es ARGUS_SCENARIO native`.
     Function("scenario") {
       appContext.currentActivity?.intent?.getStringExtra("ARGUS_SCENARIO") ?: ""

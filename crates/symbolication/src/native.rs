@@ -3,7 +3,8 @@
 //! Matching is by exact debug id. Address handling:
 //!   relative = instruction_addr - image load address (ASLR slide cancels out);
 //!   caller frames (every frame except the crashing one) are return addresses, so the lookup
-//!   uses `relative - 1` to land inside the call instruction's line.
+//!   uses `relative - 1` to land inside the call instruction's line — unless the collector already
+//!   adjusted them (Android tombstones). Verified against `atos` (Mach-O) and `llvm-symbolizer` (ELF).
 
 use argus_domain::derived::{DerivedFrame, FrameStatus};
 use argus_domain::normalize_debug_id;
@@ -190,7 +191,7 @@ pub(crate) fn symbolicate(ctx: &mut Ctx<'_>, stack: &Stack, n: &Normalized) -> V
             out.push(passthrough(FrameStatus::Unmapped));
             continue;
         };
-        if index > 0 {
+        if index > 0 && !n.caller_addresses_adjusted {
             relative = relative.saturating_sub(1);
         }
         let locations: Vec<_> = cache.lookup(relative).collect();

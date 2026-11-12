@@ -279,6 +279,7 @@ fn parse(buf: &[u8]) -> Result<Normalized, Malformed> {
         }),
         unsupported: None,
         main_image: None,
+        caller_addresses_adjusted: true,
     })
 }
 
@@ -390,6 +391,8 @@ pub(crate) mod tests {
         assert_eq!(frames[0].function, None);
         assert_eq!(frames[1].function.as_deref(), Some("Java_com_example_Native_run"));
         assert_eq!(frames[0].image_uuid.as_deref(), Some("0f1e2d3c4b5a69788796a5b4c3d2e1f0aabbccdd"));
+        // libunwindstack already moved caller pcs into the call instruction: no second "- 1".
+        assert!(n.caller_addresses_adjusted);
         assert_eq!(n.debug_images.len(), 2);
         assert_eq!(n.debug_images[0].arch.as_deref(), Some("arm64"));
         let c = n.crash.unwrap();

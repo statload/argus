@@ -124,7 +124,24 @@ else:
     rows.append(("Google retrace comparison", "skipped", "needs JAVA_HOME, ANDROID_HOME cmdline-tools and the build's mapping.txt"))
 
 # --- Native signal: only what the OS provides (tombstone on API 31+) ----------------------------
-tomb = [i for i in issues if i["title"].startswith("SIGSEGV")]
+# Crash inside the app's OWN shared library: tombstone frames resolved with the unstripped .so.
+CPP = "modules/crash-lab/android/src/main/cpp/crashlab.cpp"
+lib = [i for i in issues if i["title"].startswith("SIGSEGV") and any("libcrashlab.so" in str(f.get("raw", {}).get("package")) for e in events[i["id"]] for f in frames(e))]
+matched.update(i["id"] for i in lib)
+if API >= 31:
+    if check(len(lib) == 1 and len(events[lib[0]["id"]]) == 1, "crash in own .so (ELF)", f"expected one tombstone from libcrashlab.so, found {len(lib)}"):
+        ev = events[lib[0]["id"]][0]
+        fr = [f for f in frames(ev) if f.get("in_app")]
+        want = [("read_through", line_of(CPP, "return *pointer;")), ("crash_in_native_library", line_of(CPP, "return read_through(pointer) + depth;"))]
+        got = [(str(f.get("function")).split("::")[-1], f.get("line")) for f in fr[:2]]
+        check(ev["symbolication_status"] == "symbolicated", "crash in own .so (ELF)", f"status {ev['symbolication_status']} {ev['derived'].get('artifacts')}")
+        check(got == want and all(str(f.get("file")).endswith("crashlab.cpp") and f.get("artifact") for f in fr[:2]), "crash in own .so (ELF)", f"frames {got}, expected {want}")
+        rows.append(("crash in own .so (ELF)", "x1", " ← ".join(f"crashlab.cpp:{l} {n}" for n, l in got)))
+else:
+    rows.append(("crash in own .so (ELF)", "n/a", f"API {API} < 31: the OS exposes no tombstone"))
+issues_wo_lib = [i for i in issues if i["id"] not in {x["id"] for x in lib}]
+
+tomb = [i for i in issues_wo_lib if i["title"].startswith("SIGSEGV")]
 matched.update(i["id"] for i in tomb)
 if API >= 31:
     if check(len(tomb) == 1 and len(events[tomb[0]["id"]]) == 1, "native signal (OS tombstone)", f"expected one tombstone crash, found {[i['title'] for i in tomb]}"):

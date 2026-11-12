@@ -1,0 +1,1 @@
+-keep class dev.argus.example.crashlab.CrashLabNative { *; }

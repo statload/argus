@@ -56,6 +56,9 @@ export default function App() {
       case 'native':
         (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
         return;
+      case 'native_lib':
+        CrashLab?.crashNativeLib?.();
+        return;
       case 'signal':
         CrashLab?.crashSignal?.();
         return;

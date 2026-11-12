@@ -7,7 +7,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Aşama | Durum |
 |---|---|
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, 8 test) + gerçek binary ile duman testi |
-| **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone'da denenmedi. İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
+| **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone **ertelendi** (cihaz yok; TestFlight/canlıda bakılacak). İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Başlanmadı (SNK reposuna dokunulmadı) |
 | **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
@@ -17,13 +17,13 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Test | Durum | Kanıt |
 |---|---|---|
 | P0-A HTTP ingest + artifact upload + worker restart | Geçiyor | `p0a::js_event_before_artifact_then_reprocess`, `worker_crash_after_claim_…` |
-| Server commit sonrası ACK kaybı | Geçiyor | `p0a::ack_loss_retry_creates_one_occurrence` |
+| Server commit sonrası ACK kaybı | Geçiyor — sunucu testi + **cihazda** (Android emülatör, yanıtı düşüren proxy): aynı event kimlikleri tekrar gönderiliyor, sunucu `duplicate` diyor, tek occurrence, ACK ulaşınca tekrar gönderim yok | `p0a::ack_loss_retry_creates_one_occurrence`, `scripts/android-ack-loss-test.sh` |
 | Missing/wrong map → açık durum, yanlış satır yok | Geçiyor | `p0a::js_event_…`, `wrong_or_missing_dsym_never_yields_source_lines`, R8 `invalid_artifact` |
 | Worker claim sonrası crash | Geçiyor | `p0a::worker_crash_after_claim_is_recovered_without_double_effects`, `poison_job_…` |
 | Android Java/Kotlin crash, R8 açık | **Emülatörde geçiyor** (API 34): handler termination'ı koruyor, gerçek R8 8.12 mapping (v2.2, 24 MB) ile class/method/line + cause; çıktı **Google `retrace` ile satır satır aynı** | `scripts/android-crash-matrix.sh` |
 | Android handler + exit-info aynı crash | **Emülatörde geçiyor**: 3 Java crash + force-stop'lar + exit kayıtları → fazladan issue yok | aynı betik, `p0a::exit_info_…` |
 | OS kill / force-stop / OOM crash sayılmaz | Sunucu sınıflandırması geçiyor | aynı test (`LOW_MEMORY` → observation) |
-| Android native signal (API 31+ tombstone) | **Emülatörde geçiyor** (API 34): gerçek OS tombstone'u (protobuf) ayrıştırılıyor, SIGSEGV + thread + 31 frame. Kendi `.so`'muz olmadığı için ELF symbolication denenmedi; API <31 cihazda denenmedi | aynı betik |
+| Android native signal (API 31+ tombstone) | **Geçiyor** (emülatör API 34, fiziksel cihaz API 31): gerçek OS tombstone'u ayrıştırılıyor; **uygulamanın kendi `.so`'sundaki crash ELF sembolleriyle** `crashlab.cpp` satırlarına çözülüyor, sonuç NDK `llvm-symbolizer` ile aynı. API <31'de tombstone yok (tasarım) | `scripts/android-crash-matrix.sh` |
 | Tenant A token → B verisi | Geçiyor | `product::tenant_isolation_holds_at_api_and_database_level` |
 | Nested PII, URL path/query, exception message | Geçiyor (DB'de) | `product::hostile_and_malformed_input_…`, `domain::scrub::tests` |
 | Parser bomb / büyük map / aşırı JSON | Kısmen: gzip bomb, derin JSON, batch/istek limitleri geçiyor. Upload doğrulaması ayrı, süre limitli child process'te (canlı sunucuda elle doğrulandı); **bellek rlimit'i ve otomatik bomb testi yok** | aynı test |
@@ -63,6 +63,8 @@ Android emülatör koşusunun bulduğu: R8'in sentetik lambda frame'leri (`$r8$l
 OTA koşusunun bulduğu: expo-updates bundle'ı cihazda kendi cache yoluyla adlandırıyor, map'in `bundle_name`'i ile eşleşmiyordu → tek map içeren artifact set'te eşleşme set kimliğiyle yapılıyor (`artifacts-v1.md` §1).
 
 Android 10 koşusunun bulduğu: expo-updates etkin build'de fatal JS hatası Java tarafında `JavascriptException` olarak da yakalanıp ikinci issue oluyordu (iOS'taki `RCTFatalException`'ın karşılığı) → aynı tek-sayım kuralına alındı; yeniden işleme bir raporu gözleme çevirirse occurrence geri alınıyor (`p0a::native_wrapper_of_a_fatal_js_error_…`). Android 10'da tombstone ve OS çıkış nedeni yok (tasarım gereği), geri kalan her şey aynı.
+
+Kendi `.so` testi bir hata buldu: tombstone'daki çağıran frame adresleri (`rel_pc`) zaten çağrı komutuna göre düzeltilmiş geliyor; üstüne bir daha `-1` uygulayınca bir önceki satır çıkıyordu. Düzeltildi; KSCrash'in ham dönüş adreslerinde `-1` sürüyor.
 
 Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurulum sonrası ilk (yavaş) açılış için ısınma adımı eklendi. Tek cihaz ve tek Android sürümü: üretici kısıtları (Xiaomi/Huawei), Android 11 ve altı, düşük bellek denenmedi.
 

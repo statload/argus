@@ -8,6 +8,8 @@ interface CrashLabNative {
   crashJava?(): void;
   /** Android: raises SIGSEGV against the app's own process (OS tombstone on API 31+). */
   crashSignal?(): void;
+  /** Android: null dereference inside the app's own libcrashlab.so. */
+  crashNativeLib?(): void;
   /** Both: the NEXT launch crashes natively during application start, before the JS bundle runs. */
   armPreJsCrash(): void;
   /** Automation: value of the ARGUS_SCENARIO launch environment variable, or "". */

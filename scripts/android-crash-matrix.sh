@@ -9,6 +9,13 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 B=dev.argus.example.rn
 PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['ARGUS_URL']).port or 80)")"
 adb reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
+# A build whose DSN points at the ACK-loss test proxy needs that proxy (in pass-through mode) here too.
+DSN_PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['EXPO_PUBLIC_ARGUS_DSN']).port or 80)")"
+if [ "$DSN_PORT" != "$PORT" ]; then
+  node "$ROOT/scripts/ack-loss-proxy.mjs" "$DSN_PORT" "$PORT" /nonexistent-flag > "$ROOT/.dev/matrix-proxy.log" 2>&1 &
+  PROXY=$!; trap 'kill $PROXY 2>/dev/null || true; wait $PROXY 2>/dev/null || true' EXIT
+  adb reverse "tcp:$DSN_PORT" "tcp:$DSN_PORT" >/dev/null
+fi
 run() { adb shell am force-stop $B; adb shell am start -n $B/.MainActivity --es ARGUS_SCENARIO "$1" >/dev/null 2>&1; sleep "${2:-10}"; }
 
 run idle 20          # warm-up: the first start after install is slow on real devices (dex optimisation)
@@ -22,6 +29,7 @@ run op_native 9                            # identify('user-1') + critical opera
 run logout_identify 11                     # reporting launch logs out and identifies another user
 run idle 9
 run signal 7;    run idle 12               # SIGSEGV → OS tombstone (API 31+) + exit record
+run native_lib 8; run idle 12              # null dereference inside the app's own libcrashlab.so
 adb shell am force-stop $B
 sleep 4
 ARGUS_ARTIFACT_SET_ID_ANDROID="${ARGUS_ARTIFACT_SET_ID_ANDROID:-$(cat "$ROOT/.dev/android-set-id" 2>/dev/null || true)}" \

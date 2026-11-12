@@ -14,8 +14,15 @@ npx expo prebuild --platform android --no-install >/dev/null
 (cd android && ./gradlew assembleRelease --console=plain -q > "$ROOT/.dev/gradle.log" 2>&1) || { grep -E "^e: |error:|What went wrong" -A4 "$ROOT/.dev/gradle.log" | head -30; exit 1; }
 grep -q "$ARGUS_ARTIFACT_SET_ID_ANDROID" android/app/src/main/AndroidManifest.xml || { echo "manifest does not carry the new artifact set id"; exit 1; }
 npx argus-build upload android --set-id "$ARGUS_ARTIFACT_SET_ID_ANDROID" --dir android/app/build --release 'argus-rn-example@1.0.0+1' --native-release 1.0.0 --native-build 1 2>&1 | grep -E "status=|warning" || true
+# The app's own native library, unstripped (DWARF + the same GNU build id as the stripped copy in
+# the APK). Native symbols resolve by build id project-wide, so they go into their own set.
+SO="$(find android/app/build/intermediates/merged_native_libs/release -name libcrashlab.so | head -1)"
+[ -n "$SO" ] && "${ARGUS_BIN:-argus}" artifacts upload --set-id "$ARGUS_ARTIFACT_SET_ID_ANDROID-native" --platform android --release 'argus-rn-example@1.0.0+1' "$SO" | grep -E "status=" || true
 PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['ARGUS_URL']).port or 80)")"
 adb reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
+# When the DSN points at a test proxy (scripts/android-ack-loss-test.sh), reach that port too.
+DSN_PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['EXPO_PUBLIC_ARGUS_DSN']).port or 80)")"
+[ "$DSN_PORT" = "$PORT" ] || adb reverse "tcp:$DSN_PORT" "tcp:$DSN_PORT" >/dev/null
 adb uninstall dev.argus.example.rn >/dev/null 2>&1 || true
 adb install -r android/app/build/outputs/apk/release/app-release.apk | tail -1
 echo "installed $ARGUS_ARTIFACT_SET_ID_ANDROID (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"

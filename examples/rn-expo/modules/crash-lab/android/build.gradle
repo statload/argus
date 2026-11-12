@@ -11,5 +11,15 @@ android {
   defaultConfig {
     versionCode 1
     versionName '1.0.0'
+    consumerProguardFiles 'consumer-rules.pro'
+    ndk {
+      abiFilters 'arm64-v8a'
+    }
+  }
+  // Test-only native library for the "native crash in the app's own .so" scenario.
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
   }
 }

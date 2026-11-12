@@ -92,6 +92,10 @@ pub struct Normalized {
     pub unsupported: Option<String>,
     /// Main executable name (iOS), used for in-app detection.
     pub main_image: Option<String>,
+    /// Caller-frame addresses already point INTO the call instruction (Android tombstones:
+    /// libunwindstack reports `rel_pc` adjusted). Raw return addresses (KSCrash) are not, and get
+    /// the usual `- 1` before lookup. Applying it twice lands on the previous source line.
+    pub caller_addresses_adjusted: bool,
 }
 
 /// Parses a native report if present, otherwise takes the collector's exception as is.

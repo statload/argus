@@ -217,6 +217,8 @@ fn kscrash(payload: &Value) -> Normalized {
         }),
         unsupported: None,
         main_image: report.get("system").or_else(|| payload.get("system")).and_then(|s| str_of(s, "CFBundleExecutable")).map(str::to_string),
+        // KSCrash records raw return addresses.
+        caller_addresses_adjusted: false,
     };
     if recrash && let Some(c) = &mut n.crash {
         c.code = Some(match &c.code {
