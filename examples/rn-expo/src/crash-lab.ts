@@ -12,6 +12,8 @@ interface CrashLabNative {
   crashNativeLib?(): void;
   /** Both: the NEXT launch crashes natively during application start, before the JS bundle runs. */
   armPreJsCrash(): void;
+  /** Both: keeps the native main thread busy for `ms` (a hang, not a crash). */
+  blockMainThread?(ms: number): void;
   /** Automation: value of the ARGUS_SCENARIO launch environment variable, or "". */
   scenario?(): string;
 }

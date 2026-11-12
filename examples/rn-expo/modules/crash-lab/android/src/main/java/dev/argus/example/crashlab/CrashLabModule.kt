@@ -45,6 +45,11 @@ class CrashLabModule : Module() {
       android.os.Handler(android.os.Looper.getMainLooper()).post { CrashLabNative.nativeCrash() }
     }
 
+    // A real main-thread hang (not a crash, far below the 5 s ANR bar): the main looper is busy for `ms`.
+    Function("blockMainThread") { ms: Double ->
+      Handler(Looper.getMainLooper()).post { android.os.SystemClock.sleep(ms.toLong()) }
+    }
+
     // Automation hook: `adb shell am start -n <pkg>/.MainActivity --es ARGUS_SCENARIO native`.
     Function("scenario") {
       appContext.currentActivity?.intent?.getStringExtra("ARGUS_SCENARIO") ?: ""

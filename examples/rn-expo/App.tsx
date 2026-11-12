@@ -1,14 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ArgusErrorBoundary, captureException, flush, getHealth, identify, ready, reset, startOperation, track } from '@getargus/react-native';
+import { getAppStartTiming } from '@getargus/expo';
+import { NavigationContainer } from '@react-navigation/native';
 import { CrashLab } from './src/crash-lab';
+import { Stack, navigationRef, navigationTracker } from './src/navigation';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Keeps the JS thread busy: timers, touches handled in JS and renders all wait. */
+function blockJs(ms: number) {
+  const until = Date.now() + ms;
+  while (Date.now() < until);
+}
 
 function Bomb({ armed }: { armed: boolean }) {
   if (armed) throw new Error('Argus example: render error');
   return null;
 }
 
-export default function App() {
+/**
+ * What one synchronous call into the native module costs on this device: the SDK makes one per
+ * screen view and per navigation start. `getAppStartTiming` is safe to repeat (the cold start was
+ * consumed long before) and does the same work as the other performance calls: a lock and a few
+ * clock reads.
+ */
+function measureNativeCallCost() {
+  const calls = 1000;
+  const t0 = performance.now();
+  for (let i = 0; i < calls; i++) getAppStartTiming();
+  track('example.native_call_cost', { calls, us_per_call: Math.round(((performance.now() - t0) / calls) * 1000) });
+}
+
+let scenarioRan = false;
+
+function Home() {
   const [lines, setLines] = useState<string[]>([]);
   const [renderBomb, setRenderBomb] = useState(false);
   const log = (line: string) => setLines((prev) => [`${new Date().toISOString().slice(11, 19)}  ${line}`, ...prev].slice(0, 40));
@@ -32,7 +58,9 @@ export default function App() {
   // variable (see README "Automated run"). Same code paths as the buttons below.
   const runScenario = async () => {
     const scenario = CrashLab?.scenario?.() ?? '';
-    if (!scenario) return;
+    // Once per launch: the home screen mounts again when the user comes back to it.
+    if (!scenario || scenarioRan) return;
+    scenarioRan = true;
     log(`scenario: ${scenario}`);
     switch (scenario) {
       case 'js_fatal':
@@ -72,6 +100,11 @@ export default function App() {
         (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
         return;
       }
+      case 'vitals':
+        // Screen transition, then (on the detail screen) a main-thread hang and a JS stall.
+        await sleep(1500);
+        navigationRef.navigate('Detail', { id: '42' });
+        return;
       case 'logout_identify':
         await reset();
         await identify('user-2');
@@ -140,6 +173,11 @@ export default function App() {
           }}
         />
 
+        {section('Performance')}
+        <Button title="Open the detail screen" onPress={() => navigationRef.navigate('Detail', { id: '42' })} />
+        <Button title="Block the main thread for 1 s" disabled={!CrashLab?.blockMainThread} onPress={() => CrashLab?.blockMainThread?.(1000)} />
+        <Button title="Block the JS thread for 600 ms" onPress={() => blockJs(600)} />
+
         {section('Native (needs a dev or release build)')}
         {Platform.OS === 'ios' && <Button title="Native iOS crash" color="#b91c1c" disabled={!CrashLab?.crashNative} onPress={() => CrashLab?.crashNative?.()} />}
         {Platform.OS === 'android' && <Button title="Android Java crash" color="#b91c1c" disabled={!CrashLab?.crashJava} onPress={() => CrashLab?.crashJava?.()} />}
@@ -182,6 +220,51 @@ export default function App() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Second screen: something to navigate to, with enough rows that mounting it is real work. */
+function Detail() {
+  const rows = Array.from({ length: 400 }, (_, i) => i);
+  useEffect(() => {
+    if (CrashLab?.scenario?.() !== 'vitals') return;
+    void (async () => {
+      await sleep(1000);
+      CrashLab?.blockMainThread?.(1000);
+      await sleep(2500);
+      blockJs(600);
+      await sleep(1000);
+      measureNativeCallCost();
+      navigationRef.goBack();
+      await sleep(1500);
+      await flush(5000);
+    })();
+  }, []);
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Detail</Text>
+        <Button title="Back" onPress={() => navigationRef.goBack()} />
+        <Button title="Block the main thread for 1 s" disabled={!CrashLab?.blockMainThread} onPress={() => CrashLab?.blockMainThread?.(1000)} />
+        <Button title="Block the JS thread for 600 ms" onPress={() => blockJs(600)} />
+        {rows.map((i) => (
+          <Text key={i} style={styles.line}>
+            row {i}
+          </Text>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <NavigationContainer ref={navigationRef} onReady={navigationTracker.onReady} onStateChange={navigationTracker.onStateChange}>
+      <Stack.Navigator initialRouteName="Home">
+        <Stack.Screen name="Home" component={Home} />
+        <Stack.Screen name="Detail" component={Detail} />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
 

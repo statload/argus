@@ -22,8 +22,9 @@ Expo Go does not work: native crash capture needs a development or release build
 | `src/argus.ts` | `init({ dsn, release, app, updates })` |
 | `metro.config.js` | `withArgus(getDefaultConfig(__dirname))` — compiles the artifact set id into the bundle |
 | `app.json` | `@getargus/expo` config plugin (native build identity), `expo-sqlite`, `expo-updates`, R8 enabled for Android release |
-| `App.tsx` | one button per row of the crash matrix |
-| `modules/crash-lab` | local Expo module: native iOS crash, Android Java crash, "crash before JS on next launch" |
+| `App.tsx` | one button per row of the crash matrix; a second screen and the performance buttons |
+| `src/navigation.tsx` | React Navigation container ref + `createNavigationTracker` (route names, screen transitions), with a minimal JS-only stack navigator |
+| `modules/crash-lab` | local Expo module: native iOS crash, Android Java crash, "crash before JS on next launch", "block the main thread" |
 
 ## 0. Prerequisites
 
@@ -154,6 +155,44 @@ The same scenario against the real EAS Update service: `eas login`, link the app
 `eas channel:create main`, rebuild, then `scripts/eas-ota-test.sh android`. It publishes the already exported
 bundle (`eas update --skip-bundler`), so the bytes users get are the bytes whose map Argus has, and performs the
 rollback with `eas update:republish`. The committed `app.json` keeps the local test server URL and no project id.
+
+## Mobile vitals run
+
+Scenario `vitals` (same launch mechanism as the crash matrix): cold start → 1.5 s on Home → navigate to Detail
+(400 rows) → block the native main thread for 1000 ms (`CrashLab.blockMainThread`) → block the JS thread for 600 ms →
+back to Home; then the app is sent to the background (Safari / HOME) and brought back. Stored events are read from
+`GET /api/v1/projects/{project}/stats/mobile-vitals` and the timeline.
+
+Two runs per platform, Release builds, iOS 26.4 simulator (iPhone 17e) and Android API 34 emulator on an
+Apple-silicon Mac that was otherwise mostly idle (load average 5–8). Simulator numbers say that the measurement
+works, not how fast a phone is.
+
+| | iOS simulator | Android emulator |
+|---|---|---|
+| `cold_start` (process start → first route) | 1323, 903 ms | 1784, 1639 ms |
+| … of which: launch hook / first native frame / `init()` at | 597 / 835 / 1233 ms and 364 / 598 / 852 ms | 496 / 946 / 1622 ms and 536 / 804 / 1537 ms |
+| `js_boot` (`init()` → first route) | 90, 51 ms | 162, 102 ms |
+| `transition` Home → Detail | 28, 26 ms | 93, 146 ms |
+| `transition` Detail → Home | 4, 5 ms | 6, 4 ms |
+| `hang` for the 1000 ms main-thread block | 1002, 1001 ms (count 1) | 951, 926 ms (count 1) |
+| `js_stall` for the 600 ms JS block | 567, 548 ms | 581, 586 ms |
+| `js_stall` during the main-thread block | none | 970, 939 ms (Android drives JS timers from the main thread) |
+| `warm_start` (background → first frame) | 453, 449 ms | 24, 27 ms (`activity_recreated: false`) |
+| one synchronous native call (`example.native_call_cost`, mean of 1000) | 19–22 µs | 15–19 µs |
+
+Both under-reads are the documented ones: the Android looper sampler and the JS timer read up to 100 ms short, the
+iOS run-loop observer is exact. The stall and hang of the Detail screen were charged to Detail, and its view ended
+with `reported_on: "route_change"`; the last Home view ended with `"background"` and a `view_type: "resume"` view
+followed the return.
+
+Exclusion seen for real on Android: pressing HOME in the same `adb shell` command that starts the app produced
+`app_start { start_type: "cold", excluded: "background_launch" }` with no value, followed by a `warm_start` of
+159 ms (`activity_recreated: true`) when the app was opened. Earlier, with the emulator's keyguard up, a start was
+reported as `excluded: "backgrounded"`.
+
+Not exercised on a device or simulator (unit tests only): iOS pre-warming (`ActivePrewarm`), an iOS background
+launch, a start backgrounded before the first screen on iOS (Safari could not be put in front fast enough through
+`simctl`), a severe (≥ 2 s) hang, rotation, expo-router, and anything on a physical device.
 
 ## 4. OTA update (same release, different bundle)
 

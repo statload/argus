@@ -23,6 +23,11 @@ public class CrashLabModule: Module {
       DispatchQueue.main.async { CrashLab.crashNow() }
     }
 
+    // A real main-thread hang (not a crash): the main run loop does not turn for `ms`.
+    Function("blockMainThread") { (ms: Double) in
+      DispatchQueue.main.async { Thread.sleep(forTimeInterval: ms / 1000) }
+    }
+
     // Automation hook: `SIMCTL_CHILD_ARGUS_SCENARIO=native xcrun simctl launch …` runs one row of
     // the crash matrix without touching the screen.
     Function("scenario") { () -> String in
