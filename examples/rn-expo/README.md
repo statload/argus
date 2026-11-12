@@ -147,7 +147,13 @@ Android is the same with `scripts/android-build-example.sh` and `scripts/android
 OTA (two updates + rollback) is automated by `scripts/ota-test.sh android|ios`: it serves updates with
 `scripts/ota-test-server.mjs` (a minimal expo-updates protocol server; `app.json` points `updates.url` at it),
 shifts the lines of `App.tsx` before each export and asserts that every bundle's error resolves through its own
-map. Replace `updates.url` with your EAS Update URL for real use.
+map.
+
+The same scenario against the real EAS Update service: `eas login`, link the app (`eas init`), set in `app.json`
+`updates.url` to `https://u.expo.dev/<projectId>` and `updates.requestHeaders` to `{"expo-channel-name": "main"}`,
+`eas channel:create main`, rebuild, then `scripts/eas-ota-test.sh android`. It publishes the already exported
+bundle (`eas update --skip-bundler`), so the bytes users get are the bytes whose map Argus has, and performs the
+rollback with `eas update:republish`. The committed `app.json` keeps the local test server URL and no project id.
 
 ## 4. OTA update (same release, different bundle)
 
