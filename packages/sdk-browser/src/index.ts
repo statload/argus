@@ -21,6 +21,7 @@ import {
 import { installErrorCollectors } from './collectors/errors';
 import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
+import { installWebVitalsCollector, webVitalsSupported, type WebVitalsOptions } from './collectors/web-vitals';
 import { IndexedDbSpool } from './idb-spool';
 import { createBrowserTransport } from './transport';
 
@@ -43,6 +44,11 @@ export interface BrowserOptions extends ArgusOptions {
   /** Additional hosts whose host/route may appear in network events. */
   networkHosts?: NetworkCollectorOptions['networkHosts'];
   ignoreUrls?: NetworkCollectorOptions['ignoreUrls'];
+  /**
+   * Web Vitals (LCP, CLS, INP, TTFB, FCP) + page-load timing, one event per page view.
+   * Default on; `{ sampleRate }` limits it to a share of sessions. No-op without PerformanceObserver.
+   */
+  webVitals?: boolean | WebVitalsOptions;
 }
 
 const SESSION_KEY = 'argus.session.v1';
@@ -204,6 +210,9 @@ export function init(options: BrowserOptions): ArgusClient {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   });
+  // After navigation/lifecycle: their first events have created the session the sampling hashes.
+  const vitals = options.webVitals ?? true;
+  safely('web_vitals', vitals !== false && webVitalsSupported(win), () => installWebVitalsCollector(client, vitals === true ? {} : (vitals as WebVitalsOptions), win));
   return client;
 }
 
@@ -228,6 +237,8 @@ export { installErrorCollectors } from './collectors/errors';
 export { installNetworkCollectors } from './collectors/network';
 export type { NetworkCollectorOptions } from './collectors/network';
 export { installNavigationCollector, currentRoute } from './collectors/navigation';
+export { installWebVitalsCollector, rateVital, webVitalsSupported, VITAL_THRESHOLDS, WEB_VITALS_EVENT } from './collectors/web-vitals';
+export type { WebVitalsOptions, VitalName, VitalRating } from './collectors/web-vitals';
 export {
   identify,
   reset,

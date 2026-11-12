@@ -1,7 +1,7 @@
 # @argus-sdk/browser
 
 Argus for the browser: early error / promise-rejection capture, fetch + XHR + navigation +
-visibility collectors, IndexedDB offline queue with memory fallback, gzip transport and a
+visibility collectors, Web Vitals, IndexedDB offline queue with memory fallback, gzip transport and a
 best-effort keepalive/beacon flush on `pagehide`.
 
 ```ts
@@ -27,6 +27,36 @@ Call `init` before the framework boots so the global listeners are in place.
 * **Offline queue** — IndexedDB; private mode / quota / eviction errors fall back to memory and
   show up in `getHealth()` (`storage`, `capabilities.durable_spool`). `sendBeacon` success is not
   an ACK: the record stays queued and the server deduplicates by `event_id`.
+
+## Web Vitals
+
+On by default: LCP, CLS, INP, TTFB and FCP plus page-load timing, read from `PerformanceObserver`
+directly (no extra dependency). One `navigation` / `web_vitals` event per page view, sent when the
+page is first hidden or when an SPA route change ends the view; each metric carries its value and
+its `good | needs-improvement | poor` rating, tagged with the normalised route (`/offers/:id`,
+never ids or query strings) and the navigation type.
+
+```ts
+init({ dsn, webVitals: { sampleRate: 0.25 } }); // a quarter of sessions; `webVitals: false` turns it off
+```
+
+`webVitals.sampleRate` uses the same deterministic session hash as `sampleRate`, so the two nest
+(the effective rate is the smaller one). Without `PerformanceObserver` the collector is a no-op
+and `getHealth().capabilities.web_vitals` is `false`.
+Query: `GET /api/v1/projects/{project}/stats/web-vitals?hours=24` → p75 per metric per route.
+
+Limits worth knowing:
+
+* SPA route changes report CLS and INP only — browsers emit LCP / FCP / TTFB once per document.
+  Route changes are detected through the History API; `duration_ms` (page load) exists only for
+  full page loads.
+* A view is final the first time the page is hidden; what happens after the tab returns on the
+  same route is not reported.
+* Each metric needs its entry type in the browser (`layout-shift`, `event`,
+  `largest-contentful-paint`); engines that lack one (CLS is Chromium-only today) simply omit that
+  metric. Missing metrics are absent, not zero.
+* INP is the reference definition minus frame-level grouping of entries; a route-change view whose
+  interactions all took < 40 ms reports no INP.
 
 ## React — `@argus-sdk/browser/react`
 

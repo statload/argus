@@ -430,6 +430,55 @@ pub async fn error_series(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to
     Ok(rows.iter().map(|r| r.get(0)).collect())
 }
 
+pub const MAX_VITALS_ROUTES: i64 = 100;
+
+/// p75 of each Web Vital per route, from the browser SDK's `navigation` / `web_vitals` events
+/// (one per page view). Busiest routes first; fetches `limit + 1` rows so the caller can tell
+/// whether routes were cut off.
+///
+/// Values are client-reported JSON: only non-negative numbers below 1e9 are aggregated, so one
+/// hostile event can neither break the cast nor drag a percentile to infinity.
+pub async fn web_vitals_by_route(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, limit: i64) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"
+        WITH pv AS (
+          SELECT COALESCE(NULLIF(left(e.payload #>> '{attributes,route}', 512), ''), '(unknown)') AS route,
+                 e.payload -> 'attributes' AS a
+          FROM events e
+          WHERE e.project_id = $1 AND e.kind = 'navigation' AND e.name = 'web_vitals'
+            AND e.received_at >= $2 AND e.received_at <= $3
+        ), top AS (
+          SELECT route, count(*) AS page_views FROM pv GROUP BY route ORDER BY page_views DESC, route LIMIT $4
+        ), m AS (
+          SELECT pv.route, k.name AS metric,
+                 CASE WHEN jsonb_typeof(pv.a #> ARRAY[k.name, 'value']) = 'number'
+                      THEN (pv.a #>> ARRAY[k.name, 'value'])::numeric END AS value
+          FROM pv JOIN top USING (route)
+          CROSS JOIN (VALUES ('lcp'), ('cls'), ('inp'), ('ttfb'), ('fcp')) AS k(name)
+        ), ok AS (
+          SELECT route, metric, value FROM m WHERE value >= 0 AND value < 1e9
+        ), agg AS (
+          SELECT route, metric, count(*) AS samples,
+                 percentile_cont(0.75) WITHIN GROUP (ORDER BY value::double precision) AS p75
+          FROM ok GROUP BY route, metric
+        )
+        SELECT jsonb_build_object(
+          'route', t.route,
+          'page_views', t.page_views,
+          'metrics', COALESCE((SELECT jsonb_object_agg(a.metric, jsonb_build_object('p75', a.p75, 'samples', a.samples))
+                               FROM agg a WHERE a.route = t.route), '{}'::jsonb))
+        FROM top t ORDER BY t.page_views DESC, t.route
+        "#,
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .bind(limit.clamp(1, MAX_VITALS_ROUTES) + 1)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
 /// SDK/collector health: what clients report about their own queues, drops and capabilities.
 pub async fn sdk_health(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>) -> Result<Value> {
     let row = sqlx::query(

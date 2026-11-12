@@ -98,10 +98,40 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `domain` | app-defined, e.g. `offer.submit.failed` | `operation_id`, `outcome`, `error_code`, `duration_ms` |
 | `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id` |
 | `navigation` | `navigation` | `attributes.from`, `attributes.to` (route names; params off by default) |
+| `navigation` | `web_vitals` | one per page view, see below |
 | `lifecycle` | `app.foreground` \| `app.background` \| `app.cold_start` | |
 | `session` | `session.start` \| `session.heartbeat` \| `session.end` | |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
+
+### `web_vitals` (kind `navigation`, browser)
+
+One event per page view, sent when the page is first hidden or an SPA route change ends the view.
+No dedicated wire field: everything is in `attributes`, so older servers store it unchanged.
+
+```jsonc
+{
+  "kind": "navigation", "name": "web_vitals",
+  "duration_ms": 900,                    // page load (navigation start → loadEventEnd); full page loads only
+  "attributes": {
+    "route": "/offers/:id",              // normalized path of the view being reported, never the raw URL
+    "navigation_type": "navigate",       // navigate | reload | back_forward | prerender | back_forward_cache | soft (SPA route change)
+    "reported_on": "hidden",             // hidden | route_change
+    "lcp":  { "value": 2600, "rating": "needs-improvement" }, // ms; full page loads only
+    "fcp":  { "value": 400,  "rating": "good" },              // ms; full page loads only
+    "ttfb": { "value": 120,  "rating": "good" },              // ms; full page loads only
+    "cls":  { "value": 0.13, "rating": "needs-improvement" }, // unitless, per view
+    "inp":  { "value": 304,  "rating": "needs-improvement" }, // ms, per view; absent without interactions
+    "interactions": 3,                   // interaction count behind `inp`
+    "timing": { "dom_interactive": 300, "dom_content_loaded": 350, "load": 900 } // ms; full page loads only
+  }
+}
+```
+
+`rating` is `good | needs-improvement | poor` by the published thresholds (LCP 2500/4000 ms, CLS 0.1/0.25,
+INP 200/500 ms, TTFB 800/1800 ms, FCP 1800/3000 ms). A metric the browser cannot measure is absent, never `0`.
+`occurred_at` is the report time (end of the view), not its start.
+Read side: `GET /api/v1/projects/{project}/stats/web-vitals` (p75 per metric per route).
 
 ## 4. `exception`
 

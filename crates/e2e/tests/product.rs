@@ -427,6 +427,88 @@ async fn failed_operation_is_correlated_across_client_server_and_bundle() {
     assert_eq!(h.get("/stats/errors?hours=2").await["data"].as_array().unwrap().iter().map(|b| b["count"].as_i64().unwrap()).sum::<i64>(), 1);
 }
 
+fn page_view(route: &str, attrs: Value) -> Value {
+    let mut e = json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "web_vitals", "occurred_at": now_iso(), "platform": "web",
+                        "attributes": { "route": route, "navigation_type": "navigate", "reported_on": "hidden" } });
+    for (k, v) in attrs.as_object().unwrap() {
+        e["attributes"][k] = v.clone();
+    }
+    e
+}
+
+#[tokio::test]
+async fn web_vitals_p75_per_route_is_queryable_and_tenant_scoped() {
+    let h = Harness::start().await;
+    let b = Harness::make_tenant(&h.db, "tenant-b", "app").await; // same slug on purpose
+    let vital = |v: f64| json!({ "value": v, "rating": "good" });
+    // /offers/:id — four page loads; LCP 1000..4000 → p75 (continuous) = 3250.
+    let mut events: Vec<Value> = [1000.0, 2000.0, 3000.0, 4000.0]
+        .iter()
+        .map(|lcp| page_view("/offers/:id", json!({ "lcp": vital(*lcp), "ttfb": vital(100.0), "cls": vital(0.05), "inp": vital(600.0) })))
+        .collect();
+    // Soft navigation on the same route: CLS only (no LCP / TTFB sample).
+    let mut soft = page_view("/offers/:id", json!({ "cls": vital(0.45) }));
+    soft["attributes"]["navigation_type"] = json!("soft");
+    events.push(soft);
+    // /home — one clean view plus hostile shapes that must be ignored, not break the aggregate.
+    events.push(page_view("/home", json!({ "lcp": vital(1200.0), "fcp": vital(700.0) })));
+    events.push(page_view("/home", json!({ "lcp": { "value": "fast" }, "fcp": { "value": -5 }, "ttfb": { "value": 1e300 }, "cls": "n/a" })));
+    // The SDK never sends an id, but the server scrubs path-like attributes again anyway.
+    events.push(page_view("/users/1234567/settings?tab=security", json!({ "ttfb": vital(2000.0) })));
+    // Other navigation events are not page-view reports.
+    events.push(json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": now_iso(),
+                        "attributes": { "to": "/offers/:id", "lcp": { "value": 99999 } } }));
+    let ack = h.ingest(events, json!({})).await;
+    assert!(ack["results"].as_array().unwrap().iter().all(|r| r["status"] == "accepted"), "{ack}");
+    // Tenant B has its own, much worse numbers on the same route.
+    let (status, _) = h.ingest_as(&b.ingest_key, vec![page_view("/offers/:id", json!({ "lcp": vital(90000.0) }))], json!({})).await;
+    assert_eq!(status, 200);
+    h.drain().await;
+
+    let res = h.get("/stats/web-vitals?hours=2").await;
+    assert_eq!(res["schema_version"], 1);
+    assert_eq!(res["truncated"], false);
+    assert_eq!(res["coverage"]["percentile"], 75);
+    let rows = res["data"].as_array().unwrap();
+    assert_eq!(rows.iter().map(|r| r["route"].as_str().unwrap()).collect::<Vec<_>>(), ["/offers/:id", "/home", "/users/:id/settings"]);
+
+    let offers = &rows[0];
+    assert_eq!(offers["page_views"], 5);
+    assert_eq!(offers["metrics"]["lcp"], json!({ "p75": 3250, "samples": 4, "rating": "needs-improvement" }));
+    assert_eq!(offers["metrics"]["ttfb"], json!({ "p75": 100, "samples": 4, "rating": "good" }));
+    assert_eq!(offers["metrics"]["inp"], json!({ "p75": 600, "samples": 4, "rating": "poor" }));
+    // CLS: 0.05 ×4 and 0.45 → p75 = 0.05 (the soft view is the 5th sample, above the 75th percentile).
+    assert_eq!(offers["metrics"]["cls"]["samples"], 5);
+    assert!((offers["metrics"]["cls"]["p75"].as_f64().unwrap() - 0.05).abs() < 1e-9);
+    assert_eq!(offers["metrics"]["cls"]["rating"], "good");
+    assert!(offers["metrics"].get("fcp").is_none());
+
+    let home = &rows[1];
+    assert_eq!(home["page_views"], 2);
+    assert_eq!(home["metrics"], json!({ "lcp": { "p75": 1200, "samples": 1, "rating": "good" }, "fcp": { "p75": 700, "samples": 1, "rating": "good" } }));
+    assert_eq!(rows[2]["metrics"]["ttfb"]["rating"], "poor");
+
+    // Route cap: the busiest routes stay, the envelope says the list is cut.
+    let top = h.get("/stats/web-vitals?hours=2&limit=1").await;
+    assert_eq!(top["data"].as_array().unwrap().len(), 1);
+    assert_eq!(top["data"][0]["route"], "/offers/:id");
+    assert_eq!(top["truncated"], true);
+
+    // A window that ends before the events were received is empty, not an error.
+    let past = (chrono::Utc::now() - chrono::Duration::hours(3)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    assert_eq!(h.get(&format!("/stats/web-vitals?to={past}&hours=1")).await["data"], json!([]));
+
+    // Tenant isolation and key kinds: B sees only its own row; an ingest key cannot read.
+    let (status, theirs) = h.get_as(&b.read_key, "/api/v1/projects/app/stats/web-vitals").await;
+    assert_eq!(status, 200);
+    assert_eq!(theirs["data"].as_array().unwrap().len(), 1);
+    assert_eq!(theirs["data"][0]["metrics"]["lcp"]["p75"], 90000);
+    let (status, body) = h.get_as(&b.read_key, &format!("/api/v1/projects/{}/stats/web-vitals", h.a.project_id)).await;
+    assert_eq!(status, 404, "cross-tenant read leaked: {body}");
+    let (status, _) = h.get_as(&h.a.ingest_key, "/api/v1/projects/app/stats/web-vitals").await;
+    assert!(status == 401 || status == 403, "ingest key read answered {status}");
+}
+
 #[tokio::test]
 async fn dashboard_login_cookie_and_csrf() {
     let h = Harness::start().await;

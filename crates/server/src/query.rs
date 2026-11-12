@@ -44,6 +44,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/artifact-sets/{set_id}", get(artifact_status))
         .route("/projects/{project}/health/sdk", get(sdk_health))
         .route("/projects/{project}/stats/errors", get(error_series))
+        .route("/projects/{project}/stats/web-vitals", get(web_vitals))
         .route("/projects/{project}/subjects/delete", post(delete_subject))
         .route("/projects/{project}/alert-rules", get(list_alert_rules).post(create_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::delete(delete_alert_rule))
@@ -586,6 +587,74 @@ async fn error_series(
     let rows = q::error_series(&mut tx, access.project.id, from, to).await?;
     let mut env = Envelope::new(json!(rows));
     env.coverage = json!({ "from": from, "to": to, "bucket": "hour", "time_basis": "server received_at" });
+    Ok(env.into_json())
+}
+
+#[derive(Deserialize, Default)]
+struct WebVitalsParams {
+    from: Option<DateTime<Utc>>,
+    to: Option<DateTime<Utc>>,
+    hours: Option<i64>,
+    limit: Option<i64>,
+}
+
+/// Standard Web Vitals thresholds `(good <=, poor >)`; must match `VITAL_THRESHOLDS` in the browser SDK.
+fn vital_rating(metric: &str, p75: f64) -> Option<&'static str> {
+    let (good, poor) = match metric {
+        "lcp" => (2500.0, 4000.0),
+        "cls" => (0.1, 0.25),
+        "inp" => (200.0, 500.0),
+        "ttfb" => (800.0, 1800.0),
+        "fcp" => (1800.0, 3000.0),
+        _ => return None,
+    };
+    Some(if p75 <= good {
+        "good"
+    } else if p75 <= poor {
+        "needs-improvement"
+    } else {
+        "poor"
+    })
+}
+
+/// p75 per Web Vital per route (the percentile the thresholds are defined against).
+async fn web_vitals(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    Query(p): Query<WebVitalsParams>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let to = p.to.unwrap_or_else(Utc::now);
+    // Vitals live in the timeline events table: nothing older than its retention can be there.
+    let window = Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * TIMELINE_RETENTION_DAYS));
+    let from = p.from.unwrap_or(to - window).max(to - Duration::days(TIMELINE_RETENTION_DAYS));
+    let limit = p.limit.unwrap_or(50).clamp(1, q::MAX_VITALS_ROUTES);
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let mut rows = q::web_vitals_by_route(&mut tx, access.project.id, from, to, limit).await?;
+    let truncated = rows.len() as i64 > limit;
+    rows.truncate(limit as usize);
+    for row in &mut rows {
+        let Some(metrics) = row["metrics"].as_object_mut() else { continue };
+        for (name, m) in metrics.iter_mut() {
+            if let Some(rating) = m["p75"].as_f64().and_then(|v| vital_rating(name, v)) {
+                m["rating"] = json!(rating);
+            }
+        }
+    }
+    let mut env = Envelope::new(json!(rows));
+    env.truncated = truncated;
+    env.coverage = json!({
+        "from": from, "to": to, "percentile": 75, "time_basis": "server received_at",
+        "units": { "lcp": "ms", "inp": "ms", "ttfb": "ms", "fcp": "ms", "cls": "score" },
+        "source": "browser SDK web_vitals events, one per sampled page view; lcp/ttfb/fcp exist only for full page loads, cls/inp only where the browser supports them",
+    });
+    if truncated {
+        env.warnings.push(format!("More than {limit} routes reported vitals in the window; only the busiest are listed."));
+    }
+    env.warnings.push(
+        "Vitals are reported by clients when the page is hidden; page views sampled out or lost before delivery are not counted, and a p75 over few samples is not reliable.".into(),
+    );
     Ok(env.into_json())
 }
 
