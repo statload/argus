@@ -58,11 +58,18 @@ switch (scenario) {
     setTimeout(() => finish(), 150);
     break;
   case 'rejection-late-handled': {
+    // Each step is scheduled by the one before it. Independent timers (reject at 10 ms, finish at
+    // 200 ms) only looked ordered: when the process is starved of CPU past the later deadline,
+    // both are due in the same loop turn and `finish` flushes before the handler is attached.
     setTimeout(() => {
       const p = Promise.reject(new Error('late'));
-      setTimeout(() => p.catch(() => {}), 30);
+      // A new timer cannot fire before Node has reported the rejection as unhandled.
+      setTimeout(() => {
+        p.catch(() => {});
+        // `rejectionHandled` is emitted on the tick after the handler is attached.
+        setTimeout(() => finish(), 30);
+      }, 30);
     }, 10);
-    setTimeout(() => finish(), 200);
     break;
   }
   case 'own-handler':

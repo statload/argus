@@ -8,6 +8,7 @@ import { sourceMapsEnabled, unhandledRejectionsMode } from '../src/index';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const child = path.join(here, 'fixtures-child.cjs');
+const stall = path.join(here, 'fixtures-stall.cjs');
 const dist = path.resolve(here, '../dist/index.cjs');
 
 let tmp: string;
@@ -158,8 +159,14 @@ describe('Node fatal policy (child processes, built package)', () => {
     expect(r.health.capabilities).toMatchObject({ unhandled_rejection: 'fatal_via_monitor', unhandled_rejections_mode: 'throw', uncaught_exception: true, emergency_record: 'disk', durable_spool: false, fatal_delivery: 'best_effort' });
   });
 
-  it('explicit `track` policy: non-fatal rejection tracking with late-handled record', () => {
-    const r = run('rejection-late-handled', { CAPTURE: '1', REJECTIONS: 'track' });
+  // Run twice: normally, and with the child's event loop held up past every timer of the
+  // scenario — what a loaded machine does to it now and then (this test failed once in a
+  // parallel run of all packages). The outcome must not depend on how fast the child gets CPU.
+  it.each([
+    ['', []],
+    [' (event loop starved at startup)', ['-r', stall]],
+  ])('explicit `track` policy: non-fatal rejection tracking with late-handled record%s', (_label, nodeArgs) => {
+    const r = run('rejection-late-handled', { CAPTURE: '1', REJECTIONS: 'track' }, nodeArgs);
     expect(r.status).toBe(0);
     expect(r.listeners.unhandledRejection).toBe(1);
     expect(r.listeners.uncaughtException).toBe(0);
