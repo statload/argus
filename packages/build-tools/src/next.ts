@@ -36,7 +36,11 @@ export interface NextArgusOptions {
   artifactSetId?: string;
   /** Artifact set of the server chunks. Default `<artifactSetId>-node` (env `ARGUS_ARTIFACT_SET_ID_NODE` wins). */
   serverArtifactSetId?: string;
-  /** Emit browser source maps (`productionBrowserSourceMaps`). Default true. See `deleteBrowserMapsAfterUpload`. */
+  /**
+   * Emit browser source maps (`productionBrowserSourceMaps`). Default: true for a build that uploads
+   * them, false otherwise (maps left in the output would be served publicly). Pass true when you
+   * upload in a separate step with `argus-build upload next --delete-maps`.
+   */
   browserSourceMaps?: boolean;
   /**
    * webpack builds only: set `devtool = 'source-map'` for the production server compilation so
@@ -136,7 +140,10 @@ function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions, p
   const out: NextConfigLike = { ...config, env: { ...config.env } };
   if (ids.web) out.env![NEXT_PUBLIC_ENV] = ids.web;
   if (ids.node) out.env![NEXT_SERVER_ENV] = ids.node;
-  const enabledMaps = options.browserSourceMaps !== false && config.productionBrowserSourceMaps === undefined;
+  // Browser maps are public once deployed. They are switched on by default only for a build that
+  // uploads (and then deletes) them; the separate-step flow asks for them with `browserSourceMaps: true`.
+  const wantMaps = options.browserSourceMaps ?? uploads;
+  const enabledMaps = wantMaps && config.productionBrowserSourceMaps === undefined;
   if (enabledMaps) out.productionBrowserSourceMaps = true;
   if (options.serverSourceMaps ?? uploads) {
     const previous = config.webpack;

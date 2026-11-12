@@ -62,13 +62,15 @@ describe('Metro withArgus', () => {
 });
 
 describe('Next withArgus', () => {
-  it('passes both ids through `env` and enables browser source maps, keeping user config', () => {
+  it('passes both ids through `env`, keeping user config; browser maps only when asked for or uploading', () => {
     const config = withNext({ reactStrictMode: true, env: { APP: '1' } }, { artifactSetId: 'web-set', env: {} });
+    // No upload credentials: maps left in the output would be served publicly, so none are emitted.
     expect(config).toEqual({
       reactStrictMode: true,
       env: { APP: '1', NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID: 'web-set', ARGUS_SERVER_ARTIFACT_SET_ID: 'web-set-node' },
-      productionBrowserSourceMaps: true,
     });
+    expect(withNext({}, { artifactSetId: 'w', browserSourceMaps: true, env: {} }).productionBrowserSourceMaps).toBe(true);
+    expect(withNext({}, { artifactSetId: 'w', env: { ARGUS_URL: 'https://a.example.com', ARGUS_UPLOAD_KEY: 'k' } }).productionBrowserSourceMaps).toBe(true);
     expect(config.webpack).toBeUndefined(); // no bundler hook unless asked for
   });
 
@@ -94,6 +96,6 @@ describe('Next withArgus', () => {
     const sync = withNext((phase: string) => ({ env: { PHASE: phase } }), { artifactSetId: 'w', env: {} });
     expect(sync('phase-production-build', {})).toMatchObject({ env: { PHASE: 'phase-production-build', NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID: 'w' } });
     const asyncFn = withNext(async () => ({ env: {} }), { artifactSetId: 'w', env: {} });
-    expect(await asyncFn('x', {})).toMatchObject({ env: { NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID: 'w' }, productionBrowserSourceMaps: true });
+    expect(await asyncFn('x', {})).toMatchObject({ env: { NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID: 'w' } });
   });
 });

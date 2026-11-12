@@ -131,8 +131,8 @@ uploaded and nothing is printed.
   (default: true when `withArgus` turned the maps on, false when your config did) removes them
   when the upload step is over — also after a failed upload that only warned, since that build
   goes on to be deployed. With `onUploadError: 'fail'` they are left for a retry. **A build
-  without upload credentials still emits them** (so a later `argus-build upload next
-  --delete-maps` finds them); pass `browserSourceMaps: false` if such builds are deployed.
+  without upload credentials emits no browser maps**; when you upload in a separate step, pass
+  `browserSourceMaps: true` and run `argus-build upload next --delete-maps` before deploying.
 * **Server maps** — `serverSourceMaps` sets `devtool: 'source-map'` for the production server
   compilation (your `webpack` hook is chained). Default: on when the build uploads, off
   otherwise. Turbopack writes server maps on its own. If you run Node with
