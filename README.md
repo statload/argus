@@ -193,6 +193,8 @@ new Worker('mail', wrapProcessor(processor, { monitor: true }), opts);
 The first check-in creates the monitor. The worker marks it `missed` (no check-in within schedule + `grace_seconds`),
 `timed_out` (running longer than `max_runtime_seconds`) or `failed`, opens ONE issue for the incident and resolves it
 on recovery. Alert rules apply as for any issue; `"trigger": "monitor"` fires on every incident of a scheduled job.
+With `"notify_recovery": true` (off by default) such a rule also sends ONE "recovered" message when the job checks in
+ok again — on every channel, only for an incident the rule announced; webhook payloads carry `"recovered": true`.
 `GET /api/v1/projects/{project}/monitors` lists state, last check-in and next expected run; `POST` declares or tunes
 one, `DELETE …/monitors/{slug}` removes it. Details: `docs/adr/0006-scheduled-job-monitors.md`, wire-v1 §11.
 

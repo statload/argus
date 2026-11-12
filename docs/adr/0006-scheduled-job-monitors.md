@@ -51,5 +51,9 @@ Upgrade procedure: bump the pin, run the domain tests (DST cases), `scripts/thir
   server cannot parse rejects the check-in (`invalid_schema`), it is not silently reinterpreted.
 - Alert rule cooldown applies: a second incident of the same monitor inside the rule's cooldown window is not
   re-announced on a `monitor` rule (it is on a `regression` rule, the first time).
-- Recovery is not announced; it only resolves the issue. No dashboard page yet (API and issue list only).
+- Recovery resolves the issue and is announced only to `monitor` rules that opted in (`notify_recovery`, migration
+  `0008`): one `alert_deliveries` row with trigger `monitor_recovery` per rule, keyed on the rule's last incident
+  delivery — so an incident the rule did not announce (cooldown, rule created later) gets no "recovered" either, and
+  a replay cannot send two. A schedule change or a delete also resolves the issue but is not a recovery.
+- No dashboard page yet (API and issue list only).
 - Re-arming iterates tenants (the table is FORCE-RLS'd): fine for self-hosted tenant counts, to revisit for hosted.

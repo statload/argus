@@ -86,6 +86,8 @@ enum Attempt {
 /// What every channel shows about an alert.
 pub(crate) struct Summary {
     label: &'static str,
+    /// A monitor's incident ended (`recovered: true` in the payload).
+    recovered: bool,
     project: String,
     short_id: i64,
     title: String,
@@ -111,15 +113,19 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
     let project = text(&p["project"]["slug"]).unwrap_or_default();
     let short_id = p["issue"]["short_id"].as_i64().unwrap_or(0);
+    let recovered = p["recovered"].as_bool().unwrap_or(false);
     // Project slugs are `[a-z0-9-]`, so the path needs no escaping.
     let url =
         public_url.map(|b| b.trim_end_matches('/')).filter(|b| !b.is_empty() && !project.is_empty()).map(|b| format!("{b}/p/{project}/issues/{short_id}"));
     Summary {
         label: match p["trigger"].as_str() {
             Some("regression") => "Regression",
+            // The title still names the incident that ended; the label says it is over.
+            Some("monitor") if recovered => "Monitor recovered",
             Some("monitor") => "Monitor alert",
             _ => "New issue",
         },
+        recovered,
         project,
         short_id,
         title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
@@ -144,6 +150,9 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
         None => format!("*#{} {title}*", s.short_id),
     };
     let mut facts = vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })];
+    if s.recovered {
+        facts.insert(0, "checked in ok, incident resolved".into());
+    }
     // A backtick inside the value would end the code span early.
     if let Some(r) = &s.release {
         facts.push(format!("release `{}`", slack_escape(&r.replace('`', "'"))));
@@ -163,7 +172,11 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
 /// Plain-text mail: `(subject, body)`.
 pub(crate) fn email_message(s: &Summary) -> (String, String) {
     let subject: String = format!("[Argus] {} in {}: #{} {}", s.label, s.project, s.short_id, s.title).chars().take(200).collect();
-    let mut body = format!("{} in project {}\n\n#{} {}\n\nLevel:   {}\nEvents:  {}\n", s.label, s.project, s.short_id, s.title, s.level, s.count);
+    let mut body = format!("{} in project {}\n\n#{} {}\n\n", s.label, s.project, s.short_id, s.title);
+    if s.recovered {
+        body.push_str("The job checked in ok again; the incident above is resolved.\n\n");
+    }
+    body.push_str(&format!("Level:   {}\nEvents:  {}\n", s.level, s.count));
     if let Some(r) = &s.release {
         body.push_str(&format!("Release: {r}\n"));
     }
@@ -340,6 +353,30 @@ mod tests {
         let m = slack_message(&summarize(&p, None));
         assert_eq!(m["blocks"][0]["text"]["text"], "Regression in *shop*\n*#12 boom*");
         assert_eq!(m["blocks"][1]["elements"][0]["text"], "level `fatal`  ·  1 event");
+    }
+
+    #[test]
+    fn a_monitor_recovery_reads_as_recovered_in_slack_and_mail() {
+        let mut p = payload("Monitor nightly-report: missed check-in");
+        p["trigger"] = "monitor".into();
+        let alert = slack_message(&summarize(&p, None));
+        assert_eq!(alert["text"], "Monitor alert in shop: #12 Monitor nightly-report: missed check-in");
+        assert!(!alert["blocks"][1]["elements"][0]["text"].as_str().unwrap().contains("resolved"));
+
+        p["recovered"] = true.into();
+        let s = summarize(&p, Some("https://argus.example.com"));
+        let m = slack_message(&s);
+        assert_eq!(m["text"], "Monitor recovered in shop: #12 Monitor nightly-report: missed check-in");
+        assert!(m["blocks"][0]["text"]["text"].as_str().unwrap().starts_with("Monitor recovered in *shop*\n"));
+        assert!(m["blocks"][1]["elements"][0]["text"].as_str().unwrap().starts_with("checked in ok, incident resolved  ·  level `fatal`"));
+        let (subject, body) = email_message(&s);
+        assert_eq!(subject, "[Argus] Monitor recovered in shop: #12 Monitor nightly-report: missed check-in");
+        assert!(body.starts_with("Monitor recovered in project shop\n"), "{body}");
+        assert!(body.lines().any(|l| l == "The job checked in ok again; the incident above is resolved."), "{body}");
+
+        // The flag means nothing on other triggers.
+        p["trigger"] = "regression".into();
+        assert_eq!(slack_message(&summarize(&p, None))["text"], "Regression in shop: #12 Monitor nightly-report: missed check-in");
     }
 
     #[test]

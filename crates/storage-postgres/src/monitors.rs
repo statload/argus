@@ -363,7 +363,15 @@ async fn act(tx: &mut Tx, tenant_id: Uuid, m: &mut MonitorRow, transition: Trans
         Transition::None | Transition::Stale => Ok(()),
         Transition::Incident(kind) => raise(tx, tenant_id, m, kind, true, now).await,
         Transition::StillBad(kind) => raise(tx, tenant_id, m, kind, false, now).await,
-        Transition::Recovered => resolve_issue(tx, m, now).await,
+        Transition::Recovered => {
+            resolve_issue(tx, m, now).await?;
+            // Only a real recovery is announced: a restart or a delete also resolves the issue,
+            // but says nothing about the job's health.
+            if let Some(issue_id) = m.issue_id {
+                alerts::fan_out_recovery(tx, tenant_id, m.project_id, issue_id, m.environment.as_deref()).await?;
+            }
+            Ok(())
+        }
     }
 }
 

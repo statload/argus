@@ -20,6 +20,8 @@ pub struct NewRule<'a> {
     pub signing_secret: Option<&'a str>,
     /// Recipients of the `email` channel.
     pub email_to: Option<&'a [String]>,
+    /// `monitor` rules only: also announce the recovery of an incident the rule announced.
+    pub notify_recovery: bool,
     pub created_by: &'a str,
 }
 
@@ -27,8 +29,8 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO alert_rules (id, tenant_id, project_id, name, trigger, environment, min_level, cooldown_secs, webhook_url, signing_secret, created_by,
-                                  channel, email_to)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+                                  channel, email_to, notify_recovery)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -43,6 +45,7 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     .bind(r.created_by)
     .bind(r.channel)
     .bind(r.email_to)
+    .bind(r.notify_recovery)
     .execute(&mut **tx)
     .await?;
     Ok(id)
@@ -56,7 +59,7 @@ pub async fn list_rules(tx: &mut Tx, project_id: Uuid) -> Result<Vec<Value>> {
         SELECT jsonb_build_object(
           'id', r.id, 'name', r.name, 'trigger', r.trigger, 'environment', r.environment, 'min_level', r.min_level,
           'cooldown_secs', r.cooldown_secs, 'enabled', r.enabled, 'created_by', r.created_by, 'created_at', r.created_at,
-          'channel', r.channel,
+          'channel', r.channel, 'notify_recovery', r.notify_recovery,
           'webhook_host', substring(r.webhook_url from '^[a-z]+://([^/:?#]+)'),
           'email_to', (SELECT jsonb_agg(regexp_replace(a, '^(.)[^@]*', '\1***')) FROM unnest(r.email_to) AS a),
           'deliveries', (SELECT COALESCE(jsonb_object_agg(s.state, s.n), '{}'::jsonb)
@@ -88,6 +91,16 @@ pub async fn list_deliveries(tx: &mut Tx, project_id: Uuid, rule_id: Uuid) -> Re
     Ok(rows.iter().map(|r| r.get(0)).collect())
 }
 
+/// `alert_deliveries.trigger` of a monitor's "recovered" message. Its payload keeps
+/// `trigger: "monitor"` (the rule's trigger) and adds `recovered: true`.
+pub const TRIGGER_MONITOR_RECOVERY: &str = "monitor_recovery";
+
+/// The issue as every payload shows it: a summary, never stacks, attributes or subject ids.
+const ISSUE_SUMMARY: &str = "jsonb_build_object('id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'level', i.level,
+                                             'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
+                                             'first_release', i.first_release, 'last_release', i.last_release,
+                                             'occurrence_count', i.occurrence_count)";
+
 /// Creates one delivery per matching rule and queues it. The dedup key includes the rule's
 /// cooldown window, so an error storm yields one message per rule/issue/window, not one per
 /// event. Returns how many deliveries were queued.
@@ -108,7 +121,7 @@ pub async fn fan_out_with(
     environment: Option<&str>,
     detail: Option<&Value>,
 ) -> Result<usize> {
-    let rows = sqlx::query(
+    let sql = format!(
         r#"
         INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
         SELECT gen_random_uuid(), $1, $2, r.id, i.id, $4,
@@ -116,14 +129,11 @@ pub async fn fan_out_with(
                jsonb_build_object(
                  'type', 'argus.alert', 'version', 1, 'trigger', $4::text, 'rule', jsonb_build_object('id', r.id, 'name', r.name),
                  'project', jsonb_build_object('id', p.id, 'slug', p.slug),
-                 'issue', jsonb_build_object('id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'level', i.level,
-                                             'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
-                                             'first_release', i.first_release, 'last_release', i.last_release,
-                                             'occurrence_count', i.occurrence_count),
+                 'issue', {ISSUE_SUMMARY},
                  'environment', $5::text,
                  'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' ELSE 'New issue' END
                          || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
-               || COALESCE($6::jsonb, '{}'::jsonb)
+               || COALESCE($6::jsonb, '{{}}'::jsonb)
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
@@ -133,17 +143,56 @@ pub async fn fan_out_with(
               >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
         ON CONFLICT (project_id, dedup_key) DO NOTHING
         RETURNING id
-        "#,
-    )
-    .bind(tenant_id)
-    .bind(project_id)
-    .bind(issue_id)
-    .bind(trigger)
-    .bind(environment)
-    .bind(detail)
-    .fetch_all(&mut **tx)
-    .await?;
-    for row in &rows {
+        "#
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(issue_id)
+        .bind(trigger)
+        .bind(environment)
+        .bind(detail)
+        .fetch_all(&mut **tx)
+        .await?;
+    enqueue_deliveries(tx, tenant_id, project_id, &rows).await
+}
+
+/// Queues one "recovered" delivery per `monitor` rule that opted in (`notify_recovery`) AND
+/// announced the incident now ending. The rule's latest incident delivery is the dedup key, so
+/// there is exactly one recovery per announced incident: an incident the rule stayed silent
+/// about (cooldown, filters, rule created later) gets no orphan "recovered", and a replayed
+/// transition cannot announce twice.
+///
+/// Call after the issue was resolved, so the payload shows its final state.
+pub async fn fan_out_recovery(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: Uuid, environment: Option<&str>) -> Result<usize> {
+    let sql = format!(
+        r#"
+        INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
+        SELECT gen_random_uuid(), $1, $2, r.id, i.id, '{TRIGGER_MONITOR_RECOVERY}', r.id::text || ':recovered:' || incident.id::text,
+               jsonb_build_object(
+                 'type', 'argus.alert', 'version', 1, 'trigger', 'monitor', 'recovered', true,
+                 'rule', jsonb_build_object('id', r.id, 'name', r.name),
+                 'project', jsonb_build_object('id', p.id, 'slug', p.slug),
+                 'issue', {ISSUE_SUMMARY},
+                 'environment', $4::text,
+                 'text', 'Monitor recovered in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
+        FROM alert_rules r
+        JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
+        JOIN projects p ON p.id = r.project_id
+        JOIN LATERAL (SELECT d.id FROM alert_deliveries d
+                      WHERE d.rule_id = r.id AND d.issue_id = i.id AND d.trigger = 'monitor'
+                      ORDER BY d.created_at DESC, d.id DESC LIMIT 1) incident ON true
+        WHERE r.project_id = $2 AND r.enabled AND r.trigger = 'monitor' AND r.notify_recovery
+        ON CONFLICT (project_id, dedup_key) DO NOTHING
+        RETURNING id
+        "#
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(tenant_id).bind(project_id).bind(issue_id).bind(environment).fetch_all(&mut **tx).await?;
+    enqueue_deliveries(tx, tenant_id, project_id, &rows).await
+}
+
+async fn enqueue_deliveries(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, rows: &[sqlx::postgres::PgRow]) -> Result<usize> {
+    for row in rows {
         let id: Uuid = row.get(0);
         jobs::enqueue(tx, tenant_id, Some(project_id), jobs::KIND_DELIVER_ALERT, serde_json::json!({ "delivery_id": id }), None).await?;
     }

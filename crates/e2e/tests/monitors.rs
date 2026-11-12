@@ -43,6 +43,14 @@ async fn rule(h: &Harness, name: &str, trigger: &str, url: &str) {
     assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
 }
 
+/// A cooldown window this long cannot roll over while a test runs.
+const WEEK: i32 = 604_800;
+
+async fn create_rule(h: &Harness, body: Value) -> (u16, Value) {
+    let res = h.http.post(h.url("/api/v1/projects/app/alert-rules")).bearer_auth(&h.a.admin_key).json(&body).send().await.unwrap();
+    (res.status().as_u16(), res.json().await.unwrap_or(Value::Null))
+}
+
 async fn monitor(h: &Harness, slug: &str) -> Value {
     h.get("/monitors").await["data"].as_array().unwrap().iter().find(|m| m["slug"] == slug).cloned().unwrap_or(Value::Null)
 }
@@ -144,6 +152,126 @@ async fn check_ins_create_the_monitor_and_a_missed_run_alerts_once_then_recovers
     assert!(got[0].1.contains("\"trigger\":\"regression\""));
     assert_eq!(h.count("SELECT count(*) FROM issues").await, 1);
     assert_eq!(h.count("SELECT count(*) FROM jobs WHERE kind = 'evaluate_monitors'").await, 1);
+}
+
+#[tokio::test]
+async fn a_recovery_is_announced_once_per_announced_incident_on_every_channel_and_only_when_opted_in() {
+    let (smtp_port, mails) = argus_e2e::smtp_sink().await;
+    let smtp =
+        argus_worker::email::SmtpConfig::from_parts(Some("127.0.0.1"), Some(smtp_port), None, None, Some("Argus <alerts@example.com>"), Some("none")).unwrap();
+    let h = Harness::start_custom(
+        argus_server::ServerConfig { email_enabled: true, ..Default::default() },
+        WorkerConfig { public_url: Some("https://argus.example.com".into()), smtp, ..Default::default() },
+    )
+    .await;
+    let (hook_url, hook_seen) = webhook_receiver(200).await;
+    let (slack_url, slack_seen) = webhook_receiver(200).await;
+    let (silent_url, silent_seen) = webhook_receiver(200).await;
+    let create = |body: Value| create_rule(&h, body);
+    // Only a monitor recovers: the flag is refused elsewhere instead of being silently inert.
+    let (status, body) = create(json!({"name": "x", "trigger": "new_issue", "webhook_url": hook_url, "notify_recovery": true})).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (400, Some("invalid_rule")), "{body}");
+    let (_, hook) = create(json!({"name": "hook", "trigger": "monitor", "webhook_url": hook_url, "cooldown_secs": WEEK, "notify_recovery": true})).await;
+    let hook_id = hook["data"]["id"].as_str().unwrap().to_string();
+    create(json!({"name": "slack", "trigger": "monitor", "channel": "slack", "webhook_url": slack_url, "cooldown_secs": WEEK, "notify_recovery": true})).await;
+    create(json!({"name": "mail", "trigger": "monitor", "channel": "email", "email_to": ["ops@example.com"], "cooldown_secs": WEEK, "notify_recovery": true}))
+        .await;
+    // The default: a rule that did not opt in hears about incidents only.
+    create(json!({"name": "silent", "trigger": "monitor", "webhook_url": silent_url, "cooldown_secs": WEEK})).await;
+    let flags: Vec<bool> = h.get("/alert-rules").await["data"].as_array().unwrap().iter().map(|r| r["notify_recovery"].as_bool().unwrap()).collect();
+    assert_eq!(flags, [true, true, true, false]);
+
+    let schedule = json!({"every_seconds": 3600});
+    h.ingest(vec![check_in("sync", "ok", "run-1", schedule.clone())], json!({})).await;
+    h.drain().await;
+    // A healthy check-in of a healthy monitor is not a recovery.
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries").await, 0);
+
+    h.ingest(vec![check_in("sync", "error", "run-2", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!((hook_seen.lock().await.len(), slack_seen.lock().await.len(), mails.lock().await.len(), silent_seen.lock().await.len()), (1, 1, 1, 1));
+    // Still failing: nothing new, and certainly no recovery.
+    h.ingest(vec![check_in("sync", "error", "run-3", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitor_recovery'").await, 0);
+
+    h.ingest(vec![check_in("sync", "ok", "run-4", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!(monitor(&h, "sync").await["state"], "ok");
+
+    // Webhook: same signed envelope, same trigger, plus `recovered: true`; the issue is resolved.
+    let got = hook_seen.lock().await.clone();
+    assert_eq!(got.len(), 2, "one alert, one recovery");
+    assert!(got[1].0.to_ascii_lowercase().contains("x-argus-signature: sha256="));
+    let alert: Value = serde_json::from_str(&got[0].1).unwrap();
+    let recovery: Value = serde_json::from_str(&got[1].1).unwrap();
+    assert!(alert.get("recovered").is_none(), "incident payloads are unchanged");
+    assert_eq!(
+        (recovery["trigger"].as_str(), recovery["recovered"].as_bool(), recovery["issue"]["state"].as_str(), recovery["environment"].as_str()),
+        (Some("monitor"), Some(true), Some("resolved"), Some("production"))
+    );
+    assert_eq!(recovery["text"], "Monitor recovered in app #1: Monitor sync: run failed");
+    assert_eq!(recovery["issue"]["id"], alert["issue"]["id"]);
+    // Slack and e-mail say it in words.
+    let slack = slack_seen.lock().await.clone();
+    assert_eq!(slack.len(), 2);
+    let msg: Value = serde_json::from_str(&slack[1].1).unwrap();
+    assert_eq!(msg["text"], "Monitor recovered in app: #1 Monitor sync: run failed");
+    assert!(msg["blocks"][1]["elements"][0]["text"].as_str().unwrap().starts_with("checked in ok, incident resolved"), "{msg}");
+    let sent = mails.lock().await.clone();
+    assert_eq!(sent.len(), 2);
+    for expected in ["Subject: [Argus] Monitor recovered in app: #1 Monitor sync: run failed", "The job checked in ok again; the incident above is resolved."] {
+        assert!(sent[1].data.lines().any(|l| l == expected), "missing {expected:?} in\n{}", sent[1].data);
+    }
+    assert_eq!(silent_seen.lock().await.len(), 1, "not opted in: no recovery message");
+
+    // Delivery records: the recovery is its own row, distinguishable by trigger.
+    let (_, d) = h.get_as(&h.a.read_key, &format!("/api/v1/projects/app/alert-rules/{hook_id}/deliveries")).await;
+    let rows: Vec<(&str, &str, i64)> =
+        d["data"].as_array().unwrap().iter().map(|r| (r["trigger"].as_str().unwrap(), r["state"].as_str().unwrap(), r["attempts"].as_i64().unwrap())).collect();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.contains(&("monitor", "sent", 1)) && rows.contains(&("monitor_recovery", "sent", 1)), "{rows:?}");
+
+    // Healthy runs afterwards announce nothing.
+    h.ingest(vec![check_in("sync", "ok", "run-5", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitor_recovery'").await, 3);
+
+    // A second incident inside the rule's cooldown is not announced (ADR 0006), so its recovery
+    // is not either: a "recovered" always answers an alert the receiver actually got.
+    h.ingest(vec![check_in("sync", "error", "run-6", schedule.clone())], json!({})).await;
+    h.drain().await;
+    h.ingest(vec![check_in("sync", "ok", "run-6b", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!(monitor(&h, "sync").await["state"], "ok");
+    assert_eq!((hook_seen.lock().await.len(), slack_seen.lock().await.len(), mails.lock().await.len()), (2, 2, 2));
+
+    // Outside the cooldown the next incident is announced again, and so is its recovery — once,
+    // even though both evaluators and check-ins could replay the transition.
+    assert_eq!(exec(&h, "UPDATE alert_deliveries SET dedup_key = dedup_key || ':old' WHERE trigger = 'monitor'").await, 4);
+    exec(&h, "UPDATE monitors SET next_expected_at = now() - interval '2 hours'").await;
+    evaluate_now(&h).await;
+    assert_eq!(monitor(&h, "sync").await["state"], "missed");
+    assert_eq!(hook_seen.lock().await.len(), 3);
+    h.ingest(vec![check_in("sync", "ok", "run-7", schedule.clone())], json!({})).await;
+    h.drain().await;
+    let got = hook_seen.lock().await.clone();
+    assert_eq!(got.len(), 4);
+    assert_eq!(serde_json::from_str::<Value>(&got[3].1).unwrap()["text"], "Monitor recovered in app #1: Monitor sync: missed check-in");
+    assert_eq!((slack_seen.lock().await.len(), mails.lock().await.len(), silent_seen.lock().await.len()), (4, 4, 2));
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitor_recovery' AND state = 'sent'").await, 6);
+
+    // Deleting a failing monitor resolves its issue but is not a recovery.
+    h.ingest(vec![check_in("gone", "ok", "g-1", schedule.clone())], json!({})).await;
+    h.drain().await;
+    h.ingest(vec![check_in("gone", "error", "g-2", schedule.clone())], json!({})).await;
+    h.drain().await;
+    assert_eq!(hook_seen.lock().await.len(), 5);
+    let res = h.http.delete(h.url("/api/v1/projects/app/monitors/gone")).bearer_auth(&h.a.admin_key).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    h.drain().await;
+    assert_eq!(hook_seen.lock().await.len(), 5);
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitor_recovery'").await, 6);
 }
 
 #[tokio::test]

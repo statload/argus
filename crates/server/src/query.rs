@@ -988,6 +988,8 @@ struct NewAlertRule {
     environment: Option<String>,
     min_level: Option<String>,
     cooldown_secs: Option<i32>,
+    /// `monitor` rules: also send one "recovered" message when an announced incident ends.
+    notify_recovery: Option<bool>,
 }
 
 const MAX_EMAIL_RECIPIENTS: usize = 10;
@@ -1090,6 +1092,10 @@ async fn create_alert_rule(
     if !(60..=604_800).contains(&cooldown) {
         return Err(bad("cooldown_secs must be between 60 and 604800"));
     }
+    let notify_recovery = body.notify_recovery.unwrap_or(false);
+    if notify_recovery && body.trigger != "monitor" {
+        return Err(bad("notify_recovery is only valid with trigger=monitor"));
+    }
     let target = alert_target(
         body.channel.as_deref(),
         body.webhook_url.as_deref(),
@@ -1121,6 +1127,7 @@ async fn create_alert_rule(
             webhook_url: url,
             signing_secret: secret.as_deref(),
             email_to: recipients,
+            notify_recovery,
             created_by: &access.actor,
         },
     )
