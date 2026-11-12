@@ -29,6 +29,7 @@ import {
 import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, type UpdatesInfoLike } from './identity';
 import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
+import { MmkvSpool, type MmkvLike } from './mmkv-spool';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
 import { installMobileVitals, type MobileVitalsOptions } from './vitals';
@@ -56,6 +57,12 @@ export interface ReactNativeOptions extends ArgusOptions {
    * or the `expo-sqlite` module itself. When omitted, `expo-sqlite` is loaded if installed.
    */
   sqlite?: SqliteSource | Promise<SqliteSource>;
+  /**
+   * Keep the queue in this `react-native-mmkv` instance instead of SQLite (use a dedicated one:
+   * `new MMKV({ id: 'argus-spool' })`). Wins over `sqlite`; `expo-sqlite` is then never opened.
+   * See the README, "Choosing a queue".
+   */
+  mmkv?: MmkvLike | Promise<MmkvLike>;
   /** File name used when the SDK opens the database itself. Default `argus-spool.db`. */
   databaseName?: string;
   /** Cap for the spooled event payload bytes. Default 10 MiB. */
@@ -172,6 +179,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
     const {
       persist: _persist,
       sqlite: _sqlite,
+      mmkv: _mmkv,
       databaseName: _databaseName,
       maxSpoolBytes: _maxSpoolBytes,
       native: _native,
@@ -202,7 +210,8 @@ export function init(options: ReactNativeOptions): ArgusClient {
     let spool: Spool;
     if (options.spool) spool = options.spool;
     else if (durableWanted) {
-      spool = new FallbackSpool(SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME)), {
+      const durable = options.mmkv ? MmkvSpool.open(options.mmkv) : SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME));
+      spool = new FallbackSpool(durable, {
         onDegrade: () => {
           storageError = true;
           getCurrentClient()?.setCapability('durable_spool', false);
@@ -452,6 +461,8 @@ export async function getHealth(): Promise<HealthSnapshot | undefined> {
 }
 
 export { SqliteSpool, expoSqliteDriver } from './sqlite-spool';
+export { MmkvSpool, isMmkvLike, DEFAULT_MMKV_PREFIX } from './mmkv-spool';
+export type { MmkvLike, MmkvSpoolOptions } from './mmkv-spool';
 export type { SqlDriver, SqlRow, SqlValue, ExpoSqliteDatabaseLike, ExpoSqliteModuleLike, SqliteSpoolOptions } from './sqlite-spool';
 export { installGlobalErrorHandler, installRejectionTracker } from './errors';
 export type {
@@ -495,5 +506,5 @@ export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunc
 export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
 export type { ArgusErrorBoundaryProps } from './error-boundary';
-export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit } from '@getargus/core';
+export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit, FallbackSpool, MemorySpool } from '@getargus/core';
 export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@getargus/core';

@@ -23,7 +23,8 @@ init({
 ```
 
 Optional runtime packages, loaded only if installed (each can also be injected through options):
-`@getargus/expo` (native crashes), `expo-sqlite` (durable queue), `react-native` (`AppState`,
+`@getargus/expo` (native crashes), `expo-sqlite` (durable queue; or pass your MMKV instance, see
+[Choosing a queue](#choosing-a-queue)), `react-native` (`AppState`,
 `Platform`). `react` is needed for `ArgusErrorBoundary`. They are not declared as peer
 dependencies yet — add them to the app.
 
@@ -44,11 +45,11 @@ dependencies yet — add them to the app.
 | `markNavigationStart()` / `markFirstScreenReady()` | mobile vitals marks for apps without a React Navigation container ref / without route tracking |
 | `close()` | removes every hook; queued events stay queued |
 
-Building blocks are exported too: `SqliteSpool`, `expoSqliteDriver`, `installGlobalErrorHandler`,
+Building blocks are exported too: `SqliteSpool`, `expoSqliteDriver`, `MmkvSpool`, `installGlobalErrorHandler`,
 `installRejectionTracker`, `installNetworkCollector`, `markOwnRequests`, `AppStateTracker`, `installMobileVitals`, `rateMobileVital`, `MOBILE_VITAL_THRESHOLDS`,
 `NativeBridge`, `AckObservingSpool`, `toCrashEvent`, `resolveArtifactSetId`, `resolveAppInfo`.
 
-Options (besides every core option): `persist`, `sqlite`, `databaseName`, `maxSpoolBytes`,
+Options (besides every core option): `persist`, `sqlite`, `mmkv`, `databaseName`, `maxSpoolBytes`,
 `native`, `nativeContextDebounceMs`, `updates`, `collect.{errors, unhandledRejections, network,
 lifecycle, nativeCrashes}`, `networkHosts`, `ignoreUrls`, `requestIdHeader`,
 `fatalPersistTimeoutMs`, `mobileVitals`, `runtime.{errorUtils, hermesInternal, rejectionTracking, appState,
@@ -56,8 +57,9 @@ networkHost}`.
 
 ## Behaviour
 
-**Queue.** SQLite through a two-method driver (`exec`, `query`); pass an opened expo-sqlite
-database (use a dedicated one) or let the SDK open `argus-spool.db`. One transaction per put / ack
+**Queue.** SQLite by default (or MMKV, see [Choosing a queue](#choosing-a-queue)), through a
+two-method driver (`exec`, `query`); pass an opened expo-sqlite database (use a dedicated one) or
+let the SDK open `argus-spool.db`. One transaction per put / ack
 / delete / prune, WAL, `synchronous = NORMAL`. Cap 10 MiB of event payload (`maxSpoolBytes`; the
 database file itself is somewhat larger), TTL and drop priority from core. Any SQLite failure
 degrades to memory and shows up as `storage: memory_fallback`, `capabilities.durable_spool: false`.
@@ -148,6 +150,43 @@ is running (`updates.isEmbeddedLaunch === false`) the native build's id is never
 update without its own id sends none and health shows `artifact_set_source: "missing_ota"`. The
 JS id is also written to the native context so native crashes during an update point at the
 update's set.
+
+## Choosing a queue
+
+Events wait in a queue until the server confirms them. Where that queue lives decides what
+survives the app being closed or killed while offline.
+
+| | `expo-sqlite` (default) | `mmkv` | neither |
+|---|---|---|---|
+| Set-up | install `expo-sqlite`; nothing to pass | `init({ dsn, mmkv: new MMKV({ id: 'argus-spool' }) })` | — |
+| Health | `storage: "sqlite"` | `storage: "mmkv"` | `storage: "memory_fallback"`, `durable_spool: false` |
+| Survives app restart / process kill | yes | yes | no |
+| Order, repeated event id keeps its place | yes | yes | yes |
+| Size cap (`maxSpoolBytes`, 10 MiB), TTL, drop priority | yes | yes | yes |
+| A batch of several events is written | atomically (one transaction) | one entry at a time: a kill in between keeps the ones already written | — |
+| Survives power loss | not claimed (WAL, `synchronous = NORMAL`) | not claimed, and weaker: react-native-mmkv has no fsync | no |
+| On failure (disk full, corrupt store) | falls back to memory, health says so | same | — |
+
+Use **MMKV** when the app already ships `react-native-mmkv` and adding `expo-sqlite` is not worth
+another native dependency; use **SQLite** otherwise. `mmkv` wins when both are given, and
+`expo-sqlite` is then never opened. `react-native-mmkv` is not a dependency of this package: the
+instance is typed structurally (`set`, `getString`, `getAllKeys`, and `delete` up to version 3 or
+`remove` from version 4).
+
+How the MMKV queue stores things: one entry per event, with everything the queue needs — sequence,
+priority, size, expiry, kind, event id — in the **key**, and the event JSON as the value. Opening
+the queue is therefore a single `getAllKeys()`; sizes, TTL pruning and eviction never read an
+event. Give it its own instance: the file then holds nothing else. A shared instance works too
+(entries are under the prefix `argus.spool.v1/`, everything else is left alone), but its
+`getAllKeys()` then lists the app's keys as well. For another prefix, build it yourself:
+`init({ spool: new FallbackSpool(MmkvSpool.open(storage, { prefix: 'obs/' })) })`.
+
+Limits of the MMKV queue: one writer (a second JS runtime on the same instance and prefix does
+not see the first one's entries until it is reopened); MMKV's file is an append log that it
+compacts on its own schedule, so the file can be larger than the queued events; an encrypted
+instance works unchanged. It is unit-tested against a fake MMKV (order, restart, overwrite, cap,
+TTL, torn writes, corrupt entries) and has **not** been run against the real `react-native-mmkv`
+on a device.
 
 ## Mobile vitals
 
