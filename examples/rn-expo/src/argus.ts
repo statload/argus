@@ -19,6 +19,12 @@ export const argus = init({
   updates: Updates,
   // Origins that receive `traceparent` and whose host + normalised route are recorded.
   tracePropagationTargets: process.env.EXPO_PUBLIC_API_ORIGIN ? [process.env.EXPO_PUBLIC_API_ORIGIN] : [],
+  // Native crash reports drained on the next launch come through here too (kind "crash"), which
+  // is where app-specific scrubbing of a native message belongs. The example only leaves a mark.
+  beforeSend: (event) => {
+    if (event.kind === 'crash') event.attributes = { ...event.attributes, example_before_send: true };
+    return event;
+  },
 });
 
 if (!argus.enabled) console.warn('Argus is disabled: set EXPO_PUBLIC_ARGUS_DSN before bundling.');

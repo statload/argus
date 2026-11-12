@@ -19,7 +19,7 @@ Expo Go does not work: native crash capture needs a development or release build
 | File | Purpose |
 |---|---|
 | `index.ts` | imports `src/argus.ts` **before** the app, so the error hooks exist first |
-| `src/argus.ts` | `init({ dsn, release, app, updates })` |
+| `src/argus.ts` | `init({ dsn, release, app, updates, beforeSend })` |
 | `metro.config.js` | `withArgus(getDefaultConfig(__dirname))` — compiles the artifact set id into the bundle |
 | `app.json` | `@getargus/expo` config plugin (native build identity), `expo-sqlite`, `expo-updates`, R8 enabled for Android release |
 | `App.tsx` | one button per row of the crash matrix; a second screen and the performance buttons |
@@ -190,7 +190,17 @@ Exclusion seen for real on Android: pressing HOME in the same `adb shell` comman
 159 ms (`activity_recreated: true`) when the app was opened. Earlier, with the emulator's keyguard up, a start was
 reported as `excluded: "backgrounded"`.
 
-Not exercised on a device or simulator (unit tests only): iOS pre-warming (`ActivePrewarm`), an iOS background
+On the Android emulator the first Home view regularly carries a real, unprovoked hang of 300–500 ms right after
+the first screen (start-up work on the main thread); the iOS simulator shows none.
+
+Same builds, `native` scenario followed by an `idle` launch with a background / foreground cycle: the crash arrived
+on the next launch (`kscrash_json` on iOS; `argus_android_uncaught` plus its `android_exit_info` companion on
+Android), each carrying the mark `src/argus.ts` sets in `beforeSend`, and `app.background` / `app.foreground` were
+recorded. `init` is given neither `native`, `sqlite` nor an AppState: the bridge, the SQLite queue
+(`Documents/SQLite/argus-spool.db` on the simulator) and AppState all come from Metro resolving the SDK's optional
+packages — what `scripts/rn-metro-bundle-check.sh` asserts on the bundle.
+
+Not exercised on a device or simulator (unit tests only): the MMKV queue, iOS pre-warming (`ActivePrewarm`), an iOS background
 launch, a start backgrounded before the first screen on iOS (Safari could not be put in front fast enough through
 `simctl`), a severe (≥ 2 s) hang, rotation, expo-router, and anything on a physical device.
 

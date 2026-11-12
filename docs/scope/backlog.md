@@ -10,6 +10,7 @@ sürüm kapsam dışı; panel görünümleri en sona.
 ## A. Ana plan (P2 / P2.5)
 
 - [ ] A1. SDK 0.4.0 npm: core yayınlandı; node, browser, react-native, expo, build-tools 2FA onayı bekliyor (paketler `pnpm pack` ile hazır; her paket ayrı onay istiyor). Kalıcı çözüm A10
+  - **0.4.0 olarak derlenen `react-native` yayınlanmamalı:** Metro altında isteğe bağlı modüller yüklenmiyor (0.2.0'dan beri; npm'deki 0.3.0 da etkili). Düzeltme main'de; `core` + `react-native` + `expo` birlikte 0.5.0 olarak çıkmalı, diğerleri de aynı sürüme alınır
 - [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
 - [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
 - [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A2'yi (0.4.0) bekliyor
@@ -28,7 +29,7 @@ sürüm kapsam dışı; panel görünümleri en sona.
 - [ ] B1. D3 ajan kök neden hipotezleri (bütçe tavanlı)
 - [ ] B2. E1 mobil için Rust çekirdek
 - [ ] B3. E2 otomatik düzeltme çalıştırıcısı
-- [ ] B4. Mobil performans ölçümü (açılış süresi, ekran geçişi, donma) — web'deki Web Vitals'ın karşılığı
+- [x] B4. Mobil performans ölçümü — web'deki Web Vitals'ın karşılığı. `@getargus/react-native` iki `navigation` olayı yollar:
 
 ## C. Özellik listesi (A ve B bittikten sonra) — `p3-inceleme-ve-ajan-kapsam.md` F1–F12
 
