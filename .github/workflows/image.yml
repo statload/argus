@@ -52,6 +52,25 @@ jobs:
           docker run --rm "$IMAGE" --version
           docker run --rm "$IMAGE" artifacts new-id --prefix smoke
           docker run --rm --entrypoint ls "$IMAGE" /usr/share/argus/dashboard/index.html
+      # The deployment profile itself: named volume owned by the service user, migrations,
+      # server + worker staying up, bootstrap. A crash loop here is a broken release.
+      - name: Smoke test the compose profile
+        working-directory: deploy
+        run: |
+          IMAGE="$(echo "${{ steps.meta.outputs.tags }}" | head -1)"
+          printf '%s\n' "ARGUS_IMAGE=$IMAGE" ARGUS_DOMAIN=localhost ARGUS_OWNER_DB_PASSWORD=ci-owner-pw \
+            ARGUS_APP_DB_PASSWORD=ci-app-pw ARGUS_PROJECT=ci ARGUS_ADMIN_EMAIL=ci@example.com \
+            ARGUS_ADMIN_PASSWORD=ci-admin-password-1 > .env
+          docker compose up -d --no-build postgres migrate server worker
+          for i in $(seq 1 40); do
+            [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3
+          done
+          docker compose ps -a
+          if [ "$(docker compose ps server --format '{{.Health}}')" != healthy ] || [ "$(docker compose ps worker --format '{{.State}}')" != running ]; then
+            docker compose logs --tail 60 migrate server worker; exit 1
+          fi
+          docker compose run --rm -T bootstrap bootstrap --project ci --admin-email ci@example.com --public-url https://localhost --json | tail -1 | python3 -c "import json,sys; d=json.load(sys.stdin); assert d, d; print('bootstrap ok:', sorted(d))"
+          docker compose down -v
       # The image as a file, for deployments that cannot pull from GHCR: download the artifact and
       # push it to the deployment registry with your own credentials (deploy/aws/deploy.sh does this).
       - name: Export the image

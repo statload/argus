@@ -68,6 +68,7 @@ docker compose pull -q postgres caddy server
 docker compose up -d --no-build --remove-orphans
 for i in $(seq 1 60); do [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3; done
 docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
+[ "$(docker compose ps server --format '{{.Health}}')" = healthy ] || { docker compose logs --tail 40 server worker; echo "server did not become healthy"; exit 1; }
 if [ ! -f .bootstrapped ]; then
   OUT="$(docker compose run --rm -T bootstrap bootstrap --project "$PROJECT" --admin-email "$ADMIN_EMAIL" --public-url "https://$DOMAIN" --json | tail -1)"
   aws ssm put-parameter --region "$REGION" --name "/argus/$NAME/bootstrap" --type SecureString --overwrite --value "$OUT" >/dev/null
@@ -83,8 +84,15 @@ PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1],
 echo "== deploy on $ID ($DOMAIN)"
 for i in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
 CMD="$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "$PARAMS" --query Command.CommandId --output text)"
-aws ssm wait command-executed --command-id "$CMD" --instance-id "$ID" 2>/dev/null || true
+# `aws ssm wait` gives up after ~100 s; a first deploy (image pull + migrations) takes longer.
+for i in $(seq 1 180); do
+  STATUS="$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)"
+  case "$STATUS" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
+done
 aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query '[Status,StandardOutputContent,StandardErrorContent]' --output text | tail -25
+[ "$STATUS" = Success ] || { echo "deploy command ended with status $STATUS"; exit 1; }
 echo "== check"
-curl -fsS --max-time 20 "https://$DOMAIN/health" && echo " ← https://$DOMAIN/health"
+# The first request also waits for the TLS certificate to be issued.
+for i in $(seq 1 30); do curl -fsS --max-time 20 "https://$DOMAIN/health" 2>/dev/null && { echo " ← https://$DOMAIN/health"; OK=1; break; }; sleep 4; done
+[ "${OK:-}" = 1 ] || { echo "https://$DOMAIN/health did not become healthy"; exit 1; }
 echo "keys:  aws ssm get-parameter --with-decryption --name /argus/$NAME/bootstrap --query Parameter.Value --output text"

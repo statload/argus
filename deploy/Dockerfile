@@ -22,7 +22,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 --home /var/lib/argus --create-home argus
+ && useradd --system --uid 10001 --home /var/lib/argus --create-home argus \
+ # The data dir must exist and belong to the service user BEFORE it becomes a volume: a named
+ # volume takes its ownership from the image, and a root-owned one makes the server exit.
+ && install -d -o argus -g argus -m 0750 /var/lib/argus/data
 COPY --from=build /usr/local/bin/argus /usr/local/bin/argus
 COPY --from=dashboard /src/apps/dashboard/dist /usr/share/argus/dashboard
 COPY THIRD_PARTY.md /usr/share/doc/argus/THIRD_PARTY.md
