@@ -347,7 +347,11 @@ describe('client', () => {
     expect(client.traceHeaders('https://evil.example/x?u=https://api.example.com', ctx)).toEqual({});
     expect(client.traceHeaders('https://api.example.com.evil.io/x', ctx)).toEqual({});
     expect(client.traceHeaders('/relative', ctx, 'https://api.example.com')).toHaveProperty('traceparent');
-    expect(client.traceHeaders('/relative', ctx, 'https://app.example.com')).toEqual({});
+    // Same-origin is first-party by definition; another origin still needs an allowlist entry.
+    expect(client.traceHeaders('/relative', ctx, 'https://app.example.com')).toHaveProperty('traceparent');
+    expect(client.traceHeaders('https://app.example.com/x', ctx, 'https://app.example.com')).toHaveProperty('traceparent');
+    expect(client.traceHeaders('https://cdn.example.net/x', ctx, 'https://app.example.com')).toEqual({});
+    expect(make().client.traceHeaders('/relative', ctx, 'https://app.example.com')).toHaveProperty('traceparent');
     expect(make().client.traceHeaders('https://api.example.com/x', ctx)).toEqual({});
   });
 });

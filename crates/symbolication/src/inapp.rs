@@ -15,6 +15,9 @@ pub fn js(file: Option<&str>, collector_hint: Option<bool>) -> bool {
         || f.contains("/next/dist/")
         || f.contains("webpack-internal:///(")
         || f.contains("InternalBytecode")
+        // bundler-internal modules: `?2004`, `external commonjs "next/dist/…"`
+        || f.starts_with('?')
+        || f.starts_with("external ")
     {
         return false;
     }

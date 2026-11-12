@@ -231,6 +231,7 @@ dependencies = [
  "argus-domain",
  "base64 0.22.1",
  "proguard",
+ "regex",
  "serde",
  "serde_json",
  "sourcemap",

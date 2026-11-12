@@ -12,7 +12,8 @@ dependencies. Three jobs:
 
 > **Status.** Argument construction, file discovery and the config helpers are unit-tested on
 > fixture trees, and the generated arguments were accepted by the real `argus` binary in
-> `--dry-run`. No real Metro, Next.js, EAS, Xcode or Gradle build has been run through it. See
+> `--dry-run`. The Next.js path (webpack build, browser + server sets) has been run for real end to end by
+> `scripts/p1-real-e2e.sh`. No real Metro, EAS, Xcode or Gradle build has been run through it. See
 > [Verification status](#verification-status).
 
 ## Programmatic API

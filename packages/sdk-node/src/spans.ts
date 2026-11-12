@@ -207,3 +207,73 @@ export function wrapHttpHandler<Req extends IncomingLike, Res extends ServerResp
     return runWithContext(ctx, () => handler(req, res));
   };
 }
+
+interface FetchRequestLike {
+  method?: string;
+  url: string;
+  headers: HeadersLike;
+}
+
+/**
+ * Wraps a fetch-style handler `(request, ...rest) => Response` (Next.js route handlers, tRPC's
+ * fetch adapter, Hono, …): one `server` span per request continuing an incoming `traceparent`,
+ * and a request context for everything inside. Spans started inside (one per tRPC procedure of
+ * an HTTP batch, for example) become children of this request span.
+ */
+export function wrapFetchHandler<Req extends FetchRequestLike, Rest extends unknown[], R>(
+  handler: (req: Req, ...rest: Rest) => R,
+  opts: { route?: string | ((req: Req) => string | undefined) } = {},
+): (req: Req, ...rest: Rest) => R {
+  return (req, ...rest) => {
+    let span: SpanHandle;
+    let ctx: ArgusContext;
+    try {
+      const method = (req.method ?? 'GET').toUpperCase();
+      let path = '/';
+      try {
+        path = new URL(req.url, 'http://localhost').pathname;
+      } catch {
+        /* keep "/" */
+      }
+      const route = (typeof opts.route === 'function' ? opts.route(req) : opts.route) ?? normalizePath(path);
+      span = startSpan(`${method} ${route}`, { kind: 'server', root: true, traceparent: getHeader(req.headers, 'traceparent'), attributes: { method, route } });
+      ctx = { ...span.context };
+      const requestId = getHeader(req.headers, 'x-request-id');
+      if (requestId) ctx.request_id = requestId.slice(0, 128);
+    } catch {
+      return handler(req, ...rest); // telemetry must never fail the request
+    }
+    const finish = (res: unknown): void => {
+      const status = (res as { status?: unknown } | null)?.status;
+      if (typeof status === 'number') {
+        span.setAttributes({ status_code: status });
+        span.end(status >= 500 ? 'error' : 'ok');
+      } else {
+        span.end(undefined);
+      }
+    };
+    return runWithContext(ctx, () => {
+      let result: R;
+      try {
+        result = handler(req, ...rest);
+      } catch (e) {
+        span.end('error');
+        throw e;
+      }
+      if (isThenable(result)) {
+        return (result as PromiseLike<unknown>).then(
+          (v) => {
+            finish(v);
+            return v;
+          },
+          (e) => {
+            span.end('error');
+            throw e;
+          },
+        ) as R;
+      }
+      finish(result);
+      return result;
+    });
+  };
+}

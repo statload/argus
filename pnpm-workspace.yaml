@@ -6,3 +6,7 @@ packages:
   - "!examples/rn-expo"
 allowBuilds:
   esbuild: true
+  # Optional native accelerator pulled in by BullMQ; the JS fallback is fine.
+  msgpackr-extract: false
+minimumReleaseAgeExclude:
+  - bullmq@6.7.5

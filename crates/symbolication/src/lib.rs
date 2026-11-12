@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Bump when processing logic changes in a way that should invalidate earlier derived output.
-pub const PROCESSOR_VERSION: u32 = 1;
+pub const PROCESSOR_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArtifactRequest {

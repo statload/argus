@@ -21,12 +21,17 @@ const RE_LOCATION = /^(.*?):(\d+)(?::(\d+))?$/;
 const RE_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 const RE_GECKO_EVAL = /^(.*?) line (\d+)(?: > (?:eval|Function))+$/;
 
+const RE_SDK_FILE = /[\\/](?:@argus-sdk[\\/][^\\/]+|sdk-(?:core|node|browser|react-native))[\\/]dist[\\/]/;
+
 export function defaultInApp(frame: StackFrame): boolean {
   const f = frame.file;
   if (!f) return false;
   if (f === '[native code]' || f === 'native') return false;
   if (f.startsWith('node:') || f.startsWith('internal/')) return false;
   if (f.includes('/node_modules/') || f.includes('\\node_modules\\')) return false;
+  // The SDK's own frames (wrappers around user callbacks) are never the application's code,
+  // also when the package is linked from a workspace instead of installed under node_modules.
+  if (RE_SDK_FILE.test(f)) return false;
   return true;
 }
 

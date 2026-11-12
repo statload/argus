@@ -104,12 +104,14 @@ describe('fetch / XHR collectors', () => {
     await fetch('/same-origin/items/7?x=1');
     await tick();
     expect(fetchCalls[0]!.init?.headers).toBeUndefined();
-    expect(fetchCalls[1]!.init?.headers).toBeUndefined(); // same-origin but not a propagation target
+    // Same-origin is always first-party: it carries the trace without an allowlist entry.
+    expect(new Headers(fetchCalls[1]!.init?.headers).get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     const ev = (await events()).filter((e) => e.kind === 'network');
     expect(ev[0]!.attributes).toEqual({ method: 'GET', host: '[external]', status_code: 200 });
     expect(ev[0]!.trace_id).toBeUndefined();
     expect(ev[0]!.request_id).toBeUndefined();
     expect(ev[1]!.attributes).toEqual({ method: 'GET', host: 'app.example.com', route: '/same-origin/items/:id', status_code: 200 });
+    expect(ev[1]!.trace_id).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it('never instruments the SDK ingest endpoint or ignored URLs', async () => {

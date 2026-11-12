@@ -702,8 +702,10 @@ export class ArgusClient {
 
   /** `traceparent` header for an outgoing request, or `{}` when the origin is not allowlisted. */
   traceHeaders(url: string, ctx: TraceContext, baseOrigin?: string): { traceparent?: string } {
-    const targets = this.options.tracePropagationTargets;
-    if (!targets || targets.length === 0) return {};
+    // Same-origin requests are first-party by definition (and cannot trigger a CORS preflight),
+    // so they always carry the trace. Every other origin needs an explicit allowlist entry.
+    const targets = [...(this.options.tracePropagationTargets ?? []), ...(baseOrigin ? [baseOrigin] : [])];
+    if (targets.length === 0) return {};
     return shouldPropagate(url, targets, baseOrigin) ? { traceparent: formatTraceparent(ctx) } : {};
   }
 

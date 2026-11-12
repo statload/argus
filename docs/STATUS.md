@@ -8,7 +8,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 |---|---|
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, 8 test) + gerçek binary ile duman testi |
 | **P0-B** cihazdan gerçek crash zinciri | **Yazıldı, cihazda doğrulanmadı.** Expo modülü + RN SDK kodu var; saf mantık (snapshot codec, UUIDv5, dedup) Swift/Kotlin testleriyle ve KSCrash 2.6.1 ile macOS'ta uçtan uca denendi. iOS/Android cihaz, `pod install`, Gradle/R8 build'i çalıştırılmadı |
-| **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | Server tarafı **geçiyor** (`product.rs`, 11 test). SDK'lar birim testli; Next/tRPC/BullMQ/React gerçek kütüphanelerle değil yapısal tiplerle test edildi |
+| **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Başlanmadı (SNK reposuna dokunulmadı) |
 | **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
 | **P4** ClickHouse, mobil Rust core, fix runner, hosted auth | Kapsam dışı (ADR gerekir) |
@@ -28,8 +28,8 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Nested PII, URL path/query, exception message | Geçiyor (DB'de) | `product::hostile_and_malformed_input_…`, `domain::scrub::tests` |
 | Parser bomb / büyük map / aşırı JSON | Kısmen: gzip bomb, derin JSON, batch/istek limitleri geçiyor. Upload doğrulaması ayrı, süre limitli child process'te (canlı sunucuda elle doğrulandı); **bellek rlimit'i ve otomatik bomb testi yok** | aynı test |
 | Subject delete + geç offline upload | Geçiyor | `product::subject_deletion_removes_data_and_blocks_late_uploads` |
-| tRPC/BullMQ/Next/Node fatal semantiği | SDK birim + child-process testleri geçiyor; gerçek Next/tRPC/BullMQ ile değil | `packages/sdk-node/test` |
-| Web reload / storage denied / beacon | SDK testleri (happy-dom, fake-indexeddb); gerçek tarayıcıda değil | `packages/sdk-browser/test` |
+| tRPC/BullMQ/Next/Node fatal semantiği | **Gerçek kütüphanelerle geçiyor**: Next SSR/RSC/route/action, tRPC (HTTP batch dahil, beklenen 4xx = warning), BullMQ attempt'leri, Node uncaught (exit 1 korunuyor, sonraki açılışta drain) | `scripts/p1-real-e2e.sh`, `examples/next-trpc` |
+| Browser uncaught / rejection / React boundary | **Gerçek Chrome'da geçiyor** (deploy edilen build'in kendi map'iyle doğru TS satırı). Reload/storage-denied/beacon yalnız SDK testlerinde (happy-dom) | `scripts/p1-real-e2e.sh`, `packages/sdk-browser/test` |
 | Offline event → app kill → relaunch | Yazıldı, cihazda doğrulanmadı | — |
 | P0-B cihaz crash → restart → upload → symbolication | **Doğrulanmadı** | — |
 | Hermes unhandled rejection + late handled | Fake'lerle testli; gerçek Hermes'te değil | `packages/sdk-react-native/test` |
@@ -39,6 +39,16 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
 | LLM quota / prompt injection | Uygulanamaz (dahili triage yok); MCP araçları salt-okunur, çıktılar "untrusted" uyarılı | `mcp::tests` |
+
+## P1 gerçek kütüphane koşusunun bulduğu ve düzeltilen hatalar
+Fake'lerle yeşil olan ama gerçek build'de ortaya çıkanlar (hepsi düzeltildi, koşu tekrar yeşil):
+- Webpack kaynak adında scope'lu paket adı (`webpack://@scope/app/./x.ts`) yanlış kırpılıyordu.
+- Fonksiyon adları minified (`e`, `g`) kalıyor veya çağrı noktasından yanlış tahmin ediliyordu → ad artık orijinal kaynaktan (`sourcesContent`) okunuyor, bulunamazsa boş bırakılıyor.
+- Tarayıcı same-origin isteklere `traceparent` koymuyordu → tarayıcı↔sunucu trace'i birleşmiyordu.
+- Next route handler / tRPC fetch adaptörü için istek span'i yoktu → `wrapFetchHandler` eklendi; batch'teki her prosedür artık ortak istek span'inin çocuğu.
+- SDK'nın kendi sarmalayıcı frame'leri uygulama kodu sayılıyordu (BullMQ stack'i `partial` çıkıyordu).
+
+Bu koşunun kapsamadıkları: Turbopack build'i, Edge runtime, Pages Router, `next dev`, Safari/Firefox, BullMQ `stalled`/worker `error` sinyalleri, artifact'tan önce gelen event (o yol `p0a.rs`'de testli).
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.

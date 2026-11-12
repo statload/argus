@@ -120,7 +120,7 @@ export type { ArgusContext } from './context';
 export { FileSpool } from './file-spool';
 export { installProcessCapture, drainEmergencyRecords, unhandledRejectionsMode, sourceMapsEnabled, EMERGENCY_STDERR_PREFIX } from './process';
 export type { ProcessCaptureOptions } from './process';
-export { startSpan, withSpan, wrapHttpHandler, extractTraceContext, getTraceparent, getHeader } from './spans';
+export { startSpan, withSpan, wrapHttpHandler, wrapFetchHandler, extractTraceContext, getTraceparent, getHeader } from './spans';
 export type { SpanHandle, SpanOptions, HeadersLike } from './spans';
 export {
   identify,

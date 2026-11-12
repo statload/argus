@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# P1 acceptance against REAL libraries: Next.js (next build / next start), tRPC, BullMQ, Chrome.
+# Builds examples/next-trpc, uploads its real source maps, triggers every failure path and
+# asserts what Argus recorded (scripts/p1-real-e2e-check.py).
+#
+# Needs: a running Argus (`argus all`) + its database env for `argus bootstrap`, Redis, Chrome.
+#   ARGUS_URL=http://127.0.0.1:8790 ARGUS_DATABASE_URL=… REDIS_PORT=6390 scripts/p1-real-e2e.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$ROOT/examples/next-trpc"
+export PATH="$ROOT/target/debug:$PATH"
+: "${ARGUS_URL:=http://127.0.0.1:8790}" "${REDIS_PORT:=6390}" "${APP_PORT:=3210}"
+RUN="$(date +%s)"
+WORK="$ROOT/.dev/p1-$RUN"; mkdir -p "$WORK"
+
+argus bootstrap --project "p1-$RUN" --public-url "$ARGUS_URL" --json > "$WORK/project.json"
+val() { python3 -c "import json,sys;print(json.load(open('$WORK/project.json'))['$1'])"; }
+export ARGUS_DSN="$(val dsn)" ARGUS_UPLOAD_KEY="$(val upload_key)" ARGUS_API_KEY="$(val read_key)" ARGUS_PROJECT="p1-$RUN" ARGUS_URL
+export ARGUS_ARTIFACT_SET_ID="next-$RUN" REDIS_PORT RUN_ID="$RUN"
+
+cd "$APP"
+echo "== build (real next build + worker bundle)"
+rm -rf .next dist-worker .argus-spool
+pnpm build:next > "$WORK/next-build.log" 2>&1 || { tail -30 "$WORK/next-build.log"; exit 1; }
+pnpm build:worker > /dev/null
+
+# The server must be able to process events that arrive BEFORE their maps: trigger one now.
+echo "== upload artifacts"
+node "$ROOT/packages/build-tools/bin/argus-build.cjs" upload next > "$WORK/upload.log" 2>&1 || { tail -20 "$WORK/upload.log"; exit 1; }
+argus artifacts upload --set-id "$ARGUS_ARTIFACT_SET_ID-worker" --platform node --release worker@1.0.0 dist-worker >> "$WORK/upload.log" 2>&1
+
+echo "== run"
+ARGUS_SERVER_ARTIFACT_SET_ID="$ARGUS_ARTIFACT_SET_ID-node" node node_modules/next/dist/bin/next start -p "$APP_PORT" > "$WORK/next.log" 2>&1 &
+NEXT_PID=$!
+trap 'kill $NEXT_PID 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do curl -fs -o /dev/null "http://127.0.0.1:$APP_PORT/" && break; sleep 0.2; done
+
+curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/rsc-boom"
+curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/api/boom"
+node "$ROOT/scripts/p1-drive-browser.mjs" "http://127.0.0.1:$APP_PORT" "$WORK" | tee "$WORK/browser.log"
+
+export ARGUS_WORKER_ARTIFACT_SET_ID="$ARGUS_ARTIFACT_SET_ID-worker" ARGUS_SPOOL_DIR="$APP/.argus-spool"
+node dist-worker/worker.mjs > "$WORK/worker.log" 2>&1; echo "worker exit=$?" | tee -a "$WORK/worker.log"
+set +e
+FATAL=1 node dist-worker/fatal.mjs > "$WORK/fatal.log" 2>&1; FATAL_EXIT=$?
+set -e
+node dist-worker/fatal.mjs >> "$WORK/fatal.log" 2>&1
+sleep 4   # let the Argus worker drain
+
+echo "== verify"
+FATAL_EXIT=$FATAL_EXIT python3 "$ROOT/scripts/p1-real-e2e-check.py"
