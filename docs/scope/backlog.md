@@ -14,7 +14,8 @@ sürüm kapsam dışı; panel görünümleri en sona.
 - [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
 - [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A2'yi (0.4.0) bekliyor
 - [ ] A5. SNK admin ve ajans entegrasyonu (web deseni)
-- [ ] A6. SNK mobil: `@getargus/react-native` + `@getargus/expo`, lint kapıları, build (mağazaya gönderim yok)
+- [ ] A6. SNK mobil: kod entegrasyonu taslak PR #927'de (typecheck, 1538 test, mobil kapıları, `expo export` iki platformda, Android prebuild + Gradle yapılandırması geçti). **Hiçbir cihazda denenmedi; iOS hiç derlenmedi.** Merge için kalan: aşağıdaki SDK düzeltmeleri yayınlanıp PR sadeleşecek, sonra cihazda doğrulama. Mağazaya gönderim yok
+  - SDK (entegrasyonun bulduğu, düzeltiliyor): Metro altında isteğe bağlı modüller yüklenmiyor; expo ↔ react-native tip uyuşmazlığı; native crash raporları `beforeSend`e uğramıyor; MMKV tabanlı kalıcı kuyruk yok
 - [ ] A7. Sentry'nin SNK'den tamamen kaldırılması (paketler, `withSentryConfig`, CSP, gizlilik metni); `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` adları başka yerlerde yük taşıyor, dokunulmaz
 - [ ] A8. Prod için Argus DSN ve env hazırlığı (deploy sahibi yapar)
 - [ ] A9. Tek komut sunucu kurulumu boş makinede (repo herkese açılınca)
