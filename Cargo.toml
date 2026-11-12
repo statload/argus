@@ -63,6 +63,10 @@ proguard = "=5.10.5"
 # Alert e-mail (SMTP client only). Exact pin; TLS through the rustls stack reqwest already links.
 lettre = { version = "=0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 
+# Scheduled-job monitors: cron evaluation in IANA time zones. Exact pins, see docs/adr/0006.
+croner = { version = "=4.0.3", default-features = false, features = ["chrono"] }
+chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
+
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"

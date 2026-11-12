@@ -5,6 +5,7 @@ pub mod artifact;
 pub mod derived;
 pub mod fingerprint;
 pub mod limits;
+pub mod monitor;
 pub mod scrub;
 pub mod validate;
 pub mod wire;

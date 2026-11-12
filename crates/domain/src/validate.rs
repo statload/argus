@@ -320,6 +320,11 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
             if event.name.as_deref().is_none_or(str::is_empty) {
                 return Err(bad("name is required for this kind"));
             }
+            // A malformed check-in is rejected here, where the SDK sees it in the batch result,
+            // rather than accepted and silently ignored by the worker.
+            if let Err(detail) = crate::monitor::CheckIn::from_event(&event) {
+                return Err(reject(eid, "invalid_schema", format!("monitor check-in: {detail}")));
+            }
         }
     }
     finish(event, raw, now, stats)
@@ -386,6 +391,37 @@ mod tests {
         assert_eq!(prepare_event(e, None, now()).unwrap_err().reason, "too_large");
 
         assert!(prepare_event(json!({"kind": "domain"}), None, now()).unwrap_err().event_id.is_none());
+    }
+
+    #[test]
+    fn monitor_check_ins_are_validated_at_ingest() {
+        let check_in = |attributes: Value| {
+            json!({ "event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f", "kind": "health", "name": crate::monitor::CHECKIN_EVENT_NAME,
+                    "occurred_at": "2026-11-12T10:00:00.000Z", "duration_ms": 1200, "attributes": attributes })
+        };
+        // Scrubbing must leave the schedule intact: digits and slashes here are not personal data.
+        let p = prepare_event(
+            check_in(json!({"monitor": "nightly-report", "status": "ok", "check_in_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f",
+                            "schedule": {"cron": "*/15 0-6 1,15 * *", "timezone": "Europe/Istanbul", "grace_seconds": 120}})),
+            None,
+            now(),
+        )
+        .unwrap();
+        assert_eq!(p.payload["attributes"]["schedule"], json!({"cron": "*/15 0-6 1,15 * *", "timezone": "Europe/Istanbul", "grace_seconds": 120}));
+        let parsed = crate::monitor::CheckIn::from_event(&p.event).unwrap().unwrap();
+        assert_eq!((parsed.slug.as_str(), parsed.check_in_id.as_deref()), ("nightly-report", Some("0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f")));
+
+        for bad in
+            [json!({"monitor": "x", "status": "weird"}), json!({"monitor": "x", "status": "ok", "schedule": {"cron": "every day"}}), json!({"status": "ok"})]
+        {
+            let r = prepare_event(check_in(bad), None, now()).unwrap_err();
+            assert_eq!(r.reason, "invalid_schema");
+            assert!(r.detail.starts_with("monitor check-in: "), "{}", r.detail);
+        }
+        // Other health events are untouched by the check-in rules.
+        let mut e = check_in(json!({"queue_depth": 3}));
+        e["name"] = json!("sdk.health");
+        assert!(prepare_event(e, None, now()).is_ok());
     }
 
     #[test]

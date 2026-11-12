@@ -103,6 +103,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `session` | `session.start` \| `session.heartbeat` \| `session.end` | |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
+| `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
 
 ### `web_vitals` (kind `navigation`, browser)
 
@@ -333,3 +334,50 @@ SDK must never instrument its own ingest requests. Data is scrubbed **before** i
   * frame `file`: query string and fragment removed, nothing else (hashed chunk names must survive for artifact matching);
   * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves.
 * Identifier fields (`event_id`, `trace_id`, `subject_id`, …) are validated, never pattern-scrubbed.
+
+## 11. Monitor check-ins (scheduled jobs)
+
+A scheduled job reports its runs as ordinary events on `POST /v1/events` — no extra endpoint, same batching,
+spool, dedup and retries. The reserved name `argus.monitor.checkin` on kind `health` marks a check-in. It is a
+`health` event on purpose: SDKs never sample `health` out, and a dropped check-in would read as a missed run.
+It is additive within `schema_version` 1: a server that does not know the name stores it as any other health event.
+
+```jsonc
+{
+  "event_id": "…", "kind": "health", "name": "argus.monitor.checkin",
+  "occurred_at": "2026-11-12T03:00:04.120Z",   // when the run started (in_progress) or ended (ok | error)
+  "duration_ms": 5321,                         // optional, on ok | error: how long the run took
+  "environment": "production",                 // matched against alert rules, as for errors
+  "attributes": {
+    "monitor": "nightly-report",               // slug, [a-z0-9][a-z0-9._-]{0,99}; unique per project
+    "status": "ok",                            // in_progress | ok | error
+    "check_in_id": "0193b2c4-…",               // optional, 1..64 of [A-Za-z0-9_-]; same value on the
+                                               // in_progress and the final check-in of ONE run
+    "schedule": {                              // optional; creates the monitor on first sight, updates it on change
+      "cron": "0 3 * * *",                     //   5 fields (a leading seconds field is accepted), OR
+      "timezone": "Europe/Istanbul",           //   IANA name, cron only, default "UTC"
+      "every_seconds": 300,                    //   a fixed interval (1..31622400) instead of cron + timezone
+      "grace_seconds": 60,                     //   0..86400, default 60: how late a run may check in
+      "max_runtime_seconds": 1800              //   1..604800, default 1800: how long a run may stay in_progress
+    }
+  }
+}
+```
+
+Rules:
+
+* Validated at ingest like any event: a bad slug, status, id or schedule rejects **that event** with
+  `invalid_schema` (`detail` starts with `monitor check-in:`), so an SDK sees it in the batch result.
+* A check-in **with** `schedule` upserts the monitor: the SDK is the source of truth, and a changed schedule
+  restarts the monitor (state `pending`, open incident resolved). `grace_seconds` / `max_runtime_seconds`
+  that are absent keep the stored value. A check-in **without** `schedule` for a monitor that does not exist
+  is accepted and ignored (monitors can also be declared through `POST /api/v1/projects/{project}/monitors`).
+* `in_progress` accounts for the scheduled run and starts the runtime budget; it does not by itself make a
+  failing monitor healthy. `ok` / `error` end the run. A final check-in without a preceding `in_progress`
+  is valid (heartbeat style).
+* The check-in time is `occurred_at` (client clock), capped at the server's receive time. Check-ins older than
+  the newest one already applied are ignored, so retries and reordered delivery cannot move a monitor backwards.
+  A check-in stamped up to `min(grace_seconds, 60 s, ¼ of the gap between runs)` **before** a cron tick counts
+  for that tick (clock skew between the job host and the server).
+* Server states: `pending` (no check-in yet) · `ok` · `missed` (no check-in within schedule + grace) ·
+  `timed_out` (`in_progress` longer than `max_runtime_seconds`) · `failed` (`error`). See `docs/adr/0006`.

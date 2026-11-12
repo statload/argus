@@ -488,6 +488,8 @@ pub async fn sdk_health(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>) -> 
                  row_number() OVER (PARTITION BY e.runtime_id ORDER BY e.occurred_at DESC) AS rn
           FROM events e
           WHERE e.project_id = $1 AND e.kind = 'health' AND e.received_at >= $2
+            -- monitor check-ins share the kind (never sampled) but are not SDK health reports
+            AND e.name IS DISTINCT FROM 'argus.monitor.checkin'
         ), latest AS (SELECT * FROM h WHERE rn = 1 ORDER BY occurred_at DESC LIMIT 200)
         SELECT jsonb_build_object(
           'since', $2::timestamptz,

@@ -5,9 +5,14 @@
  *   const worker = new Worker('mail', wrapProcessor(async (job) => { … }), opts);
  *   instrumentWorker(worker);
  *   await queue.add('send', data, withJobTrace({ attempts: 3 }));   // producer side
+ *
+ * Repeatable jobs can report to a schedule monitor (opt-in), so a run that did not happen alerts:
+ *
+ *   wrapProcessor(processor, { monitor: true });   // slug `<queue>-<job name>`, schedule = the job's repeat options
  */
 import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@argus-sdk/core';
 import { runWithContext } from './context';
+import { checkIn, monitorSlug, type MonitorSchedule, type MonitorTolerances } from './monitor';
 import { getTraceparent, startSpan } from './spans';
 
 export interface JobLike {
@@ -21,7 +26,23 @@ export interface JobLike {
   /** Creation time of this job instance (ms). */
   timestamp?: number;
   finishedOn?: number | null;
-  opts?: { attempts?: number; telemetry?: { metadata?: string } | undefined; [key: string]: unknown };
+  opts?: {
+    attempts?: number;
+    telemetry?: { metadata?: string } | undefined;
+    /** Present on instances of a repeatable job / job scheduler. */
+    repeat?: { pattern?: string; cron?: string; tz?: string; every?: number; [key: string]: unknown } | undefined;
+    [key: string]: unknown;
+  };
+}
+
+export interface BullmqMonitorOptions extends MonitorTolerances {
+  /**
+   * Monitor slug of a job; return `undefined` to leave the job unmonitored.
+   * Default: `<queue name>-<job name>`, for jobs that carry repeat options only.
+   */
+  slug?: (job: JobLike) => string | undefined;
+  /** Expected schedule of a job. Default: the job's own repeat options (`pattern` + `tz`, or `every`). */
+  schedule?: (job: JobLike) => MonitorSchedule | undefined;
 }
 
 export interface WorkerLike {
@@ -37,6 +58,11 @@ export interface BullmqOptions {
   queueNamespace?: string;
   /** Where the producer stored the trace context. Default: `job.opts.telemetry.metadata`. */
   getTraceparent?: (job: JobLike) => string | undefined;
+  /**
+   * Report each run of a repeatable job as monitor check-ins (`in_progress` → `ok` / `error`),
+   * so Argus alerts when a scheduled run is missing, late, failing or stuck. Off by default.
+   */
+  monitor?: boolean | BullmqMonitorOptions;
 }
 
 interface AttemptRecord {
@@ -70,6 +96,43 @@ function identity(job: JobLike, ns: string, attempt: number): Record<string, unk
     attempt,
     max_attempts: job.opts?.attempts ?? 1,
   };
+}
+
+/** The schedule BullMQ itself runs the job on. `every` is milliseconds. */
+function repeatSchedule(job: JobLike): MonitorSchedule | undefined {
+  const repeat = job.opts?.repeat;
+  if (!repeat || typeof repeat !== 'object') return undefined;
+  const pattern = typeof repeat.pattern === 'string' ? repeat.pattern : typeof repeat.cron === 'string' ? repeat.cron : undefined;
+  if (pattern) return typeof repeat.tz === 'string' && repeat.tz ? { cron: pattern, timezone: repeat.tz } : { cron: pattern };
+  if (typeof repeat.every === 'number' && repeat.every >= 1000) return { everySeconds: Math.round(repeat.every / 1000) };
+  return undefined;
+}
+
+interface MonitorTarget {
+  slug: string;
+  schedule: MonitorSchedule | undefined;
+  checkInId: string;
+}
+
+/** Which monitor a job reports to, if any. Jobs without a schedule are not monitored by default. */
+function monitorTarget(job: JobLike, options: BullmqOptions): MonitorTarget | undefined {
+  if (!options.monitor) return undefined;
+  const o: BullmqMonitorOptions = options.monitor === true ? {} : options.monitor;
+  let schedule = o.schedule ? o.schedule(job) : repeatSchedule(job);
+  const name = o.slug ? o.slug(job) : schedule !== undefined ? `${job.queueName ?? 'queue'}-${job.name ?? 'job'}` : undefined;
+  const slug = name === undefined ? undefined : monitorSlug(name);
+  if (!slug) return undefined;
+  if (schedule !== undefined && (o.graceSeconds !== undefined || o.maxRuntimeSeconds !== undefined)) {
+    const base: Exclude<MonitorSchedule, string> = typeof schedule === 'string' ? { cron: schedule } : schedule;
+    schedule = {
+      ...base,
+      ...(base.graceSeconds === undefined && o.graceSeconds !== undefined ? { graceSeconds: o.graceSeconds } : {}),
+      ...(base.maxRuntimeSeconds === undefined && o.maxRuntimeSeconds !== undefined ? { maxRuntimeSeconds: o.maxRuntimeSeconds } : {}),
+    } as MonitorSchedule;
+  }
+  // One id for every attempt of the execution: a retry continues the same run.
+  const checkInId = executionId(job).replace(/[^A-Za-z0-9_-]/g, '_').slice(-64);
+  return { slug, schedule, checkInId };
 }
 
 function defaultTraceparent(job: JobLike): string | undefined {
@@ -107,7 +170,9 @@ export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
     let ns: string;
     let attempt: number;
     let span: ReturnType<typeof startSpan>;
+    let mon: MonitorTarget | undefined;
     try {
+      mon = monitorTarget(job, options);
       ns = namespaceOf(job, options);
       // attemptsMade counts finished attempts; the running one is +1.
       attempt = Math.max(job.attemptsStarted ?? 0, (job.attemptsMade ?? 0) + 1);
@@ -121,11 +186,18 @@ export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
       return processor(job, ...rest);
     }
     return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
+      const started = Date.now();
+      if (mon) checkIn(mon.slug, 'in_progress', { checkInId: mon.checkInId, schedule: mon.schedule });
       try {
         const result = await processor(job, ...rest);
         span.end('ok');
+        if (mon) checkIn(mon.slug, 'ok', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
         return result;
       } catch (err) {
+        // An attempt that will be retried is not the run's outcome: the run stays in progress
+        // until a retry succeeds or the last attempt fails, so one flaky attempt does not alert.
+        const final = attempt >= (job.opts?.attempts ?? 1) || (err as { name?: string } | null)?.name === 'UnrecoverableError';
+        if (mon && final) checkIn(mon.slug, 'error', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
         try {
           const maxAttempts = job.opts?.attempts ?? 1;
           const opts: CaptureOptions = {

@@ -181,6 +181,12 @@ impl Worker {
                     Ok(_) => {}
                     Err(e) => tracing::error!(error = %e, "stale job recovery failed"),
                 }
+                // The evaluation job re-queues itself; this only repairs a chain that broke.
+                match self.db.ensure_monitor_evaluators().await {
+                    Ok(n) if n > 0 => tracing::warn!(jobs = n, "re-armed monitor evaluation"),
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "could not re-arm monitor evaluation"),
+                }
             }
             if self.config.maintenance && last_maintenance.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
                 last_maintenance = Some(tokio::time::Instant::now());

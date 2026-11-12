@@ -5,11 +5,12 @@ use anyhow::{Context, anyhow};
 use argus_domain::artifact::ArtifactKind;
 use argus_domain::derived::Derived;
 use argus_domain::fingerprint::{self, Hints};
+use argus_domain::monitor;
 use argus_domain::wire::Event;
 use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
-use argus_storage_postgres::{Tx, maintenance};
+use argus_storage_postgres::{Tx, maintenance, monitors};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -19,12 +20,14 @@ use uuid::Uuid;
 use crate::Worker;
 
 const TIMELINE_PROCESSOR: &str = "timeline";
+const MONITOR_PROCESSOR: &str = "monitor";
 
 pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     match job.kind.as_str() {
         jobs::KIND_PROCESS_EVENT => process_event(worker, job).await,
         jobs::KIND_DELETE_SUBJECT => delete_subject(worker, job).await,
         jobs::KIND_DELIVER_ALERT => crate::alert::deliver(worker, job).await,
+        jobs::KIND_EVALUATE_MONITORS => evaluate_monitors(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -86,7 +89,53 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         }
         rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await?;
     }
+    if p.kind == "health" {
+        check_in(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
+    }
     finish(tx, worker, job).await
+}
+
+/// Applies a monitor check-in event to its monitor, exactly once per event.
+async fn check_in(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>) -> anyhow::Result<()> {
+    let Some(ev) = monitors::load_check_in(tx, project_id, event_id, received_at).await? else { return Ok(()) };
+    if !errors::ledger_mark(tx, tenant_id, project_id, event_id, MONITOR_PROCESSOR, 1).await? {
+        return Ok(());
+    }
+    let outcome = monitors::record_check_in(tx, tenant_id, project_id, &ev, Utc::now()).await?;
+    match outcome {
+        monitors::CheckInOutcome::UnknownMonitor => {
+            tracing::debug!(monitor = %ev.check_in.slug, "check-in for an unknown monitor without a schedule; ignored")
+        }
+        monitors::CheckInOutcome::Applied(t) if t != monitor::Transition::None => {
+            tracing::info!(monitor = %ev.check_in.slug, transition = ?t, "monitor state changed by check-in")
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Periodic evaluation of one tenant's monitors. The job is a per-tenant singleton that
+/// re-queues itself in the transaction that completes it: the state changes, their alerts,
+/// this run's completion and the next run commit together, guarded by the lease CAS — a worker
+/// that lost its lease changes nothing and schedules nothing.
+async fn evaluate_monitors(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let now = Utc::now();
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let changed = monitors::evaluate_due(&mut tx, job.tenant_id, now).await?;
+    if changed > 0 {
+        tracing::info!(tenant = %job.tenant_id, changed, "monitors evaluated");
+    }
+    let again = monitors::any_enabled(&mut tx).await?;
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    // After the delete above: the singleton index would reject a second live job.
+    if again {
+        jobs::enqueue(&mut tx, job.tenant_id, None, jobs::KIND_EVALUATE_MONITORS, serde_json::json!({}), Some(monitors::next_evaluation(now))).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// One failure, one occurrence: a native report that only wraps a fatal JS exception becomes a timeline observation when the JS error event of the same

@@ -12,6 +12,7 @@ pub mod ingest;
 pub mod jobs;
 pub mod maintenance;
 pub mod migrate;
+pub mod monitors;
 pub mod query;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};

@@ -117,6 +117,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     Summary {
         label: match p["trigger"].as_str() {
             Some("regression") => "Regression",
+            Some("monitor") => "Monitor alert",
             _ => "New issue",
         },
         project,

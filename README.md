@@ -113,6 +113,21 @@ Webhook and Slack URLs must be https and resolve to public addresses (checked at
 recorded (`GET …/alert-rules/{id}/deliveries`: state, attempts, response status, last error); read APIs show the URL
 host and masked recipients only.
 
+## Scheduled jobs (monitors)
+
+```ts
+import { monitor } from '@argus-sdk/node';
+await monitor('nightly-report', { cron: '0 3 * * *', timezone: 'Europe/Istanbul' }, () => buildReport());
+// BullMQ: repeatable jobs report themselves
+new Worker('mail', wrapProcessor(processor, { monitor: true }), opts);
+```
+
+The first check-in creates the monitor. The worker marks it `missed` (no check-in within schedule + `grace_seconds`),
+`timed_out` (running longer than `max_runtime_seconds`) or `failed`, opens ONE issue for the incident and resolves it
+on recovery. Alert rules apply as for any issue; `"trigger": "monitor"` fires on every incident of a scheduled job.
+`GET /api/v1/projects/{project}/monitors` lists state, last check-in and next expected run; `POST` declares or tunes
+one, `DELETE …/monitors/{slug}` removes it. Details: `docs/adr/0006-scheduled-job-monitors.md`, wire-v1 §11.
+
 ## Deploy (single server)
 
 ```bash

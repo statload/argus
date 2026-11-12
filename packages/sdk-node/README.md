@@ -78,6 +78,11 @@ const worker = new Worker('mail', wrapProcessor(processor), opts);
 instrumentWorker(worker);
 await queue.add('send', data, withJobTrace({ attempts: 3 }));
 
+// Scheduled jobs: alert when a run is missing, late, failing or stuck
+import { monitor, checkIn } from '@argus-sdk/node';
+await monitor('nightly-report', { cron: '0 3 * * *', timezone: 'Europe/Istanbul' }, () => buildReport());
+new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeatable BullMQ jobs report themselves
+
 // Spans (kind: "span" events with W3C context)
 import { wrapHttpHandler, withSpan, startSpan } from '@argus-sdk/node';
 ```
@@ -89,3 +94,10 @@ import { wrapHttpHandler, withSpan, startSpan } from '@argus-sdk/node';
   re-throws the original error; `failed` does not count the attempt twice and emits
   `bullmq.job.retries_exhausted` at the terminal state; worker `error` is an infrastructure
   signal; `stalled` is a domain event. Job data is never read.
+* Monitors: `monitor(slug, schedule, fn)` sends `in_progress`, then `ok` or `error` with the duration, and
+  re-throws. `checkIn(slug, status, { checkInId, durationMs, schedule })` is the manual form. A schedule
+  (`'*/5 * * * *'`, `{ cron, timezone, graceSeconds, maxRuntimeSeconds }` or `{ everySeconds }`) creates the monitor
+  on first use; alerts go through the project's alert rules (`trigger: "monitor"`). Check-ins are never sampled
+  out. With BullMQ, `wrapProcessor(fn, { monitor: true })` monitors every job that has repeat options as
+  `<queue>-<job name>` on the job's own `pattern`/`tz`/`every`; a failed attempt that will be retried is not
+  reported as a failure. In a short-lived script call `await flush()` before exit.

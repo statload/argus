@@ -18,6 +18,8 @@ pub const KIND_PROCESS_EVENT: &str = "process_event";
 pub const KIND_REPROCESS_ARTIFACTS: &str = "reprocess_artifacts";
 pub const KIND_DELETE_SUBJECT: &str = "delete_subject";
 pub const KIND_DELIVER_ALERT: &str = "deliver_alert";
+/// Per-tenant singleton (unique index `jobs_monitor_evaluator`) that re-queues itself.
+pub const KIND_EVALUATE_MONITORS: &str = "evaluate_monitors";
 
 #[derive(Debug, Clone)]
 pub struct Job {

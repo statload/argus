@@ -6,7 +6,7 @@
 
 use argus_storage_postgres::maintenance;
 use argus_storage_postgres::query::{self as q, IssueFilter};
-use argus_storage_postgres::{alerts, artifacts, jobs};
+use argus_storage_postgres::{alerts, artifacts, jobs, monitors};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
@@ -49,6 +49,8 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/alert-rules", get(list_alert_rules).post(create_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::delete(delete_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}/deliveries", get(alert_deliveries))
+        .route("/projects/{project}/monitors", get(list_monitors).post(upsert_monitor))
+        .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
 }
 
 #[derive(Default)]
@@ -811,8 +813,8 @@ async fn create_alert_rule(
     if body.name.trim().is_empty() || body.name.len() > 100 {
         return Err(bad("name: 1..100 characters"));
     }
-    if !matches!(body.trigger.as_str(), "new_issue" | "regression") {
-        return Err(bad("trigger must be new_issue|regression"));
+    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor") {
+        return Err(bad("trigger must be new_issue|regression|monitor"));
     }
     let min_level = body.min_level.as_deref().unwrap_or("error");
     if !matches!(min_level, "debug" | "info" | "warning" | "error" | "fatal") {
@@ -905,6 +907,76 @@ async fn alert_deliveries(State(state): State<SharedState>, Path((project, rule_
     let rule_id = parse_uuid(&rule_id, "alert rule")?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     Ok(Envelope::new(json!(alerts::list_deliveries(&mut tx, access.project.id, rule_id).await?)).into_json())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scheduled-job monitors (docs/adr/0006). Check-ins arrive through ingest; this is the
+// explicit side: declare a monitor before its first run, tune it, list state, remove it.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct MonitorBody {
+    slug: String,
+    /// Same object SDKs send with a check-in: `{cron, timezone?} | {every_seconds}` plus
+    /// optional `grace_seconds` / `max_runtime_seconds`.
+    schedule: serde_json::Map<String, Value>,
+    enabled: Option<bool>,
+}
+
+async fn list_monitors(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let rows = monitors::list(&mut tx, access.project.id).await?;
+    let mut env = Envelope::new(json!(rows));
+    env.evidence_refs = rows.iter().filter_map(|m| m["issue_id"].as_str().map(|id| format!("issue:{id}"))).collect();
+    env.coverage = json!({ "evaluation_interval_seconds": monitors::EVALUATE_INTERVAL_SECS });
+    env.warnings.push(
+        "State is as of the last evaluation: a missed run shows up to evaluation_interval_seconds after its grace period ends. Check-in times are client clocks.".into(),
+    );
+    Ok(env.into_json())
+}
+
+/// Creates the monitor or updates its settings (idempotent by slug).
+async fn upsert_monitor(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<MonitorBody>,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    if !argus_domain::monitor::slug_ok(&body.slug) {
+        return Err(ApiError::bad_request("invalid_monitor", "slug must match [a-z0-9][a-z0-9._-]{0,99}"));
+    }
+    let config =
+        argus_domain::monitor::ConfigInput::from_json(&body.schedule).map_err(|e| ApiError::bad_request("invalid_monitor", format!("schedule: {e}")))?;
+    let tenant = access.project.tenant_id;
+    let mut tx = state.db.tenant_tx(tenant).await?;
+    let outcome = monitors::upsert(&mut tx, tenant, access.project.id, &body.slug, &config, body.enabled, &access.actor, Utc::now()).await?;
+    let monitor = monitors::list(&mut tx, access.project.id).await?.into_iter().find(|m| m["slug"] == body.slug.as_str()).unwrap_or(Value::Null);
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    let created = outcome == monitors::Upsert::Created;
+    if outcome != monitors::Upsert::Unchanged {
+        let action = if created { "monitor.create" } else { "monitor.update" };
+        state.db.audit(tenant, Some(access.project.id), &access.actor, action, Some(&body.slug), json!({ "schedule": body.schedule })).await?;
+    }
+    let mut env = Envelope::new(json!({ "created": created, "monitor": monitor }));
+    if outcome == monitors::Upsert::Restarted {
+        env.warnings.push("Schedule or enabled flag changed: the monitor starts over (pending) and its open incident, if any, was resolved.".into());
+    }
+    Ok(env.into_json())
+}
+
+async fn delete_monitor(State(state): State<SharedState>, Path((project, slug)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    if !monitors::delete(&mut tx, access.project.id, &slug, Utc::now()).await? {
+        return Err(ApiError::not_found("monitor"));
+    }
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    state.db.audit(access.project.tenant_id, Some(access.project.id), &access.actor, "monitor.delete", Some(&slug), json!({})).await?;
+    let mut env = Envelope::new(json!({ "deleted": slug }));
+    env.warnings.push("A check-in that carries a schedule re-creates the monitor: remove the SDK call too, or disable the monitor instead.".into());
+    Ok(env.into_json())
 }
 
 // ---------------------------------------------------------------------------------------------

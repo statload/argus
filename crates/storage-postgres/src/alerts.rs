@@ -107,7 +107,8 @@ pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: U
                                              'first_release', i.first_release, 'last_release', i.last_release,
                                              'occurrence_count', i.occurrence_count),
                  'environment', $5::text,
-                 'text', CASE $4 WHEN 'regression' THEN 'Regression' ELSE 'New issue' END || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
+                 'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' ELSE 'New issue' END
+                         || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
