@@ -31,7 +31,7 @@ import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
-import { installMobileVitals, type MobileVitalsOptions, type NativePerformanceLike } from './vitals';
+import { installMobileVitals, type MobileVitalsOptions } from './vitals';
 import {
   SqliteSpool,
   expoSqliteDriver,
@@ -361,7 +361,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
     safely('mobile_vitals', undefined, () => {
       const collector = installMobileVitals(client, vitals === true ? {} : vitals, {
         // The same module object as the crash bridge: its performance functions are optional.
-        native: b?.available ? (nativeModule as NativePerformanceLike | undefined) : undefined,
+        native: b?.available ? nativeModule : undefined,
         appState,
         initMonotonic,
       });

@@ -74,7 +74,7 @@ export class FakeNative implements NativeModuleLike {
   failAck = false;
 
   /** The device report store: survives "restarts" as long as the same instance is reused. */
-  constructor(public reports: NativeDrainedReport[] = []) {}
+  constructor(public reports: FakeReport[] = []) {}
 
   isAvailable(): boolean {
     return this.available;
@@ -122,7 +122,10 @@ export class FakeNative implements NativeModuleLike {
   }
 }
 
-export function crashReport(id: string, over: Record<string, unknown> = {}): NativeDrainedReport {
+/** A report as the module returns it: the two contract fields plus everything else, untyped. */
+export type FakeReport = NativeDrainedReport & { [field: string]: any };
+
+export function crashReport(id: string, over: Record<string, unknown> = {}): FakeReport {
   return {
     event_id: id,
     occurred_at: new Date(Date.now() - 60_000).toISOString(),

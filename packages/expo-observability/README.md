@@ -97,6 +97,10 @@ stopHangMonitor(): void
 takePerformanceSample(): PerformanceSample | null
 ```
 
+The module object satisfies `NativeBridgeModule` of `@getargus/core` — the one definition of what
+`@getargus/react-native` accepts as `init({ native })`. `typetest/bridge-contract.ts` (part of `pnpm typecheck`,
+not published) fails to compile when the two drift apart; `@getargus/core` is a type-only devDependency for it.
+
 Every native function hands off to a private serial queue (iOS) / single-thread executor (Android); none of them
 does file IO on the JS thread or the main thread.
 

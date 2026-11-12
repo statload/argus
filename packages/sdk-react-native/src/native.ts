@@ -10,60 +10,32 @@
  *  - startup: `drainReports` → strip non-wire fields → `ingestPrepared` → `ackReports` ONLY for
  *    event ids the server confirmed (`accepted` / `duplicate`).
  */
-import type { ArgusClient, ArgusEvent, PruneOptions, PruneResult, Spool, SpoolRecord, SpoolSize, Unsubscribe } from '@getargus/core';
+import type {
+  ArgusClient,
+  ArgusEvent,
+  NativeBridgeModule as NativeModuleLike,
+  NativeContextPatch,
+  NativeDrainedReport,
+  PruneOptions,
+  PruneResult,
+  Spool,
+  SpoolRecord,
+  SpoolSize,
+  Unsubscribe,
+} from '@getargus/core';
 import { resolveArtifactSetId, type ArtifactSetResolution, type UpdatesInfoLike } from './identity';
 
 /* ------------------------------------------------------ structural native API */
 
-export interface NativeRunInfo {
-  process_run_id?: string;
-  installation_id?: string | null;
-  platform?: string;
-  native_capture_installed?: boolean;
-  installed_before_js?: boolean;
-  artifact_set_id?: string;
-  release?: string;
-}
-
-export interface NativeContextPatch {
-  session_id?: string | null;
-  operation_id?: string | null;
-  subject_id?: string | null;
-  artifact_set_id?: string | null;
-  release?: string | null;
-}
-
-export interface NativeCaptureHealth {
-  platform?: string;
-  capabilities?: { [name: string]: boolean | undefined };
-  native_capture_installed?: boolean;
-  installed_before_js?: boolean;
-  pending_report_count?: number;
-  crash_store_bytes?: { total?: number };
-  counters?: { [name: string]: number };
-  last_errors?: unknown[];
-  collector?: { name?: string; version?: string };
-  api_level?: number;
-}
-
-/** A drained report: a wire-v1 crash event fragment plus non-wire bookkeeping fields. */
-export interface NativeDrainedReport {
-  event_id: string;
-  occurred_at: string;
-  [key: string]: unknown;
-}
-
-/** The surface of `@getargus/expo` that is used (structural; the package is not imported at build time). */
-export interface NativeModuleLike {
-  isAvailable?(): boolean;
-  install(options?: { contextDebounceMs?: number }): Promise<NativeRunInfo>;
-  getRunInfo(): Promise<NativeRunInfo>;
-  persistContext(context: NativeContextPatch, options?: { critical?: boolean }): Promise<unknown>;
-  resetIdentity(): Promise<unknown>;
-  drainReports(): Promise<NativeDrainedReport[]>;
-  ackReports(ids: string[]): Promise<void>;
-  getCaptureHealth(): Promise<NativeCaptureHealth>;
-}
+// The contract lives in core (`native-bridge.ts`), where `@getargus/expo` is checked against the
+// same definition. The names below are this package's long-standing aliases.
+export type {
+  NativeRunInfo,
+  NativeContextPatch,
+  NativeCaptureHealth,
+  NativeDrainedReport,
+  NativeBridgeModule as NativeModuleLike,
+} from '@getargus/core';
 
 /* ------------------------------------------------------------ ACK observation */
 
@@ -152,18 +124,20 @@ const WIRE_FIELDS = [
 export function toCrashEvent(report: NativeDrainedReport, environment?: string): ArgusEvent | undefined {
   if (!report || typeof report !== 'object' || typeof report.event_id !== 'string' || !report.event_id) return undefined;
   if (typeof report.occurred_at !== 'string') return undefined;
+  // The contract names two fields; everything else is read as untyped data.
+  const fields = report as unknown as Record<string, unknown>;
   const event: Record<string, unknown> = { kind: 'crash' };
   for (const field of WIRE_FIELDS) {
-    const v = report[field];
+    const v = fields[field];
     if (v !== undefined && v !== null) event[field] = v;
   }
   if (event.report === undefined && event.exception === undefined) return undefined;
   // The exit-info companion of a shipped tombstone: native proved it is the same crash as
   // `duplicate_of_event_id` but the payload does not say so (there is no uncaught-handler match).
   // Tell the server through the payload, so one native crash is not counted twice (wire-v1 §5).
-  const dup = report.duplicate_of_event_id;
+  const dup = fields.duplicate_of_event_id;
   const body = event.report as { payload?: Record<string, unknown> } | undefined;
-  if (report.disposition === 'duplicate' && typeof dup === 'string' && dup && body && body.payload && typeof body.payload === 'object') {
+  if (fields.disposition === 'duplicate' && typeof dup === 'string' && dup && body && body.payload && typeof body.payload === 'object') {
     const matched = body.payload.matched_uncaught_event_id;
     if (matched === undefined || matched === null) {
       event.report = { ...body, payload: { ...body.payload, matched_event_id: dup } };
@@ -458,7 +432,8 @@ export class NativeBridge {
     cap('native_crash_capture', h.native_capture_installed === true);
     cap('native_installed_before_js', h.installed_before_js);
     cap('native_platform', h.platform);
-    for (const name of Object.keys(h.capabilities ?? {})) cap(`native_${name}`, h.capabilities![name]);
+    const capabilities = (h.capabilities ?? {}) as Record<string, unknown>;
+    for (const name of Object.keys(capabilities)) cap(`native_${name}`, capabilities[name]);
     cap('native_pending_reports', h.pending_report_count);
     cap('native_crash_store_bytes', h.crash_store_bytes?.total);
     cap('native_error_count', Array.isArray(h.last_errors) ? h.last_errors.length : undefined);

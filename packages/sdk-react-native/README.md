@@ -111,6 +111,11 @@ acknowledged natively (they are retried on later starts until the native store p
 Without the native module: `capabilities.native_module: false`, `native_crash_capture: false`,
 JS capture unaffected.
 
+The bridge type has one definition, `NativeBridgeModule` in `@getargus/core` (`NativeModuleLike`
+here is an alias). `@getargus/expo` is compiled against it, so the module can be handed over as
+it is — `import * as ArgusNative from '@getargus/expo'; init({ dsn, native: ArgusNative })` —
+without a cast. Passing it is only needed where the automatic `require` is not wanted.
+
 **Build identity.** `artifact_set_id`: explicit option → `globalThis.__ARGUS_ARTIFACT_SET_ID__`
 compiled into the bundle by `@getargus/build-tools` → the native build's id. When an OTA update
 is running (`updates.isEmbeddedLaunch === false`) the native build's id is never used for JS — an

@@ -2,9 +2,11 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
+    "rootDir": "src",
     "outDir": "build",
     "module": "ESNext",
     "declaration": true,
     "sourceMap": true
-  }
+  },
+  "include": ["src"]
 }

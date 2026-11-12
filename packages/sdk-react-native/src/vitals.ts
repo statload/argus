@@ -40,7 +40,14 @@
  * Cost: one 100 ms JS timer while in the foreground (a clock read and a compare per tick), one
  * synchronous native call per screen view, no per-frame work, no stacks.
  */
-import { hashToUnit, type ArgusClient, type Unsubscribe } from '@getargus/core';
+import {
+  hashToUnit,
+  type ArgusClient,
+  type NativeAppStartTiming,
+  type NativePerformanceModule as NativePerformanceLike,
+  type NativePerformanceSample,
+  type Unsubscribe,
+} from '@getargus/core';
 import type { AppStateTracker } from './lifecycle';
 
 export const APP_START_EVENT = 'app_start';
@@ -98,31 +105,8 @@ export const WARM_START_COLLECT_MS = 1000;
 
 /* ------------------------------------------------------- structural native API */
 
-export interface NativeAppStartTiming {
-  consumed?: boolean;
-  since_process_start_ms?: number;
-  since_native_init_ms?: number;
-  process_start_source?: string;
-  launch_hook?: boolean;
-  prewarmed?: boolean;
-  launched_in_background?: boolean;
-  background_count?: number;
-  foreground?: boolean;
-  first_frame_ms?: number;
-}
-
-export interface NativePerformanceSample {
-  hangs?: { count?: number; severe_count?: number; total_ms?: number; max_ms?: number };
-  warm_starts?: { at_unix_ms?: number; duration_ms?: number; activity_recreated?: boolean }[];
-}
-
-/** The performance part of `@getargus/expo`. Every function is optional: older binaries lack them. */
-export interface NativePerformanceLike {
-  getAppStartTiming?(): NativeAppStartTiming | null | undefined;
-  startHangMonitor?(options?: { thresholdMs?: number; severeMs?: number }): boolean;
-  stopHangMonitor?(): void;
-  takePerformanceSample?(): NativePerformanceSample | null | undefined;
-}
+// Defined in core next to the rest of the native contract; `@getargus/expo` implements it.
+export type { NativeAppStartTiming, NativePerformanceSample, NativePerformanceModule as NativePerformanceLike } from '@getargus/core';
 
 export interface MobileVitalsDeps {
   native?: NativePerformanceLike | null | undefined;

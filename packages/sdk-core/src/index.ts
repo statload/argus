@@ -150,3 +150,13 @@ export { createFetchTransport, parseDsn, eventsEndpoint, parseRetryAfter, parseB
 export type { Dsn, FetchLike, FetchResponseLike, FetchTransportOptions } from './transport';
 export { utf8Length, truncateUtf8, hashToUnit, globalSingleton } from './util';
 export type { Unsubscribe } from './util';
+export type {
+  NativeBridgeModule,
+  NativePerformanceModule,
+  NativeRunInfo,
+  NativeContextPatch,
+  NativeCaptureHealth,
+  NativeDrainedReport,
+  NativeAppStartTiming,
+  NativePerformanceSample,
+} from './native-bridge';

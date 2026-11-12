@@ -301,6 +301,9 @@ importers:
         specifier: '>=0.86.0 <0.87.0'
         version: 0.86.3(@babel/core@7.29.13(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1)
     devDependencies:
+      '@getargus/core':
+        specifier: workspace:*
+        version: link:../sdk-core
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
