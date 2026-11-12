@@ -1,0 +1,46 @@
+# Publishes the SDK packages to npm when a tag `sdk-v<version>` is pushed.
+# Needs the repository secret NPM_TOKEN (an npm "Automation" token with publish rights on the
+# `@argus-sdk` organisation). Packages are built and tested from the tagged commit first.
+name: publish-sdk
+
+on:
+  push:
+    tags: ["sdk-v*"]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance (public repositories only)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Tag must match every package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="${TAG#sdk-v}"
+          for f in packages/*/package.json; do
+            got="$(node -p "require('./$f').version")"
+            [ "$got" = "$want" ] || { echo "::error::$f is $got, tag says $want"; exit 1; }
+          done
+      - run: pnpm --filter "./packages/*" build
+      - run: pnpm --filter "./packages/*" typecheck
+      - run: pnpm --filter "./packages/*" test
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: ${{ github.event.repository.private && 'false' || 'true' }}
+        run: |
+          [ -n "$NODE_AUTH_TOKEN" ] || { echo "::error::NPM_TOKEN secret is not set"; exit 1; }
+          # `workspace:*` ranges are rewritten to the real version by pnpm at pack time.
+          pnpm --filter "./packages/*" publish --access public --no-git-checks

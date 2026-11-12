@@ -1,6 +1,6 @@
 {
   "name": "@argus-sdk/browser",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Argus browser SDK: error/rejection capture, fetch/XHR/navigation collectors, IndexedDB offline queue, React and Next.js client helpers.",
   "license": "MIT",
   "type": "module",
@@ -10,24 +10,52 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./react": {
-      "import": { "types": "./dist/react.d.ts", "default": "./dist/react.js" },
-      "require": { "types": "./dist/react.d.cts", "default": "./dist/react.cjs" }
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
     },
     "./next": {
-      "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
-      "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
+      "import": {
+        "types": "./dist/next.d.ts",
+        "default": "./dist/next.js"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
     },
     "./compat": {
-      "import": { "types": "./dist/compat.d.ts", "default": "./dist/compat.js" },
-      "require": { "types": "./dist/compat.d.cts", "default": "./dist/compat.cjs" }
+      "import": {
+        "types": "./dist/compat.d.ts",
+        "default": "./dist/compat.js"
+      },
+      "require": {
+        "types": "./dist/compat.d.cts",
+        "default": "./dist/compat.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json",
@@ -40,12 +68,23 @@
     "react": ">=18"
   },
   "peerDependenciesMeta": {
-    "react": { "optional": true }
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "fake-indexeddb": "^6.0.0",
     "happy-dom": "^17.0.0",
     "react": "^19.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saati-Ne-Kadar/argus.git",
+    "directory": "packages/sdk-browser"
+  },
+  "homepage": "https://github.com/Saati-Ne-Kadar/argus/tree/main/packages/sdk-browser",
+  "publishConfig": {
+    "access": "public"
   }
 }

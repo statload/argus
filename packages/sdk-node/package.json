@@ -1,42 +1,84 @@
 {
   "name": "@argus-sdk/node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "engines": { "node": ">=18.17" },
+  "engines": {
+    "node": ">=18.17"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./next": {
-      "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
-      "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
+      "import": {
+        "types": "./dist/next.d.ts",
+        "default": "./dist/next.js"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
     },
     "./next-edge": {
-      "import": { "types": "./dist/next-edge.d.ts", "default": "./dist/next-edge.js" },
-      "require": { "types": "./dist/next-edge.d.cts", "default": "./dist/next-edge.cjs" }
+      "import": {
+        "types": "./dist/next-edge.d.ts",
+        "default": "./dist/next-edge.js"
+      },
+      "require": {
+        "types": "./dist/next-edge.d.cts",
+        "default": "./dist/next-edge.cjs"
+      }
     },
     "./trpc": {
-      "import": { "types": "./dist/trpc.d.ts", "default": "./dist/trpc.js" },
-      "require": { "types": "./dist/trpc.d.cts", "default": "./dist/trpc.cjs" }
+      "import": {
+        "types": "./dist/trpc.d.ts",
+        "default": "./dist/trpc.js"
+      },
+      "require": {
+        "types": "./dist/trpc.d.cts",
+        "default": "./dist/trpc.cjs"
+      }
     },
     "./bullmq": {
-      "import": { "types": "./dist/bullmq.d.ts", "default": "./dist/bullmq.js" },
-      "require": { "types": "./dist/bullmq.d.cts", "default": "./dist/bullmq.cjs" }
+      "import": {
+        "types": "./dist/bullmq.d.ts",
+        "default": "./dist/bullmq.js"
+      },
+      "require": {
+        "types": "./dist/bullmq.d.cts",
+        "default": "./dist/bullmq.cjs"
+      }
     },
     "./compat": {
-      "import": { "types": "./dist/compat.d.ts", "default": "./dist/compat.js" },
-      "require": { "types": "./dist/compat.d.cts", "default": "./dist/compat.cjs" }
+      "import": {
+        "types": "./dist/compat.d.ts",
+        "default": "./dist/compat.js"
+      },
+      "require": {
+        "types": "./dist/compat.d.cts",
+        "default": "./dist/compat.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json",
@@ -44,5 +86,14 @@
   },
   "dependencies": {
     "@argus-sdk/core": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saati-Ne-Kadar/argus.git",
+    "directory": "packages/sdk-node"
+  },
+  "homepage": "https://github.com/Saati-Ne-Kadar/argus/tree/main/packages/sdk-node",
+  "publishConfig": {
+    "access": "public"
   }
 }

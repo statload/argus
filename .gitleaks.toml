@@ -1,0 +1,7 @@
+# The scrubber tests need token-shaped strings; they are fabricated, not credentials.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "fabricated tokens in scrubber tests"
+paths = ['''crates/domain/src/scrub\.rs''', '''packages/sdk-core/test/scrub\.test\.ts''']

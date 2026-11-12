@@ -6,7 +6,7 @@
 import { captureException, flush, getClient, init, normalizePath, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@argus-sdk/core';
 
 export function register(options: ArgusOptions): ArgusClient {
-  const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.1.0' }, sessions: false, ...options });
+  const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.2.0' }, sessions: false, ...options });
   client.setCapability('uncaught_exception', false);
   client.setCapability('unhandled_rejection', 'not_covered');
   client.setCapability('durable_spool', false);

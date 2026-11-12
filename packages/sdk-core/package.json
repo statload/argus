@@ -1,6 +1,6 @@
 {
   "name": "@argus-sdk/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Platform-neutral core of the Argus SDKs: wire protocol v1, delivery engine, scrubber, exception normalisation.",
   "license": "MIT",
   "type": "module",
@@ -10,15 +10,34 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saati-Ne-Kadar/argus.git",
+    "directory": "packages/sdk-core"
+  },
+  "homepage": "https://github.com/Saati-Ne-Kadar/argus/tree/main/packages/sdk-core",
+  "publishConfig": {
+    "access": "public"
   }
 }

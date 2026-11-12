@@ -51,7 +51,7 @@ describe('init', () => {
     const { client, transport, events } = start();
     client.track('x');
     await events();
-    expect(transport.batches[0]!.sdk).toEqual({ name: 'argus-rn', version: '0.1.0' });
+    expect(transport.batches[0]!.sdk).toEqual({ name: 'argus-rn', version: '0.2.0' });
     expect(getClient()).toBe(client);
   });
 });

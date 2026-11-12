@@ -1,34 +1,70 @@
 {
   "name": "@argus-sdk/build-tools",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Argus build integration: artifact set ids, source-map-safe id injection for Metro and Next.js, artifact discovery and the upload wrapper around the argus CLI.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "engines": { "node": ">=18.17" },
-  "bin": { "argus-build": "./bin/argus-build.cjs" },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "bin": {
+    "argus-build": "./bin/argus-build.cjs"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./metro": {
-      "import": { "types": "./dist/metro.d.ts", "default": "./dist/metro.js" },
-      "require": { "types": "./dist/metro.d.cts", "default": "./dist/metro.cjs" }
+      "import": {
+        "types": "./dist/metro.d.ts",
+        "default": "./dist/metro.js"
+      },
+      "require": {
+        "types": "./dist/metro.d.cts",
+        "default": "./dist/metro.cjs"
+      }
     },
     "./next": {
-      "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
-      "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
+      "import": {
+        "types": "./dist/next.d.ts",
+        "default": "./dist/next.js"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "bin", "README.md"],
+  "files": [
+    "dist",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saati-Ne-Kadar/argus.git",
+    "directory": "packages/build-tools"
+  },
+  "homepage": "https://github.com/Saati-Ne-Kadar/argus/tree/main/packages/build-tools",
+  "publishConfig": {
+    "access": "public"
   }
 }
