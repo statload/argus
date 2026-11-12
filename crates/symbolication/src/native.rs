@@ -30,11 +30,19 @@ fn is_system_image(name: Option<&str>) -> bool {
             || n.starts_with("/usr/lib/")
             || n.starts_with("/usr/libexec/")
             || n.contains("/Developer/Platforms/")
-            || n.contains("/Library/Developer/CoreSimulator/")
+            // iOS simulator: OS images live inside the runtime root. The app itself is installed
+            // under .../CoreSimulator/Devices/<id>/data/Containers/Bundle/Application/ and is NOT
+            // a system image.
+            || n.contains("/RuntimeRoot/")
             || n.starts_with("/system/")
             || n.starts_with("/apex/")
             || n.starts_with("/vendor/")
     })
+}
+
+/// Collector-side symbol names (dladdr) are mangled; show them readable when no dSYM applies.
+fn demangle_raw(name: &str) -> String {
+    demangle(Name::from(name))
 }
 
 fn find_image<'a>(frame: &Frame, images: &'a [DebugImage]) -> Option<&'a DebugImage> {
@@ -133,6 +141,7 @@ pub(crate) fn symbolicate(ctx: &mut Ctx<'_>, stack: &Stack, n: &Normalized) -> V
         let passthrough = |status: FrameStatus| {
             let mut d = DerivedFrame::passthrough(frame.clone(), status, in_app);
             d.module = package.clone();
+            d.function = d.function.as_deref().map(demangle_raw);
             d
         };
         if is_system_image(img.name.as_deref()) {
@@ -230,4 +239,25 @@ pub(crate) fn inspect(path: &Path) -> Result<Vec<(String, String, bool)>, String
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simulator_app_is_not_a_system_image() {
+        let app = "/Users/dev/Library/Developer/CoreSimulator/Devices/3A88/data/Containers/Bundle/Application/F679/MyApp.app/MyApp";
+        let os = "/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/usr/lib/libc++.1.dylib";
+        assert!(!is_system_image(Some(app)));
+        assert!(is_system_image(Some(os)));
+        assert!(is_system_image(Some("/usr/lib/system/libsystem_kernel.dylib")));
+        assert!(!is_system_image(Some("/var/containers/Bundle/Application/X/MyApp.app/MyApp")));
+    }
+
+    #[test]
+    fn swift_names_are_demangled() {
+        assert_eq!(demangle_raw("$s8CrashLabAAO8crashNowyyFZTf4d_n"), "specialized static CrashLab.crashNow");
+        assert_eq!(demangle_raw("main"), "main");
+    }
 }

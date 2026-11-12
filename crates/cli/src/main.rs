@@ -149,6 +149,19 @@ enum Command {
         #[arg(long, default_value = "")]
         name: String,
     },
+    /// Queue a project's retained error/crash events for reprocessing (e.g. after an upgrade that
+    /// changes symbolication or grouping). Occurrence counts are not affected.
+    Reprocess {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[arg(long)]
+        project: String,
+        /// Only events with this symbolication status (e.g. missing_artifact, partial).
+        #[arg(long)]
+        status: Option<String>,
+    },
     /// Build artifact upload and status.
     Artifacts {
         #[command(subcommand)]
@@ -348,6 +361,15 @@ async fn main() -> anyhow::Result<()> {
             let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
             let proj = db.find_project(tenant_id, &project).await?.context("project not found")?;
             println!("{}", db.create_api_key(tenant_id, Some(proj.id), kind, &name).await?);
+        }
+        Command::Reprocess { db, tenant, project, status } => {
+            let db = open(&db).await?;
+            let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
+            let proj = db.find_project(tenant_id, &project).await?.context("project not found")?;
+            let mut tx = db.tenant_tx(tenant_id).await?;
+            let n = argus_storage_postgres::errors::enqueue_reprocess_all(&mut tx, tenant_id, proj.id, status.as_deref()).await?;
+            tx.commit().await?;
+            println!("queued {n} event(s) for reprocessing");
         }
         Command::Artifacts { command } => upload::run(command).await?,
         Command::Event { api, api_key, project, event_id } => {

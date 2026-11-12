@@ -1,6 +1,6 @@
 # ADR 0003 — Symbolication kütüphaneleri: exact pin, lisans, doğruluk kapısı
 
-Durum: kabul (R8 referans karşılaştırması açık) · 2026-11-12 · RFC §10 "P0-A pin görevi"
+Durum: kabul · 2026-11-12 · RFC §10 "P0-A pin görevi"
 
 ## Karar
 | Crate | Pin | Lisans (crate metadata) | Paket içi LICENSE |
@@ -23,9 +23,9 @@ crate'lerin feature listesi ve LICENSE hash'leri) yeniden üretir. Bu metadata d
 | Yol | Referans | Durum |
 |---|---|---|
 | JS minified + map | Node'un minified bundle için bastığı gerçek stack | geçiyor |
-| Native arm64 Mach-O + DWARF, inline dahil | Apple `atos -i` çıktısı | geçiyor (macOS host binary'si; gerçek iOS cihaz raporu değil) |
-| R8 mapping, inline dahil | elle yazılmış mapping | geçiyor, **Google Retrace ile karşılaştırılmadı** (makinede JDK/Android toolchain yok) |
-| Hermes bytecode + composed map | — | **fixture yok**. Sütun tabanı Hermes kaynağından doğrulandı (`lib/VM/JSError.cpp`: `columnNo = bytecodeOffset + virtualOffset`, 0 tabanlı; `main` ve `static_h`), gerçek cihaz stack'i + composed map ile uçtan uca doğrulanmadı |
+| Native arm64 Mach-O + DWARF, inline dahil | Apple `atos -i` çıktısı | geçiyor; ayrıca gerçek KSCrash 2.6.1 raporu + uygulama dSYM'i iOS simülatöründe geçiyor |
+| R8 mapping, inline dahil | elle yazılmış mapping (birim/e2e) + **gerçek R8 8.12 build'i, Google `retrace` çıktısıyla birebir** (`scripts/android-crash-matrix-check.py`) | geçiyor |
+| Hermes bytecode + composed map | gerçek Expo 57 / RN 0.86 Release build'i (iOS simülatör) | geçiyor (`scripts/ios-crash-matrix.sh`); repoda statik fixture yok, doğrulama build alınarak yapılıyor |
 
 ## Yükseltme prosedürü
 Pin değişikliği = fixture suite + `scripts/third-party.py` + lisans farkı incelemesi. Fixture uyuşmazlığında özel parser'a sessiz geçiş yok.

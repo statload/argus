@@ -4,7 +4,9 @@
     "slug": "argus-rn-example",
     "version": "1.0.0",
     "orientation": "portrait",
-    "runtimeVersion": { "policy": "appVersion" },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "bundleIdentifier": "dev.argus.example.rn",
       "buildNumber": "1"
@@ -14,10 +16,23 @@
       "versionCode": 1
     },
     "plugins": [
-      ["@argus-sdk/expo", { "release": "argus-rn-example@1.0.0+1" }],
+      [
+        "@argus-sdk/expo",
+        {
+          "release": "argus-rn-example@1.0.0+1"
+        }
+      ],
       "expo-sqlite",
       "expo-updates",
-      ["expo-build-properties", { "android": { "enableMinifyInReleaseBuilds": true } }]
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ]
   }
 }

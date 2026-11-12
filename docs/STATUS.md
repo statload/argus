@@ -7,7 +7,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Aşama | Durum |
 |---|---|
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, 8 test) + gerçek binary ile duman testi |
-| **P0-B** cihazdan gerçek crash zinciri | **Yazıldı, cihazda doğrulanmadı.** Expo modülü + RN SDK kodu var; saf mantık (snapshot codec, UUIDv5, dedup) Swift/Kotlin testleriyle ve KSCrash 2.6.1 ile macOS'ta uçtan uca denendi. iOS/Android cihaz, `pod install`, Gradle/R8 build'i çalıştırılmadı |
+| **P0-B** cihazdan gerçek crash zinciri | **iOS simülatör + Android emülatörde geçiyor**, fiziksel cihazda denenmedi. Expo 57 / RN 0.86 / Hermes Release build'leri. iOS: KSCrash 2.6.1 + dSYM, `scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı. Android (API 34, R8 açık): `scripts/android-crash-matrix.sh` 7/7 + Google Retrace ile birebir + gerçek OS tombstone. İki OTA + rollback denenmedi |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Başlanmadı (SNK reposuna dokunulmadı) |
 | **P3** triage agent | Başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
@@ -20,20 +20,20 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Server commit sonrası ACK kaybı | Geçiyor | `p0a::ack_loss_retry_creates_one_occurrence` |
 | Missing/wrong map → açık durum, yanlış satır yok | Geçiyor | `p0a::js_event_…`, `wrong_or_missing_dsym_never_yields_source_lines`, R8 `invalid_artifact` |
 | Worker claim sonrası crash | Geçiyor | `p0a::worker_crash_after_claim_is_recovered_without_double_effects`, `poison_job_…` |
-| Android Java/Kotlin crash, R8 açık | Sunucu tarafı geçiyor (elle yazılmış mapping; **Retrace karşılaştırması yok**) | `p0a::android_r8_mapping_resolves_inline_frames` |
-| Android handler + exit-info aynı crash | Sunucu tarafı geçiyor; modül dedup'ı JVM testli, cihazda değil | `p0a::exit_info_for_an_already_captured_crash_…` |
+| Android Java/Kotlin crash, R8 açık | **Emülatörde geçiyor** (API 34): handler termination'ı koruyor, gerçek R8 8.12 mapping (v2.2, 24 MB) ile class/method/line + cause; çıktı **Google `retrace` ile satır satır aynı** | `scripts/android-crash-matrix.sh` |
+| Android handler + exit-info aynı crash | **Emülatörde geçiyor**: 3 Java crash + force-stop'lar + exit kayıtları → fazladan issue yok | aynı betik, `p0a::exit_info_…` |
 | OS kill / force-stop / OOM crash sayılmaz | Sunucu sınıflandırması geçiyor | aynı test (`LOW_MEMORY` → observation) |
-| Android native signal (API 31+ tombstone) | Parser birim testli (AOSP şemasından); **gerçek tombstone + ELF ile doğrulanmadı** | `symbolication::tombstone::tests` |
+| Android native signal (API 31+ tombstone) | **Emülatörde geçiyor** (API 34): gerçek OS tombstone'u (protobuf) ayrıştırılıyor, SIGSEGV + thread + 31 frame. Kendi `.so`'muz olmadığı için ELF symbolication denenmedi; API <31 cihazda denenmedi | aynı betik |
 | Tenant A token → B verisi | Geçiyor | `product::tenant_isolation_holds_at_api_and_database_level` |
 | Nested PII, URL path/query, exception message | Geçiyor (DB'de) | `product::hostile_and_malformed_input_…`, `domain::scrub::tests` |
 | Parser bomb / büyük map / aşırı JSON | Kısmen: gzip bomb, derin JSON, batch/istek limitleri geçiyor. Upload doğrulaması ayrı, süre limitli child process'te (canlı sunucuda elle doğrulandı); **bellek rlimit'i ve otomatik bomb testi yok** | aynı test |
 | Subject delete + geç offline upload | Geçiyor | `product::subject_deletion_removes_data_and_blocks_late_uploads` |
 | tRPC/BullMQ/Next/Node fatal semantiği | **Gerçek kütüphanelerle geçiyor**: Next SSR/RSC/route/action, tRPC (HTTP batch dahil, beklenen 4xx = warning), BullMQ attempt'leri, Node uncaught (exit 1 korunuyor, sonraki açılışta drain) | `scripts/p1-real-e2e.sh`, `examples/next-trpc` |
 | Browser uncaught / rejection / React boundary | **Gerçek Chrome'da geçiyor** (deploy edilen build'in kendi map'iyle doğru TS satırı). Reload/storage-denied/beacon yalnız SDK testlerinde (happy-dom) | `scripts/p1-real-e2e.sh`, `packages/sdk-browser/test` |
-| Offline event → app kill → relaunch | Yazıldı, cihazda doğrulanmadı | — |
-| P0-B cihaz crash → restart → upload → symbolication | **Doğrulanmadı** | — |
-| Hermes unhandled rejection + late handled | Fake'lerle testli; gerçek Hermes'te değil | `packages/sdk-react-native/test` |
-| Pre-JS iOS crash, context torn-write / logout | Saf mantık testli + macOS KSCrash denemesi; iOS cihazda değil | `packages/expo-observability/README.md` |
+| Offline crash → relaunch ×2 → online | **Simülatörde elle geçti**: sunucu kapalıyken crash + iki açılış, sunucu gelince tek occurrence, sonraki açılışta tekrar gönderim yok. ACK kaybı cihazda denenmedi (sunucu tarafı `p0a.rs`'de) | elle koşu, 2026-11-12 |
+| P0-B cihaz crash → restart → upload → symbolication | **iOS simülatörde geçiyor**: native crash → yeniden açılış → ACK → worker → `CrashLabModule.swift:14` (dSYM), inline frame'ler dahil. Fiziksel cihaz ve Android yok | `scripts/ios-crash-matrix.sh` |
+| Hermes unhandled rejection | **Gerçek Hermes'te geçiyor** (tracker çalışıyor, `App.tsx` satırı Hermes bytecode offset'inden çözülüyor). Late-handled yalnız fake'lerle | aynı betik, `packages/sdk-react-native/test` |
+| Pre-JS iOS crash + normal JS sonrası crash, logout | **Simülatörde geçiyor**: JS'ten önceki crash session'sız ama build kimliğiyle gelir; operation içindeki crash `user-1` + operation_id taşır, raporu gönderen açılış logout edip `user-2` olsa da. Torn-write yalnız saf mantık testinde | aynı betik |
 | Aynı release, farklı OTA / rollback | Sunucu modeli hazır (artifact set başına tam eşleşme, parent set); **iki gerçek OTA ile test edilmedi** | — |
 | Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
@@ -49,6 +49,18 @@ Fake'lerle yeşil olan ama gerçek build'de ortaya çıkanlar (hepsi düzeltildi
 - SDK'nın kendi sarmalayıcı frame'leri uygulama kodu sayılıyordu (BullMQ stack'i `partial` çıkıyordu).
 
 Bu koşunun kapsamadıkları: Turbopack build'i, Edge runtime, Pages Router, `next dev`, Safari/Firefox, BullMQ `stalled`/worker `error` sinyalleri, artifact'tan önce gelen event (o yol `p0a.rs`'de testli).
+
+## iOS simülatör koşusunun bulduğu ve düzeltilen hatalar
+- Simülatörde uygulamanın kendi binary'si sistem kütüphanesi sanılıyor, dSYM hiç sorulmuyordu (yol `CoreSimulator` içeriyor).
+- Fatal JS hatası iki issue üretiyordu (JS event'i + React Native'in native abort'u `RCTFatalException`). Aynı process run'ın fatal JS event'i varsa native rapor artık yalnız timeline gözlemi.
+- Açılıştan hemen sonraki native crash session'sız geliyordu (ilk context yazımı debounce'luydu) → ilk yazım ve session değişimi artık kalıcı.
+- Collector'ın mangled Swift sembolleri artık okunur gösteriliyor.
+- Örnek uygulamanın `.gitignore`'u `modules/crash-lab/ios` ve `android` kaynaklarını da yok sayıyordu; ilk commit'lerde bu dosyalar eksikti.
+- Hermes: bytecode sütunu (0 tabanlı offset) ve composed map artık gerçek build ile uçtan uca doğrulandı.
+
+Android emülatör koşusunun bulduğu: R8'in sentetik lambda frame'leri (`$r8$lambda$…`, `…$$ExternalSyntheticLambda0.run`) gösteriliyordu; Google Retrace gibi artık gizleniyor. Kotlin modülü ve config plugin ilk Gradle build'inde hatasız derlendi.
+
+Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.

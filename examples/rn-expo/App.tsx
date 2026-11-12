@@ -24,9 +24,62 @@ export default function App() {
   useEffect(() => {
     // `ready()` resolves after the native startup sequence: crash reports of the previous run
     // have been drained and handed to the delivery queue by then.
-    void ready().then(showHealth);
+    void ready().then(showHealth).then(runScenario);
     track('example.screen_shown', { screen: 'home' });
   }, []);
+
+  // Automation: one row of the crash matrix, selected by the ARGUS_SCENARIO launch environment
+  // variable (see README "Automated run"). Same code paths as the buttons below.
+  const runScenario = async () => {
+    const scenario = CrashLab?.scenario?.() ?? '';
+    if (!scenario) return;
+    log(`scenario: ${scenario}`);
+    switch (scenario) {
+      case 'js_fatal':
+        setTimeout(() => {
+          throw new Error('Argus example: fatal JS error');
+        }, 0);
+        return;
+      case 'rejection':
+        void Promise.reject(new Error('Argus example: unhandled rejection'));
+        break;
+      case 'render':
+        setRenderBomb(true);
+        break;
+      case 'handled':
+        try {
+          JSON.parse('{not json');
+        } catch (e) {
+          captureException(e);
+        }
+        break;
+      case 'native':
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
+      case 'signal':
+        CrashLab?.crashSignal?.();
+        return;
+      case 'prejs_arm':
+        CrashLab?.armPreJsCrash();
+        break;
+      case 'op_native': {
+        await identify('user-1');
+        const op = startOperation('checkout.pay', { cart: 'C1' }, { critical: true });
+        await op.persisted;
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
+      }
+      case 'logout_identify':
+        await reset();
+        await identify('user-2');
+        break;
+      default:
+        break; // "idle": just start, drain reports and flush
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    await flush(5000);
+    showHealth();
+  };
 
   const section = (title: string) => <Text style={styles.section}>{title}</Text>;
 

@@ -96,6 +96,13 @@ pub(crate) fn symbolicate(ctx: &mut Ctx<'_>, stack: &Stack, ty: Option<&str>) ->
             }
             continue;
         }
+        // Compiler-synthesized frames (R8 lambda bridges such as `$r8$lambda$…` and
+        // `…$$ExternalSyntheticLambda0.run`) are not in the source; Google's retrace omits them and
+        // so do we. Verified against `retrace` on a real R8 2.2 mapping.
+        let remapped: Vec<StackFrame<'_>> = remapped.into_iter().filter(|r| !r.method_synthesized()).collect();
+        if remapped.is_empty() {
+            continue;
+        }
         let last = remapped.len() - 1;
         for (i, r) in remapped.iter().enumerate() {
             out.push(DerivedFrame {

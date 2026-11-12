@@ -6,8 +6,12 @@ interface CrashLabNative {
   crashNative?(): void;
   /** Android: throws a RuntimeException with a cause on the main thread. iOS: not available. */
   crashJava?(): void;
+  /** Android: raises SIGSEGV against the app's own process (OS tombstone on API 31+). */
+  crashSignal?(): void;
   /** Both: the NEXT launch crashes natively during application start, before the JS bundle runs. */
   armPreJsCrash(): void;
+  /** Automation: value of the ARGUS_SCENARIO launch environment variable, or "". */
+  scenario?(): string;
 }
 
 export const CrashLab = requireOptionalNativeModule<CrashLabNative>('CrashLab');

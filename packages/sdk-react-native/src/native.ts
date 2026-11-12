@@ -309,7 +309,9 @@ export class NativeBridge {
       if (session) initial.session_id = session;
       const subject = this.client.getSubjectId();
       if (subject) initial.subject_id = subject;
-      await this.mirror(initial);
+      // Durable, not debounced: a crash in the first moments after start must already know its
+      // session and build. This is one small write per process start.
+      await this.mirror(initial, true);
       if (this.deps.drainReports !== false) await this.drain();
       await this.refreshHealth();
     })().catch(() => this.fail('start'));
@@ -346,10 +348,15 @@ export class NativeBridge {
     try {
       const patch: NativeContextPatch = {};
       // Server-side ambient contexts do not exist in RN: the event's session is the product session.
-      if (event.session_id && event.session_id !== this.mirrored.session_id) patch.session_id = event.session_id;
+      let critical = false;
+      if (event.session_id && event.session_id !== this.mirrored.session_id) {
+        // A new session is rare (start, 30 min inactivity) and losing it detaches a crash from
+        // everything the user did: write it durably.
+        patch.session_id = event.session_id;
+        critical = true;
+      }
       const subject = this.client.getSubjectId() ?? null;
       const known = this.mirrored.subject_id ?? null;
-      let critical = false;
       if (subject !== known) {
         patch.subject_id = subject;
         critical = true;

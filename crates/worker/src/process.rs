@@ -75,6 +75,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         // Re-read under a row lock: the version may have advanced while we were symbolicating.
         if let Some(row) = errors::load_error_event(&mut tx, project_id, p.event_id).await? {
             derived.derived_version = row.derived_version + 1;
+            demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
             crashed_override = Some(group(&mut tx, tenant_id, project_id, &row, &event, &derived).await?);
         }
@@ -86,6 +87,21 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await?;
     }
     finish(tx, worker, job).await
+}
+
+/// One failure, one occurrence: a native report that only wraps a fatal JS exception
+/// (`RCTFatalException`) becomes a timeline observation when the JS error event of the same
+/// process run was delivered. If the JS event never made it to disk, the native report stays
+/// the crash — the failure is never lost, only never counted twice.
+async fn demote_js_fatal_duplicate(tx: &mut Tx, project_id: Uuid, event: &Event, derived: &mut Derived) -> anyhow::Result<()> {
+    let wraps_js = derived.exceptions.first().and_then(|e| e.ty.as_deref()).is_some_and(|t| t.starts_with("RCTFatalException"));
+    let (true, Some(run), Some(crash)) = (wraps_js, event.process_run_id, derived.crash.as_mut()) else { return Ok(()) };
+    let since = event.occurred_at - chrono::Duration::days(8);
+    if errors::run_has_fatal_js_error(tx, project_id, run, since).await? {
+        crash.classification = "observation".into();
+        crash.exit_reason = Some("js_fatal_error_reported_separately".into());
+    }
+    Ok(())
 }
 
 /// Session/release rollups, applied exactly once per event however often the job runs.

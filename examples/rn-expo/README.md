@@ -5,12 +5,12 @@ navigation / lifecycle), `@argus-sdk/expo` (native crash capture) and `@argus-sd
 (artifact set id in the bundle, artifact upload). It exists to run the P0-B crash matrix on a real
 device.
 
-> **Status: source only. This app has never been installed, bundled or run.** It is excluded from
-> the pnpm workspace (installing it pulls the whole Expo / React Native tree). The code was written
-> against the types of the Argus packages; the Expo package versions in `package.json` are the
-> SDK 57 line the native module targets and may need `npx expo install --fix`. `modules/crash-lab`
-> (the test-only crash triggers) is uncompiled Swift / Kotlin. Treat the first build as part of the
-> verification, and expect to fix small things.
+> **Status.** iOS: built in Release (Hermes bytecode) and run on the **iOS 26.4 simulator**; the scripted
+> crash matrix passes (`scripts/ios-crash-matrix.sh`, see "Automated run"). Android: built in Release with R8
+> and run on an **API 34 emulator**; `scripts/android-crash-matrix.sh` passes, including a line-for-line
+> comparison with Google's `retrace`. Neither platform has run on a physical device yet.
+> The app is excluded from the pnpm workspace; `scripts/ios-setup-example.sh` installs it against the
+> SDK packages of this checkout.
 
 Expo Go does not work: native crash capture needs a development or release build.
 
@@ -124,6 +124,25 @@ server acknowledged them. "Flush + health" shows `pending_reports` and the queue
 
 For every row check the event in Argus **and** its symbolication status separately: an accepted
 event (ACK) only proves durable receipt.
+
+## Automated run (iOS simulator)
+
+```sh
+scripts/ios-setup-example.sh                     # pack local SDKs, npm install
+export EXPO_PUBLIC_ARGUS_DSN=… ARGUS_URL=… ARGUS_UPLOAD_KEY=… ARGUS_API_KEY=<read key> ARGUS_PROJECT=… ARGUS_BIN=…/argus
+scripts/ios-build-example.sh                     # new artifact set id → prebuild → Release build → upload dSYMs + Hermes map → install
+scripts/ios-crash-matrix.sh                      # runs the scenarios, relaunching after each crash, then asserts in Argus
+```
+
+The app reads the `ARGUS_SCENARIO` launch environment variable (`SIMCTL_CHILD_ARGUS_SCENARIO=native xcrun simctl launch …`)
+and runs one row of the matrix through the same code as the buttons: `handled`, `rejection`, `render`, `js_fatal`,
+`native`, `prejs_arm`, `op_native`, `logout_identify`, `idle`.
+
+Android is the same with `scripts/android-build-example.sh` and `scripts/android-crash-matrix.sh`
+(`JAVA_HOME` = JDK 17, `ANDROID_HOME`, a device or emulator on `adb`; scenarios are passed as an intent extra:
+`adb shell am start -n dev.argus.example.rn/.MainActivity --es ARGUS_SCENARIO native`). Extra scenario: `signal`
+(SIGSEGV → OS tombstone on API 31+). `app.json` enables cleartext HTTP so a local Argus is reachable; remove
+`usesCleartextTraffic` for anything that is not a test build.
 
 ## 4. OTA update (same release, different bundle)
 

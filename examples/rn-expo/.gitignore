@@ -2,6 +2,7 @@ node_modules
 .expo
 .argus
 dist
-ios
-android
+/ios
+/android
 *.dSYM
+package-lock.json

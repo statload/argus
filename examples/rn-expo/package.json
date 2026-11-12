@@ -23,12 +23,12 @@
     "expo-dev-client": "~57.0.0",
     "expo-sqlite": "~57.0.0",
     "expo-updates": "~57.0.0",
-    "react": "19.3.1",
+    "react": "19.2.3",
     "react-native": "0.86.3"
   },
   "devDependencies": {
     "@argus-sdk/build-tools": "^0.1.0",
-    "@types/react": "~19.3.0",
-    "typescript": "~5.9.0"
+    "@types/react": "~19.2.4",
+    "typescript": "~6.0.3"
   }
 }

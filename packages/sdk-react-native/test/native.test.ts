@@ -230,7 +230,7 @@ describe('context mirror and identity', () => {
     await tick();
     // Everything written to native after the reset belongs to the new scope.
     expect(native.calls.filter((c) => c !== 'getCaptureHealth')).toEqual(['resetIdentity', 'persistContext']);
-    expect(native.contexts).toEqual([{ patch: { session_id: client.getSessionId() }, critical: false }]);
+    expect(native.contexts).toEqual([{ patch: { session_id: client.getSessionId() }, critical: true }]);
     // The next user is identified right away and is not undone by the reset.
     await identify('user-2');
     expect(client.getSubjectId()).toBe('user-2');

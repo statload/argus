@@ -421,3 +421,43 @@ async fn maybe_regress(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, ev: &Error
     .rows_affected();
     Ok(n == 1)
 }
+
+/// Whether the run that produced a native crash report already delivered a fatal JS error event.
+/// React Native turns a fatal JS exception into a native abort (`RCTFatalException`), so the
+/// crash collector reports the same failure a second time from the native side.
+pub async fn run_has_fatal_js_error(tx: &mut Tx, project_id: Uuid, process_run_id: Uuid, since: DateTime<Utc>) -> Result<bool> {
+    let row = sqlx::query(
+        "SELECT 1 AS x FROM events
+         WHERE project_id = $1 AND process_run_id = $2 AND received_at >= $3 AND kind = 'error'
+           AND COALESCE((payload #>> '{exception,fatal}')::boolean, false)
+         LIMIT 1",
+    )
+    .bind(project_id)
+    .bind(process_run_id)
+    .bind(since)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// Queues every retained error/crash event of a project for reprocessing (after a processor
+/// upgrade, for example). Raw events are untouched; derived output gets a new version and
+/// occurrence counts stay exact. Returns the number of jobs queued.
+pub async fn enqueue_reprocess_all(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, only_status: Option<&str>) -> Result<u64> {
+    let n = sqlx::query(
+        r#"
+        INSERT INTO jobs (tenant_id, project_id, kind, payload)
+        SELECT $1, $2, 'process_event',
+               jsonb_build_object('event_id', e.event_id, 'received_at', e.received_at, 'kind', e.kind, 'reprocess', true)
+        FROM error_events e
+        WHERE e.project_id = $2 AND ($3::text IS NULL OR e.symbolication_status = $3)
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(only_status)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n)
+}
