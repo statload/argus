@@ -2,6 +2,6 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  resolve: { alias: { '@argus-sdk/core': fileURLToPath(new URL('../sdk-core/src/index.ts', import.meta.url)) } },
+  resolve: { alias: { '@getargus/core': fileURLToPath(new URL('../sdk-core/src/index.ts', import.meta.url)) } },
   test: { include: ['test/**/*.test.ts'], environment: 'node' },
 });

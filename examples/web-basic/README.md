@@ -1,6 +1,6 @@
 # web-basic
 
-A static page and a small TypeScript entry bundled with esbuild, using `@argus-sdk/browser`.
+A static page and a small TypeScript entry bundled with esbuild, using `@getargus/browser`.
 
 ```sh
 pnpm install && pnpm -r build              # once, from the repo root

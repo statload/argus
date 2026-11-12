@@ -1,5 +1,5 @@
 /**
- * @argus-sdk/react-native — wires @argus-sdk/core to React Native / Hermes: SQLite spool (memory
+ * @getargus/react-native — wires @getargus/core to React Native / Hermes: SQLite spool (memory
  * fallback), un-instrumented fetch transport, JS error + rejection collectors with single
  * ownership, XHR network collector, AppState lifecycle and the bridge to native crash capture.
  */
@@ -18,7 +18,7 @@ import {
   type Platform,
   type Spool,
   type Unsubscribe,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 import {
   installGlobalErrorHandler,
   installRejectionTracker,
@@ -60,7 +60,7 @@ export interface ReactNativeOptions extends ArgusOptions {
   /** Cap for the spooled event payload bytes. Default 10 MiB. */
   maxSpoolBytes?: number;
 
-  /** `@argus-sdk/expo` (structural). Omit to load it if installed; `null` disables the native bridge. */
+  /** `@getargus/expo` (structural). Omit to load it if installed; `null` disables the native bridge. */
   native?: NativeModuleLike | null;
   /** Upper bound in ms between a non-critical context update and its native write (native default 500). */
   nativeContextDebounceMs?: number;
@@ -447,5 +447,5 @@ export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunc
 export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
 export type { ArgusErrorBoundaryProps } from './error-boundary';
-export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit } from '@argus-sdk/core';
-export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@argus-sdk/core';
+export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit } from '@getargus/core';
+export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@getargus/core';

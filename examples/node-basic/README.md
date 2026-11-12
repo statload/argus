@@ -1,6 +1,6 @@
 # node-basic
 
-Plain Node.js scripts using `@argus-sdk/node`. No framework, no build step.
+Plain Node.js scripts using `@getargus/node`. No framework, no build step.
 
 ```sh
 pnpm install && pnpm -r build          # once, from the repo root (builds the SDK packages)

@@ -1,5 +1,5 @@
 /**
- * @argus-sdk/build-tools — Argus' own build integration (no vendor Metro/Next wrappers):
+ * @getargus/build-tools — Argus' own build integration (no vendor Metro/Next wrappers):
  * artifact set ids, source-map-safe id injection, artifact discovery and upload planning.
  */
 export {

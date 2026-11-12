@@ -79,26 +79,26 @@ describe('init: Next.js', () => {
     expect(out).toMatch(/Argus init — Next\.js \(app router, src\/, TypeScript, pnpm\)/);
 
     const server = readFileSync(join(dir, 'src/instrumentation.ts'), 'utf8');
-    expect(server).toContain("const { register } = await import('@argus-sdk/node/next');");
+    expect(server).toContain("const { register } = await import('@getargus/node/next');");
     expect(server).toContain('register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID });');
     expect(server).toContain('export const onRequestError = async (...args: unknown[]) =>');
     const client = readFileSync(join(dir, 'src/instrumentation-client.ts'), 'utf8');
-    expect(client).toContain("import { initClient } from '@argus-sdk/browser/next';");
+    expect(client).toContain("import { initClient } from '@getargus/browser/next';");
     expect(client).toContain('initClient({ artifactSetId: process.env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID });');
-    expect(client).toContain("export { onRouterTransitionStart } from '@argus-sdk/browser/next';");
+    expect(client).toContain("export { onRouterTransitionStart } from '@getargus/browser/next';");
 
     expect(readFileSync(join(dir, 'next.config.ts'), 'utf8')).toBe(
-      "import { withArgus } from '@argus-sdk/build-tools/next';\nimport type { NextConfig } from 'next';\n\nconst nextConfig: NextConfig = {\n  /* config options here */\n};\n\nexport default withArgus(nextConfig);\n",
+      "import { withArgus } from '@getargus/build-tools/next';\nimport type { NextConfig } from 'next';\n\nconst nextConfig: NextConfig = {\n  /* config options here */\n};\n\nexport default withArgus(nextConfig);\n",
     );
     const example = readFileSync(join(dir, '.env.example'), 'utf8');
     for (const key of ['ARGUS_DSN=', 'NEXT_PUBLIC_ARGUS_DSN=', 'ARGUS_URL=', 'ARGUS_UPLOAD_KEY=']) expect(example).toMatch(new RegExp(`^${key}$`, 'm'));
     // No DSN given: no local env file, and the user is told what to set.
     expect(existsSync(join(dir, '.env.local'))).toBe(false);
-    expect(out).toContain('pnpm add @argus-sdk/node @argus-sdk/browser @argus-sdk/build-tools');
+    expect(out).toContain('pnpm add @getargus/node @getargus/browser @getargus/build-tools');
     expect(out).toMatch(/Set ARGUS_DSN and NEXT_PUBLIC_ARGUS_DSN \(https:\/\/<ingest key>@<host>\)/);
     // What was printed is what was written.
     expect(out).toContain('created   src/instrumentation.ts');
-    expect(out).toContain("- export default nextConfig;\n      + import { withArgus } from '@argus-sdk/build-tools/next';\n      + export default withArgus(nextConfig);");
+    expect(out).toContain("- export default nextConfig;\n      + import { withArgus } from '@getargus/build-tools/next';\n      + export default withArgus(nextConfig);");
   });
 
   it('JavaScript project without src/ or a config: .js files at the root and a new next.config.mjs', async () => {
@@ -107,7 +107,7 @@ describe('init: Next.js', () => {
     expect(readFileSync(join(dir, 'instrumentation.js'), 'utf8')).toContain('export const onRequestError = async (...args) =>');
     expect(readFileSync(join(dir, 'instrumentation.js'), 'utf8')).not.toContain('unknown');
     expect(existsSync(join(dir, 'instrumentation-client.js'))).toBe(true);
-    expect(readFileSync(join(dir, 'next.config.mjs'), 'utf8')).toBe("import { withArgus } from '@argus-sdk/build-tools/next';\n\nexport default withArgus({});\n");
+    expect(readFileSync(join(dir, 'next.config.mjs'), 'utf8')).toBe("import { withArgus } from '@getargus/build-tools/next';\n\nexport default withArgus({});\n");
   });
 
   it('without --yes (and without a terminal) and with --dry-run nothing is written, and the output shows every file in full', async () => {
@@ -133,7 +133,7 @@ describe('init: Next.js', () => {
     expect(readFileSync(join(dir, 'src/instrumentation.ts'), 'utf8')).toBe(mine);
     expect(readFileSync(join(dir, 'next.config.ts'), 'utf8')).toBe(config);
     expect(out).toMatch(/manual {4}src\/instrumentation\.ts — exists and is not overwritten — merge this into it/);
-    expect(out).toContain("const { register } = await import('@argus-sdk/node/next');");
+    expect(out).toContain("const { register } = await import('@getargus/node/next');");
     expect(out).toMatch(/manual {4}next\.config\.ts — its export is not a plain identifier/);
     expect(out).toContain('+ export default withArgus(<your config>);');
     // The other file is still created, and .env.example only gains what it lacks.
@@ -197,9 +197,9 @@ describe('init: Next.js', () => {
 describe('init: wrapping next.config', () => {
   it('rewrites only a single `export default <identifier>` / `module.exports = <identifier>`', () => {
     expect(wrapNextConfig("/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nmodule.exports = nextConfig\n")!.content).toBe(
-      "const { withArgus } = require('@argus-sdk/build-tools/next');\n/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nmodule.exports = withArgus(nextConfig);\n",
+      "const { withArgus } = require('@getargus/build-tools/next');\n/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nmodule.exports = withArgus(nextConfig);\n",
     );
-    expect(wrapNextConfig('const c = {};\nexport default c;\n')!.content).toBe("import { withArgus } from '@argus-sdk/build-tools/next';\nconst c = {};\nexport default withArgus(c);\n");
+    expect(wrapNextConfig('const c = {};\nexport default c;\n')!.content).toBe("import { withArgus } from '@getargus/build-tools/next';\nconst c = {};\nexport default withArgus(c);\n");
     for (const source of [
       'export default { reactStrictMode: true };\n',
       'export default withBundleAnalyzer(nextConfig);\n',
@@ -218,9 +218,9 @@ describe('init: Node', () => {
   it('ESM JavaScript: argus.js with an import, and the line for the entry file', async () => {
     const dir = tree({ 'package.json': pkg({ type: 'module', main: 'server.js' }), 'server.js': '' });
     const { out } = await run(dir, '--yes');
-    expect(readFileSync(join(dir, 'argus.js'), 'utf8')).toMatch(/^\/\/ Argus[^\n]*\nimport \{ init \} from '@argus-sdk\/node';\n\ninit\(\);/);
+    expect(readFileSync(join(dir, 'argus.js'), 'utf8')).toMatch(/^\/\/ Argus[^\n]*\nimport \{ init \} from '@getargus\/node';\n\ninit\(\);/);
     expect(out).toContain("import './argus.js';");
-    expect(out).toContain('npm install @argus-sdk/node');
+    expect(out).toContain('npm install @getargus/node');
     expect(out).toMatch(/Argus init — Node\.js \(ESM, JavaScript, npm\)/);
     expect(readFileSync(join(dir, '.env.example'), 'utf8')).toMatch(/^ARGUS_DSN=$/m);
   });
@@ -228,19 +228,19 @@ describe('init: Node', () => {
   it('CommonJS, .mjs / .cjs entries and TypeScript pick the matching file and syntax', async () => {
     const cjs = tree({ 'package.json': pkg() });
     expect((await run(cjs, '--yes')).out).toContain("require('./argus.js');");
-    expect(readFileSync(join(cjs, 'argus.js'), 'utf8')).toContain("const { init } = require('@argus-sdk/node');");
+    expect(readFileSync(join(cjs, 'argus.js'), 'utf8')).toContain("const { init } = require('@getargus/node');");
 
     const mjs = tree({ 'package.json': pkg({ main: 'index.mjs' }) });
     expect((await run(mjs, '--yes')).out).toContain("import './argus.mjs';");
-    expect(readFileSync(join(mjs, 'argus.mjs'), 'utf8')).toContain("import { init } from '@argus-sdk/node';");
+    expect(readFileSync(join(mjs, 'argus.mjs'), 'utf8')).toContain("import { init } from '@getargus/node';");
 
     const explicitCjs = tree({ 'package.json': pkg({ type: 'module', main: 'index.cjs' }) });
     expect((await run(explicitCjs, '--yes')).out).toContain("require('./argus.cjs');");
     expect(readFileSync(join(explicitCjs, 'argus.cjs'), 'utf8')).toContain('require(');
 
-    const ts = tree({ 'package.json': pkg({ dependencies: { '@argus-sdk/node': '0.3.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext" } }', 'src/index.ts': '' });
+    const ts = tree({ 'package.json': pkg({ dependencies: { '@getargus/node': '0.3.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext" } }', 'src/index.ts': '' });
     const res = await run(ts, '--yes');
-    expect(readFileSync(join(ts, 'src/argus.ts'), 'utf8')).toContain("import { init } from '@argus-sdk/node';");
+    expect(readFileSync(join(ts, 'src/argus.ts'), 'utf8')).toContain("import { init } from '@getargus/node';");
     expect(res.out).toContain("import './argus.js';"); // NodeNext wants the emitted name
     expect(res.out).not.toContain('Install the packages'); // already a dependency
   });
@@ -265,8 +265,8 @@ describe('init: Expo / React Native', () => {
     const { code, out } = await run(dir, '--yes');
     expect(code).toBe(0);
     expect(snapshot(dir)).toEqual(before);
-    expect(out).toContain('yarn add @argus-sdk/react-native @argus-sdk/expo @argus-sdk/build-tools expo-sqlite');
-    expect(out).toContain('"plugins": [["@argus-sdk/expo", { "release": "app@1.0.0" }]]');
+    expect(out).toContain('yarn add @getargus/react-native @getargus/expo @getargus/build-tools expo-sqlite');
+    expect(out).toContain('"plugins": [["@getargus/expo", { "release": "app@1.0.0" }]]');
     expect(out).toContain("module.exports = withArgus(getDefaultConfig(__dirname));");
     expect(out).toContain('argus-build upload expo-export');
     expect(out).toContain('nothing is edited automatically');

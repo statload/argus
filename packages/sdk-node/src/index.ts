@@ -1,5 +1,5 @@
 /**
- * @argus-sdk/node — process capture, AsyncLocalStorage context, durable file spool, scheduled-job
+ * @getargus/node — process capture, AsyncLocalStorage context, durable file spool, scheduled-job
  * monitors and server-side integrations (subpaths: /next, /trpc, /bullmq).
  */
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ import {
   type ArgusClient,
   type ArgusOptions,
   type Unsubscribe,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 import { getContext } from './context';
 import { FileSpool } from './file-spool';
 import { drainEmergencyRecords, installProcessCapture, sourceMapsEnabled } from './process';
@@ -155,7 +155,7 @@ export {
   getClient,
   emit,
   MemorySpool,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 export type {
   ArgusClient,
   ArgusOptions,
@@ -164,4 +164,4 @@ export type {
   TrackOptions,
   OperationHandle,
   HealthSnapshot,
-} from '@argus-sdk/core';
+} from '@getargus/core';

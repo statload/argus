@@ -1,4 +1,4 @@
-// Expo config plugin for @argus-sdk/expo.
+// Expo config plugin for @getargus/expo.
 //
 // Autolinking already wires everything that needs code (the iOS ExpoAppDelegateSubscriber and the
 // Android ApplicationLifecycleListener come from expo-module.config.json / the *Package.kt file).
@@ -61,19 +61,19 @@ function resolveProps(props, platform, env) {
     '';
   if (artifactSetId && !ARTIFACT_SET_ID_PATTERN.test(artifactSetId)) {
     throw new Error(
-      `@argus-sdk/expo: invalid artifactSetId "${artifactSetId}" for ${platform}: ` +
+      `@getargus/expo: invalid artifactSetId "${artifactSetId}" for ${platform}: ` +
         'expected 1-128 characters of [A-Za-z0-9._:-] (docs/protocol/artifacts-v1.md).'
     );
   }
   const release = env.ARGUS_RELEASE || p.release || '';
   if (release.length > 200) {
-    throw new Error('@argus-sdk/expo: release must be at most 200 characters.');
+    throw new Error('@getargus/expo: release must be at most 200 characters.');
   }
   let maxCrashReports;
   if (platform === 'ios' && platformProps.maxCrashReports != null) {
     maxCrashReports = Number(platformProps.maxCrashReports);
     if (!Number.isInteger(maxCrashReports) || maxCrashReports < 1 || maxCrashReports > 50) {
-      throw new Error('@argus-sdk/expo: ios.maxCrashReports must be an integer between 1 and 50.');
+      throw new Error('@getargus/expo: ios.maxCrashReports must be an integer between 1 and 50.');
     }
   }
   return { artifactSetId, release, enabled: p.enabled !== false, maxCrashReports };
@@ -110,7 +110,7 @@ function warnMissingArtifactSetId(platform) {
   warned = true;
   // eslint-disable-next-line no-console
   console.warn(
-    `[@argus-sdk/expo] No artifactSetId for ${platform}. Native crash capture still works, but crashes ` +
+    `[@getargus/expo] No artifactSetId for ${platform}. Native crash capture still works, but crashes ` +
       'that happen before JavaScript starts cannot be tied to an exact artifact set. ' +
       'Pass { artifactSetId } to the plugin or set ARGUS_ARTIFACT_SET_ID at prebuild time.'
   );

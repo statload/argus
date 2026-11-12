@@ -1,11 +1,11 @@
-# @argus-sdk/browser
+# @getargus/browser
 
 Argus for the browser: early error / promise-rejection capture, fetch + XHR + navigation +
 visibility collectors, Web Vitals, IndexedDB offline queue with memory fallback, gzip transport and a
 best-effort keepalive/beacon flush on `pagehide`.
 
 ```ts
-import { init, track, captureException } from '@argus-sdk/browser';
+import { init, track, captureException } from '@getargus/browser';
 
 init({
   dsn: 'https://<ingest key>@ingest.example.com',
@@ -58,20 +58,20 @@ Limits worth knowing:
 * INP is the reference definition minus frame-level grouping of entries; a route-change view whose
   interactions all took < 40 ms reports no INP.
 
-## React — `@argus-sdk/browser/react`
+## React — `@getargus/browser/react`
 
 ```tsx
-import { ArgusErrorBoundary } from '@argus-sdk/browser/react';
+import { ArgusErrorBoundary } from '@getargus/browser/react';
 <ArgusErrorBoundary fallback={({ reset }) => <Retry onClick={reset} />}><App /></ArgusErrorBoundary>
 ```
 
-## Next.js client — `@argus-sdk/browser/next`
+## Next.js client — `@getargus/browser/next`
 
 ```ts
 // instrumentation-client.ts (Next >= 15.3; on older versions import from the earliest client entry)
-import { initClient } from '@argus-sdk/browser/next';
+import { initClient } from '@getargus/browser/next';
 initClient({ dsn: process.env.NEXT_PUBLIC_ARGUS_DSN! });
-export { onRouterTransitionStart } from '@argus-sdk/browser/next';
+export { onRouterTransitionStart } from '@getargus/browser/next';
 
 // app/error.tsx and app/global-error.tsx
 useEffect(() => { captureNextError(error, 'error'); }, [error]);

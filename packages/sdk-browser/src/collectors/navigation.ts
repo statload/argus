@@ -1,4 +1,4 @@
-import { normalizePath, type ArgusClient, type Unsubscribe } from '@argus-sdk/core';
+import { normalizePath, type ArgusClient, type Unsubscribe } from '@getargus/core';
 
 /** Current route as a normalised path (ids → `:id`, no query). Hash routers keep their hash path. */
 export function currentRoute(win: Window = window): string {

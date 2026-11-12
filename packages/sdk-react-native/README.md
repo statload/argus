@@ -1,8 +1,8 @@
-# @argus-sdk/react-native
+# @getargus/react-native
 
-Argus for React Native / Hermes. Wires `@argus-sdk/core` to the platform: SQLite offline queue,
+Argus for React Native / Hermes. Wires `@getargus/core` to the platform: SQLite offline queue,
 JS error and promise-rejection capture with single ownership, an XHR-based network collector,
-navigation and AppState lifecycle, and the bridge to native crash capture (`@argus-sdk/expo`).
+navigation and AppState lifecycle, and the bridge to native crash capture (`@getargus/expo`).
 No vendor telemetry SDK is used, wrapped or chained to.
 
 > **Status: unit-tested with fakes, never run on a device, in Metro or on a real Hermes
@@ -11,7 +11,7 @@ No vendor telemetry SDK is used, wrapped or chained to.
 ```ts
 // index.ts — before anything else of the app is imported
 import * as Updates from 'expo-updates';
-import { init } from '@argus-sdk/react-native';
+import { init } from '@getargus/react-native';
 
 init({
   dsn: 'https://<ingest key>@ingest.example.com',
@@ -23,7 +23,7 @@ init({
 ```
 
 Optional runtime packages, loaded only if installed (each can also be injected through options):
-`@argus-sdk/expo` (native crashes), `expo-sqlite` (durable queue), `react-native` (`AppState`,
+`@getargus/expo` (native crashes), `expo-sqlite` (durable queue), `react-native` (`AppState`,
 `Platform`). `react` is needed for `ArgusErrorBoundary`. They are not declared as peer
 dependencies yet — add them to the app.
 
@@ -111,7 +111,7 @@ Without the native module: `capabilities.native_module: false`, `native_crash_ca
 JS capture unaffected.
 
 **Build identity.** `artifact_set_id`: explicit option → `globalThis.__ARGUS_ARTIFACT_SET_ID__`
-compiled into the bundle by `@argus-sdk/build-tools` → the native build's id. When an OTA update
+compiled into the bundle by `@getargus/build-tools` → the native build's id. When an OTA update
 is running (`updates.isEmbeddedLaunch === false`) the native build's id is never used for JS — an
 update without its own id sends none and health shows `artifact_set_source: "missing_ota"`. The
 JS id is also written to the native context so native crashes during an update point at the
@@ -136,7 +136,7 @@ Not verified — needs a real app (see `examples/rn-expo`):
   relies on it; if not, the fallback path records the call once, tagged `fetch`, plus the XHR —
   that would be a double record and must be checked on device).
 * expo-sqlite's async API with manual `BEGIN IMMEDIATE` / `COMMIT`, WAL on device, timing.
-* The real `@argus-sdk/expo` module: argument conversion, timing of `install`, drain on device.
+* The real `@getargus/expo` module: argument conversion, timing of `install`, drain on device.
 * Whether a fatal JS error reaches the SQLite queue within the 300 ms bound, and how the
   resulting native termination report (iOS `RCTFatal`) relates to the JS error event.
 * expo-updates constants on a real OTA launch.

@@ -1,5 +1,5 @@
 // Node fatal path: an uncaught exception must still terminate the process with Node's own exit code.
-import { init } from '@argus-sdk/node';
+import { init } from '@getargus/node';
 
 init({ dsn: process.env.ARGUS_DSN!, release: 'worker@1.0.0', environment: 'e2e', artifactSetId: process.env.ARGUS_WORKER_ARTIFACT_SET_ID, spoolDir: process.env.ARGUS_SPOOL_DIR });
 
@@ -11,7 +11,7 @@ if (process.env.FATAL === '1') {
   setTimeout(reconcileLedger, 10);
 } else {
   // Second start: drains the emergency record written by the crashed run.
-  const { flush } = await import('@argus-sdk/node');
+  const { flush } = await import('@getargus/node');
   setTimeout(async () => {
     await flush(5000);
     console.log('drained');

@@ -3,7 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
-    "paths": { "@argus-sdk/core": ["../sdk-core/src/index.ts"] }
+    "paths": { "@getargus/core": ["../sdk-core/src/index.ts"] }
   },
   "include": ["src", "test"]
 }

@@ -10,7 +10,7 @@
  * it — a sampled-out check-in would be reported as a missed run.
  */
 import { randomUUID } from 'node:crypto';
-import { emit, getClient } from '@argus-sdk/core';
+import { emit, getClient } from '@getargus/core';
 
 export const CHECKIN_EVENT_NAME = 'argus.monitor.checkin';
 

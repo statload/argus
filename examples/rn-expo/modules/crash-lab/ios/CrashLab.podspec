@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = 'Test-only crash triggers for the Argus example app'
   s.license        = 'UNLICENSED'
   s.author         = 'Argus'
-  s.homepage       = 'https://github.com/argus-sdk/argus'
+  s.homepage       = 'https://github.com/Saati-Ne-Kadar/argus'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
   s.source         = { :git => '' }

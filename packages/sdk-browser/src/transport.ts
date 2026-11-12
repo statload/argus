@@ -1,4 +1,4 @@
-import { createFetchTransport, utf8Length, type FetchLike, type Transport, type TransportOutcome, type TransportRequest } from '@argus-sdk/core';
+import { createFetchTransport, utf8Length, type FetchLike, type Transport, type TransportOutcome, type TransportRequest } from '@getargus/core';
 
 /** fetch keepalive bodies are limited to 64 KiB per page (shared budget); stay below it. */
 export const KEEPALIVE_MAX_BYTES = 48 * 1024;

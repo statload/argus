@@ -1,7 +1,7 @@
 // BullMQ worker: one job that fails on every attempt (2 attempts → retries exhausted), one that succeeds.
 import { Queue, Worker } from 'bullmq';
-import { init, flush } from '@argus-sdk/node';
-import { instrumentWorker, withJobTrace, wrapProcessor } from '@argus-sdk/node/bullmq';
+import { init, flush } from '@getargus/node';
+import { instrumentWorker, withJobTrace, wrapProcessor } from '@getargus/node/bullmq';
 import { sendReceipt } from './mail';
 
 const connection = { host: '127.0.0.1', port: Number(process.env.REDIS_PORT ?? 6390) };

@@ -1,9 +1,9 @@
-# @argus-sdk/node
+# @getargus/node
 
 Argus for Node.js servers and workers.
 
 ```ts
-import { init, runWithContext, captureException, flush } from '@argus-sdk/node';
+import { init, runWithContext, captureException, flush } from '@getargus/node';
 
 init({
   dsn: process.env.ARGUS_DSN,
@@ -15,7 +15,7 @@ init({
 ## Quick start
 
 ```ts
-import { init } from '@argus-sdk/node';
+import { init } from '@getargus/node';
 init(); // reads ARGUS_DSN, ARGUS_ENVIRONMENT (else NODE_ENV) and ARGUS_RELEASE
 ```
 
@@ -24,7 +24,7 @@ With no DSN anywhere the client is disabled and every call is a no-op.
 ## Moving call sites from a Sentry-style SDK
 
 ```ts
-import * as Sentry from '@argus-sdk/node/compat'; // was: '@sentry/node'
+import * as Sentry from '@getargus/node/compat'; // was: '@sentry/node'
 
 Sentry.init({});
 Sentry.captureMessage('bank.key_unstable', { level: 'warning', tags: { provider }, fingerprint: ['bank', 'key'], extra: { ref } });
@@ -36,7 +36,7 @@ This is a call-shape shim, not protocol compatibility: `extra` becomes event att
 `contexts` sub-objects of them, `setUser` keeps only the id, and breadcrumbs wait in memory and are
 sent only together with an error (`breadcrumb()` in the main API; use `track()` for events that
 matter on their own). On servers an error takes the breadcrumbs of its own trace, not other
-requests'. The same module exists as `@argus-sdk/browser/compat` and `@argus-sdk/react-native/compat`.
+requests'. The same module exists as `@getargus/browser/compat` and `@getargus/react-native/compat`.
 
 ## Fatal policy
 
@@ -64,27 +64,27 @@ process-global user or session. `setContext()` updates the current request only.
 ## Integrations (no dependency on the libraries; structurally typed)
 
 ```ts
-// Next.js — instrumentation.ts (Node runtime; use '@argus-sdk/node/next-edge' on Edge)
-import { register, onRequestError } from '@argus-sdk/node/next';
+// Next.js — instrumentation.ts (Node runtime; use '@getargus/node/next-edge' on Edge)
+import { register, onRequestError } from '@getargus/node/next';
 
 // tRPC
-import { createTrpcOnError, createTrpcMiddleware } from '@argus-sdk/node/trpc';
+import { createTrpcOnError, createTrpcMiddleware } from '@getargus/node/trpc';
 fetchRequestHandler({ …, onError: createTrpcOnError() });
 const procedure = t.procedure.use(createTrpcMiddleware());
 
 // BullMQ
-import { wrapProcessor, instrumentWorker, withJobTrace } from '@argus-sdk/node/bullmq';
+import { wrapProcessor, instrumentWorker, withJobTrace } from '@getargus/node/bullmq';
 const worker = new Worker('mail', wrapProcessor(processor), opts);
 instrumentWorker(worker);
 await queue.add('send', data, withJobTrace({ attempts: 3 }));
 
 // Scheduled jobs: alert when a run is missing, late, failing or stuck
-import { monitor, checkIn } from '@argus-sdk/node';
+import { monitor, checkIn } from '@getargus/node';
 await monitor('nightly-report', { cron: '0 3 * * *', timezone: 'Europe/Istanbul' }, () => buildReport());
 new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeatable BullMQ jobs report themselves
 
 // Spans (kind: "span" events with W3C context)
-import { wrapHttpHandler, withSpan, startSpan } from '@argus-sdk/node';
+import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
 ```
 
 * tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fitEvent, type ArgusClient, type ArgusEvent, type Unsubscribe } from '@argus-sdk/core';
+import { fitEvent, type ArgusClient, type ArgusEvent, type Unsubscribe } from '@getargus/core';
 import { getContext, getErrorContext, runWithContext } from './context';
 
 export interface ProcessCaptureOptions {

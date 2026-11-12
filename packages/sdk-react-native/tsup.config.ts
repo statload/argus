@@ -10,6 +10,6 @@ export default defineConfig({
   platform: 'neutral',
   // index and compat share module state (listener teardown): one chunk, not two copies.
   splitting: true,
-  external: ['react', 'react-native', 'expo-sqlite', '@argus-sdk/expo', '@argus-sdk/core'],
+  external: ['react', 'react-native', 'expo-sqlite', '@getargus/expo', '@getargus/core'],
   tsconfig: 'tsconfig.build.json',
 });

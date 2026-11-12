@@ -1,8 +1,8 @@
 /**
- * React error boundary for React Native. Same behaviour as `@argus-sdk/browser/react`, without
+ * React error boundary for React Native. Same behaviour as `@getargus/browser/react`, without
  * any DOM dependency. Written with plain class components so no JSX toolchain is needed.
  */
-import { getClient, type CaptureOptions } from '@argus-sdk/core';
+import { getClient, type CaptureOptions } from '@getargus/core';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 export interface ArgusErrorBoundaryProps {

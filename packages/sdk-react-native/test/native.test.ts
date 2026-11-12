@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MemorySpool, type ArgusEvent } from '@argus-sdk/core';
+import { MemorySpool, type ArgusEvent } from '@getargus/core';
 import { close, getHealth, identify, ready, reset, startOperation, toCrashEvent, SqliteSpool } from '../src/index';
 import { FakeNative, FakeTransport, crashReport, networkError, nodeSqliteDriver, respond, start, tick } from './util';
 

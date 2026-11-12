@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import type { Unsubscribe } from '@argus-sdk/core';
+import type { Unsubscribe } from '@getargus/core';
 import { installErrorCollectors, installNavigationCollector } from '../src/index';
 import { captureNextError, onRouterTransitionStart } from '../src/next';
 import { ArgusErrorBoundary } from '../src/react';

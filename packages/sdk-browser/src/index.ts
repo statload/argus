@@ -1,5 +1,5 @@
 /**
- * @argus-sdk/browser — wires @argus-sdk/core to the browser: IndexedDB spool (memory fallback),
+ * @getargus/browser — wires @getargus/core to the browser: IndexedDB spool (memory fallback),
  * fetch/gzip transport with keepalive/beacon flush, and the automatic collectors.
  */
 import {
@@ -17,7 +17,7 @@ import {
   type PersistedSession,
   type SessionStore,
   type Unsubscribe,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 import { installErrorCollectors } from './collectors/errors';
 import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
@@ -251,7 +251,7 @@ export {
   getHealth,
   getClient,
   emit,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 export type {
   ArgusClient,
   ArgusOptions,
@@ -260,4 +260,4 @@ export type {
   TrackOptions,
   OperationHandle,
   HealthSnapshot,
-} from '@argus-sdk/core';
+} from '@getargus/core';

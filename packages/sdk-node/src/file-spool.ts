@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { planPrune, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@argus-sdk/core';
+import { planPrune, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@getargus/core';
 
 interface Entry {
   rec: SpoolRecord;

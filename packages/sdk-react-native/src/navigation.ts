@@ -2,7 +2,7 @@
  * Navigation helpers (RFC §7): route name, previous route and time spent on the previous route.
  * Route params are OFF by default; when enabled they are scrubbed like any attribute.
  */
-import { getClient, normalizePath, type ArgusClient } from '@argus-sdk/core';
+import { getClient, normalizePath, type ArgusClient } from '@getargus/core';
 
 export interface RouteLike {
   name: string;

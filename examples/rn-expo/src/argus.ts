@@ -1,6 +1,6 @@
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import { init } from '@argus-sdk/react-native';
+import { init } from '@getargus/react-native';
 
 // EXPO_PUBLIC_* variables are inlined by Expo at bundle time. The DSN (ingest key) is public by
 // design; upload keys never belong in the app.

@@ -7,7 +7,7 @@ import {
   type SpanKind,
   type SpanLink,
   type SpanStatus,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 import { getContext, runWithContext, type ArgusContext } from './context';
 
 export type HeadersLike =

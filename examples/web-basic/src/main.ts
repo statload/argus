@@ -1,7 +1,7 @@
 // The generated module defines globalThis.__ARGUS_ARTIFACT_SET_ID__. It is written by build.mjs
 // BEFORE bundling, so the id is part of the bundle and of its source map (nothing is patched later).
 import './generated/artifact-set.js';
-import { captureException, flush, getHealth, init, startOperation, track } from '@argus-sdk/browser';
+import { captureException, flush, getHealth, init, startOperation, track } from '@getargus/browser';
 
 declare const process: { env: { ARGUS_DSN: string; ARGUS_RELEASE: string } };
 

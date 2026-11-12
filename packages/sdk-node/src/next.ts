@@ -1,23 +1,23 @@
 /**
- * Next.js server integration (`@argus-sdk/node/next`). No dependency on `next`.
+ * Next.js server integration (`@getargus/node/next`). No dependency on `next`.
  *
  * instrumentation.ts:
  *   export async function register() {
  *     if (process.env.NEXT_RUNTIME === 'nodejs') {
- *       const { register } = await import('@argus-sdk/node/next');
+ *       const { register } = await import('@getargus/node/next');
  *       register({ dsn: process.env.ARGUS_DSN! });
  *     }
  *   }
  *   export const onRequestError = async (...args) => {
  *     if (process.env.NEXT_RUNTIME === 'nodejs') {
- *       const { onRequestError } = await import('@argus-sdk/node/next');
+ *       const { onRequestError } = await import('@getargus/node/next');
  *       return onRequestError(...args);
  *     }
  *   };
  *
  * Process capture guarantees are for the Node runtime only; the Edge runtime has no process/FS.
  */
-import { captureException, flush, getClient, normalizePath, parseTraceparent, type ArgusClient, type CaptureOptions } from '@argus-sdk/core';
+import { captureException, flush, getClient, normalizePath, parseTraceparent, type ArgusClient, type CaptureOptions } from '@getargus/core';
 import { init, type NodeOptions } from './index';
 import { getHeader, type HeadersLike } from './spans';
 
@@ -101,5 +101,5 @@ export function createOnRequestError(options: OnRequestErrorOptions = {}) {
   };
 }
 
-/** Default handler: `export { onRequestError } from '@argus-sdk/node/next'` (Node runtime only). */
+/** Default handler: `export { onRequestError } from '@getargus/node/next'` (Node runtime only). */
 export const onRequestError = createOnRequestError();

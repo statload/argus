@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureException, formatTraceparent, track } from '@argus-sdk/core';
+import { captureException, formatTraceparent, track } from '@getargus/core';
 import { instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
 import { getContext, runWithContext, setContext, startSpan, withSpan, wrapHttpHandler } from '../src/index';
 import { createOnRequestError } from '../src/next';

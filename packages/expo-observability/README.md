@@ -1,4 +1,4 @@
-# @argus-sdk/expo
+# @getargus/expo
 
 Native crash capture for Argus on Expo / React Native. One Expo module that wraps
 
@@ -11,7 +11,7 @@ Native crash capture for Argus on Expo / React Native. One Expo module that wrap
 
 No Sentry or other vendor telemetry SDK is used, wrapped or chained to. The module ships no `.so` of its own.
 
-It is consumed by `@argus-sdk/react-native`; applications normally do not call it directly.
+It is consumed by `@getargus/react-native`; applications normally do not call it directly.
 
 > **Status: written against real upstream sources, not yet verified on a device.** See
 > [Verification status](#verification-status) for exactly what has and has not been executed, and the
@@ -34,7 +34,7 @@ It is consumed by `@argus-sdk/react-native`; applications normally do not call i
 {
   "expo": {
     "plugins": [
-      ["@argus-sdk/expo", { "artifactSetId": "ios-1.2.0-34-7f3a", "release": "app@1.2.0+34" }]
+      ["@getargus/expo", { "artifactSetId": "ios-1.2.0-34-7f3a", "release": "app@1.2.0+34" }]
     ]
   }
 }
@@ -77,7 +77,7 @@ All types live in [`src/types.ts`](./src/types.ts).
 import {
   install, getRunInfo, persistContext, resetIdentity,
   drainReports, ackReports, getCaptureHealth, isAvailable,
-} from '@argus-sdk/expo';
+} from '@getargus/expo';
 
 install(options?: InstallOptions): Promise<RunInfo>
 getRunInfo(): Promise<RunInfo>                                   // installation_id, native process_run_id
@@ -485,8 +485,8 @@ timing, `traceInputStream`, meta-data parsing); the Expo JS ↔ native argument/
 ## Development
 
 ```sh
-pnpm --filter @argus-sdk/expo typecheck
-pnpm --filter @argus-sdk/expo test        # config-plugin helpers (node:test, no dependencies)
+pnpm --filter @getargus/expo typecheck
+pnpm --filter @getargus/expo test        # config-plugin helpers (node:test, no dependencies)
 ```
 
 `package.json` points `main` / `types` at `src/index.ts` so workspace consumers and Metro need no build step;
@@ -503,4 +503,4 @@ Native unit tests:
   macOS whose target path is `ios/Core` and whose test target path is `ios/Tests`
   (`platforms: [.macOS(.v13)]`), then `swift test`. `ios/Core` deliberately imports only Foundation/CryptoKit.
 - **Kotlin** — `android/src/test` are plain JUnit 4 tests with no Android or Robolectric dependency
-  (`./gradlew :argus-sdk-expo:testDebugUnitTest` inside an app, or `kotlinc` + JUnit directly).
+  (`./gradlew :getargus-expo:testDebugUnitTest` inside an app, or `kotlinc` + JUnit directly).

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { globalSingleton, type AmbientContext } from '@argus-sdk/core';
+import { globalSingleton, type AmbientContext } from '@getargus/core';
 
 /** Per-request / per-job context. There is deliberately no process-global user or session. */
 export type ArgusContext = AmbientContext;

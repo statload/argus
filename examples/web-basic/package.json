@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Static page + esbuild bundle using @argus-sdk/browser, with a source map and the artifact upload command.",
+  "description": "Static page + esbuild bundle using @getargus/browser, with a source map and the artifact upload command.",
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
@@ -11,10 +11,10 @@
     "upload": "node build.mjs --upload"
   },
   "dependencies": {
-    "@argus-sdk/browser": "workspace:*"
+    "@getargus/browser": "workspace:*"
   },
   "devDependencies": {
-    "@argus-sdk/build-tools": "workspace:*",
+    "@getargus/build-tools": "workspace:*",
     "esbuild": "^0.27.0"
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArgusClient, MemorySpool } from '@argus-sdk/core';
+import { ArgusClient, MemorySpool } from '@getargus/core';
 import {
   ArgusErrorBoundary,
   close,

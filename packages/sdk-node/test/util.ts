@@ -1,4 +1,4 @@
-import { ArgusClient, MemorySpool, setClient, type ArgusOptions } from '@argus-sdk/core';
+import { ArgusClient, MemorySpool, setClient, type ArgusOptions } from '@getargus/core';
 import { FakeTransport } from '../../sdk-core/test/helpers';
 import { getContext } from '../src/index';
 

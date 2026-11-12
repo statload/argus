@@ -1,6 +1,6 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
-import { wrapFetchHandler } from '@argus-sdk/node';
-import { createTrpcOnError } from '@argus-sdk/node/trpc';
+import { wrapFetchHandler } from '@getargus/node';
+import { createTrpcOnError } from '@getargus/node/trpc';
 import { appRouter } from '../../../../server/trpc';
 
 export const dynamic = 'force-dynamic';

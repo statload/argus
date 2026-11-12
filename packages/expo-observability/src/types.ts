@@ -1,8 +1,8 @@
 /**
- * Public types of `@argus-sdk/expo`.
+ * Public types of `@getargus/expo`.
  *
  * `DrainedReport` is structurally a wire-v1 crash **event fragment** (docs/protocol/wire-v1.md §3, §5):
- * add `kind`, batch defaults and send. This package has no runtime dependency on `@argus-sdk/core`;
+ * add `kind`, batch defaults and send. This package has no runtime dependency on `@getargus/core`;
  * the shapes below mirror `packages/sdk-core/src/wire.ts` and are assignable to it.
  */
 

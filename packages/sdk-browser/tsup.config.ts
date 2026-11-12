@@ -9,6 +9,6 @@ export default defineConfig({
   target: 'es2020',
   platform: 'browser',
   splitting: true,
-  external: ['react', '@argus-sdk/core'],
+  external: ['react', '@getargus/core'],
   tsconfig: 'tsconfig.build.json',
 });

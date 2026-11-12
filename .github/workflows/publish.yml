@@ -1,6 +1,6 @@
 # Publishes the SDK packages to npm when a tag `sdk-v<version>` is pushed.
 # Needs the repository secret NPM_TOKEN (an npm "Automation" token with publish rights on the
-# `@argus-sdk` organisation). Packages are built and tested from the tagged commit first.
+# `@getargus` organisation). Packages are built and tested from the tagged commit first.
 name: publish-sdk
 
 on:

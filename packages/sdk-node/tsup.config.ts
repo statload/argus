@@ -9,6 +9,6 @@ export default defineConfig({
   target: 'node18',
   platform: 'node',
   splitting: true,
-  external: ['@argus-sdk/core'],
+  external: ['@getargus/core'],
   tsconfig: 'tsconfig.build.json',
 });

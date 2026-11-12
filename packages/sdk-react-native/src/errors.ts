@@ -8,7 +8,7 @@
  * Both installs are idempotent per JS runtime: the wrapper is installed once and dispatches to a
  * replaceable sink, so calling `init` again never stacks a second wrapper.
  */
-import { globalSingleton, type ArgusClient, type Unsubscribe } from '@argus-sdk/core';
+import { globalSingleton, type ArgusClient, type Unsubscribe } from '@getargus/core';
 
 export type GlobalErrorHandler = (error: unknown, isFatal?: boolean) => void;
 

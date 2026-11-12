@@ -1,4 +1,4 @@
-import { planPrune, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@argus-sdk/core';
+import { planPrune, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@getargus/core';
 
 const STORE = 'events';
 const BY_ORDER = 'by_order';

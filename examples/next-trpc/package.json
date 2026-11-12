@@ -10,9 +10,9 @@
     "start": "next start -p 3210"
   },
   "dependencies": {
-    "@argus-sdk/browser": "workspace:*",
-    "@argus-sdk/node": "workspace:*",
-    "@argus-sdk/build-tools": "workspace:*",
+    "@getargus/browser": "workspace:*",
+    "@getargus/node": "workspace:*",
+    "@getargus/build-tools": "workspace:*",
     "@trpc/client": "11.28.0",
     "@trpc/server": "11.28.0",
     "bullmq": "6.7.5",

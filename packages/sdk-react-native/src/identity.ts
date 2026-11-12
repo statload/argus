@@ -2,9 +2,9 @@
  * Build identity (RFC §10 "Kimlik modeli", artifacts-v1 §1). `release` is human context; the
  * exact JS bundle is identified by `artifact_set_id`.
  */
-import type { AppInfo } from '@argus-sdk/core';
+import type { AppInfo } from '@getargus/core';
 
-/** The global defined by `@argus-sdk/build-tools` (Metro `withArgus`) at bundle time. */
+/** The global defined by `@getargus/build-tools` (Metro `withArgus`) at bundle time. */
 export const ARTIFACT_SET_GLOBAL = '__ARGUS_ARTIFACT_SET_ID__';
 
 /** expo-updates constants (structural): pass `import * as Updates from 'expo-updates'`. */

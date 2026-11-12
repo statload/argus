@@ -1,4 +1,4 @@
-import type { ArgusClient } from '@argus-sdk/core';
+import type { ArgusClient } from '@getargus/core';
 import { FakeTransport } from '../../sdk-core/test/helpers';
 import { init, type NativeDrainedReport, type NativeModuleLike, type ReactNativeOptions, type SqlDriver, type SqlValue } from '../src/index';
 

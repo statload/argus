@@ -1,4 +1,4 @@
-import { hostOf, normalizePath, type ArgusClient, type Unsubscribe } from '@argus-sdk/core';
+import { hostOf, normalizePath, type ArgusClient, type Unsubscribe } from '@getargus/core';
 
 export interface ErrorCollectorOptions {
   /** Record failed <script>/<img>/<link> loads as low-priority `resource.error` network events. Default true. */

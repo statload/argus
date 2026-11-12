@@ -29,7 +29,7 @@ export class ArgusNativeUnavailableError extends Error {
   readonly code = 'ERR_ARGUS_NATIVE_UNAVAILABLE';
   constructor() {
     super(
-      '@argus-sdk/expo: native module "ArgusObservability" is not available. ' +
+      '@getargus/expo: native module "ArgusObservability" is not available. ' +
         'It requires a development or release build (not Expo Go) on iOS or Android.',
     );
     this.name = 'ArgusNativeUnavailableError';

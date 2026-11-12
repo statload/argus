@@ -1,8 +1,8 @@
 /**
- * React error boundary. Exported from `@argus-sdk/browser/react`; `react` is an optional peer.
+ * React error boundary. Exported from `@getargus/browser/react`; `react` is an optional peer.
  * Written with createElement so the package needs no JSX toolchain.
  */
-import { captureException } from '@argus-sdk/core';
+import { captureException } from '@getargus/core';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 export interface ArgusErrorBoundaryProps {

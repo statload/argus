@@ -1,7 +1,7 @@
 // Emits: a handled error, a business operation (one success, one failure), and an HTTP server
 // span whose handler fails. Run with: ARGUS_DSN=… node src/main.mjs
 import http from 'node:http';
-import { captureException, flush, getHealth, runWithContext, startOperation, track, wrapHttpHandler } from '@argus-sdk/node';
+import { captureException, flush, getHealth, runWithContext, startOperation, track, wrapHttpHandler } from '@getargus/node';
 import { setup } from './setup.mjs';
 
 const client = setup();

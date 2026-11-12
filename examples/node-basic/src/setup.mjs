@@ -1,6 +1,6 @@
 // Shared SDK setup for both scripts.
 import { fileURLToPath } from 'node:url';
-import { init } from '@argus-sdk/node';
+import { init } from '@getargus/node';
 
 export function setup() {
   const dsn = process.env.ARGUS_DSN;

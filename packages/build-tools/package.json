@@ -1,5 +1,5 @@
 {
-  "name": "@argus-sdk/build-tools",
+  "name": "@getargus/build-tools",
   "version": "0.3.0",
   "description": "Argus build integration: project setup (init), artifact set ids, source-map-safe id injection for Metro and Next.js, and source map upload (automatic at the end of next build).",
   "license": "MIT",

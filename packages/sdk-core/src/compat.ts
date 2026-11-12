@@ -4,7 +4,7 @@
  * `setUser`, …) on top of the Argus client. It is an API shim for moving call sites over by
  * changing an import; it is not protocol compatibility and accepts no foreign DSN.
  *
- * Platform packages expose it as `@argus-sdk/<platform>/compat`.
+ * Platform packages expose it as `@getargus/<platform>/compat`.
  */
 import type { ArgusClient, ArgusOptions, CaptureOptions } from './client';
 import type { Level } from './wire';

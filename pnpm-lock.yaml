@@ -224,13 +224,13 @@ importers:
 
   examples/next-trpc:
     dependencies:
-      '@argus-sdk/browser':
+      '@getargus/browser':
         specifier: workspace:*
         version: link:../../packages/sdk-browser
-      '@argus-sdk/build-tools':
+      '@getargus/build-tools':
         specifier: workspace:*
         version: link:../../packages/build-tools
-      '@argus-sdk/node':
+      '@getargus/node':
         specifier: workspace:*
         version: link:../../packages/sdk-node
       '@trpc/client':
@@ -273,17 +273,17 @@ importers:
 
   examples/node-basic:
     dependencies:
-      '@argus-sdk/node':
+      '@getargus/node':
         specifier: workspace:*
         version: link:../../packages/sdk-node
 
   examples/web-basic:
     dependencies:
-      '@argus-sdk/browser':
+      '@getargus/browser':
         specifier: workspace:*
         version: link:../../packages/sdk-browser
     devDependencies:
-      '@argus-sdk/build-tools':
+      '@getargus/build-tools':
         specifier: workspace:*
         version: link:../../packages/build-tools
       esbuild:
@@ -307,7 +307,7 @@ importers:
 
   packages/sdk-browser:
     dependencies:
-      '@argus-sdk/core':
+      '@getargus/core':
         specifier: workspace:*
         version: link:../sdk-core
     devDependencies:
@@ -328,13 +328,13 @@ importers:
 
   packages/sdk-node:
     dependencies:
-      '@argus-sdk/core':
+      '@getargus/core':
         specifier: workspace:*
         version: link:../sdk-core
 
   packages/sdk-react-native:
     dependencies:
-      '@argus-sdk/core':
+      '@getargus/core':
         specifier: workspace:*
         version: link:../sdk-core
     devDependencies:

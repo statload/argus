@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PRIORITY, type Priority, type SpoolRecord } from '@argus-sdk/core';
+import { PRIORITY, type Priority, type SpoolRecord } from '@getargus/core';
 import { FileSpool } from '../src/index';
 
 let dir: string;

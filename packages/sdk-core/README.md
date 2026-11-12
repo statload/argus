@@ -1,11 +1,11 @@
-# @argus-sdk/core
+# @getargus/core
 
 Platform-neutral core of the Argus SDKs. Zero runtime dependencies, no DOM, no Node built-ins.
 Implements `docs/protocol/wire-v1.md`: wire types, scrubber (§10), delivery engine (§7–§9),
 exception normalisation, stack parsing and W3C trace helpers.
 
 ```ts
-import { init, identify, reset, track, captureException, startOperation, flush, getHealth } from '@argus-sdk/core';
+import { init, identify, reset, track, captureException, startOperation, flush, getHealth } from '@getargus/core';
 
 init({ dsn: 'https://<ingest key>@ingest.example.com', release: 'app@1.2.0+34', environment: 'production' });
 identify('opaque-subject');                       // unverified client claim

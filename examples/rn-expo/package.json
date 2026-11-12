@@ -15,8 +15,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@argus-sdk/expo": "^0.1.0",
-    "@argus-sdk/react-native": "^0.1.0",
+    "@getargus/expo": "^0.1.0",
+    "@getargus/react-native": "^0.1.0",
     "expo": "~57.0.0",
     "expo-application": "~57.0.0",
     "expo-build-properties": "~57.0.0",
@@ -27,7 +27,7 @@
     "react-native": "0.86.3"
   },
   "devDependencies": {
-    "@argus-sdk/build-tools": "^0.1.0",
+    "@getargus/build-tools": "^0.1.0",
     "@types/react": "~19.2.4",
     "typescript": "~6.0.3"
   }

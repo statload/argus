@@ -11,7 +11,7 @@ declare const require: (id: string) => unknown;
 
 export function loadNativeModule(): NativeModuleLike | undefined {
   try {
-    return require('@argus-sdk/expo') as NativeModuleLike;
+    return require('@getargus/expo') as NativeModuleLike;
   } catch {
     return undefined;
   }

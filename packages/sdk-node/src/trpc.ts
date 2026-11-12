@@ -1,10 +1,10 @@
 /**
- * tRPC server integration (`@argus-sdk/node/trpc`). Structurally typed: no dependency on @trpc/server.
+ * tRPC server integration (`@getargus/node/trpc`). Structurally typed: no dependency on @trpc/server.
  *
  * `onError` is the mandatory capture point: tRPC turns procedure errors into HTTP responses, so
  * they never reach process handlers or Next's `onRequestError`.
  */
-import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions, type Level } from '@argus-sdk/core';
+import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions, type Level } from '@getargus/core';
 import { getContext, runWithContext } from './context';
 import { startSpan } from './spans';
 

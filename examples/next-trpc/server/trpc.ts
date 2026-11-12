@@ -1,6 +1,6 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { createTrpcMiddleware } from '@argus-sdk/node/trpc';
+import { createTrpcMiddleware } from '@getargus/node/trpc';
 import { persistOffer, quoteOffer } from './offer';
 
 const t = initTRPC.create();

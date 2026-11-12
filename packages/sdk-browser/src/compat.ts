@@ -1,11 +1,11 @@
 /**
  * Sentry-style call shapes on top of Argus, for moving call sites over by changing an import:
  *
- *   import * as Sentry from '@argus-sdk/browser/compat';
+ *   import * as Sentry from '@getargus/browser/compat';
  *
- * See `createCompat` in `@argus-sdk/core`. Breadcrumbs are held in memory and sent only with an error.
+ * See `createCompat` in `@getargus/core`. Breadcrumbs are held in memory and sent only with an error.
  */
-import { createCompat, getClient as coreGetClient } from '@argus-sdk/core';
+import { createCompat, getClient as coreGetClient } from '@getargus/core';
 import { init as platformInit, type BrowserOptions } from './index';
 
 const api = createCompat<BrowserOptions>({ init: platformInit, getClient: coreGetClient });
@@ -24,4 +24,4 @@ export const withScope = api.withScope;
 export const flush = api.flush;
 export const close = api.close;
 export const getClient = api.getClient;
-export type { CompatContext, CompatScope, CompatBreadcrumb, CompatLevel, CompatUser } from '@argus-sdk/core';
+export type { CompatContext, CompatScope, CompatBreadcrumb, CompatLevel, CompatUser } from '@getargus/core';

@@ -22,7 +22,7 @@ import {
   type PropagationTarget,
   type TraceContext,
   type Unsubscribe,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 
 export interface NetworkCollectorOptions {
   /** Hosts (besides trace propagation targets) whose host and normalised route may be recorded. Others show as `[external]`. */

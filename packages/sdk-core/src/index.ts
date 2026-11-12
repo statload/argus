@@ -1,5 +1,5 @@
 /**
- * @argus-sdk/core — platform-neutral Argus client. No DOM, no Node built-ins.
+ * @getargus/core — platform-neutral Argus client. No DOM, no Node built-ins.
  * Platform packages (browser, node, react-native) inject adapters and re-export this facade.
  */
 import { ArgusClient, type ArgusOptions, type CaptureOptions, type EventInput, type OperationHandle, type TrackOptions } from './client';

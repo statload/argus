@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FallbackSpool, PRIORITY, type ArgusEvent, type Priority, type SpoolRecord } from '@argus-sdk/core';
+import { FallbackSpool, PRIORITY, type ArgusEvent, type Priority, type SpoolRecord } from '@getargus/core';
 import { SqliteSpool, expoSqliteDriver } from '../src/index';
 import { nodeSqliteDriver } from './util';
 

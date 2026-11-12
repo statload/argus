@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { createTRPCClient, httpBatchLink } from '@trpc/client';
-import { flush } from '@argus-sdk/browser';
+import { flush } from '@getargus/browser';
 import type { AppRouter } from '../server/trpc';
 import { explodeInBrowser, rejectInBrowser } from './client-lib';
 import { failingAction } from './action/actions';

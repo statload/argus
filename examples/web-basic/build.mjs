@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { formatCommand, newArtifactSetId, planFiles, runUploads, uploadArgs, writeArtifactSetModule } from '@argus-sdk/build-tools';
+import { formatCommand, newArtifactSetId, planFiles, runUploads, uploadArgs, writeArtifactSetModule } from '@getargus/build-tools';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const release = process.env.ARGUS_RELEASE ?? 'web-basic@0.0.0';
@@ -29,7 +29,7 @@ await build({
     'process.env.ARGUS_RELEASE': JSON.stringify(release),
   },
   logLevel: 'warning',
-  // @argus-sdk/browser's ESM build imports an empty shared chunk; esbuild's note about it is noise here.
+  // @getargus/browser's ESM build imports an empty shared chunk; esbuild's note about it is noise here.
   logOverride: { 'ignored-bare-import': 'silent' },
 });
 cpSync(here('./src/index.html'), here('./dist/index.html'));

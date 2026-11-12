@@ -1,9 +1,9 @@
 /**
- * Edge-runtime entry (`@argus-sdk/node/next-edge`): core only — no process capture, no
+ * Edge-runtime entry (`@getargus/node/next-edge`): core only — no process capture, no
  * filesystem, memory spool with a bounded awaited flush. Use it from instrumentation.ts when
  * `process.env.NEXT_RUNTIME === 'edge'`.
  */
-import { captureException, flush, getClient, init, normalizePath, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@argus-sdk/core';
+import { captureException, flush, getClient, init, normalizePath, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@getargus/core';
 
 export function register(options: ArgusOptions): ArgusClient {
   const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.3.0' }, sessions: false, ...options });

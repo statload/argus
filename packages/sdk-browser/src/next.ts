@@ -1,15 +1,15 @@
 /**
- * Next.js client helpers (`@argus-sdk/browser/next`). No dependency on `next`.
+ * Next.js client helpers (`@getargus/browser/next`). No dependency on `next`.
  *
  * instrumentation-client.ts (Next >= 15.3):
- *   import { initClient } from '@argus-sdk/browser/next';
+ *   import { initClient } from '@getargus/browser/next';
  *   initClient({ dsn: process.env.NEXT_PUBLIC_ARGUS_DSN! });
- *   export { onRouterTransitionStart } from '@argus-sdk/browser/next';
+ *   export { onRouterTransitionStart } from '@getargus/browser/next';
  *
  * On older supported versions import the same module from the earliest client entry
  * (before hydration).
  */
-import { captureException, emit, getCaptureId, getClient, normalizePath, type ArgusClient } from '@argus-sdk/core';
+import { captureException, emit, getCaptureId, getClient, normalizePath, type ArgusClient } from '@getargus/core';
 import { init, type BrowserOptions } from './index';
 
 /** Early client init; idempotent across fast refresh / duplicate imports. */

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { captureNextError } from '@argus-sdk/browser/next';
+import { captureNextError } from '@getargus/browser/next';
 
 export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {

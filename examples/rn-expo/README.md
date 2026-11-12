@@ -1,7 +1,7 @@
 # rn-expo
 
-A generic Expo app wired to Argus: `@argus-sdk/react-native` (JS capture, SQLite queue, network /
-navigation / lifecycle), `@argus-sdk/expo` (native crash capture) and `@argus-sdk/build-tools`
+A generic Expo app wired to Argus: `@getargus/react-native` (JS capture, SQLite queue, network /
+navigation / lifecycle), `@getargus/expo` (native crash capture) and `@getargus/build-tools`
 (artifact set id in the bundle, artifact upload). It exists to run the P0-B crash matrix on a real
 device.
 
@@ -21,7 +21,7 @@ Expo Go does not work: native crash capture needs a development or release build
 | `index.ts` | imports `src/argus.ts` **before** the app, so the error hooks exist first |
 | `src/argus.ts` | `init({ dsn, release, app, updates })` |
 | `metro.config.js` | `withArgus(getDefaultConfig(__dirname))` — compiles the artifact set id into the bundle |
-| `app.json` | `@argus-sdk/expo` config plugin (native build identity), `expo-sqlite`, `expo-updates`, R8 enabled for Android release |
+| `app.json` | `@getargus/expo` config plugin (native build identity), `expo-sqlite`, `expo-updates`, R8 enabled for Android release |
 | `App.tsx` | one button per row of the crash matrix |
 | `modules/crash-lab` | local Expo module: native iOS crash, Android Java crash, "crash before JS on next launch" |
 
@@ -36,7 +36,7 @@ Expo Go does not work: native crash capture needs a development or release build
 ```sh
 # Outside this monorepo: copy the directory and install.
 cp -R examples/rn-expo ~/argus-rn-example && cd ~/argus-rn-example
-npm install            # until the @argus-sdk packages are published: `npm pack` them in the monorepo
+npm install            # until the @getargus packages are published: `npm pack` them in the monorepo
                        # (packages/sdk-core, sdk-react-native, expo-observability, build-tools) and install the tarballs
 npx expo install --fix # align Expo package versions with the installed SDK
 

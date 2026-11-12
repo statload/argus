@@ -17,7 +17,7 @@ import {
   type Spool,
   type SpoolRecord,
   type SpoolSize,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 
 export type SqlValue = string | number | null;
 export type SqlRow = Record<string, unknown>;

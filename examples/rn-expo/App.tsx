@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArgusErrorBoundary, captureException, flush, getHealth, identify, ready, reset, startOperation, track } from '@argus-sdk/react-native';
+import { ArgusErrorBoundary, captureException, flush, getHealth, identify, ready, reset, startOperation, track } from '@getargus/react-native';
 import { CrashLab } from './src/crash-lab';
 
 function Bomb({ armed }: { armed: boolean }) {

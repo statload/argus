@@ -1,4 +1,4 @@
-import { initClient, onRouterTransitionStart as argusTransition } from '@argus-sdk/browser/next';
+import { initClient, onRouterTransitionStart as argusTransition } from '@getargus/browser/next';
 
 initClient({
   dsn: process.env.NEXT_PUBLIC_ARGUS_DSN!,

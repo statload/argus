@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Unsubscribe } from '@argus-sdk/core';
+import type { Unsubscribe } from '@getargus/core';
 import { installNetworkCollectors } from '../src/index';
 import { makeClient, tick } from './util';
 

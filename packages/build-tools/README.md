@@ -1,9 +1,9 @@
-# @argus-sdk/build-tools
+# @getargus/build-tools
 
 Argus' own build integration — it replaces vendor Metro / Next wrappers. Node only, no
 dependencies. Four jobs:
 
-0. **Setup**: `npx @argus-sdk/build-tools init` detects Next.js / Node / Expo and writes the
+0. **Setup**: `npx @getargus/build-tools init` detects Next.js / Node / Expo and writes the
    instrumentation files, the config wrapper and the env names ([Setup](#setup-argus-build-init)).
 1. **Identity**: generate an artifact set id at build start (`artifacts-v1.md` §1).
 2. **Injection**: get that id into the bundle as *source* that goes through the bundler, so the
@@ -21,10 +21,10 @@ dependencies. Four jobs:
 ## Setup: `argus-build init`
 
 ```
-npx @argus-sdk/build-tools init            # show what would be written (asks before writing on a terminal)
-npx @argus-sdk/build-tools init --yes      # write
-npx @argus-sdk/build-tools init --yes --dsn 'https://<ingest key>@<host>'
-npx @argus-sdk/build-tools init --dry-run  # never writes, whatever else is given
+npx @getargus/build-tools init            # show what would be written (asks before writing on a terminal)
+npx @getargus/build-tools init --yes      # write
+npx @getargus/build-tools init --yes --dsn 'https://<ingest key>@<host>'
+npx @getargus/build-tools init --dry-run  # never writes, whatever else is given
 ```
 
 Reads `package.json` in the current directory (in a monorepo: run it inside the app's package;
@@ -60,15 +60,15 @@ import {
   planNext, planExpoExport, planNative, planFiles, uploadArgs, formatCommand, runUploads,
   uploadNextBuild,              // what withArgus runs at the end of `next build`
   planInit, applyInit, runInit, // `argus-build init` as functions
-} from '@argus-sdk/build-tools';
-import { withArgus } from '@argus-sdk/build-tools/metro';   // Metro config helper
-import { withArgus } from '@argus-sdk/build-tools/next';    // Next.js config helper
+} from '@getargus/build-tools';
+import { withArgus } from '@getargus/build-tools/metro';   // Metro config helper
+import { withArgus } from '@getargus/build-tools/next';    // Next.js config helper
 ```
 
 * `newArtifactSetId(prefix)` → `<prefix>-<uuidv7 hex>`, same format as `argus artifacts new-id`.
 * `resolveArtifactSetId(option, platform, env)` — `ARGUS_ARTIFACT_SET_ID_<PLATFORM>` →
   `ARGUS_ARTIFACT_SET_ID` → option. Environment wins so CI can inject the id; the
-  `@argus-sdk/expo` config plugin follows the same rule for the native side.
+  `@getargus/expo` config plugin follows the same rule for the native side.
 * `writeArtifactSetModule({ file, artifactSetId })` writes a generated source file defining
   `globalThis.__ARGUS_ARTIFACT_SET_ID__`. It is idempotent and refuses to overwrite any file it
   did not generate.
@@ -81,7 +81,7 @@ import { withArgus } from '@argus-sdk/build-tools/next';    // Next.js config he
 ```js
 // metro.config.js
 const { getDefaultConfig } = require('expo/metro-config');
-const { withArgus } = require('@argus-sdk/build-tools/metro');
+const { withArgus } = require('@getargus/build-tools/metro');
 module.exports = withArgus(getDefaultConfig(__dirname), { /* artifactSetId: { ios, android } */ });
 ```
 
@@ -99,7 +99,7 @@ bundled unchanged and a warning is printed once.
 
 ```js
 // next.config.mjs
-import { withArgus } from '@argus-sdk/build-tools/next';
+import { withArgus } from '@getargus/build-tools/next';
 export default withArgus({ /* your config */ }, { /* options */ });
 ```
 
@@ -136,7 +136,7 @@ uploaded and nothing is printed.
 * **Server maps** — `serverSourceMaps` sets `devtool: 'source-map'` for the production server
   compilation (your `webpack` hook is chained). Default: on when the build uploads, off
   otherwise. Turbopack writes server maps on its own. If you run Node with
-  `--enable-source-maps`, stacks are already mapped and marked `premapped` by `@argus-sdk/node`;
+  `--enable-source-maps`, stacks are already mapped and marked `premapped` by `@getargus/node`;
   do not rely on both.
 * **Names** — browser chunks are named `<urlPrefix>static/...`; `urlPrefix` defaults to
   `/_next/` below the path of `assetPrefix`, else `basePath`.

@@ -116,7 +116,7 @@ host and masked recipients only.
 ## Scheduled jobs (monitors)
 
 ```ts
-import { monitor } from '@argus-sdk/node';
+import { monitor } from '@getargus/node';
 await monitor('nightly-report', { cron: '0 3 * * *', timezone: 'Europe/Istanbul' }, () => buildReport());
 // BullMQ: repeatable jobs report themselves
 new Worker('mail', wrapProcessor(processor, { monitor: true }), opts);

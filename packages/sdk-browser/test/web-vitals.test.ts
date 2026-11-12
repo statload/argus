@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hashToUnit, type Unsubscribe } from '@argus-sdk/core';
+import { hashToUnit, type Unsubscribe } from '@getargus/core';
 import { close, getHealth, init, installNavigationCollector, installWebVitalsCollector, rateVital, webVitalsSupported } from '../src/index';
 import { makeClient } from './util';
 

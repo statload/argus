@@ -7,7 +7,7 @@ import {
   type PropagationTarget,
   type TraceContext,
   type Unsubscribe,
-} from '@argus-sdk/core';
+} from '@getargus/core';
 
 export interface NetworkCollectorOptions {
   fetch?: boolean;

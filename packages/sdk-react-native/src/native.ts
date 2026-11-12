@@ -1,5 +1,5 @@
 /**
- * Bridge to native crash capture (`@argus-sdk/expo`). The native module is optional at runtime:
+ * Bridge to native crash capture (`@getargus/expo`). The native module is optional at runtime:
  * without it JS capture keeps working and health says that native capture is absent.
  *
  * Responsibilities:
@@ -10,7 +10,7 @@
  *  - startup: `drainReports` → strip non-wire fields → `ingestPrepared` → `ackReports` ONLY for
  *    event ids the server confirmed (`accepted` / `duplicate`).
  */
-import type { ArgusClient, ArgusEvent, PruneOptions, PruneResult, Spool, SpoolRecord, SpoolSize, Unsubscribe } from '@argus-sdk/core';
+import type { ArgusClient, ArgusEvent, PruneOptions, PruneResult, Spool, SpoolRecord, SpoolSize, Unsubscribe } from '@getargus/core';
 import { resolveArtifactSetId, type ArtifactSetResolution, type UpdatesInfoLike } from './identity';
 
 /* ------------------------------------------------------ structural native API */
@@ -53,7 +53,7 @@ export interface NativeDrainedReport {
   [key: string]: unknown;
 }
 
-/** The surface of `@argus-sdk/expo` that is used (structural; the package is not imported at build time). */
+/** The surface of `@getargus/expo` that is used (structural; the package is not imported at build time). */
 export interface NativeModuleLike {
   isAvailable?(): boolean;
   install(options?: { contextDebounceMs?: number }): Promise<NativeRunInfo>;

@@ -120,7 +120,7 @@ export function nextInstrumentation(typescript: boolean): string {
   return `// Argus server-side capture. Next calls register() once per server process.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { register } = await import('@argus-sdk/node/next');
+    const { register } = await import('@getargus/node/next');
     // DSN, environment and release are read from ARGUS_DSN / ARGUS_ENVIRONMENT / ARGUS_RELEASE.
     register({ artifactSetId: process.env.ARGUS_SERVER_ARTIFACT_SET_ID });
   }
@@ -129,7 +129,7 @@ export async function register() {
 // Errors of server components, route handlers and server actions.
 export const onRequestError = async (${args}) => {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { onRequestError } = await import('@argus-sdk/node/next');
+    const { onRequestError } = await import('@getargus/node/next');
     return ${call};
   }
 };
@@ -138,17 +138,17 @@ export const onRequestError = async (${args}) => {
 
 export function nextInstrumentationClient(): string {
   return `// Argus browser capture; Next loads this file before the app hydrates.
-import { initClient } from '@argus-sdk/browser/next';
+import { initClient } from '@getargus/browser/next';
 
 // The DSN is read from NEXT_PUBLIC_ARGUS_DSN (inlined at build time).
 initClient({ artifactSetId: process.env.NEXT_PUBLIC_ARGUS_ARTIFACT_SET_ID });
 
-export { onRouterTransitionStart } from '@argus-sdk/browser/next';
+export { onRouterTransitionStart } from '@getargus/browser/next';
 `;
 }
 
 export function nodeSetup(style: 'esm' | 'cjs'): string {
-  const load = style === 'esm' ? "import { init } from '@argus-sdk/node';" : "const { init } = require('@argus-sdk/node');";
+  const load = style === 'esm' ? "import { init } from '@getargus/node';" : "const { init } = require('@getargus/node');";
   return `// Argus: load this file first in the entry file, so capture is installed before anything else runs.
 ${load}
 
@@ -156,8 +156,8 @@ init(); // reads ARGUS_DSN, ARGUS_ENVIRONMENT (else NODE_ENV) and ARGUS_RELEASE
 `;
 }
 
-const WITH_ARGUS_IMPORT = "import { withArgus } from '@argus-sdk/build-tools/next';";
-const WITH_ARGUS_REQUIRE = "const { withArgus } = require('@argus-sdk/build-tools/next');";
+const WITH_ARGUS_IMPORT = "import { withArgus } from '@getargus/build-tools/next';";
+const WITH_ARGUS_REQUIRE = "const { withArgus } = require('@getargus/build-tools/next');";
 
 /**
  * Wraps the exported config with `withArgus` when the file ends in the one shape that can be
@@ -282,7 +282,7 @@ function dsnAction(dir: string, file: string, entries: [string, string][]): Init
   return { type: existing === undefined ? 'create' : 'append', file, summary: `${block.keys.join(', ')} (git-ignored)`, content: block.text, preview: block.text.trim() };
 }
 
-const USES_ARGUS = /@argus-sdk\//;
+const USES_ARGUS = /@getargus\//;
 
 function sourceFile(dir: string, candidates: string[], create: string, content: string, summary: string): InitAction {
   const existing = candidates.find((f) => existsSync(join(dir, f)));
@@ -343,7 +343,7 @@ function planNextProject(p: ProjectInfo, dsn: string | undefined): InitPlan {
   );
   if (dsn) actions.push(dsnAction(p.dir, '.env.local', [['ARGUS_DSN', dsn], ['NEXT_PUBLIC_ARGUS_DSN', dsn]]));
 
-  const missing = ['@argus-sdk/node', '@argus-sdk/browser', '@argus-sdk/build-tools'].filter((d) => !p.deps.has(d));
+  const missing = ['@getargus/node', '@getargus/browser', '@getargus/build-tools'].filter((d) => !p.deps.has(d));
   const nextSteps: string[] = [];
   if (!dsn) nextSteps.push(`Set ARGUS_DSN and NEXT_PUBLIC_ARGUS_DSN (${DSN_FORM}) in .env.local and in your deployment.`);
   else nextSteps.push('Set ARGUS_DSN and NEXT_PUBLIC_ARGUS_DSN in your deployment too (.env.local is for this machine).');
@@ -351,7 +351,7 @@ function planNextProject(p: ProjectInfo, dsn: string | undefined): InitPlan {
   const v = p.nextVersion;
   if (v && (v[0] < 15 || (v[0] === 15 && v[1] < 3))) nextSteps.push(`Next ${v.join('.')} does not load instrumentation-client (15.3+): import that file from your earliest client entry instead.`);
   if (v && (v[0] < 15 || (v[0] === 15 && v[1] < 4))) nextSteps.push(`Next ${v.join('.')} has no post-compile hook (15.4+): run \`argus-build upload next --delete-maps\` after \`next build\`.`);
-  if (p.router === 'app') nextSteps.push("Optional: report render errors from app/error.tsx and app/global-error.tsx with captureNextError (see '@argus-sdk/browser/next').");
+  if (p.router === 'app') nextSteps.push("Optional: report render errors from app/error.tsx and app/global-error.tsx with captureNextError (see '@getargus/browser/next').");
   return { project: p, actions, install: missing.length > 0 ? installCommand(p.packageManager, missing) : undefined, nextSteps };
 }
 
@@ -381,23 +381,23 @@ function planNodeProject(p: ProjectInfo, dsn: string | undefined): InitPlan {
       ? 'Node does not read .env by itself: start with `node --env-file=.env …` or export ARGUS_DSN in the process environment.'
       : `Set ARGUS_DSN (${DSN_FORM}) in the process environment. Without it the SDK is disabled and every call is a no-op.`,
   ];
-  const missing = ['@argus-sdk/node'].filter((d) => !p.deps.has(d));
+  const missing = ['@getargus/node'].filter((d) => !p.deps.has(d));
   return { project: p, actions, install: missing.length > 0 ? installCommand(p.packageManager, missing) : undefined, nextSteps };
 }
 
 function planMobileProject(p: ProjectInfo): InitPlan {
   const expo = p.kind === 'expo';
-  const wanted = expo ? ['@argus-sdk/react-native', '@argus-sdk/expo', '@argus-sdk/build-tools', 'expo-sqlite'] : ['@argus-sdk/react-native', '@argus-sdk/build-tools'];
+  const wanted = expo ? ['@getargus/react-native', '@getargus/expo', '@getargus/build-tools', 'expo-sqlite'] : ['@getargus/react-native', '@getargus/build-tools'];
   const missing = wanted.filter((d) => !p.deps.has(d));
   const metro = expo
-    ? "const { getDefaultConfig } = require('expo/metro-config');\n      const { withArgus } = require('@argus-sdk/build-tools/metro');\n      module.exports = withArgus(getDefaultConfig(__dirname));"
-    : "const { withArgus } = require('@argus-sdk/build-tools/metro');\n      module.exports = withArgus(<your metro config>);";
+    ? "const { getDefaultConfig } = require('expo/metro-config');\n      const { withArgus } = require('@getargus/build-tools/metro');\n      module.exports = withArgus(getDefaultConfig(__dirname));"
+    : "const { withArgus } = require('@getargus/build-tools/metro');\n      module.exports = withArgus(<your metro config>);";
   const nextSteps = [
     ...(expo
-      ? [`app.json — add the config plugin (native crash capture; needs a development or release build, not Expo Go):\n\n      "plugins": [["@argus-sdk/expo", { "release": "${p.name ?? 'app'}@1.0.0" }]]\n`]
-      : ['Native crash capture needs @argus-sdk/expo, an Expo module: add it once the project has expo-modules-core; JS errors work without it.']),
+      ? [`app.json — add the config plugin (native crash capture; needs a development or release build, not Expo Go):\n\n      "plugins": [["@getargus/expo", { "release": "${p.name ?? 'app'}@1.0.0" }]]\n`]
+      : ['Native crash capture needs @getargus/expo, an Expo module: add it once the project has expo-modules-core; JS errors work without it.']),
     `metro.config.js — compile the build's artifact set id into the bundle:\n\n      ${metro}\n`,
-    `Entry file (before anything else of the app is imported):\n\n      import { init } from '@argus-sdk/react-native';\n      init({ dsn: '${DSN_FORM}', release: '${p.name ?? 'app'}@1.0.0' });\n`,
+    `Entry file (before anything else of the app is imported):\n\n      import { init } from '@getargus/react-native';\n      init({ dsn: '${DSN_FORM}', release: '${p.name ?? 'app'}@1.0.0' });\n`,
     'Add `.argus/` to .gitignore (generated by the Metro helper).',
     'After `expo export` / an EAS build, upload the source maps (ARGUS_URL and ARGUS_UPLOAD_KEY in the environment):\n\n      npx argus-build upload expo-export --ios-set-id "$ARGUS_ARTIFACT_SET_ID_IOS" --android-set-id "$ARGUS_ARTIFACT_SET_ID_ANDROID"\n',
   ];

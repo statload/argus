@@ -21,7 +21,7 @@ const RE_LOCATION = /^(.*?):(\d+)(?::(\d+))?$/;
 const RE_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 const RE_GECKO_EVAL = /^(.*?) line (\d+)(?: > (?:eval|Function))+$/;
 
-const RE_SDK_FILE = /[\\/](?:@argus-sdk[\\/][^\\/]+|sdk-(?:core|node|browser|react-native))[\\/]dist[\\/]/;
+const RE_SDK_FILE = /[\\/](?:@getargus[\\/][^\\/]+|sdk-(?:core|node|browser|react-native))[\\/]dist[\\/]/;
 
 export function defaultInApp(frame: StackFrame): boolean {
   const f = frame.file;

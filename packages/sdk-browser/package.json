@@ -1,5 +1,5 @@
 {
-  "name": "@argus-sdk/browser",
+  "name": "@getargus/browser",
   "version": "0.3.0",
   "description": "Argus browser SDK: error/rejection capture, fetch/XHR/navigation collectors, IndexedDB offline queue, React and Next.js client helpers.",
   "license": "MIT",
@@ -62,7 +62,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@argus-sdk/core": "workspace:*"
+    "@getargus/core": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18"

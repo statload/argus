@@ -1,5 +1,5 @@
 /**
- * BullMQ integration (`@argus-sdk/node/bullmq`) for the CUSTOMER's queues. Structurally typed:
+ * BullMQ integration (`@getargus/node/bullmq`) for the CUSTOMER's queues. Structurally typed:
  * no dependency on bullmq. Job `data` and return values are never read.
  *
  *   const worker = new Worker('mail', wrapProcessor(async (job) => { … }), opts);
@@ -10,7 +10,7 @@
  *
  *   wrapProcessor(processor, { monitor: true });   // slug `<queue>-<job name>`, schedule = the job's repeat options
  */
-import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@argus-sdk/core';
+import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@getargus/core';
 import { runWithContext } from './context';
 import { checkIn, monitorSlug, type MonitorSchedule, type MonitorTolerances } from './monitor';
 import { getTraceparent, startSpan } from './spans';

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { FallbackSpool, PRIORITY, type Priority, type SpoolRecord } from '@argus-sdk/core';
+import { FallbackSpool, PRIORITY, type Priority, type SpoolRecord } from '@getargus/core';
 import { IndexedDbSpool } from '../src/index';
 
 let n = 0;

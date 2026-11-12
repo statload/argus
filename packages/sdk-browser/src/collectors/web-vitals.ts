@@ -25,7 +25,7 @@
  *  - bfcache restores start a new view (`back_forward_cache`) with CLS / INP only.
  *  - iframes are not covered: only entries visible to the top-level observer are counted.
  */
-import { hashToUnit, type ArgusClient, type Unsubscribe } from '@argus-sdk/core';
+import { hashToUnit, type ArgusClient, type Unsubscribe } from '@getargus/core';
 import { currentRoute, watchRoute } from './navigation';
 
 export const WEB_VITALS_EVENT = 'web_vitals';

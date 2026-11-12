@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getClient } from '@argus-sdk/core';
+import { getClient } from '@getargus/core';
 import { close, createNavigationTracker, focusedRoute, getHealth, init, trackRoute, type AppStateLike } from '../src/index';
 import { nodeSqliteDriver, start, tick } from './util';
 

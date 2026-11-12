@@ -1,5 +1,5 @@
 /** AppState → core `Lifecycle` adapter and `app.foreground` / `app.background` events. */
-import type { ArgusClient, Lifecycle, Unsubscribe } from '@argus-sdk/core';
+import type { ArgusClient, Lifecycle, Unsubscribe } from '@getargus/core';
 
 /** React Native's `AppState` (structural). */
 export interface AppStateLike {

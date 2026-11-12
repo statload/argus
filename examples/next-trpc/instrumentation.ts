@@ -1,6 +1,6 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { register } = await import('@argus-sdk/node/next');
+    const { register } = await import('@getargus/node/next');
     register({
       dsn: process.env.ARGUS_DSN!,
       release: 'next-trpc@1.0.0',
@@ -12,7 +12,7 @@ export async function register() {
 
 export const onRequestError = async (...args: unknown[]) => {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { onRequestError } = await import('@argus-sdk/node/next');
+    const { onRequestError } = await import('@getargus/node/next');
     return (onRequestError as (...a: unknown[]) => Promise<void>)(...args);
   }
 };
