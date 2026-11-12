@@ -1,0 +1,12 @@
+target
+node_modules
+**/node_modules
+.dev
+.git
+examples
+!examples/*/package.json
+fixtures
+**/dist
+**/.next
+**/build
+data

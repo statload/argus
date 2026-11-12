@@ -5,6 +5,7 @@ FROM node:24-bookworm-slim AS dashboard
 WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages packages
 COPY apps/dashboard apps/dashboard
 RUN pnpm install --frozen-lockfile --filter @argus/dashboard... \
  && pnpm --filter @argus/dashboard build
