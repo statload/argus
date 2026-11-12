@@ -9,10 +9,10 @@ sürüm kapsam dışı; panel görünümleri en sona.
 
 ## A. Ana plan (P2 / P2.5)
 
-- [ ] A1. SDK 0.4.0 npm: core yayınlandı; node, browser, react-native, expo, build-tools 2FA onayı bekliyor
+- [ ] A1. SDK 0.4.0 npm: core yayınlandı; node, browser, react-native, expo, build-tools 2FA onayı bekliyor (paketler `pnpm pack` ile hazır; her paket ayrı onay istiyor). Kalıcı çözüm A10
 - [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
 - [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
-- [ ] A4. #923 (workers) ve #924 (web) merge; dev deploy doğrulaması
+- [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A2'yi (0.4.0) bekliyor
 - [ ] A5. SNK admin ve ajans entegrasyonu (web deseni)
 - [ ] A6. SNK mobil: `@getargus/react-native` + `@getargus/expo`, lint kapıları, build (mağazaya gönderim yok)
 - [ ] A7. Sentry'nin SNK'den tamamen kaldırılması (paketler, `withSentryConfig`, CSP, gizlilik metni); `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` adları başka yerlerde yük taşıyor, dokunulmaz
