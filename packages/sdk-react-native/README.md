@@ -40,17 +40,18 @@ dependencies yet — add them to the app.
 | `getHealth()` | core health with freshly merged native capture health (`capabilities.native_*`) |
 | `ArgusErrorBoundary` | React error boundary (component stack, shared capture id) |
 | `createNavigationTracker(ref?, opts?)` | `{ onReady, onStateChange, track, current }` for React Navigation |
-| `trackRoute(pathname, { segments? })` | expo-router: call from an effect with `usePathname()` |
+| `trackRoute(pathname, { segments?, navigationRef? })` | expo-router: call from an effect with `usePathname()` |
+| `markNavigationStart()` / `markFirstScreenReady()` | mobile vitals marks for apps without a React Navigation container ref / without route tracking |
 | `close()` | removes every hook; queued events stay queued |
 
 Building blocks are exported too: `SqliteSpool`, `expoSqliteDriver`, `installGlobalErrorHandler`,
-`installRejectionTracker`, `installNetworkCollector`, `markOwnRequests`, `AppStateTracker`,
+`installRejectionTracker`, `installNetworkCollector`, `markOwnRequests`, `AppStateTracker`, `installMobileVitals`, `rateMobileVital`, `MOBILE_VITAL_THRESHOLDS`,
 `NativeBridge`, `AckObservingSpool`, `toCrashEvent`, `resolveArtifactSetId`, `resolveAppInfo`.
 
 Options (besides every core option): `persist`, `sqlite`, `databaseName`, `maxSpoolBytes`,
 `native`, `nativeContextDebounceMs`, `updates`, `collect.{errors, unhandledRejections, network,
 lifecycle, nativeCrashes}`, `networkHosts`, `ignoreUrls`, `requestIdHeader`,
-`fatalPersistTimeoutMs`, `runtime.{errorUtils, hermesInternal, rejectionTracking, appState,
+`fatalPersistTimeoutMs`, `mobileVitals`, `runtime.{errorUtils, hermesInternal, rejectionTracking, appState,
 networkHost}`.
 
 ## Behaviour
@@ -117,13 +118,101 @@ update without its own id sends none and health shows `artifact_set_source: "mis
 JS id is also written to the native context so native crashes during an update point at the
 update's set.
 
+## Mobile vitals
+
+The mobile counterpart of the browser SDK's Web Vitals, on by default: app start, screen
+transitions, JS-thread stalls and (with `@getargus/expo`) main-thread hangs. Two compact
+`navigation` events — `app_start`, one per start, and `screen_vitals`, one per screen view, sent
+when the route changes or the app goes to the background. Every metric is `{ value, rating }`,
+tagged with the route name the navigation tracker records (`/offers/[id]`, never ids or params).
+
+```ts
+init({ dsn, mobileVitals: { sampleRate: 0.25 } }); // a quarter of sessions; `mobileVitals: false` turns it off
+
+// React Navigation: the container ref gives both ends of a transition.
+const ref = createNavigationContainerRef();
+const tracker = createNavigationTracker(ref);
+<NavigationContainer ref={ref} onReady={tracker.onReady} onStateChange={tracker.onStateChange} />
+
+// expo-router, in the root layout:
+const pathname = usePathname(), segments = useSegments(), navigationRef = useNavigationContainerRef();
+useEffect(() => trackRoute(pathname, { segments, navigationRef }), [pathname]);
+```
+
+| Metric | Event | Definition | good / poor |
+|---|---|---|---|
+| `cold_start` | `app_start` | kernel process start (iOS `kinfo_proc.p_starttime` via `sysctl`, Android `Process.getStartElapsedRealtime()`) → **first screen ready**: the first route the tracker records, or `markFirstScreenReady()` | ≤ 2 s / > 5 s |
+| `js_boot` | `app_start` | `init()` → first screen ready. The only start number without the native module | — |
+| `warm_start` | `app_start` | process alive, app returns to the foreground → first frame drawn after it (iOS `willEnterForeground`, Android activity `onCreate` / `onStart`). Measured natively | ≤ 1 s / > 2 s |
+| `transition` | `screen_vitals` | navigation dispatch (`__unsafe_action__` of the container ref, or `markNavigationStart()`) → the React commit that shows the destination route | ≤ 250 ms / > 1 s |
+| `js_stall` | `screen_vitals` | longest stretch the JS thread did not run a 100 ms timer on time, counted from 250 ms; plus `count`, `severe` (≥ 2 s), `total` | none / a severe one |
+| `hang` | `screen_vitals` | the same for the native main thread, from `@getargus/expo` (iOS: gap between two main run-loop activities; Android: lateness of a 100 ms main-looper message) | none / a severe one |
+
+The thresholds are Argus' own (there is no published standard for these as there is for Web
+Vitals): 5 s is where Android vitals calls a cold start excessive and 2 s a warm one; 250 ms is
+where Apple starts calling a delay a hang and 2 s its bar for a severe one; 1 s is the classic
+limit for keeping a user's flow of thought. The reasoning sits next to `MOBILE_VITAL_THRESHOLDS`.
+
+**Starts that are not reported as a number.** A cold start the user did not watch would only
+poison the percentile, so it is sent with `excluded: <reason>` and no value: `prewarmed` (iOS 15+
+ran the process before the tap; `js_boot` is still reported), `background_launch` (push,
+background fetch, receiver, job), `backgrounded` (left the screen before the first screen was
+ready), `implausible` (over a minute). A JS reload in a live process reports nothing. The server
+counts excluded starts per reason next to the p75.
+
+**Attribution.** Stalls and hangs between a navigation start and its commit are charged to the
+destination (rendering it is what blocked); everything else to the screen that was showing.
+Nothing is measured in the background: a view ends there and a new one (`view_type: "resume"`)
+begins on return.
+
+**Sampling.** `mobileVitals.sampleRate` uses the same deterministic session hash as `sampleRate`,
+so the two nest (the effective rate is the smaller one). A sampled-out session starts neither the
+JS timer nor the native monitor.
+
+**Cost.** One 100 ms JS timer while the app is in the foreground (a clock read and a compare per
+tick), one synchronous native call per screen view and per navigation start, no per-frame work, no
+stack capture. Measured in the example app (Release, iOS 26.4 simulator and API 34 emulator on an
+Apple-silicon Mac): a synchronous native call costs 15–22 µs; the iOS run-loop observer's work
+per activity is about 0.1 µs (benchmarked on macOS, not on a device). CPU and battery impact on a
+physical device has not been measured.
+
+Query: `GET /api/v1/projects/{project}/stats/mobile-vitals?hours=24[&platform=ios|android]` → p75
+per metric: app starts per platform, screens per platform and route.
+
+Limits worth knowing:
+
+* "First screen ready" is a React passive effect — the commit of the first screen, usually one
+  frame before its pixels, and before any data the screen then loads.
+* `js_boot` starts at `init()`, not when the bundle starts loading; `cold_start` covers everything.
+* A transition ends at the commit, not when the native push animation finishes. A back-swipe
+  dispatches only after its gesture completed and reads close to zero. Without a container ref or
+  `markNavigationStart()` there is no start, hence no `transition` (the other metrics still are).
+* Stall lateness under-reads the real block by up to 100 ms (the timer may have been armed just
+  before it) and never over-reads; a block shorter than 250–350 ms can be missed. The same holds
+  for `hang` on Android; iOS measures the gap itself.
+* `hang` and `js_stall` are different threads, but not independent everywhere. In the example
+  app (React Native 0.86, New Architecture) a 1 s main-thread block left JS timers on time on iOS
+  and delayed them on Android, where the same freeze is therefore reported as a `hang` *and* a
+  `js_stall`.
+* The warm start ends at the first *native* frame after the return; React may still be rendering.
+  It is collected one second after the return, so a process killed within that second loses it.
+* Without `@getargus/expo` (or with a binary built before these functions existed): `js_boot`,
+  `transition` and `js_stall` only — `capabilities.mobile_vitals_native_hangs: false`.
+* The last view of a session is sent when the app is backgrounded; a process killed in the
+  foreground loses that one view.
+
 ## Verification status
 
-Verified by unit tests (vitest, 69 tests; fakes for every platform API, real SQLite through
+Verified by unit tests (vitest; fakes for every platform API, real SQLite through
 `node:sqlite`): handler chaining and fatal ordering, tracker ownership and late-handled, XHR-only
 ownership with a fetch-on-XHR fake, crash drain → ingest → ACK-after-server-ACK including ACK loss
 across restarts, logout ordering, native-unavailable degradation, SQLite spool semantics, artifact
 set resolution for embedded vs OTA, navigation and lifecycle.
+
+Mobile vitals were additionally run in `examples/rn-expo` (Release builds, iOS 26.4 simulator and
+Android API 34 emulator, not a physical device): cold start, a React Navigation transition, a
+provoked 1 s main-thread block and 600 ms JS block, background and return. Numbers and what was
+not exercised are in `examples/rn-expo/README.md` ("Mobile vitals run").
 
 Not verified — needs a real app (see `examples/rn-expo`):
 

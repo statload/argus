@@ -31,6 +31,7 @@ import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
+import { installMobileVitals, type MobileVitalsOptions, type NativePerformanceLike } from './vitals';
 import {
   SqliteSpool,
   expoSqliteDriver,
@@ -84,6 +85,12 @@ export interface ReactNativeOptions extends ArgusOptions {
   requestIdHeader?: NetworkCollectorOptions['requestIdHeader'];
   /** See `GlobalHandlerOptions.fatalPersistTimeoutMs`. Default 300. */
   fatalPersistTimeoutMs?: number;
+  /**
+   * Mobile vitals: app start, screen transitions, JS-thread stalls and (with `@getargus/expo`)
+   * main-thread hangs — one `app_start` event per start, one `screen_vitals` event per screen
+   * view. Default on; `{ sampleRate }` limits it to a share of sessions.
+   */
+  mobileVitals?: boolean | MobileVitalsOptions;
 
   /** Runtime objects. Defaults are taken from `globalThis` / `react-native`; override for tests or bare setups. */
   runtime?: {
@@ -157,6 +164,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
   const host: NetworkHost = runtime.networkHost ?? (globalThis as NetworkHost);
   const durableWanted = options.persist !== false && !options.spool;
   const startedAt = Date.now();
+  let initMonotonic = 0;
 
   try {
     const rn = loadReactNative();
@@ -174,6 +182,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
       ignoreUrls: _ignoreUrls,
       requestIdHeader: _requestIdHeader,
       fatalPersistTimeoutMs: _fatal,
+      mobileVitals: _mobileVitals,
       runtime: _runtime,
       ...core
     } = options;
@@ -241,6 +250,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
 
     client = coreInit(opts);
     clientRef = client;
+    initMonotonic = client.clock.monotonic();
   } catch {
     appState?.dispose();
     return coreInit({ ...options, enabled: false });
@@ -344,6 +354,21 @@ export function init(options: ReactNativeOptions): ArgusClient {
     else coldStart();
   }
 
+  // After lifecycle: its listeners are registered, and its first event creates the session.
+  const vitals = options.mobileVitals ?? true;
+  if (vitals === false) cap('mobile_vitals', false);
+  else {
+    safely('mobile_vitals', undefined, () => {
+      const collector = installMobileVitals(client, vitals === true ? {} : vitals, {
+        // The same module object as the crash bridge: its performance functions are optional.
+        native: b?.available ? (nativeModule as NativePerformanceLike | undefined) : undefined,
+        appState,
+        initMonotonic,
+      });
+      teardown.push(() => collector.dispose());
+    });
+  }
+
   current = { client, bridge, teardown, ready: b ? b.ready : Promise.resolve() };
   return client;
 }
@@ -439,7 +464,27 @@ export type {
 } from './errors';
 export { installNetworkCollector, markOwnRequests } from './network';
 export type { NetworkCollectorOptions, NetworkHost, NetworkOwner } from './network';
-export { createNavigationTracker, trackRoute, focusedRoute } from './navigation';
+export { createNavigationTracker, trackRoute, focusedRoute, markNavigationStart, markFirstScreenReady } from './navigation';
+export {
+  installMobileVitals,
+  getMobileVitals,
+  rateMobileVital,
+  MobileVitals,
+  MOBILE_VITAL_THRESHOLDS,
+  STALL_THRESHOLD_MS,
+  SEVERE_STALL_MS,
+  APP_START_EVENT,
+  SCREEN_VITALS_EVENT,
+} from './vitals';
+export type {
+  MobileVitalsOptions,
+  MobileVitalsDeps,
+  MobileVitalName,
+  MobileVitalRating,
+  NativePerformanceLike,
+  NativeAppStartTiming,
+  NativePerformanceSample,
+} from './vitals';
 export type { NavigationTracker, NavigationTrackerOptions, NavigationRefLike, NavigationStateLike, RouteLike } from './navigation';
 export { AppStateTracker } from './lifecycle';
 export type { AppStateLike } from './lifecycle';

@@ -17,6 +17,7 @@ export function start(over: Partial<ReactNativeOptions> = {}): { client: ArgusCl
     sessions: false,
     persist: false,
     native: null,
+    mobileVitals: false,
     runtime: { errorUtils: null, hermesInternal: null, appState: null, networkHost: {}, ...runtime },
     collect: { lifecycle: false, ...collect },
     ...rest,

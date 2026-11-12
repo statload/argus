@@ -16,7 +16,7 @@ type Listener = (state: 'foreground' | 'background') => void;
  */
 export class AppStateTracker {
   /** Event emitters run first so that `app.background` is part of the flush it triggers. */
-  private readonly early = new Set<Listener>();
+  private readonly early_ = new Set<Listener>();
   private readonly listeners = new Set<Listener>();
   private subscription: { remove(): void } | void = undefined;
   private state: 'foreground' | 'background';
@@ -30,7 +30,7 @@ export class AppStateTracker {
     const mapped = next === 'active' ? 'foreground' : next === 'background' ? 'background' : undefined;
     if (!mapped || mapped === this.state) return;
     this.state = mapped;
-    for (const l of [...this.early, ...this.listeners]) {
+    for (const l of [...this.early_, ...this.listeners]) {
       try {
         l(mapped);
       } catch {
@@ -42,6 +42,16 @@ export class AppStateTracker {
   on(listener: Listener): Unsubscribe {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /** Like `on`, but runs before the delivery engine's flush: for collectors whose report must be part of it. */
+  early(listener: Listener): Unsubscribe {
+    this.early_.add(listener);
+    return () => void this.early_.delete(listener);
+  }
+
+  current(): 'foreground' | 'background' {
+    return this.state;
   }
 
   /** For the delivery engine: best-effort flush when backgrounding, resume when foregrounding. */
@@ -57,13 +67,12 @@ export class AppStateTracker {
     const listener: Listener = (s) => {
       client.emit({ kind: 'lifecycle', name: s === 'background' ? 'app.background' : 'app.foreground', level: 'info' });
     };
-    this.early.add(listener);
-    return () => void this.early.delete(listener);
+    return this.early(listener);
   }
 
   dispose(): void {
     this.listeners.clear();
-    this.early.clear();
+    this.early_.clear();
     try {
       (this.subscription as { remove?: () => void } | undefined)?.remove?.();
     } catch {
