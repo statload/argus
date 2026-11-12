@@ -17,10 +17,6 @@ PROJECT="${ARGUS_PROJECT:-app}"
 : "${ARGUS_DOMAIN:?set ARGUS_DOMAIN to the public hostname of this server}"
 ADMIN_EMAIL="${ARGUS_ADMIN_EMAIL:-admin@$ARGUS_DOMAIN}"
 
-case "$(uname -m)" in
-  aarch64|arm64) ;;
-  *) [ -n "${ARGUS_IMAGE:-}" ] || { echo "the published image is arm64 only for now; on $(uname -m) build it (deploy/Dockerfile) and pass ARGUS_IMAGE"; exit 1; } ;;
-esac
 command -v docker >/dev/null || { echo "docker is not installed (https://docs.docker.com/engine/install/)"; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "the docker compose plugin is not installed"; exit 1; }
 

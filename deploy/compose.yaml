@@ -15,6 +15,13 @@ x-argus: &argus
   environment: &argus-env
     ARGUS_DATABASE_URL: postgres://argus_app:${ARGUS_APP_DB_PASSWORD}@postgres:5432/argus
     ARGUS_PUBLIC_URL: https://${ARGUS_DOMAIN}
+    # E-mail alerts (optional). Leave ARGUS_SMTP_HOST empty to run without e-mail.
+    ARGUS_SMTP_HOST: ${ARGUS_SMTP_HOST:-}
+    ARGUS_SMTP_PORT: ${ARGUS_SMTP_PORT:-}
+    ARGUS_SMTP_USERNAME: ${ARGUS_SMTP_USERNAME:-}
+    ARGUS_SMTP_PASSWORD: ${ARGUS_SMTP_PASSWORD:-}
+    ARGUS_SMTP_FROM: ${ARGUS_SMTP_FROM:-}
+    ARGUS_SMTP_TLS: ${ARGUS_SMTP_TLS:-}
   volumes:
     - argus-data:/var/lib/argus/data
 

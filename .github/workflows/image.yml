@@ -17,9 +17,15 @@ permissions:
 
 jobs:
   build:
-    # Native arm64 runner: the deployment targets are Graviton instances, and emulating a Rust
-    # release build under QEMU takes hours.
-    runs-on: ubuntu-24.04-arm
+    # One native runner per architecture: emulating a Rust release build under QEMU takes hours.
+    # Each leg pushes `<tag>-<arch>`; the `manifest` job joins them under the plain tag.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -32,6 +38,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: |
+            suffix=-${{ matrix.arch }},onlatest=true
           tags: |
             type=sha,format=short
             type=ref,event=tag
@@ -40,12 +48,12 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile
-          platforms: linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
       - name: Smoke test the image
         run: |
           IMAGE="$(echo "${{ steps.meta.outputs.tags }}" | head -1)"
@@ -78,11 +86,39 @@ jobs:
           IMAGE="$(echo "${{ steps.meta.outputs.tags }}" | head -1)"
           docker pull "$IMAGE"
           docker tag "$IMAGE" argus:export
-          docker save argus:export | gzip > argus-image-arm64.tar.gz
-          ls -lh argus-image-arm64.tar.gz
+          docker save argus:export | gzip > argus-image-${{ matrix.arch }}.tar.gz
+          ls -lh argus-image-${{ matrix.arch }}.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: argus-image-arm64
-          path: argus-image-arm64.tar.gz
+          name: argus-image-${{ matrix.arch }}
+          path: argus-image-${{ matrix.arch }}.tar.gz
           retention-days: 14
           compression-level: 0
+
+  # `ghcr.io/<owner>/argus:<tag>` resolves to the right architecture on any host.
+  manifest:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,format=short
+            type=ref,event=tag
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Join the per-architecture images
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            docker buildx imagetools create -t "$tag" "$tag-arm64" "$tag-amd64"
+          done
+          docker buildx imagetools inspect "$(echo "$TAGS" | head -1)"

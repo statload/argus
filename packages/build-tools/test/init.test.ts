@@ -238,7 +238,7 @@ describe('init: Node', () => {
     expect((await run(explicitCjs, '--yes')).out).toContain("require('./argus.cjs');");
     expect(readFileSync(join(explicitCjs, 'argus.cjs'), 'utf8')).toContain('require(');
 
-    const ts = tree({ 'package.json': pkg({ dependencies: { '@argus-sdk/node': '0.2.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext" } }', 'src/index.ts': '' });
+    const ts = tree({ 'package.json': pkg({ dependencies: { '@argus-sdk/node': '0.3.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext" } }', 'src/index.ts': '' });
     const res = await run(ts, '--yes');
     expect(readFileSync(join(ts, 'src/argus.ts'), 'utf8')).toContain("import { init } from '@argus-sdk/node';");
     expect(res.out).toContain("import './argus.js';"); // NodeNext wants the emitted name
