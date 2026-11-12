@@ -69,3 +69,23 @@ Kurallar, eşikler ve gerekçeleri: `docs/adr/0007-release-regressions-impact-fi
 | E2 | Otomatik düzeltme çalıştırıcısı | Ajanın önerdiği yamayı yalıtılmış ortamda uygular, testleri koşturur, PR açar; kendi başına merge etmez |
 
 Kapsam dışı (bugün değil): ClickHouse, hosted çok kiracılı sürüm, mobil mağaza yayını.
+
+## Özellik listesi (ana plan bittikten sonra)
+
+Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitmeden başlanmaz. Panel görünümleri en sona kalır.
+Çoğu sıfırdan değildir; "Mevcut" sütunu üzerine kurulacağı altyapıdır.
+
+| # | Öncelik | Özellik | Mevcut | Kabul |
+|---|---|---|---|---|
+| F1 | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir |
+| F2 | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı |
+| F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". D5 üzerine PR/commit bağlantısı eklenir |
+| F4 | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı |
+| F5 | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue |
+| F6 | P1 | Kanıta dayalı kök neden sıralaması | Kaynak gösteren inceleme paketi | Tek ve kesin görünen neden yerine: adaylar, destekleyen kanıt, çelişkiler, eksik veri |
+| F7 | P1 | SDK uçuş kaydedici | Halka tampon (breadcrumb), spool | Cihazda son kritik olaylar sınırlı halkada; hata anında öncesi bağlam. Normalde düşük maliyet |
+| F8 | P1 | İz bütünlüğü ve kapsama puanı | coverage / warnings / truncated | Paketin ne kadarının gerçekten gözlendiği: eksik backend span, çevrimdışı olay, düşen telemetri, eşleşmeyen artifact ayrı ayrı |
+| F9 | P1 | Yeniden üretme tarifi | Oturum zaman çizgisi + domain olayları | Cihaz, release, flag, durum ve eylem sırasından test tarifi. Deterministik replay garantisi verilmez |
+| F10 | P2 | Feature flag / deney korelasyonu | Domain bağlamı (flag yakalama yok) | Kullanıcının flag ve varyantı yakalanır; yalnız belirli varyantta çıkan hatalar ayrılır |
+| F11 | P2 | Sorgu ve bağımlılık hata bağlamı | Backend işlemleri / span'ler | Postgres sorgu parmak izi, Redis zaman aşımı, kuyruk tekrar denemesi, dış servis hatası aynı incelemede; ham SQL parametresi ve hassas veri toplanmaz |
+| F12 | P2 | Ajan devir ve doğrulama sözleşmesi | Salt-okunur MCP | Issue, kanıt, ilgili kod, etki alanı ve test beklentisi tek tip sözleşmeyle. Kod değiştirme yetkisi Argus'ta değil, kodlama ajanında |

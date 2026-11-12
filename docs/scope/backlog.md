@@ -1,0 +1,38 @@
+# İş sırası (canlı)
+
+Tek kaynak: sıradaki iş bu listenin ilk açık maddesidir. Bir madde ancak kabul ölçütü gerçek ortamda ya da
+testle kanıtlanınca kapatılır; geçici çözüm kapatma sayılmaz, "bilinen sınır" olarak yazılır.
+
+Değişmez kurallar: SNK'yi (saatinekadar) çökertme ve yavaşlatma; prod deploy'u gece tetikleme; mobil mağazaya
+hiçbir şey gönderme; npm yayını 2FA ister, sahibi uyanıkken çıkar (bekleyenler aşağıda); ClickHouse ve hosted
+sürüm kapsam dışı; panel görünümleri en sona.
+
+## A. Ana plan (P2 / P2.5)
+
+- [ ] A1. SDK 0.4.0 npm: core yayınlandı; node, browser, react-native, expo, build-tools 2FA onayı bekliyor
+- [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
+- [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
+- [ ] A4. #923 (workers) ve #924 (web) merge; dev deploy doğrulaması
+- [ ] A5. SNK admin ve ajans entegrasyonu (web deseni)
+- [ ] A6. SNK mobil: `@getargus/react-native` + `@getargus/expo`, lint kapıları, build (mağazaya gönderim yok)
+- [ ] A7. Sentry'nin SNK'den tamamen kaldırılması (paketler, `withSentryConfig`, CSP, gizlilik metni); `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` adları başka yerlerde yük taşıyor, dokunulmaz
+- [ ] A8. Prod için Argus DSN ve env hazırlığı (deploy sahibi yapar)
+- [ ] A9. Tek komut sunucu kurulumu boş makinede (repo herkese açılınca)
+- [ ] A10. npm Trusted Publisher kaydı (sahibi npm sitesinde)
+- [ ] A11. Küçükler: izleyici "düzeldi" bildirimi, alarm kuralı düzenleme, yeni ingest yazmasının hız ölçümü, node testlerindeki tek seferlik düşme
+
+## B. P3 / P4'ten öne alınanlar
+
+- [x] D1 regresyon, D2 etki, D5 düzeltme doğrulaması (API + MCP)
+- [ ] B1. D3 ajan kök neden hipotezleri (bütçe tavanlı)
+- [ ] B2. E1 mobil için Rust çekirdek
+- [ ] B3. E2 otomatik düzeltme çalıştırıcısı
+- [ ] B4. Mobil performans ölçümü (açılış süresi, ekran geçişi, donma) — web'deki Web Vitals'ın karşılığı
+
+## C. Özellik listesi (A ve B bittikten sonra) — `p3-inceleme-ve-ajan-kapsam.md` F1–F12
+
+Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
+
+## D. En son
+
+- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4)
