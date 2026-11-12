@@ -38,6 +38,9 @@ pub struct ServerConfig {
     pub artifact_check_timeout_secs: u64,
     /// Accept plain-http alert webhook URLs (development/tests only).
     pub allow_insecure_webhooks: bool,
+    /// SMTP is configured for the deployment, so `email` alert rules can be delivered.
+    /// Without it such rules are refused at creation instead of failing silently later.
+    pub email_enabled: bool,
 }
 
 impl Default for ServerConfig {
@@ -52,6 +55,7 @@ impl Default for ServerConfig {
             artifact_checker: None,
             artifact_check_timeout_secs: 120,
             allow_insecure_webhooks: false,
+            email_enabled: false,
         }
     }
 }

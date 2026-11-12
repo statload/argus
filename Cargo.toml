@@ -60,6 +60,9 @@ sourcemap = "=9.3.2"
 symbolic = { version = "=13.9.0", default-features = false, features = ["debuginfo", "symcache", "demangle"] }
 proguard = "=5.10.5"
 
+# Alert e-mail (SMTP client only). Exact pin; TLS through the rustls stack reqwest already links.
+lettre = { version = "=0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"

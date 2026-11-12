@@ -1,16 +1,19 @@
-//! Webhook delivery for alerts (RFC §19).
+//! Alert delivery (RFC §19): generic signed webhook, Slack incoming webhook, e-mail.
 //!
 //! * Free-form URLs are an SSRF vector: the host is resolved, every resolved address must be
 //!   public, and the connection is pinned to the address that was checked (no DNS rebinding).
-//!   Redirects are not followed.
+//!   Redirects are not followed. Slack URLs go through exactly the same check.
 //! * Delivery is at-least-once: a timeout after the receiver accepted leads to a second POST.
-//!   Receivers dedupe on the `X-Argus-Delivery` id.
-//! * The body is signed with HMAC-SHA256 over `"{timestamp}.{body}"`.
+//!   Receivers dedupe on the `X-Argus-Delivery` id (webhook) or the `Message-ID` (e-mail).
+//! * The generic webhook body is signed with HMAC-SHA256 over `"{timestamp}.{body}"`.
+//! * Every channel records its outcome on the same `alert_deliveries` row and retries through
+//!   the same job; only the transport differs.
 
 use anyhow::{Context, anyhow, bail};
 use argus_storage_postgres::alerts;
 use argus_storage_postgres::jobs::Job;
 use serde::Deserialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::net::IpAddr;
 use std::time::Duration;
@@ -75,8 +78,112 @@ enum Attempt {
     Failed { status: Option<u16>, error: String },
 }
 
-async fn post(worker: &Worker, delivery_id: Uuid, d: &alerts::Delivery) -> anyhow::Result<Attempt> {
-    let url = reqwest::Url::parse(&d.webhook_url).context("stored webhook url does not parse")?;
+// ---------------------------------------------------------------------------------------------
+// Message formatting (pure). Input is the stored delivery payload built by `alerts::fan_out`:
+// an issue summary only, so no channel can leak stacks, attributes or subject ids.
+// ---------------------------------------------------------------------------------------------
+
+/// What every channel shows about an alert.
+pub(crate) struct Summary {
+    label: &'static str,
+    project: String,
+    short_id: i64,
+    title: String,
+    level: String,
+    count: i64,
+    release: Option<String>,
+    environment: Option<String>,
+    /// Dashboard link; absent when the worker does not know the public URL.
+    url: Option<String>,
+}
+
+/// Issue titles are application data: bounded and stripped of control characters before they
+/// are placed in a Slack block or a mail subject.
+fn clean_title(raw: &str) -> String {
+    let mut out: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).take(300).collect();
+    if raw.chars().count() > 300 {
+        out.push('…');
+    }
+    out
+}
+
+pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let project = text(&p["project"]["slug"]).unwrap_or_default();
+    let short_id = p["issue"]["short_id"].as_i64().unwrap_or(0);
+    // Project slugs are `[a-z0-9-]`, so the path needs no escaping.
+    let url =
+        public_url.map(|b| b.trim_end_matches('/')).filter(|b| !b.is_empty() && !project.is_empty()).map(|b| format!("{b}/p/{project}/issues/{short_id}"));
+    Summary {
+        label: match p["trigger"].as_str() {
+            Some("regression") => "Regression",
+            _ => "New issue",
+        },
+        project,
+        short_id,
+        title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
+        level: text(&p["issue"]["level"]).unwrap_or_else(|| "error".into()),
+        count: p["issue"]["occurrence_count"].as_i64().unwrap_or(1),
+        release: text(&p["issue"]["last_release"]),
+        environment: text(&p["environment"]),
+        url,
+    }
+}
+
+/// Slack treats `&`, `<` and `>` as control characters in every text field.
+fn slack_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// Compact Block Kit message. `text` is the notification/fallback line Slack requires.
+pub(crate) fn slack_message(s: &Summary) -> Value {
+    let title = slack_escape(&s.title);
+    let headline = match &s.url {
+        Some(url) => format!("*<{url}|#{} {title}>*", s.short_id),
+        None => format!("*#{} {title}*", s.short_id),
+    };
+    let mut facts = vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })];
+    // A backtick inside the value would end the code span early.
+    if let Some(r) = &s.release {
+        facts.push(format!("release `{}`", slack_escape(&r.replace('`', "'"))));
+    }
+    if let Some(e) = &s.environment {
+        facts.push(format!("env `{}`", slack_escape(&e.replace('`', "'"))));
+    }
+    serde_json::json!({
+        "text": format!("{} in {}: #{} {}", s.label, slack_escape(&s.project), s.short_id, title),
+        "blocks": [
+            { "type": "section", "text": { "type": "mrkdwn", "text": format!("{} in *{}*\n{}", s.label, slack_escape(&s.project), headline) } },
+            { "type": "context", "elements": [ { "type": "mrkdwn", "text": facts.join("  ·  ") } ] }
+        ]
+    })
+}
+
+/// Plain-text mail: `(subject, body)`.
+pub(crate) fn email_message(s: &Summary) -> (String, String) {
+    let subject: String = format!("[Argus] {} in {}: #{} {}", s.label, s.project, s.short_id, s.title).chars().take(200).collect();
+    let mut body = format!("{} in project {}\n\n#{} {}\n\nLevel:   {}\nEvents:  {}\n", s.label, s.project, s.short_id, s.title, s.level, s.count);
+    if let Some(r) = &s.release {
+        body.push_str(&format!("Release: {r}\n"));
+    }
+    if let Some(e) = &s.environment {
+        body.push_str(&format!("Env:     {e}\n"));
+    }
+    if let Some(url) = &s.url {
+        body.push_str(&format!("\n{url}\n"));
+    }
+    body.push_str("\nSent by an Argus alert rule. The title is data captured from the application.\n");
+    (subject, body)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Channels
+// ---------------------------------------------------------------------------------------------
+
+/// Resolves a tenant-supplied URL and returns a client pinned to the address that passed the
+/// public-address check. Shared by the generic webhook and Slack.
+async fn checked_client(worker: &Worker, raw: &str) -> anyhow::Result<(reqwest::Client, reqwest::Url)> {
+    let url = reqwest::Url::parse(raw).context("stored webhook url does not parse")?;
     let allow_private = worker.config.allow_private_webhook_targets;
     if url.scheme() != "https" && !(allow_private && url.scheme() == "http") {
         bail!("webhook url must be https");
@@ -98,13 +205,27 @@ async fn post(worker: &Worker, delivery_id: Uuid, d: &alerts::Delivery) -> anyho
         .resolve(&host, addr)
         .user_agent(concat!("argus-alerts/", env!("CARGO_PKG_VERSION")))
         .build()?;
+    Ok((client, url))
+}
 
+fn http_outcome(res: Result<reqwest::Response, reqwest::Error>) -> Attempt {
+    match res {
+        Ok(r) if r.status().is_success() => Attempt::Sent(r.status().as_u16()),
+        Ok(r) => Attempt::Failed { status: Some(r.status().as_u16()), error: format!("receiver answered HTTP {}", r.status().as_u16()) },
+        // The error text of a transport failure can contain the URL (which embeds tokens).
+        Err(e) => Attempt::Failed { status: None, error: if e.is_timeout() { "timeout".into() } else { "connection failed".into() } },
+    }
+}
+
+async fn post_webhook(worker: &Worker, delivery_id: Uuid, d: &alerts::Delivery) -> anyhow::Result<Attempt> {
+    let (client, url) = checked_client(worker, d.webhook_url.as_deref().ok_or_else(|| anyhow!("webhook rule without url"))?).await?;
+    let secret = d.signing_secret.as_deref().ok_or_else(|| anyhow!("webhook rule without signing secret"))?;
     let body = serde_json::to_vec(&d.payload)?;
     let timestamp = chrono::Utc::now().timestamp().to_string();
     let mut signed = timestamp.clone().into_bytes();
     signed.push(b'.');
     signed.extend_from_slice(&body);
-    let signature = argus_hex(&hmac_sha256(d.signing_secret.as_bytes(), &signed));
+    let signature = argus_hex(&hmac_sha256(secret.as_bytes(), &signed));
 
     let res = client
         .post(url)
@@ -115,12 +236,26 @@ async fn post(worker: &Worker, delivery_id: Uuid, d: &alerts::Delivery) -> anyho
         .body(body)
         .send()
         .await;
-    Ok(match res {
-        Ok(r) if r.status().is_success() => Attempt::Sent(r.status().as_u16()),
-        Ok(r) => Attempt::Failed { status: Some(r.status().as_u16()), error: format!("receiver answered HTTP {}", r.status().as_u16()) },
-        // The error text of a transport failure can contain the URL (which embeds tokens).
-        Err(e) => Attempt::Failed { status: None, error: if e.is_timeout() { "timeout".into() } else { "connection failed".into() } },
-    })
+    Ok(http_outcome(res))
+}
+
+/// Slack incoming webhooks authenticate by the URL itself, so there is nothing to sign.
+async fn post_slack(worker: &Worker, d: &alerts::Delivery) -> anyhow::Result<Attempt> {
+    let (client, url) = checked_client(worker, d.webhook_url.as_deref().ok_or_else(|| anyhow!("slack rule without url"))?).await?;
+    let message = slack_message(&summarize(&d.payload, worker.config.public_url.as_deref()));
+    Ok(http_outcome(client.post(url).json(&message).send().await))
+}
+
+async fn send_email(worker: &Worker, delivery_id: Uuid, d: &alerts::Delivery) -> Attempt {
+    let Some(smtp) = &worker.config.smtp else {
+        return Attempt::Failed { status: None, error: "smtp is not configured on this worker".into() };
+    };
+    let (subject, body) = email_message(&summarize(&d.payload, worker.config.public_url.as_deref()));
+    let mail = crate::email::Mail { to: &d.email_to, subject: &subject, body: &body, message_id: format!("<{delivery_id}@argus>") };
+    match crate::email::send(smtp, &mail).await {
+        Ok(code) => Attempt::Sent(code),
+        Err((status, error)) => Attempt::Failed { status, error },
+    }
 }
 
 fn argus_hex(bytes: &[u8]) -> String {
@@ -138,7 +273,12 @@ pub(crate) async fn deliver(worker: &Worker, job: &Job) -> anyhow::Result<bool> 
         return crate::process::finish(tx, worker, job).await;
     };
 
-    let attempt = match post(worker, p.delivery_id, &delivery).await {
+    let attempt = match delivery.channel.as_str() {
+        "slack" => post_slack(worker, &delivery).await,
+        "email" => Ok(send_email(worker, p.delivery_id, &delivery).await),
+        _ => post_webhook(worker, p.delivery_id, &delivery).await,
+    };
+    let attempt = match attempt {
         Ok(a) => a,
         Err(e) => Attempt::Failed { status: None, error: format!("{e:#}") },
     };
@@ -170,6 +310,47 @@ mod tests {
         // RFC 4231 test case 2.
         let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
         assert_eq!(argus_hex(&mac), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    }
+
+    fn payload(title: &str) -> Value {
+        serde_json::json!({
+            "type": "argus.alert", "version": 1, "trigger": "new_issue", "environment": "production",
+            "project": { "id": "p", "slug": "shop" },
+            "issue": { "id": "i", "short_id": 12, "title": title, "level": "fatal", "occurrence_count": 3, "last_release": "shop@1.4.0" }
+        })
+    }
+
+    #[test]
+    fn slack_message_is_compact_linked_and_escaped() {
+        let m = slack_message(&summarize(&payload("TypeError: <b>x</b> & y"), Some("https://argus.example.com/")));
+        assert_eq!(m["text"], "New issue in shop: #12 TypeError: &lt;b&gt;x&lt;/b&gt; &amp; y");
+        let section = m["blocks"][0]["text"]["text"].as_str().unwrap();
+        assert_eq!(section, "New issue in *shop*\n*<https://argus.example.com/p/shop/issues/12|#12 TypeError: &lt;b&gt;x&lt;/b&gt; &amp; y>*");
+        let facts = m["blocks"][1]["elements"][0]["text"].as_str().unwrap();
+        assert_eq!(facts, "level `fatal`  ·  3 events  ·  release `shop@1.4.0`  ·  env `production`");
+        assert_eq!(m["blocks"].as_array().unwrap().len(), 2);
+
+        // Without a public URL there is no link, and optional facts are simply left out.
+        let mut p = payload("boom");
+        p["trigger"] = "regression".into();
+        p["issue"]["occurrence_count"] = 1.into();
+        p["issue"]["last_release"] = Value::Null;
+        p["environment"] = Value::Null;
+        let m = slack_message(&summarize(&p, None));
+        assert_eq!(m["blocks"][0]["text"]["text"], "Regression in *shop*\n*#12 boom*");
+        assert_eq!(m["blocks"][1]["elements"][0]["text"], "level `fatal`  ·  1 event");
+    }
+
+    #[test]
+    fn email_message_carries_the_summary_and_a_bounded_single_line_subject() {
+        let (subject, body) = email_message(&summarize(&payload("Error: boom"), Some("https://argus.example.com")));
+        assert_eq!(subject, "[Argus] New issue in shop: #12 Error: boom");
+        for line in ["Level:   fatal", "Events:  3", "Release: shop@1.4.0", "Env:     production", "https://argus.example.com/p/shop/issues/12"] {
+            assert!(body.lines().any(|l| l == line), "missing {line:?} in\n{body}");
+        }
+        let hostile = format!("x\r\nBcc: evil@example.com{}", "y".repeat(1000));
+        let (subject, _) = email_message(&summarize(&payload(&hostile), None));
+        assert!(!subject.contains(['\r', '\n']) && subject.chars().count() <= 200);
     }
 
     #[test]

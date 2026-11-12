@@ -73,7 +73,13 @@ impl Harness {
         Self::start_with(argus_server::ServerConfig::default()).await
     }
 
-    pub async fn start_with(mut config: argus_server::ServerConfig) -> Harness {
+    pub async fn start_with(config: argus_server::ServerConfig) -> Harness {
+        Self::start_custom(config, WorkerConfig::default()).await
+    }
+
+    /// Like `start_with`, with worker settings a test needs (SMTP relay, public URL). Owner,
+    /// lease and the private-target switch are always the harness's own.
+    pub async fn start_custom(mut config: argus_server::ServerConfig, worker_config: WorkerConfig) -> Harness {
         let admin = admin_url();
         let name = format!("argus_t_{}", Uuid::new_v4().simple());
         let owner_url = with_db(&admin, &name, None);
@@ -115,7 +121,7 @@ impl Harness {
         let worker = Worker::new(
             db.clone(),
             blobs.clone(),
-            WorkerConfig { owner: "test-worker".into(), concurrency: 4, lease_secs: 30.0, allow_private_webhook_targets: true, ..Default::default() },
+            WorkerConfig { owner: "test-worker".into(), concurrency: 4, lease_secs: 30.0, allow_private_webhook_targets: true, ..worker_config },
         );
         Harness { base, db, blobs, worker, http: reqwest::Client::new(), a, _tmp: tmp }
     }
@@ -206,4 +212,109 @@ impl Harness {
         let mut tx = self.db.tenant_tx(self.a.tenant_id).await.unwrap();
         sqlx::query(sql).fetch_one(&mut *tx).await.unwrap().get::<i64, _>(0)
     }
+}
+
+/// Minimal webhook receiver: records every request (headers + body) it gets.
+pub async fn webhook_receiver(status: u16) -> (String, std::sync::Arc<tokio::sync::Mutex<Vec<(String, String)>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/hook", listener.local_addr().unwrap());
+    let seen = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    let store = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let store = store.clone();
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let n = sock.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let len = head
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        if body.len() >= len {
+                            store.lock().await.push((head.to_string(), body.to_string()));
+                            break;
+                        }
+                    }
+                }
+                let _ = sock.write_all(format!("HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes()).await;
+            });
+        }
+    });
+    (url, seen)
+}
+
+/// One message accepted by [`smtp_sink`].
+#[derive(Debug, Clone)]
+pub struct SunkMail {
+    /// The `AUTH` command line as sent, if any.
+    pub auth: Option<String>,
+    pub recipients: Vec<String>,
+    /// Headers + body exactly as transmitted.
+    pub data: String,
+}
+
+/// Minimal SMTP sink on a loopback port (no TLS): speaks just enough ESMTP for a client to hand
+/// over a message and records it. `RCPT TO:<reject@…>` is refused with 550 to exercise failures.
+pub async fn smtp_sink() -> (u16, std::sync::Arc<tokio::sync::Mutex<Vec<SunkMail>>>) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    let store = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((sock, _)) = listener.accept().await else { break };
+            let store = store.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = sock.into_split();
+                let mut lines = BufReader::new(read).lines();
+                let mut mail = SunkMail { auth: None, recipients: Vec::new(), data: String::new() };
+                let _ = write.write_all(b"220 sink ESMTP\r\n").await;
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let upper = line.to_ascii_uppercase();
+                    let reply: &[u8] = if upper.starts_with("EHLO") {
+                        b"250-sink\r\n250 AUTH PLAIN\r\n"
+                    } else if upper.starts_with("AUTH") {
+                        mail.auth = Some(line.clone());
+                        b"235 ok\r\n"
+                    } else if upper.starts_with("RCPT TO:") {
+                        if upper.contains("<REJECT@") {
+                            b"550 no such user\r\n"
+                        } else {
+                            mail.recipients.push(line[8..].trim().trim_matches(['<', '>']).to_string());
+                            b"250 ok\r\n"
+                        }
+                    } else if upper == "DATA" {
+                        let _ = write.write_all(b"354 go ahead\r\n").await;
+                        while let Ok(Some(l)) = lines.next_line().await {
+                            if l == "." {
+                                break;
+                            }
+                            mail.data.push_str(&l);
+                            mail.data.push('\n');
+                        }
+                        store.lock().await.push(mail.clone());
+                        b"250 queued\r\n"
+                    } else if upper == "QUIT" {
+                        let _ = write.write_all(b"221 bye\r\n").await;
+                        break;
+                    } else {
+                        b"250 ok\r\n"
+                    };
+                    let _ = write.write_all(reply).await;
+                }
+            });
+        }
+    });
+    (port, seen)
 }

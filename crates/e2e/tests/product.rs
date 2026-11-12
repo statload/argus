@@ -1,7 +1,7 @@
 //! Product-level guarantees from the RFC test matrix: isolation, limits, PII, deletion,
 //! issue lifecycle, timeline / trace / investigation bundle, dashboard auth.
 
-use argus_e2e::{Harness, now_iso};
+use argus_e2e::{Harness, now_iso, webhook_receiver};
 use argus_storage_postgres::sqlx::{self, Row};
 use serde_json::{Value, json};
 use std::io::Write;
@@ -593,45 +593,6 @@ async fn retention_drops_expired_data_but_keeps_what_is_still_needed() {
     assert!(!dropped.is_empty());
     assert_eq!(h.count("SELECT count(*) FROM events").await, 0);
     assert!(h.db.ensure_event_partitions().await.unwrap() >= 1);
-}
-
-/// Minimal webhook receiver: records every request (headers + body) it gets.
-async fn webhook_receiver(status: u16) -> (String, std::sync::Arc<tokio::sync::Mutex<Vec<(String, String)>>>) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/hook", listener.local_addr().unwrap());
-    let seen = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::new()));
-    let store = seen.clone();
-    tokio::spawn(async move {
-        loop {
-            let Ok((mut sock, _)) = listener.accept().await else { break };
-            let store = store.clone();
-            tokio::spawn(async move {
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 4096];
-                loop {
-                    let n = sock.read(&mut chunk).await.unwrap_or(0);
-                    if n == 0 {
-                        break;
-                    }
-                    buf.extend_from_slice(&chunk[..n]);
-                    let text = String::from_utf8_lossy(&buf).to_string();
-                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
-                        let len = head
-                            .lines()
-                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
-                            .unwrap_or(0);
-                        if body.len() >= len {
-                            store.lock().await.push((head.to_string(), body.to_string()));
-                            break;
-                        }
-                    }
-                }
-                let _ = sock.write_all(format!("HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes()).await;
-            });
-        }
-    });
-    (url, seen)
 }
 
 #[tokio::test]

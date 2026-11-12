@@ -91,6 +91,28 @@ Eight read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_t
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
 
+## Alerts
+
+Nothing is sent unless a rule exists. A rule picks one channel (admin key or dashboard session):
+
+```bash
+curl -X POST "$ARGUS_URL/api/v1/projects/demo/alert-rules" -H "authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \
+  -d '{"name":"new issues","trigger":"new_issue","channel":"slack","webhook_url":"https://hooks.slack.com/services/…"}'
+```
+
+| `channel` | Target | Notes |
+|---|---|---|
+| `webhook` (default) | `webhook_url` | JSON summary, HMAC-signed (`X-Argus-Signature`); the secret is shown once |
+| `slack` | `webhook_url` = Slack incoming-webhook URL | compact Block Kit message linking to the issue |
+| `email` | `email_to` (1–10 addresses) | plain text; needs SMTP on the server, otherwise the rule is refused with `email_not_configured` |
+
+Server and worker read the same settings: `ARGUS_PUBLIC_URL` (base of the issue links) and, for e-mail,
+`ARGUS_SMTP_HOST`, `ARGUS_SMTP_PORT`, `ARGUS_SMTP_USERNAME`, `ARGUS_SMTP_PASSWORD`, `ARGUS_SMTP_FROM`,
+`ARGUS_SMTP_TLS` (`starttls` default | `tls` | `none`). Without `ARGUS_SMTP_HOST` everything else works unchanged.
+Webhook and Slack URLs must be https and resolve to public addresses (checked at every delivery). Each attempt is
+recorded (`GET …/alert-rules/{id}/deliveries`: state, attempts, response status, last error); read APIs show the URL
+host and masked recipients only.
+
 ## Deploy (single server)
 
 ```bash

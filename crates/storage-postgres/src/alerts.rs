@@ -12,16 +12,23 @@ pub struct NewRule<'a> {
     pub environment: Option<&'a str>,
     pub min_level: &'a str,
     pub cooldown_secs: i32,
-    pub webhook_url: &'a str,
-    pub signing_secret: &'a str,
+    /// `webhook` | `slack` | `email`.
+    pub channel: &'a str,
+    /// Target of the `webhook` and `slack` channels.
+    pub webhook_url: Option<&'a str>,
+    /// Only the generic webhook is signed.
+    pub signing_secret: Option<&'a str>,
+    /// Recipients of the `email` channel.
+    pub email_to: Option<&'a [String]>,
     pub created_by: &'a str,
 }
 
 pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &NewRule<'_>) -> Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO alert_rules (id, tenant_id, project_id, name, trigger, environment, min_level, cooldown_secs, webhook_url, signing_secret, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        "INSERT INTO alert_rules (id, tenant_id, project_id, name, trigger, environment, min_level, cooldown_secs, webhook_url, signing_secret, created_by,
+                                  channel, email_to)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -34,19 +41,24 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     .bind(r.webhook_url)
     .bind(r.signing_secret)
     .bind(r.created_by)
+    .bind(r.channel)
+    .bind(r.email_to)
     .execute(&mut **tx)
     .await?;
     Ok(id)
 }
 
-/// Rules without their secrets: the webhook URL is reduced to its host (URLs embed tokens).
+/// Rules without their secrets: the webhook/Slack URL is reduced to its host (URLs embed tokens)
+/// and recipient addresses keep only their first character and domain.
 pub async fn list_rules(tx: &mut Tx, project_id: Uuid) -> Result<Vec<Value>> {
     let rows = sqlx::query(
         r#"
         SELECT jsonb_build_object(
           'id', r.id, 'name', r.name, 'trigger', r.trigger, 'environment', r.environment, 'min_level', r.min_level,
           'cooldown_secs', r.cooldown_secs, 'enabled', r.enabled, 'created_by', r.created_by, 'created_at', r.created_at,
+          'channel', r.channel,
           'webhook_host', substring(r.webhook_url from '^[a-z]+://([^/:?#]+)'),
+          'email_to', (SELECT jsonb_agg(regexp_replace(a, '^(.)[^@]*', '\1***')) FROM unnest(r.email_to) AS a),
           'deliveries', (SELECT COALESCE(jsonb_object_agg(s.state, s.n), '{}'::jsonb)
                          FROM (SELECT state, count(*) AS n FROM alert_deliveries d WHERE d.rule_id = r.id GROUP BY state) s))
         FROM alert_rules r WHERE r.project_id = $1 ORDER BY r.created_at
@@ -92,7 +104,8 @@ pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: U
                  'project', jsonb_build_object('id', p.id, 'slug', p.slug),
                  'issue', jsonb_build_object('id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'level', i.level,
                                              'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
-                                             'first_release', i.first_release, 'last_release', i.last_release),
+                                             'first_release', i.first_release, 'last_release', i.last_release,
+                                             'occurrence_count', i.occurrence_count),
                  'environment', $5::text,
                  'text', CASE $4 WHEN 'regression' THEN 'Regression' ELSE 'New issue' END || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
         FROM alert_rules r
@@ -121,20 +134,30 @@ pub async fn fan_out(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: U
 }
 
 pub struct Delivery {
-    pub webhook_url: String,
-    pub signing_secret: String,
+    pub channel: String,
+    pub webhook_url: Option<String>,
+    pub signing_secret: Option<String>,
+    pub email_to: Vec<String>,
     pub payload: Value,
     pub state: String,
 }
 
 pub async fn load_delivery(tx: &mut Tx, delivery_id: Uuid) -> Result<Option<Delivery>> {
     let row = sqlx::query(
-        "SELECT r.webhook_url, r.signing_secret, d.payload, d.state FROM alert_deliveries d JOIN alert_rules r ON r.id = d.rule_id WHERE d.id = $1 AND r.enabled",
+        "SELECT r.channel, r.webhook_url, r.signing_secret, COALESCE(r.email_to, '{}') AS email_to, d.payload, d.state
+         FROM alert_deliveries d JOIN alert_rules r ON r.id = d.rule_id WHERE d.id = $1 AND r.enabled",
     )
     .bind(delivery_id)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(row.map(|r| Delivery { webhook_url: r.get(0), signing_secret: r.get(1), payload: r.get(2), state: r.get(3) }))
+    Ok(row.map(|r| Delivery {
+        channel: r.get("channel"),
+        webhook_url: r.get("webhook_url"),
+        signing_secret: r.get("signing_secret"),
+        email_to: r.get("email_to"),
+        payload: r.get("payload"),
+        state: r.get("state"),
+    }))
 }
 
 pub async fn record_attempt(tx: &mut Tx, delivery_id: Uuid, state: &str, status: Option<i32>, error: Option<&str>) -> Result<()> {

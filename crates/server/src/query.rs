@@ -711,10 +711,93 @@ async fn delete_subject(
 struct NewAlertRule {
     name: String,
     trigger: String,
-    webhook_url: String,
+    /// `webhook` (default) | `slack` | `email`.
+    channel: Option<String>,
+    /// Target of `webhook` and `slack` rules (for Slack: the incoming-webhook URL).
+    webhook_url: Option<String>,
+    /// Recipients of `email` rules.
+    email_to: Option<Vec<String>>,
     environment: Option<String>,
     min_level: Option<String>,
     cooldown_secs: Option<i32>,
+}
+
+const MAX_EMAIL_RECIPIENTS: usize = 10;
+
+#[derive(Debug, PartialEq)]
+enum AlertTarget {
+    Webhook(String),
+    Slack(String),
+    Email(Vec<String>),
+}
+
+/// Deliberately narrow: an address that passes here is safe to place in an SMTP envelope and
+/// a `To:` header. Exotic but legal forms (quoted local parts, comments) are refused.
+fn email_address_ok(a: &str) -> bool {
+    let Some((local, domain)) = a.split_once('@') else { return false };
+    let label_ok =
+        |l: &str| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    a.len() <= 254
+        && !local.is_empty()
+        && local.len() <= 64
+        && !local.starts_with('.')
+        && !local.ends_with('.')
+        && !local.contains("..")
+        && local.bytes().all(|b| b.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_`{|}~-".contains(&b))
+        && domain.contains('.')
+        && domain.split('.').all(label_ok)
+}
+
+/// Shape check only. Where the host really points is verified at every delivery, against the
+/// address actually connected to (a hostname that is public today can be re-pointed tomorrow).
+fn url_shape_ok(url: &str, allow_http: bool) -> bool {
+    let scheme_ok = url.starts_with("https://") || (allow_http && url.starts_with("http://"));
+    scheme_ok && url.len() <= 2000 && !url.contains(char::is_whitespace) && !url.contains('@')
+}
+
+/// Validates the channel and its target. Errors are `(code, message)` for a 400.
+fn alert_target(
+    channel: Option<&str>,
+    webhook_url: Option<&str>,
+    email_to: Option<&[String]>,
+    allow_http: bool,
+    email_enabled: bool,
+) -> Result<AlertTarget, (&'static str, String)> {
+    let bad = |m: &str| ("invalid_rule", m.to_string());
+    let url = webhook_url.map(str::trim).filter(|u| !u.is_empty());
+    match channel.unwrap_or("webhook") {
+        kind @ ("webhook" | "slack") => {
+            if email_to.is_some_and(|r| !r.is_empty()) {
+                return Err(bad("email_to is only valid with channel=email"));
+            }
+            let Some(url) = url.filter(|u| url_shape_ok(u, allow_http)) else {
+                return Err(bad("webhook_url must be an https:// URL without credentials"));
+            };
+            Ok(if kind == "slack" { AlertTarget::Slack(url.to_string()) } else { AlertTarget::Webhook(url.to_string()) })
+        }
+        "email" => {
+            if !email_enabled {
+                return Err((
+                    "email_not_configured",
+                    "e-mail alerts are not available: SMTP is not configured on this server (set ARGUS_SMTP_HOST and ARGUS_SMTP_FROM)".into(),
+                ));
+            }
+            if url.is_some() {
+                return Err(bad("webhook_url is not valid with channel=email"));
+            }
+            let mut to: Vec<String> = email_to.unwrap_or_default().iter().map(|a| a.trim().to_string()).collect();
+            to.sort();
+            to.dedup();
+            if to.is_empty() || to.len() > MAX_EMAIL_RECIPIENTS {
+                return Err(bad("email_to: 1..10 recipient addresses"));
+            }
+            if !to.iter().all(|a| email_address_ok(a)) {
+                return Err(bad("email_to contains an invalid address"));
+            }
+            Ok(AlertTarget::Email(to))
+        }
+        _ => Err(bad("channel must be webhook|slack|email")),
+    }
 }
 
 async fn create_alert_rule(
@@ -739,15 +822,21 @@ async fn create_alert_rule(
     if !(60..=604_800).contains(&cooldown) {
         return Err(bad("cooldown_secs must be between 60 and 604800"));
     }
-    // Shape check only. Where the host really points is verified at every delivery, against the
-    // address actually connected to (a hostname that is public today can be re-pointed tomorrow).
-    let url = body.webhook_url.trim();
-    let https = url.starts_with("https://");
-    let http_allowed = state.config.allow_insecure_webhooks && url.starts_with("http://");
-    if !(https || http_allowed) || url.len() > 2000 || url.contains(char::is_whitespace) || url.contains('@') {
-        return Err(bad("webhook_url must be an https:// URL without credentials"));
-    }
-    let secret = format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let target = alert_target(
+        body.channel.as_deref(),
+        body.webhook_url.as_deref(),
+        body.email_to.as_deref(),
+        state.config.allow_insecure_webhooks,
+        state.config.email_enabled,
+    )
+    .map_err(|(code, message)| ApiError::bad_request(code, message))?;
+    let (channel, url, recipients) = match &target {
+        AlertTarget::Webhook(u) => ("webhook", Some(u.as_str()), None),
+        AlertTarget::Slack(u) => ("slack", Some(u.as_str()), None),
+        AlertTarget::Email(to) => ("email", None, Some(to.as_slice())),
+    };
+    // Only the generic webhook is signed; Slack authenticates by URL, e-mail by the relay.
+    let secret = (channel == "webhook").then(|| format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()));
     let tenant = access.project.tenant_id;
     let mut tx = state.db.tenant_tx(tenant).await?;
     let id = alerts::create_rule(
@@ -760,16 +849,36 @@ async fn create_alert_rule(
             environment: body.environment.as_deref().filter(|e| !e.is_empty()),
             min_level,
             cooldown_secs: cooldown,
+            channel,
             webhook_url: url,
-            signing_secret: &secret,
+            signing_secret: secret.as_deref(),
+            email_to: recipients,
             created_by: &access.actor,
         },
     )
     .await?;
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
-    state.db.audit(tenant, Some(access.project.id), &access.actor, "alert_rule.create", Some(&id.to_string()), json!({ "trigger": body.trigger })).await?;
-    let mut env = Envelope::new(json!({ "id": id, "signing_secret": secret }));
-    env.warnings.push("The signing secret is shown once. Verify X-Argus-Signature = sha256 HMAC of \"{X-Argus-Timestamp}.{body}\" and dedupe on X-Argus-Delivery (delivery is at-least-once).".into());
+    state
+        .db
+        .audit(
+            tenant,
+            Some(access.project.id),
+            &access.actor,
+            "alert_rule.create",
+            Some(&id.to_string()),
+            json!({ "trigger": body.trigger, "channel": channel }),
+        )
+        .await?;
+    let mut data = json!({ "id": id, "channel": channel });
+    let mut env = Envelope::new(Value::Null);
+    match secret {
+        Some(secret) => {
+            data["signing_secret"] = json!(secret);
+            env.warnings.push("The signing secret is shown once. Verify X-Argus-Signature = sha256 HMAC of \"{X-Argus-Timestamp}.{body}\" and dedupe on X-Argus-Delivery (delivery is at-least-once).".into());
+        }
+        None => env.warnings.push("Delivery is at-least-once: a retry after a lost acknowledgement can repeat a message.".into()),
+    }
+    env.data = data;
     Ok(env.into_json())
 }
 
@@ -1047,6 +1156,43 @@ async fn investigation_bundle(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alert_target_validation() {
+        let to = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let t = |channel, url, mail: Option<&[String]>, email_enabled| alert_target(channel, url, mail, false, email_enabled);
+
+        // Default channel is the generic webhook; Slack takes the same URL rules.
+        assert_eq!(t(None, Some("https://example.com/h"), None, false), Ok(AlertTarget::Webhook("https://example.com/h".into())));
+        assert_eq!(
+            t(Some("slack"), Some(" https://hooks.slack.com/services/T/B/x "), None, false),
+            Ok(AlertTarget::Slack("https://hooks.slack.com/services/T/B/x".into()))
+        );
+        for bad in ["http://hooks.slack.com/services/T/B/x", "https://user:pw@hooks.slack.com/x", "ftp://x", "https://a b", ""] {
+            assert!(t(Some("slack"), Some(bad), None, false).is_err(), "{bad}");
+        }
+        assert!(t(Some("slack"), None, None, false).is_err());
+        assert!(alert_target(Some("slack"), Some("http://127.0.0.1:9/x"), None, true, false).is_ok(), "plain http only with the dev/test switch");
+        assert!(t(Some("pager"), Some("https://example.com"), None, true).is_err());
+        assert!(t(Some("webhook"), Some("https://example.com"), Some(&to(&["a@b.co"])), true).is_err());
+
+        // E-mail: refused outright without SMTP, with a reason an operator can act on.
+        let (code, message) = t(Some("email"), None, Some(&to(&["ops@example.com"])), false).unwrap_err();
+        assert_eq!(code, "email_not_configured");
+        assert!(message.contains("ARGUS_SMTP_HOST"));
+        assert_eq!(
+            t(Some("email"), None, Some(&to(&[" ops@example.com", "dev@example.com", "ops@example.com"])), true),
+            Ok(AlertTarget::Email(to(&["dev@example.com", "ops@example.com"])))
+        );
+        assert!(t(Some("email"), None, None, true).is_err());
+        assert!(t(Some("email"), None, Some(&to(&[])), true).is_err());
+        assert!(t(Some("email"), Some("https://example.com"), Some(&to(&["a@b.co"])), true).is_err());
+        let many: Vec<String> = (0..11).map(|i| format!("u{i}@example.com")).collect();
+        assert!(t(Some("email"), None, Some(&many), true).is_err());
+        for bad in ["nobody", "a@b", "a@@b.co", "a b@c.co", "a@b.co\r\nBcc: x@y.co", "<a@b.co>", "a@-b.co", ".a@b.co", "a,b@c.co"] {
+            assert!(t(Some("email"), None, Some(&to(&[bad])), true).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn cursor_roundtrip() {

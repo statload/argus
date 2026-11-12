@@ -8,6 +8,7 @@
 //!   a crash between any two steps is repaired by simply running the job again.
 
 mod alert;
+pub mod email;
 mod process;
 
 use argus_blobstore::BlobStore;
@@ -32,6 +33,10 @@ pub struct WorkerConfig {
     /// Allow alert webhooks to plain-http and private/loopback targets. Development and tests
     /// only: in production this would let a project admin reach the internal network.
     pub allow_private_webhook_targets: bool,
+    /// Public base URL of the dashboard; Slack and e-mail alerts link to the issue through it.
+    pub public_url: Option<String>,
+    /// SMTP relay for the `email` alert channel. `None`: e-mail deliveries fail visibly.
+    pub smtp: Option<email::SmtpConfig>,
 }
 
 impl Default for WorkerConfig {
@@ -44,6 +49,8 @@ impl Default for WorkerConfig {
             retention: Retention::default(),
             maintenance: true,
             allow_private_webhook_targets: false,
+            public_url: None,
+            smtp: None,
         }
     }
 }

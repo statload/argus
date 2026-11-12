@@ -8,6 +8,7 @@ use argus_blobstore::BlobStore;
 use argus_server::ServerConfig;
 use argus_storage_postgres::auth::KeyKind;
 use argus_storage_postgres::{Db, migrate};
+use argus_worker::email::SmtpConfig;
 use argus_worker::{Worker, WorkerConfig};
 use clap::{Args, Parser, Subcommand};
 use std::net::SocketAddr;
@@ -68,6 +69,45 @@ struct WorkerArgs {
     no_maintenance: bool,
 }
 
+/// Alert delivery settings. Read by both commands: the server only needs to know whether
+/// e-mail is available (to refuse rules it could never deliver), the worker sends.
+#[derive(Args, Clone)]
+struct AlertArgs {
+    /// Public base URL of the dashboard; Slack and e-mail alerts link to the issue through it.
+    #[arg(long, env = "ARGUS_PUBLIC_URL")]
+    public_url: Option<String>,
+    /// SMTP relay for e-mail alerts. Unset: e-mail alert rules are refused; everything else works.
+    #[arg(long, env = "ARGUS_SMTP_HOST")]
+    smtp_host: Option<String>,
+    /// Default: 587 (starttls), 465 (tls), 25 (none).
+    #[arg(long, env = "ARGUS_SMTP_PORT")]
+    smtp_port: Option<u16>,
+    #[arg(long, env = "ARGUS_SMTP_USERNAME")]
+    smtp_username: Option<String>,
+    #[arg(long, env = "ARGUS_SMTP_PASSWORD", hide_env_values = true)]
+    smtp_password: Option<String>,
+    /// `alerts@example.com` or `Argus <alerts@example.com>`.
+    #[arg(long, env = "ARGUS_SMTP_FROM")]
+    smtp_from: Option<String>,
+    /// starttls (default) | tls | none
+    #[arg(long, env = "ARGUS_SMTP_TLS")]
+    smtp_tls: Option<String>,
+}
+
+impl AlertArgs {
+    fn smtp(&self) -> anyhow::Result<Option<SmtpConfig>> {
+        SmtpConfig::from_parts(
+            self.smtp_host.as_deref(),
+            self.smtp_port,
+            self.smtp_username.as_deref(),
+            self.smtp_password.as_deref(),
+            self.smtp_from.as_deref(),
+            self.smtp_tls.as_deref(),
+        )
+        .map_err(|e| anyhow::anyhow!("invalid SMTP configuration: {e}"))
+    }
+}
+
 #[derive(Args, Clone)]
 struct ApiArgs {
     /// Base URL of the Argus server.
@@ -114,6 +154,8 @@ enum Command {
         data: DataArgs,
         #[command(flatten)]
         server: ServerArgs,
+        #[command(flatten)]
+        alerts: AlertArgs,
     },
     /// Run the processing worker.
     Worker {
@@ -123,6 +165,8 @@ enum Command {
         data: DataArgs,
         #[command(flatten)]
         worker: WorkerArgs,
+        #[command(flatten)]
+        alerts: AlertArgs,
     },
     /// Run server and worker in one process (development / tiny installs).
     All {
@@ -134,6 +178,8 @@ enum Command {
         server: ServerArgs,
         #[command(flatten)]
         worker: WorkerArgs,
+        #[command(flatten)]
+        alerts: AlertArgs,
     },
     /// Create an API key for an existing project.
     Key {
@@ -236,8 +282,9 @@ async fn open(db: &DbArgs) -> anyhow::Result<Db> {
     Ok(db)
 }
 
-fn server_config(a: &ServerArgs) -> ServerConfig {
+fn server_config(a: &ServerArgs, email_enabled: bool) -> ServerConfig {
     ServerConfig {
+        email_enabled,
         bind: a.bind,
         dashboard_dir: a.dashboard_dir.clone(),
         ingest_rate_per_sec: a.ingest_rate_per_sec,
@@ -250,15 +297,21 @@ fn server_config(a: &ServerArgs) -> ServerConfig {
     }
 }
 
-fn worker_config(a: &WorkerArgs) -> WorkerConfig {
-    let mut c = WorkerConfig { concurrency: a.concurrency.max(1), maintenance: !a.no_maintenance, ..Default::default() };
+fn worker_config(a: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<WorkerConfig> {
+    let mut c = WorkerConfig {
+        concurrency: a.concurrency.max(1),
+        maintenance: !a.no_maintenance,
+        public_url: alerts.public_url.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string),
+        smtp: alerts.smtp()?,
+        ..Default::default()
+    };
     c.retention.timeline_days = a.retention_timeline_days;
     c.retention.error_days = a.retention_error_days;
-    c
+    Ok(c)
 }
 
-async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs) -> anyhow::Result<()> {
-    let state = argus_server::build_state(db, blobs, server_config(args));
+async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertArgs) -> anyhow::Result<()> {
+    let state = argus_server::build_state(db, blobs, server_config(args, alerts.smtp()?.is_some()));
     // Queue depth for ingest backpressure is refreshed off the request path.
     let bp = state.clone();
     tokio::spawn(async move {
@@ -272,8 +325,8 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs) -> anyhow::Resu
     argus_server::serve(state).await
 }
 
-async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs) -> anyhow::Result<()> {
-    let worker = Worker::new(db, blobs, worker_config(args));
+async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<()> {
+    let worker = Worker::new(db, blobs, worker_config(args, alerts)?);
     let (tx, rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
         argus_server::shutdown_signal().await;
@@ -342,18 +395,18 @@ async fn main() -> anyhow::Result<()> {
                 println!("\nKeys are shown once; only their hashes are stored.");
             }
         }
-        Command::Server { db, data, server } => {
+        Command::Server { db, data, server, alerts } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
-            run_server(open(&db).await?, blobs, &server).await?;
+            run_server(open(&db).await?, blobs, &server, &alerts).await?;
         }
-        Command::Worker { db, data, worker } => {
+        Command::Worker { db, data, worker, alerts } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
-            run_worker(open(&db).await?, blobs, &worker).await?;
+            run_worker(open(&db).await?, blobs, &worker, &alerts).await?;
         }
-        Command::All { db, data, server, worker } => {
+        Command::All { db, data, server, worker, alerts } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
             let db = open(&db).await?;
-            tokio::try_join!(run_server(db.clone(), blobs.clone(), &server), run_worker(db, blobs, &worker))?;
+            tokio::try_join!(run_server(db.clone(), blobs.clone(), &server, &alerts), run_worker(db, blobs, &worker, &alerts))?;
         }
         Command::Key { db, tenant, project, kind, name } => {
             let db = open(&db).await?;
