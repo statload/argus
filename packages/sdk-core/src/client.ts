@@ -110,6 +110,7 @@ export interface EventInput {
   request_id?: string;
   span?: Span;
   exception?: ArgusEvent['exception'];
+  fingerprint?: string[];
   /** Override the event time (ms since epoch), e.g. for a span that started earlier. */
   occurredAtMs?: number;
   /** Do not attach any subject (used when the identity changed while the work was in flight). */
@@ -135,6 +136,11 @@ export interface CaptureOptions {
   componentStack?: string;
   operationId?: string;
   errorCode?: string;
+  /**
+   * Grouping key chosen by the application. Replaces computed grouping: use it for alarms that
+   * must stay one issue whatever their text says. Never put personal data in it.
+   */
+  fingerprint?: string[];
   /** Share a capture id decided elsewhere (e.g. propagated from another layer). */
   captureId?: string;
   traceId?: string;
@@ -418,6 +424,10 @@ export class ArgusClient {
     }
     set('outcome', input.outcome);
     set('error_code', input.error_code);
+    if (Array.isArray(input.fingerprint)) {
+      const parts = input.fingerprint.filter((p): p is string => typeof p === 'string' && p.trim() !== '').slice(0, 8).map((p) => p.slice(0, 128));
+      if (parts.length > 0) ev.fingerprint = parts;
+    }
     set('device', o.device);
     set('app', o.app);
     if (ambient?.attributes || input.attributes) {
@@ -539,6 +549,7 @@ export class ArgusClient {
         if (opts.attributes) input.attributes = opts.attributes;
         if (opts.operationId) input.operation_id = opts.operationId;
         if (opts.errorCode) input.error_code = opts.errorCode;
+        if (opts.fingerprint) input.fingerprint = opts.fingerprint;
         if (opts.traceId) input.trace_id = opts.traceId;
         if (opts.spanId) input.span_id = opts.spanId;
         if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
@@ -558,6 +569,37 @@ export class ArgusClient {
     const { event, captureId } = this.prepareException(thrown, opts);
     if (event) this.guard(() => this.route(event), undefined);
     return captureId;
+  }
+
+  /**
+   * Reports a condition that is not a thrown error (an alarm, an invariant that did not hold, a
+   * rejected callback): an `error` event without a stack. It groups by `fingerprint` when given,
+   * otherwise by error code / name / message template. Returns the capture id.
+   */
+  captureMessage(message: string, opts: Omit<CaptureOptions, 'componentStack' | 'force' | 'fatal'> = {}): string | undefined {
+    if (!this.enabled || this.closed) return undefined;
+    return this.guard((): string | undefined => {
+      const captureId = opts.captureId ?? this.ids.uuid();
+      const now = this.clock.now();
+      if (this.sessionsEnabled) this.touchSession(now);
+      const input: EventInput = {
+        kind: 'error',
+        level: opts.level ?? 'error',
+        exception: { handled: opts.handled ?? true, fatal: false, mechanism: opts.mechanism ?? 'message', capture_id: captureId, values: [{ type: 'Message', message: String(message) }] },
+      };
+      if (opts.name) input.name = opts.name;
+      if (opts.attributes) input.attributes = opts.attributes;
+      if (opts.operationId) input.operation_id = opts.operationId;
+      if (opts.errorCode) input.error_code = opts.errorCode;
+      if (opts.fingerprint) input.fingerprint = opts.fingerprint;
+      if (opts.traceId) input.trace_id = opts.traceId;
+      if (opts.spanId) input.span_id = opts.spanId;
+      if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
+      if (opts.requestId) input.request_id = opts.requestId;
+      const event = this.build(input, now);
+      if (event) this.route(event);
+      return captureId;
+    }, undefined);
   }
 
   /** Spools an event that was built earlier by this SDK (e.g. a drained emergency record). */

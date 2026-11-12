@@ -210,6 +210,22 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
         bound_field(obj, key, limits::MAX_SHORT_FIELD_LEN, &mut stats);
     }
     bound_field(obj, "error_code", limits::MAX_ERROR_CODE_LEN, &mut stats);
+    match obj.get_mut("fingerprint") {
+        Some(Value::Array(parts)) => {
+            if parts.len() > limits::MAX_FINGERPRINT_PARTS {
+                parts.truncate(limits::MAX_FINGERPRINT_PARTS);
+                stats.truncations += 1;
+            }
+            for part in parts.iter_mut() {
+                match part {
+                    Value::String(s) => scrub::bound_string(s, limits::MAX_FINGERPRINT_PART_LEN, &mut stats),
+                    _ => return Err(reject(eid, "invalid_schema", "fingerprint must be an array of strings")),
+                }
+            }
+        }
+        Some(Value::Null) | None => {}
+        Some(_) => return Err(reject(eid, "invalid_schema", "fingerprint must be an array of strings")),
+    }
     match obj.get_mut("attributes") {
         Some(Value::Object(attrs)) => scrub::scrub_attributes(attrs, &mut stats),
         Some(Value::Null) | None => {}

@@ -37,3 +37,6 @@ pub const MAX_FUTURE_SKEW_HOURS: i64 = 24;
 pub const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_ARTIFACT_FILES_PER_SET: usize = 2000;
 pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
+
+pub const MAX_FINGERPRINT_PARTS: usize = 8;
+pub const MAX_FINGERPRINT_PART_LEN: usize = 128;

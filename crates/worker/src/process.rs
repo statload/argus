@@ -144,7 +144,13 @@ async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventR
         errors::touch_release(tx, tenant_id, project_id, release, row.received_at).await?;
     }
     let route = event.attributes.as_ref().and_then(|a| a.get("route").or_else(|| a.get("procedure"))).and_then(|v| v.as_str());
-    let hints = Hints { error_code: event.error_code.as_deref(), name: event.name.as_deref(), route, platform: row.platform.as_deref() };
+    let hints = Hints {
+        error_code: event.error_code.as_deref(),
+        name: event.name.as_deref(),
+        route,
+        platform: row.platform.as_deref(),
+        custom: event.fingerprint.as_deref(),
+    };
     let (fp, provisional) = fingerprint::compute(derived, &hints);
     let level =
         if fatal { "fatal" } else { event.level.as_deref().filter(|l| matches!(*l, "debug" | "info" | "warning" | "error" | "fatal")).unwrap_or("error") };

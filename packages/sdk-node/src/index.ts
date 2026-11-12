@@ -127,6 +127,7 @@ export {
   reset,
   track,
   captureException,
+  captureMessage,
   startOperation,
   flush,
   getHealth,

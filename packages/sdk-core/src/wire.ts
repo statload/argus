@@ -61,6 +61,7 @@ export type Mechanism =
   | 'unhandledrejection'
   | 'error_boundary'
   | 'explicit'
+  | 'message'
   | 'errorutils'
   | 'next_request'
   | 'trpc'
@@ -217,6 +218,8 @@ export interface ArgusEvent {
   device?: DeviceInfo;
   app?: AppInfo;
 
+  /** Application-chosen grouping key (error | crash). Replaces computed grouping; ≤ 8 parts × 128 chars. */
+  fingerprint?: string[];
   attributes?: Attributes;
 
   exception?: Exception;

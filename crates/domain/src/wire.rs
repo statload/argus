@@ -131,6 +131,9 @@ pub struct Event {
 
     #[serde(default)]
     pub attributes: Option<serde_json::Map<String, Value>>,
+    /// Application-chosen grouping key (error/crash kinds). Replaces the computed fingerprint.
+    #[serde(default)]
+    pub fingerprint: Option<Vec<String>>,
     #[serde(default)]
     pub exception: Option<Exception>,
     #[serde(default)]

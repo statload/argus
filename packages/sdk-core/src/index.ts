@@ -55,6 +55,11 @@ export function captureException(err: unknown, opts?: CaptureOptions): string | 
   return slot().client?.captureException(err, opts);
 }
 
+/** Reports a non-exception condition (alarm, broken invariant) as a stackless error event. */
+export function captureMessage(message: string, opts?: Omit<CaptureOptions, 'componentStack' | 'force' | 'fatal'>): string | undefined {
+  return slot().client?.captureMessage(message, opts);
+}
+
 export function startOperation(name: string, attrs?: Record<string, unknown>): OperationHandle {
   const c = slot().client;
   if (c) return c.startOperation(name, attrs);

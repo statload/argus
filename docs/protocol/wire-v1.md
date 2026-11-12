@@ -72,6 +72,8 @@ Unknown fields are ignored (forward compatibility). Missing optional fields are 
   "device": { "os": "iOS", "os_version": "19.1", "model": "iPhone17,1", "arch": "arm64", "api_level": 35 },
   "app":    { "version": "1.2.0", "build": "34", "runtime_version": "1.2.0", "update_id": "uuid", "is_embedded": false },
 
+  "fingerprint": ["teklif-odeme-degismez", "tutar"], // error|crash: application-chosen grouping key, ≤ 8 parts × 128 chars.
+                                                     // Replaces computed grouping (scoped by platform); never scrubbed, so no personal data here.
   "attributes": { "any": "bounded JSON" }, // ≤ 64 keys/object, key ≤ 64 chars, string ≤ 2048 bytes, depth ≤ 6
 
   "exception": { /* §4, kinds error|crash */ },

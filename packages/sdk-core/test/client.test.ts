@@ -354,4 +354,23 @@ describe('client', () => {
     expect(make().client.traceHeaders('/relative', ctx, 'https://app.example.com')).toHaveProperty('traceparent');
     expect(make().client.traceHeaders('https://api.example.com/x', ctx)).toEqual({});
   });
+
+  it('captureMessage emits a stackless error with level, attributes and a bounded fingerprint', async () => {
+    const { client, spool } = make();
+    const events = async () => (await spool.peekBatch({ maxEvents: 50, maxBytes: 1e9 })).map((r) => r.event);
+    const id = client.captureMessage('kart mutabakat farki', { level: 'warning', attributes: { alan: 'tutar', email: 'a@b.co' }, fingerprint: ['kart-mutabakat', '', 'x'.repeat(300), ...Array(10).fill('p')] });
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    await client.settled();
+    const ev = (await events()).find((e) => e.kind === 'error')!;
+    expect(ev.level).toBe('warning');
+    expect(ev.exception).toMatchObject({ handled: true, mechanism: 'message', capture_id: id, values: [{ type: 'Message', message: 'kart mutabakat farki' }] });
+    expect(ev.attributes).toEqual({ alan: 'tutar', email: '[email]' });
+    expect(ev.fingerprint).toHaveLength(8);
+    expect(ev.fingerprint![0]).toBe('kart-mutabakat');
+    expect(ev.fingerprint![1]).toHaveLength(128);
+    // captureException passes the key through as well.
+    client.captureException(new Error('x'), { fingerprint: ['teklif-odeme-degismez'] });
+    await client.settled();
+    expect((await events()).filter((e) => e.kind === 'error')[1]!.fingerprint).toEqual(['teklif-odeme-degismez']);
+  });
 });

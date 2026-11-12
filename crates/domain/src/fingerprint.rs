@@ -31,6 +31,10 @@ pub struct Hints<'a> {
     pub name: Option<&'a str>,
     pub route: Option<&'a str>,
     pub platform: Option<&'a str>,
+    /// Application-chosen grouping key. When present (and not blank) it IS the issue identity:
+    /// alarms that must stay one issue whatever their message says, or must stay apart although
+    /// their stacks agree. Scoped by platform like every other fingerprint.
+    pub custom: Option<&'a [String]>,
 }
 
 static RE_UUID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b").unwrap());
@@ -119,6 +123,8 @@ fn hash(components: &[String]) -> String {
 
 fn title_of(ty: Option<&str>, msg: Option<&str>) -> String {
     let msg = msg.and_then(|m| m.lines().next()).unwrap_or("").trim();
+    // `captureMessage` events carry the pseudo type "Message": the text itself is the title.
+    let ty = ty.filter(|t| *t != "Message" || msg.is_empty());
     let t = match (ty, msg.is_empty()) {
         (Some(t), false) => format!("{t}: {msg}"),
         (Some(t), true) => t.to_string(),
@@ -144,6 +150,17 @@ pub fn compute(derived: &Derived, hints: &Hints<'_>) -> (Fingerprint, bool) {
     let outer = derived.exceptions.first();
     let error_type = pick.and_then(|e| e.ty.clone()).or_else(|| derived.crash.as_ref().and_then(|c| c.signal.clone()));
     let title = title_of(outer.and_then(|e| e.ty.as_deref()).or(error_type.as_deref()), outer.and_then(|e| e.message.as_deref()));
+
+    let custom: Vec<&str> = hints.custom.unwrap_or(&[]).iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+    if !custom.is_empty() {
+        let mut components: Vec<String> = custom.iter().map(|p| format!("custom:{p}")).collect();
+        if let Some(p) = hints.platform {
+            components.push(format!("platform:{p}"));
+        }
+        let culprit = Some(custom.join(" · "));
+        // Chosen by the application, so never provisional: artifacts arriving later do not move it.
+        return (Fingerprint { hash: hash(&components), grouping_version: GROUPING_VERSION, components, title, culprit, error_type }, false);
+    }
 
     let mut components = Vec::new();
     components.push(format!("type:{}", error_type.as_deref().unwrap_or("-")));
@@ -305,6 +322,30 @@ mod tests {
         let (f1, p) = compute(&d, &h1);
         assert!(!p);
         assert_ne!(f1.hash, compute(&d, &h2).0.hash);
+    }
+
+    #[test]
+    fn message_events_are_titled_by_their_text() {
+        let d = derived("Message", "kart mutabakat farki", vec![], SymbolicationStatus::NotApplicable);
+        assert_eq!(compute(&d, &Hints::default()).0.title, "kart mutabakat farki");
+    }
+
+    #[test]
+    fn custom_fingerprint_is_the_identity() {
+        let s = FrameStatus::Symbolicated;
+        let a = derived("Error", "amount mismatch 1250 vs 1300", vec![frame("check", "src/pay.ts", 1, true, s)], SymbolicationStatus::Symbolicated);
+        let b = derived("TypeError", "something else entirely", vec![frame("other", "src/x.ts", 9, true, s)], SymbolicationStatus::MissingArtifact);
+        let key = vec!["teklif-odeme-degismez".to_string(), "tutar".to_string()];
+        let h = Hints { custom: Some(&key), ..Default::default() };
+        let (fa, pa) = compute(&a, &h);
+        let (fb, pb) = compute(&b, &h);
+        assert_eq!(fa.hash, fb.hash, "same custom key → same issue whatever the stack or message");
+        assert!(!pa && !pb, "never provisional");
+        let other = vec!["kart-mutabakat".to_string()];
+        assert_ne!(fa.hash, compute(&a, &Hints { custom: Some(&other), ..Default::default() }).0.hash);
+        // Blank parts do not count: an empty override falls back to computed grouping.
+        let blank = vec!["  ".to_string()];
+        assert_eq!(compute(&a, &Hints { custom: Some(&blank), ..Default::default() }).0.hash, compute(&a, &Hints::default()).0.hash);
     }
 
     #[test]
