@@ -73,13 +73,21 @@ def main():
     [t.join() for t in threads]
     ingest_secs = time.perf_counter() - t0
     total = sum(statuses.values()) * a.batch_size
+    # Only accepted batches were stored and processed: throttled (429) ones must not inflate the rates.
+    accepted = statuses.get(200, 0) * a.batch_size
 
     # Processing lag: time until the queue is empty after the last ACK.
     drained_at = None
     while time.perf_counter() - t0 < ingest_secs + 600:
-        with urllib.request.urlopen(f"{a.url}/metrics") as r:
-            text = r.read().decode()
-        queued = sum(float(l.split()[-1]) for l in text.splitlines() if l.startswith("argus_jobs{state=\"queued\"}") or l.startswith("argus_jobs{state=\"running\"}"))
+        try:
+            with urllib.request.urlopen(f"{a.url}/metrics") as r:
+                text = r.read().decode()
+            queued = sum(float(l.split()[-1]) for l in text.splitlines() if l.startswith("argus_jobs{state=\"queued\"}") or l.startswith("argus_jobs{state=\"running\"}"))
+        except urllib.error.HTTPError:
+            # A deployed server does not expose /metrics publicly: read the queue through the API.
+            _, data, _ = request("GET", f"{a.url}/api/v1/projects/{a.project}/health/sdk", a.read_key)
+            server = json.loads(data)["data"]["server"]
+            queued = server["jobs_queued"] + server["jobs_running"]
         if queued == 0:
             drained_at = time.perf_counter()
             break
@@ -96,11 +104,12 @@ def main():
     print(json.dumps({
         "requests_by_status": statuses,
         "events_sent": total,
+        "events_accepted": accepted,
         "ingest_wall_seconds": round(ingest_secs, 2),
-        "ingest_events_per_second": round(total / ingest_secs),
+        "ingest_events_per_second": round(accepted / ingest_secs),
         "accept_ms": {"p50": round(statistics.median(latencies), 1), "p95": round(pct(latencies, 0.95), 1), "max": round(max(latencies), 1)},
         "queue_drained_seconds_after_last_ack": None if drained_at is None else round(max(0.0, drained_at - t0 - ingest_secs), 2),
-        "processing_events_per_second": None if drained_at is None else round(total / (drained_at - t0)),
+        "processing_events_per_second": None if drained_at is None else round(accepted / (drained_at - t0)),
         "timeline_ms_200_events": {"p50": round(statistics.median(timeline), 1), "p95": round(pct(timeline, 0.95), 1)} if timeline else None,
         "issue_list_ms": {"p50": round(statistics.median(issues), 1), "p95": round(pct(issues, 0.95), 1)},
     }, indent=2))

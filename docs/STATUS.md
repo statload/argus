@@ -94,6 +94,27 @@ Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): rele
 (`scripts/dev-pg.sh`), veri kümesi küçük ve boş tabloyla başlıyor. Gerçek donanımda, `fsync` açıkken ve 14 günlük veriyle tekrar ölçülmeli.
 16.000 event'lik burst'te kuyruk boşalması 10 sn hedefine yakın; (B) batch-job alternatifi için ölçüm gerekçesi bu.
 
+### Gerçek donanımda ölçüm (2026-11-12, staging)
+
+Ortam: AWS `t4g.small` (2 vCPU, 2 GB), 30 GB gp3, Postgres `fsync` açık, TLS (Caddy) arkasında, istemci Türkiye'den internet üzerinden.
+`scripts/bench-ingest.py` varsayılanlarıyla (8 istemci × 40 batch × 50 event, %1 hata), ayrı bir `bench` projesine.
+
+| Ölçü | Sonuç | Not |
+|---|---|---|
+| Kabul edilen | 16.000 event'in 3.100'ü (62 batch 200, 258 batch 429) | Proje başına varsayılan hız sınırı devrede: 200 event/sn sürekli, 2.000 burst (`ARGUS_INGEST_RATE` / `ARGUS_INGEST_BURST`) |
+| Kabul (ACK) gecikmesi | p50 182 ms · p95 206 ms | Neredeyse tamamı ağ gidiş-dönüşü (aynı hattan issue listesi p50 182 ms); sunucu içi süre ayrıca ölçülmedi |
+| Kuyruğun boşalması | son ACK'ten 4–6 sn sonra | Yük ortalaması 0,8; worker concurrency 2 |
+| Disk | event başına ≈ 1,5 KB (event satırı ≈ 0,9 KB + dedup, ledger, job kayıtları) | 6.200 event'te veritabanı 10 MB → 19,6 MB |
+| Bellek | Postgres ≈ 105 MB, server + worker ≈ 12 MB | 2 GB'lik makinede |
+| SNK dev workers gerçek hacmi | 2,5 saatte 20 event (≈ 8/saat) | Breadcrumb tamponundan ÖNCEKİ SDK ile; hatasız süreçte artık daha da az |
+
+Çıkarımlar:
+
+* Bu makinede bağlayıcı sınır CPU değil **disk**: 25 GB boş alan ≈ 16 milyon event. 14 günlük saklamayla sürekli ≈ 1,1 milyon event/gün (≈ 13 event/sn) taşır.
+* Varsayılan hız sınırı (200 event/sn/proje) bu diskin taşıyabileceğinden çok yüksek; kota ayarları (B2) proje bazında düşürülebilmeli.
+* SNK'nin bugünkü hacmi bu sınırların çok altında. Web ve mobil bağlandığında ölçüm tekrarlanmalı; ilk büyütme adımı disk (gp3 genişletme), sonra `t4g.medium`.
+* Ölçülmeyenler: hız sınırı kaldırılmış tavan verim, 14 günlük dolu tabloyla sorgu süreleri, source map / dSYM işleme yükü altında davranış.
+
 ## Ölçülmeyenler
 Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
 Docker image'ı ve Compose profili yazıldı ama bu makinede build edilip çalıştırılmadı (Docker daemon kapalıydı).
