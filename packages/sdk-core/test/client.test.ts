@@ -114,6 +114,20 @@ describe('client', () => {
     expect(by('c').subject_id).toBe('user-2');
   });
 
+  it('a critical operation marks its start and result events for the server', async () => {
+    const { client, transport } = make();
+    // An app attribute with the same name cannot unset the flag.
+    const pay = client.startOperation('checkout.pay', { cart: 'C1', critical: 'no' }, { critical: true });
+    pay.fail('CARD_DECLINED', undefined, { step: 'charge' });
+    client.startOperation('search').succeed();
+    await client.flush();
+    const by = (name: string) => transport.events.find((e) => e.name === name)!;
+    expect(by('checkout.pay.started').attributes).toEqual({ cart: 'C1', critical: true });
+    expect(by('checkout.pay.failed').attributes).toEqual({ cart: 'C1', step: 'charge', critical: true });
+    expect(by('search.started').attributes).toBeUndefined();
+    expect(by('search.completed').attributes).toBeUndefined();
+  });
+
   it('startOperation emits typed domain events with duration/outcome', async () => {
     const { client, transport } = make();
     const ok = client.startOperation('listing.publish', { listing: 'L1' });

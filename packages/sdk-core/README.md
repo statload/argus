@@ -10,7 +10,7 @@ import { init, identify, reset, track, captureException, startOperation, flush, 
 init({ dsn: 'https://<ingest key>@ingest.example.com', release: 'app@1.2.0+34', environment: 'production' });
 identify('opaque-subject');                       // unverified client claim
 track('offer.viewed', { listing: 'L1' });
-const op = startOperation('offer.submit');        // emits offer.submit.started
+const op = startOperation('offer.submit', undefined, { critical: true }); // offer.submit.started; critical flows are listed by name in impact
 try { await submit(); op.succeed(); }             // offer.submit.completed (outcome, duration_ms)
 catch (e) { op.fail('OFFER_LIMIT', e); }          // offer.submit.failed + one error event
 reset();                                          // logout: new identity epoch, new session, no leaked scope

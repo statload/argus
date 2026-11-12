@@ -95,7 +95,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 |---|---|---|
 | `error` | optional | `exception` required |
 | `crash` | optional | `report` and/or `exception` required; `crash_context` recommended |
-| `domain` | app-defined, e.g. `offer.submit.failed` | `operation_id`, `outcome`, `error_code`, `duration_ms` |
+| `domain` | app-defined, e.g. `offer.submit.failed` | `operation_id`, `outcome`, `error_code`, `duration_ms`; operations: see below |
 | `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id` |
 | `navigation` | `navigation` | `attributes.from`, `attributes.to` (route names; params off by default) |
 | `navigation` | `web_vitals` | one per page view, see below |
@@ -104,6 +104,22 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
+
+### Operations (kind `domain`)
+
+A business operation (`startOperation(name, attrs, { critical })`) is a set of `domain` events sharing one `operation_id`:
+`<name>.started`, then exactly one of `<name>.completed` (`outcome: ok`), `<name>.failed` (`outcome: error`) or
+`<name>.cancelled` (`outcome: cancelled`), each result with `duration_ms`. Errors captured inside it carry the same
+`operation_id`.
+
+* The server derives the operation's **name** by removing that suffix, and its **outcome** from the result event. An
+  operation with no stored result event (still running, process died, event sampled out or over quota) has outcome
+  `unknown`.
+* `attributes.critical: true` (JSON boolean, on the start and the result event) marks a flow the app declared
+  critical. Any other value, or its absence, means not critical — SDK versions that predate the flag never send it.
+* Impact analysis (`GET /api/v1/projects/{project}/issues/{issue}/impact`) lists the operations an issue's errors
+  happened in by name, with the outcome split. `domain` events are subject to project sampling and quotas (§12) and to
+  the timeline retention; errors are not, so an affected operation can be known by id only.
 
 ### `web_vitals` (kind `navigation`, browser)
 

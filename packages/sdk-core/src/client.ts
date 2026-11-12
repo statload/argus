@@ -161,6 +161,15 @@ export interface CaptureOptions {
   force?: boolean;
 }
 
+export interface OperationOptions {
+  /**
+   * A business flow that must not fail silently (checkout, payment, sign-up). The operation's
+   * events carry `attributes.critical = true`, so the server can list the critical flows an
+   * error affected by name.
+   */
+  critical?: boolean;
+}
+
 export interface OperationHandle {
   readonly operation_id: string;
   readonly name: string;
@@ -650,20 +659,22 @@ export class ArgusClient {
     }, undefined);
   }
 
-  startOperation(name: string, attrs?: Record<string, unknown>): OperationHandle {
+  startOperation(name: string, attrs?: Record<string, unknown>, opts?: OperationOptions): OperationHandle {
     if (!this.enabled || this.closed) return NOOP_OPERATION(name);
+    // The flag is set after the caller's attributes: an app attribute named `critical` cannot unset it.
+    const marked = opts?.critical === true ? { critical: true } : undefined;
     return this.guard((): OperationHandle => {
       const operationId = this.ids.uuid();
       const startedMono = this.clock.monotonic();
       const epoch = this.identityEpoch;
       let done = false;
       const start: EventInput = { kind: 'domain', name: `${name}.started`, level: 'info', operation_id: operationId };
-      if (attrs) start.attributes = attrs;
+      if (attrs || marked) start.attributes = { ...attrs, ...marked };
       this.emit(start);
       const finish = (suffix: string, outcome: Outcome, level: Level, extra?: Record<string, unknown>, errorCode?: string): void => {
         if (done) return;
         done = true;
-        const attributes: Record<string, unknown> = { ...attrs, ...extra };
+        const attributes: Record<string, unknown> = { ...attrs, ...extra, ...marked };
         // The user changed mid-operation: the result must not be attributed to the new subject.
 
         const input: EventInput = {

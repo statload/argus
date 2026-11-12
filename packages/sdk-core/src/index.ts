@@ -2,7 +2,15 @@
  * @getargus/core — platform-neutral Argus client. No DOM, no Node built-ins.
  * Platform packages (browser, node, react-native) inject adapters and re-export this facade.
  */
-import { ArgusClient, type ArgusOptions, type CaptureOptions, type EventInput, type OperationHandle, type TrackOptions } from './client';
+import {
+  ArgusClient,
+  type ArgusOptions,
+  type CaptureOptions,
+  type EventInput,
+  type OperationHandle,
+  type OperationOptions,
+  type TrackOptions,
+} from './client';
 import type { FlushOptions } from './delivery';
 import type { HealthSnapshot } from './health';
 import { globalSingleton } from './util';
@@ -65,9 +73,9 @@ export function captureMessage(message: string, opts?: Omit<CaptureOptions, 'com
   return slot().client?.captureMessage(message, opts);
 }
 
-export function startOperation(name: string, attrs?: Record<string, unknown>): OperationHandle {
+export function startOperation(name: string, attrs?: Record<string, unknown>, opts?: OperationOptions): OperationHandle {
   const c = slot().client;
-  if (c) return c.startOperation(name, attrs);
+  if (c) return c.startOperation(name, attrs, opts);
   return {
     operation_id: '',
     name,
@@ -96,7 +104,7 @@ export function getHealth(): Promise<HealthSnapshot | undefined> {
 export { ArgusClient, CORE_SDK_VERSION } from './client';
 export { createCompat } from './compat';
 export type { CompatApi, CompatScope, CompatContext, CompatBreadcrumb, CompatLevel, CompatInitOptions, CompatUser } from './compat';
-export type { ArgusOptions, CaptureOptions, EventInput, OperationHandle, TrackOptions } from './client';
+export type { ArgusOptions, CaptureOptions, EventInput, OperationHandle, OperationOptions, TrackOptions } from './client';
 export * from './wire';
 export * from './adapters';
 export { createIdGenerator, uuidv7, isUuid } from './ids';

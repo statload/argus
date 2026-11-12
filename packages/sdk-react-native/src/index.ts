@@ -394,13 +394,15 @@ export interface RnOperationHandle extends OperationHandle {
 /**
  * Like core's `startOperation`, and mirrors the operation into the native pre-crash context so a
  * native crash during it can be attributed. `{ critical: true }` makes that write durable before
- * `persisted` resolves — await it before starting work that must not be lost.
+ * `persisted` resolves — await it before starting work that must not be lost — and marks the
+ * operation's events (`attributes.critical`) like core does.
  */
 export function startOperation(name: string, attrs?: Record<string, unknown>, opts: { critical?: boolean } = {}): RnOperationHandle {
   const c = current;
   const client = c?.client ?? getClient();
   const noop: OperationHandle = { operation_id: '', name, succeed() {}, fail() {}, cancel() {}, track() {}, captureException: () => undefined };
-  const op = client ? client.startOperation(name, attrs) : noop;
+  // `critical` also travels on the operation's events: the server lists affected critical flows by name.
+  const op = client ? client.startOperation(name, attrs, opts.critical === true ? { critical: true } : undefined) : noop;
   const bridge = c?.bridge;
   if (!bridge || !op.operation_id) return { ...op, persisted: Promise.resolve(false) };
   const persisted = bridge.operationStarted(op.operation_id, opts.critical === true);

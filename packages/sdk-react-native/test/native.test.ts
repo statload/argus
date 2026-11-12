@@ -278,6 +278,18 @@ describe('context mirror and identity', () => {
       { patch: { operation_id: null }, critical: false },
     ]);
   });
+
+  it('operations: the critical flag reaches the server on the operation events', async () => {
+    const { events } = start({ native: new FakeNative() });
+    await ready();
+    startOperation('payment.charge', { amount: 5 }, { critical: true }).succeed();
+    startOperation('browse').succeed();
+    const all = await events();
+    const by = (name: string) => all.find((e) => e.name === name)!;
+    expect(by('payment.charge.started').attributes).toEqual({ amount: 5, critical: true });
+    expect(by('payment.charge.completed').attributes).toEqual({ amount: 5, critical: true });
+    expect(by('browse.started').attributes).toBeUndefined();
+  });
 });
 
 describe('native module unavailable', () => {
