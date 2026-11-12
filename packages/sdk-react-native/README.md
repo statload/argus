@@ -214,10 +214,16 @@ Android API 34 emulator, not a physical device): cold start, a React Navigation 
 provoked 1 s main-thread block and 600 ms JS block, background and return. Numbers and what was
 not exercised are in `examples/rn-expo/README.md` ("Mobile vitals run").
 
+Metro and the packed tarball: `scripts/rn-metro-bundle-check.sh` installs the example from this
+checkout's tarballs, bundles it for iOS and Android with `expo export` and asserts that Metro
+picked the CJS build through the `react-native` export condition and resolved the guarded
+`require`s of `@getargus/expo`, `expo-sqlite` and `react-native` (the example passes none of them
+to `init`). Versions 0.3.0 and 0.4.0 failed exactly this: their optional `require`s sat behind a
+bundler shim (`__require`), so the SDK ran without native bridge, AppState and SQLite — or ended
+the app with `Requiring unknown module "expo-sqlite"`. `test/build.test.ts` guards the built files.
+
 Not verified — needs a real app (see `examples/rn-expo`):
 
-* Metro resolving the `react-native` export condition to the CJS build and treating the guarded
-  `require`s as optional dependencies.
 * The exact RN 0.86 / Hermes behaviour: which errors reach `ErrorUtils` under the New
   Architecture, `HermesInternal.enablePromiseRejectionTracker` semantics, real Hermes stack
   strings in release builds.
