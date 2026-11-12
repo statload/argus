@@ -1,6 +1,7 @@
 # Publishes the SDK packages to npm when a tag `sdk-v<version>` is pushed.
-# Needs the repository secret NPM_TOKEN (an npm "Automation" token with publish rights on the
-# `@getargus` organisation). Packages are built and tested from the tagged commit first.
+# Authentication is npm Trusted Publishing (OIDC): no token is stored anywhere. Each package needs
+# this workflow registered once as its trusted publisher on npmjs.com. Packages are built and
+# tested from the tagged commit first.
 name: publish-sdk
 
 on:
@@ -9,7 +10,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance (public repositories only)
+  id-token: write # OIDC for npm trusted publishing (and provenance once the repository is public)
 
 jobs:
   publish:
@@ -37,10 +38,14 @@ jobs:
       - run: pnpm --filter "./packages/*" typecheck
       - run: pnpm --filter "./packages/*" test
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: ${{ github.event.repository.private && 'false' || 'true' }}
+        # No token: npm trusts this workflow through OIDC ("Trusted Publisher", configured once
+        # per package on npmjs.com: organisation Saati-Ne-Kadar, repository argus, workflow
+        # publish.yml). Packed with pnpm so `workspace:*` ranges become real versions.
         run: |
-          [ -n "$NODE_AUTH_TOKEN" ] || { echo "::error::NPM_TOKEN secret is not set"; exit 1; }
-          # `workspace:*` ranges are rewritten to the real version by pnpm at pack time.
-          pnpm --filter "./packages/*" publish --access public --no-git-checks
+          npm install -g npm@latest   # trusted publishing needs npm 11.5.1 or newer
+          mkdir -p "$RUNNER_TEMP/pack"
+          pnpm --filter "./packages/*" exec pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+          # Dependencies first: core, then the rest.
+          for f in "$RUNNER_TEMP"/pack/getargus-core-*.tgz $(ls "$RUNNER_TEMP"/pack/*.tgz | grep -v getargus-core-); do
+            npm publish "$f" --access public
+          done
