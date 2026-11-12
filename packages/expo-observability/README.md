@@ -1,13 +1,15 @@
 # @getargus/expo
 
-Native crash capture for Argus on Expo / React Native. One Expo module that wraps
+Native crash capture and performance timing for Argus on Expo / React Native. One Expo module that wraps
 
 - **iOS** — [KSCrash](https://github.com/kstenerud/KSCrash) (pinned, MIT) for Mach exceptions, signals, C++ and
   Objective-C exceptions;
 - **Android** — Argus' own `Thread.UncaughtExceptionHandler` plus the OS exit history
   (`ApplicationExitInfo`, API 30+) and OS native tombstones (API 31+);
 - **both** — a pre-crash, per-run, checksummed context snapshot, so that nothing is asked of JavaScript at crash
-  time.
+  time;
+- **both** — the native half of mobile vitals: process start time, launch classification (pre-warmed / background
+  launch), warm starts and main-thread hangs. See [Performance](#performance).
 
 No Sentry or other vendor telemetry SDK is used, wrapped or chained to. The module ships no `.so` of its own.
 
@@ -87,6 +89,12 @@ drainReports(): Promise<DrainedReport[]>
 ackReports(ids: string[]): Promise<void>
 getCaptureHealth(): Promise<CaptureHealth>
 isAvailable(): boolean
+
+// Performance — synchronous (JSI), see "Performance"
+getAppStartTiming(): AppStartTiming | null
+startHangMonitor(options?: { thresholdMs?: number; severeMs?: number }): boolean
+stopHangMonitor(): void
+takePerformanceSample(): PerformanceSample | null
 ```
 
 Every native function hands off to a private serial queue (iOS) / single-thread executor (Android); none of them
@@ -167,6 +175,62 @@ Ordinary exits (`USER_REQUESTED`, `USER_STOPPED`, `EXIT_SELF`, `PACKAGE_UPDATED`
 `capabilities` (`ios_kscrash`, `android_uncaught`, `android_exit_info` = API ≥ 30, `android_tombstone` = API ≥ 31),
 `pending_report_count`, `crash_store_bytes` (collector store, context sidecars, total), `last_context_persist_at`,
 `context_revision` vs `persisted_context_revision`, `counters`, and the last 8 native errors.
+
+## Performance
+
+The native half of the SDK's mobile vitals (`@getargus/react-native`, "Mobile vitals"). The module measures and
+answers; it never sends, persists or samples anything itself. The four functions are **synchronous**: the caller is
+timing something, and an asynchronous hop would add the bridge's own latency to the number.
+
+### App start
+
+Recorded from the launch hook (the same one that starts crash capture), always, at no measurable cost: a few
+timestamps and three notification observers (iOS) / one `ActivityLifecycleCallbacks` (Android).
+
+| | iOS | Android |
+|---|---|---|
+| Process start | `sysctl` `KERN_PROC_PID` → `kinfo_proc.kp_proc.p_starttime` (wall clock, microseconds) | `Process.getStartElapsedRealtime()` — API 24, which is this module's `minSdk`, so there is no fallback path |
+| Pre-warmed | `ActivePrewarm=1` in the process environment (iOS 15+ runs the process up to `main` ahead of the tap) | — |
+| Launched in the background | `applicationState == .background` in `didFinishLaunching` | process importance is not `IMPORTANCE_FOREGROUND` in `Application.onCreate` (`ActivityManager.getMyMemoryState`) |
+| Visited the background | `didEnterBackground` count | started-activity count returned to 0 (a configuration change is not counted) |
+| First native frame | first `CADisplayLink` callback after the first `didBecomeActive` | first `Choreographer` frame after the first `onActivityResumed` |
+| Warm start | `willEnterForeground` → first `CADisplayLink` callback after `didBecomeActive` | `onActivityCreated` (activity rebuilt) or `onActivityStarted` → first `Choreographer` frame after `onActivityResumed` |
+
+`getAppStartTiming()` returns these as of the moment of the call (`since_process_start_ms`, `since_native_init_ms`,
+`prewarmed`, `launched_in_background`, `background_count`, `foreground`, `first_frame_ms`, `launch_hook`). The first
+call **consumes** the cold start: after a JS reload in the same process the answer carries `consumed: true`, and the
+SDK reports no start. The module classifies nothing as "excluded" itself — it hands the facts to JS, which decides
+(and documents) what is reported.
+
+When the launch hook did not run (bare React Native without `ExpoAppDelegate` / `ApplicationLifecycleDispatcher`),
+`launch_hook` is `false` and `launched_in_background` is absent: the process start time is still exact, but a
+background launch cannot be told apart from a slow start.
+
+### Main-thread hangs
+
+Nothing runs until JS calls `startHangMonitor()`; `stopHangMonitor()` removes it again.
+
+- **iOS** — one `CFRunLoopObserver` on the main run loop (all activities, common modes). Each activity is a point
+  where the run loop is in control, so the time between two consecutive activities is one uninterrupted piece of
+  work; the stretch between `beforeWaiting` and `afterWaiting` is sleep and is skipped. No thread, no timer: the
+  cost is one clock read and one comparison per run-loop activity. Durations are exact.
+- **Android** — one message posted to the main `Looper` every 100 ms while an activity is started; its lateness is
+  the hang. No watchdog thread, and no `Looper.setMessageLogging` printer (that builds a string per message and
+  there is only one slot, which other tools want too). Lateness under-reads the real block by up to 100 ms and
+  never over-reads. ANRs proper (5 s, with a trace) are a different signal and already arrive through
+  `ApplicationExitInfo`.
+
+A stretch counts from `thresholdMs` (default 250), is `severe` from `severeMs` (default 2000), and anything of a
+minute or more is discarded as a process that was not running (suspended, frozen, stopped in a debugger).
+Measurement pauses in the background on both platforms. No stack is captured: these are counts and durations
+(`count`, `severe_count`, `total_ms`, `max_ms`), not hang reports.
+
+`takePerformanceSample()` returns the hangs and the warm starts since the previous call and starts over; it has one
+consumer, the SDK, which calls it at screen boundaries.
+
+iOS privacy manifest: the module reads the uptime clock to measure elapsed time
+(`NSPrivacyAccessedAPICategorySystemBootTime`, reason `35F9.1`) and declares
+`NSPrivacyCollectedDataTypePerformanceData` (not linked, not tracking, app functionality).
 
 ## How capture starts before JavaScript
 
@@ -502,5 +566,8 @@ Native unit tests:
 - **Swift** — `ios/Tests` import the module as `ArgusObservabilityCore`. Fastest loop is a SwiftPM package on
   macOS whose target path is `ios/Core` and whose test target path is `ios/Tests`
   (`platforms: [.macOS(.v13)]`), then `swift test`. `ios/Core` deliberately imports only Foundation/CryptoKit.
+- Both suites include the pure performance logic (`ios/Core/PerfCore.swift`, `core/PerfCore.kt`: hang accounting,
+  the run-loop gap / looper lag rule, the launch timeline). The UIKit / Android glue around it
+  (`ios/ArgusPerformance.swift`, `ArgusPerformance.kt`) is verified by running the example app, not by unit tests.
 - **Kotlin** — `android/src/test` are plain JUnit 4 tests with no Android or Robolectric dependency
   (`./gradlew :getargus-expo:testDebugUnitTest` inside an app, or `kotlinc` + JUnit directly).

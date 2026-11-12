@@ -11,6 +11,11 @@ import expo.modules.core.interfaces.ApplicationLifecycleListener
 class ArgusApplicationLifecycleListener : ApplicationLifecycleListener {
   override fun onCreate(application: Application) {
     try {
+      ArgusPerformance.start(application, true)
+    } catch (_: Throwable) {
+      // Measurement is optional; crash capture below must still start.
+    }
+    try {
       ArgusCapture.start(application, ArgusCapture.ORIGIN_APP_LAUNCH)
     } catch (_: Throwable) {
       // Capture must never take the host application down.

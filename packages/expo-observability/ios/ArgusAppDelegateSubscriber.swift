@@ -12,6 +12,7 @@ import UIKit
 
 public class ArgusAppDelegateSubscriber: ExpoAppDelegateSubscriber {
   public func subscriberDidRegister() {
+    ArgusPerformance.shared.start(atLaunch: true)
     ArgusNative.ensureStarted(origin: .appLaunch)
   }
 
@@ -20,6 +21,8 @@ public class ArgusAppDelegateSubscriber: ExpoAppDelegateSubscriber {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     ArgusNative.ensureStarted(origin: .appLaunch)
+    // Here, not earlier: only now does UIKit know whether this launch is in the background.
+    ArgusPerformance.shared.didFinishLaunching(application)
     return true
   }
 }

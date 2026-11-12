@@ -1,11 +1,13 @@
 import { requireOptionalNativeModule } from 'expo';
 
 import type {
+  AppStartTiming,
   ArgusContext,
   CaptureHealth,
   DrainedReport,
   InstallOptions,
   PersistContextOptions,
+  PerformanceSample,
   PersistContextResult,
   RunInfo,
 } from './types';
@@ -20,6 +22,11 @@ interface NativeArgusObservability {
   drainReports(): Promise<DrainedReport[]>;
   ackReports(ids: string[]): Promise<void>;
   getCaptureHealth(): Promise<CaptureHealth>;
+  // Synchronous (JSI) functions; absent in a binary built with an older version of this module.
+  getAppStartTiming?(): AppStartTiming;
+  startHangMonitor?(thresholdMs: number, severeMs: number): boolean;
+  stopHangMonitor?(): void;
+  takePerformanceSample?(): PerformanceSample;
 }
 
 const CONTEXT_KEYS = ['session_id', 'operation_id', 'subject_id', 'artifact_set_id', 'release'] as const;
@@ -135,4 +142,49 @@ export function ackReports(ids: string[]): Promise<void> {
 
 export function getCaptureHealth(): Promise<CaptureHealth> {
   return native().getCaptureHealth();
+}
+
+/* ----------------------------------------------------------------- performance */
+
+/**
+ * Where the process is in its start, measured at the moment of the call (synchronous: no bridge
+ * latency in the numbers). The first call consumes the cold start — after a JS reload in the same
+ * process it answers `consumed: true`. `null` when the native module is absent or older than
+ * this function.
+ */
+export function getAppStartTiming(): AppStartTiming | null {
+  try {
+    return native().getAppStartTiming?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Starts counting main-thread hangs (iOS: main run-loop observer; Android: main-looper lag
+ * sampler). Nothing runs until this is called. Returns false when unavailable.
+ */
+export function startHangMonitor(options: { thresholdMs?: number; severeMs?: number } = {}): boolean {
+  try {
+    return native().startHangMonitor?.(options.thresholdMs ?? 250, options.severeMs ?? 2000) === true;
+  } catch {
+    return false;
+  }
+}
+
+export function stopHangMonitor(): void {
+  try {
+    native().stopHangMonitor?.();
+  } catch {
+    /* nothing to stop */
+  }
+}
+
+/** Hangs and warm starts since the previous call; the counters start over. One consumer. */
+export function takePerformanceSample(): PerformanceSample | null {
+  try {
+    return native().takePerformanceSample?.() ?? null;
+  } catch {
+    return null;
+  }
 }

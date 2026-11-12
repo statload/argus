@@ -206,3 +206,52 @@ export interface CaptureHealth {
   /** Android only. */
   api_level?: number;
 }
+
+/* ----------------------------------------------------------------- performance */
+
+export interface AppStartTiming {
+  platform: NativePlatform;
+  /** True when an earlier call already took this process's cold start (JS reload). */
+  consumed: boolean;
+  /** Kernel process start, wall clock. iOS: `kinfo_proc.p_starttime`; Android: `Process.getStartElapsedRealtime()`. */
+  process_start_unix_ms?: number;
+  /** Process start → this call. */
+  since_process_start_ms?: number;
+  process_start_source?: 'sysctl_kinfo_proc' | 'process_start_elapsed_realtime';
+  /** App-launch hook → this call (monotonic). Absent when the hook did not run. */
+  since_native_init_ms?: number;
+  /** False when capture was started from JS: how the process was launched is then unknown. */
+  launch_hook: boolean;
+  /** iOS 15+ pre-warming (`ActivePrewarm`): the process existed before the user opened the app. */
+  prewarmed: boolean;
+  /** The process was created without the user opening the app (push, background fetch, receiver, job). */
+  launched_in_background?: boolean;
+  /** Times the app went to the background since process start. */
+  background_count: number;
+  foreground?: boolean;
+  /** Process start → first frame after the first activation. A native frame, not app content. */
+  first_frame_ms?: number;
+}
+
+export interface HangSample {
+  count: number;
+  /** Subset of `count` at or above the severe threshold. */
+  severe_count: number;
+  total_ms: number;
+  max_ms: number;
+}
+
+export interface WarmStartSample {
+  /** When the first frame after the return was drawn. */
+  at_unix_ms: number;
+  /** iOS: `willEnterForeground` → first frame. Android: activity `onCreate` / `onStart` → first frame. */
+  duration_ms: number;
+  /** Android only: the activity had been destroyed and was rebuilt. */
+  activity_recreated?: boolean;
+}
+
+export interface PerformanceSample {
+  /** Absent while the hang monitor is not running. */
+  hangs?: HangSample;
+  warm_starts: WarmStartSample[];
+}

@@ -55,5 +55,23 @@ class ArgusObservabilityModule : Module() {
     AsyncFunction("getCaptureHealth") { promise: Promise ->
       ArgusCapture.captureHealth { health -> promise.resolve(health) }
     }
+
+    // Performance. Synchronous on purpose: the caller is timing something, and an async hop would
+    // add the bridge's own latency to the number. Each call is a few clock reads under a lock.
+    Function("getAppStartTiming") { ->
+      ArgusPerformance.appStartTiming(appContext.reactContext)
+    }
+
+    Function("startHangMonitor") { thresholdMs: Double, severeMs: Double ->
+      ArgusPerformance.startHangMonitor(appContext.reactContext, thresholdMs.toLong(), severeMs.toLong())
+    }
+
+    Function("stopHangMonitor") { ->
+      ArgusPerformance.stopHangMonitor()
+    }
+
+    Function("takePerformanceSample") { ->
+      ArgusPerformance.takeSample()
+    }
   }
 }
