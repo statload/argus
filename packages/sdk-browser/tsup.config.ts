@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: { index: 'src/index.ts', react: 'src/react.ts', next: 'src/next.ts' },
+  entry: { index: 'src/index.ts', compat: 'src/compat.ts', react: 'src/react.ts', next: 'src/next.ts' },
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,

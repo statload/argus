@@ -234,6 +234,7 @@ export {
   track,
   captureException,
   captureMessage,
+  breadcrumb,
   startOperation,
   flush,
   getHealth,

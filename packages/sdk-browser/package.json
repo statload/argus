@@ -21,6 +21,10 @@
       "import": { "types": "./dist/next.d.ts", "default": "./dist/next.js" },
       "require": { "types": "./dist/next.d.cts", "default": "./dist/next.cjs" }
     },
+    "./compat": {
+      "import": { "types": "./dist/compat.d.ts", "default": "./dist/compat.js" },
+      "require": { "types": "./dist/compat.d.cts", "default": "./dist/compat.cjs" }
+    },
     "./package.json": "./package.json"
   },
   "files": ["dist", "README.md"],

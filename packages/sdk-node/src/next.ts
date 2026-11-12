@@ -50,7 +50,7 @@ export interface OnRequestErrorOptions {
 let durableSpool = false;
 
 /** Call from `register()` in instrumentation.ts (Node runtime). Returns undefined on Edge. */
-export function register(options: NodeOptions): ArgusClient | undefined {
+export function register(options: NodeOptions = {}): ArgusClient | undefined {
   if (process.env.NEXT_RUNTIME === 'edge') return undefined;
   durableSpool = !!options.spoolDir;
   const client = init(options);

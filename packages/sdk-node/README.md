@@ -12,6 +12,32 @@ init({
 });
 ```
 
+## Quick start
+
+```ts
+import { init } from '@argus-sdk/node';
+init(); // reads ARGUS_DSN, ARGUS_ENVIRONMENT (else NODE_ENV) and ARGUS_RELEASE
+```
+
+With no DSN anywhere the client is disabled and every call is a no-op.
+
+## Moving call sites from a Sentry-style SDK
+
+```ts
+import * as Sentry from '@argus-sdk/node/compat'; // was: '@sentry/node'
+
+Sentry.init({});
+Sentry.captureMessage('bank.key_unstable', { level: 'warning', tags: { provider }, fingerprint: ['bank', 'key'], extra: { ref } });
+Sentry.addBreadcrumb({ category: 'http', message: 'GET /x', data: { status_code: 200 } });
+Sentry.withScope((scope) => { scope.setTag('queue', name); Sentry.captureException(err); });
+```
+
+This is a call-shape shim, not protocol compatibility: `extra` becomes event attributes, `tags` and
+`contexts` sub-objects of them, `setUser` keeps only the id, and breadcrumbs wait in memory and are
+sent only together with an error (`breadcrumb()` in the main API; use `track()` for events that
+matter on their own). On servers an error takes the breadcrumbs of its own trace, not other
+requests'. The same module exists as `@argus-sdk/browser/compat` and `@argus-sdk/react-native/compat`.
+
 ## Fatal policy
 
 * Only `uncaughtExceptionMonitor` is installed. No `uncaughtException` listener, the exit code

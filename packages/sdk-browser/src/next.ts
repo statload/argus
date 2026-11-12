@@ -13,9 +13,24 @@ import { captureException, emit, getCaptureId, getClient, normalizePath, type Ar
 import { init, type BrowserOptions } from './index';
 
 /** Early client init; idempotent across fast refresh / duplicate imports. */
-export function initClient(options: BrowserOptions): ArgusClient {
+// No Node typings in this package: declare just what the inlined expression needs. The property
+// access must stay literal (`process.env.NEXT_PUBLIC_ARGUS_DSN`) for the bundler to replace it.
+declare const process: { env: Record<string, string | undefined> };
+function nextPublicDsn(): string | undefined {
+  try {
+    return process.env.NEXT_PUBLIC_ARGUS_DSN;
+  } catch {
+    return undefined; // no `process` in this bundle and nothing was inlined
+  }
+}
+
+export function initClient(input: BrowserOptions = {}): ArgusClient {
   const existing = getClient();
   if (existing && existing.enabled && typeof window !== 'undefined') return existing;
+  const options: BrowserOptions = { ...input };
+  // Next inlines this literal at build time; with no DSN anywhere the client stays disabled.
+  const dsn = nextPublicDsn();
+  if (!options.dsn && !options.endpoint && !options.transport && dsn) options.dsn = dsn;
   return init(options);
 }
 

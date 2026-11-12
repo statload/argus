@@ -274,7 +274,7 @@ Events with `occurred_at` older than 8 days are rejected with `too_old`.
 | spool cap | 10 MiB (RN SQLite), IndexedDB best-effort (web) |
 | retry | exponential backoff, full jitter, base 1 s, cap 5 min |
 | drop priority | debug/network first → normal domain → errors last (reserved share for crashes) |
-| breadcrumb ring | 100 events |
+| breadcrumb ring | 100 events: breadcrumbs and sampled-out telemetry, sent only when an error follows (servers: the error's own trace) |
 
 SDK must never instrument its own ingest requests. Data is scrubbed **before** it is written to the local spool.
 

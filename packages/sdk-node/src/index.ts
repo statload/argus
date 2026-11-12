@@ -46,7 +46,23 @@ const gzipAsync = promisify(zlib.gzip);
 let teardown: Unsubscribe[] = [];
 
 /** Initialises the Node SDK. Never throws; a misconfiguration yields a disabled client. */
-export function init(options: NodeOptions): ArgusClient {
+/**
+ * Fills what the caller left out from the environment: `ARGUS_DSN`, `ARGUS_ENVIRONMENT`
+ * (else `NODE_ENV`) and `ARGUS_RELEASE`. Explicit options always win.
+ */
+export function withEnvDefaults(options: NodeOptions, env: Record<string, string | undefined> = process.env): NodeOptions {
+  const out: NodeOptions = { ...options };
+  if (!out.dsn && !out.endpoint && !out.transport && env.ARGUS_DSN) out.dsn = env.ARGUS_DSN;
+  if (out.environment === undefined) {
+    const environment = env.ARGUS_ENVIRONMENT || env.NODE_ENV;
+    if (environment) out.environment = environment;
+  }
+  if (out.release === undefined && env.ARGUS_RELEASE) out.release = env.ARGUS_RELEASE;
+  return out;
+}
+
+export function init(input: NodeOptions = {}): ArgusClient {
+  const options = withEnvDefaults(input);
   for (const t of teardown.splice(0)) t();
   let client: ArgusClient;
   let durable = false;
@@ -56,6 +72,8 @@ export function init(options: NodeOptions): ArgusClient {
       platform: 'node',
       sdk: { name: SDK_NAME, version: SDK_VERSION },
       sessions: false,
+      // Many requests share the process: an error takes only its own trace's breadcrumbs.
+      ringScope: 'trace',
       processRunId: randomUUID(),
       device: { os: process.platform, os_version: os.release(), arch: process.arch },
       contextProvider: getContext,
@@ -128,6 +146,7 @@ export {
   track,
   captureException,
   captureMessage,
+  breadcrumb,
   startOperation,
   flush,
   getHealth,

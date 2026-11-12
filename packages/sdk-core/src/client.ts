@@ -64,8 +64,14 @@ export interface ArgusOptions {
   /** Product sessions with inactivity timeout. Default true (servers pass false and use ambient context). */
   sessions?: boolean;
   sessionTimeoutMs?: number;
-  /** Breadcrumb ring size for unsampled sessions. Default 100. */
+  /** Size of the in-memory ring that holds breadcrumbs and sampled-out events until an error needs them. Default 100. */
   ringSize?: number;
+  /**
+   * What an error takes out of the ring. `process` (default): everything — right for one user per
+   * runtime (browser, mobile). `trace`: only entries of the error's own trace plus entries that
+   * have no trace — right for servers, where many requests share the process.
+   */
+  ringScope?: 'process' | 'trace';
   scrub?: ScrubOptions;
   /** Last chance to drop (return null) or edit an event. Runs before scrubbing; must be fast and must not throw. */
   beforeSend?: (event: ArgusEvent) => ArgusEvent | null;
@@ -465,8 +471,18 @@ export class ArgusClient {
     if (!engine) return;
     if (ev.kind === 'error' || ev.kind === 'crash') {
       if (this.ring.length > 0) {
-        for (const crumb of this.ring) engine.enqueue(crumb);
-        this.ring.length = 0;
+        if (this.options.ringScope === 'trace') {
+          const keep: ArgusEvent[] = [];
+          for (const crumb of this.ring) {
+            if (crumb.trace_id === undefined || crumb.trace_id === ev.trace_id) engine.enqueue(crumb);
+            else keep.push(crumb);
+          }
+          this.ring.length = 0;
+          this.ring.push(...keep);
+        } else {
+          for (const crumb of this.ring) engine.enqueue(crumb);
+          this.ring.length = 0;
+        }
       }
       engine.enqueue(ev);
       return;
@@ -475,15 +491,37 @@ export class ArgusClient {
       engine.enqueue(ev);
       return;
     }
+    this.hold(ev, true);
+  }
+
+  /** Keeps an event in the ring: it is sent only if an error follows while it is still there. */
+  private hold(ev: ArgusEvent, countAsDrop: boolean): void {
+    // A breadcrumb that ages out was never owed to the server: only sampled-out telemetry counts.
     if (this.ringSize === 0) {
-      this.health.drop('sampled_out');
+      if (countAsDrop) this.health.drop('sampled_out');
       return;
     }
     this.ring.push(ev);
     if (this.ring.length > this.ringSize) {
       this.ring.shift();
-      this.health.drop('sampled_out');
+      if (countAsDrop) this.health.drop('sampled_out');
     }
+  }
+
+  /**
+   * Records context for a possible later error WITHOUT sending anything now: the breadcrumb waits
+   * in the ring and is delivered (in order, with its own timestamp) only when an error or crash
+   * is captured. Use `track` for events that matter on their own.
+   */
+  breadcrumb(name: string, attrs?: Record<string, unknown>, opts: Pick<TrackOptions, 'level' | 'operationId'> = {}): void {
+    if (!this.enabled || this.closed) return;
+    this.guard(() => {
+      const input: EventInput = { kind: 'domain', name: String(name), level: opts.level ?? 'info' };
+      if (attrs) input.attributes = attrs;
+      if (opts.operationId) input.operation_id = opts.operationId;
+      const ev = this.build(input, this.clock.now());
+      if (ev) this.hold(ev, false);
+    }, undefined);
   }
 
   /** Generic event emission for collectors. Returns the event id, or undefined when dropped/disabled. */

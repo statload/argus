@@ -51,6 +51,11 @@ export function track(name: string, attrs?: Record<string, unknown>, opts?: Trac
   return slot().client?.track(name, attrs, opts);
 }
 
+/** Context for a possible later error: held in memory, sent only if an error follows. */
+export function breadcrumb(name: string, attrs?: Record<string, unknown>, opts?: Pick<TrackOptions, 'level' | 'operationId'>): void {
+  slot().client?.breadcrumb(name, attrs, opts);
+}
+
 export function captureException(err: unknown, opts?: CaptureOptions): string | undefined {
   return slot().client?.captureException(err, opts);
 }
@@ -89,6 +94,8 @@ export function getHealth(): Promise<HealthSnapshot | undefined> {
 }
 
 export { ArgusClient, CORE_SDK_VERSION } from './client';
+export { createCompat } from './compat';
+export type { CompatApi, CompatScope, CompatContext, CompatBreadcrumb, CompatLevel, CompatInitOptions, CompatUser } from './compat';
 export type { ArgusOptions, CaptureOptions, EventInput, OperationHandle, TrackOptions } from './client';
 export * from './wire';
 export * from './adapters';
