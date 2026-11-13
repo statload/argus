@@ -798,11 +798,12 @@ async fn the_triage_agent_reads_the_graph_and_may_cite_proven_edges_only_as_supp
     assert!(dropped[0]["reason"].as_str().unwrap().contains("temporal adjacency is not evidence of cause"));
     assert_eq!(dropped[1]["unresolved_refs"], json!(["edge:0000000000000000"]));
 
-    // The same seven read tools on every call, and the bundle the model started from already
-    // carried the causal summary.
+    // The same eight read tools on every call (the graph, and since ADR 0012 the suspect commits),
+    // and the bundle the model started from already carried the causal summary.
     let calls = provider.calls();
-    assert_eq!(calls[0].tools.iter().map(|t| t.name).collect::<Vec<_>>().last(), Some(&"get_causal_graph"));
-    assert_eq!(calls[0].tools.len(), 7);
+    let tools: Vec<&str> = calls[0].tools.iter().map(|t| t.name).collect();
+    assert_eq!(tools[tools.len() - 2..], ["get_causal_graph", "get_suspect_commits"]);
+    assert_eq!(tools.len(), 8);
     assert_eq!(fake::evidence_blocks(&calls[0])[0]["result"]["data"]["causal"]["status"], "upstream_cause_proven");
 }
 
