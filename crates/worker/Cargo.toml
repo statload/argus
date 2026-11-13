@@ -11,6 +11,7 @@ argus-domain.workspace = true
 argus-storage-postgres.workspace = true
 argus-symbolication.workspace = true
 argus-blobstore.workspace = true
+argus-server.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 serde.workspace = true

@@ -40,6 +40,12 @@ pub struct WorkerConfig {
     /// Debounce of release regression evaluation: a release is re-evaluated at most once per
     /// this many seconds however many events arrive (0 in tests: evaluate on the next drain).
     pub release_eval_delay_secs: f64,
+    /// Model provider and prices of the triage agent (docs/adr/0008). `None`: no provider key
+    /// on this worker; a triage run then ends as `provider_unavailable` without any call.
+    pub triage: Option<argus_server::triage::TriageRuntime>,
+    /// Wait between an issue transition and its automatic triage run, so the rest of the batch
+    /// (timeline, trace, session rollup) is processed before the evidence is read. 0 in tests.
+    pub triage_delay_secs: f64,
 }
 
 impl Default for WorkerConfig {
@@ -55,6 +61,8 @@ impl Default for WorkerConfig {
             public_url: None,
             smtp: None,
             release_eval_delay_secs: 30.0,
+            triage: None,
+            triage_delay_secs: 30.0,
         }
     }
 }

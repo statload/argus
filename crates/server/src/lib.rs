@@ -10,6 +10,7 @@ pub mod query;
 pub mod quota;
 pub mod ratelimit;
 pub mod session;
+pub mod triage;
 
 use argus_blobstore::BlobStore;
 use argus_storage_postgres::Db;
@@ -43,6 +44,9 @@ pub struct ServerConfig {
     /// SMTP is configured for the deployment, so `email` alert rules can be delivered.
     /// Without it such rules are refused at creation instead of failing silently later.
     pub email_enabled: bool,
+    /// Whether a triage model provider is configured for the deployment, and which models have
+    /// a price. Without a provider, enabling triage for a project is refused.
+    pub triage: triage::Availability,
 }
 
 impl Default for ServerConfig {
@@ -58,6 +62,7 @@ impl Default for ServerConfig {
             artifact_check_timeout_secs: 120,
             allow_insecure_webhooks: false,
             email_enabled: false,
+            triage: triage::Availability::default(),
         }
     }
 }

@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::SharedState;
 use crate::auth;
 use crate::error::{ApiError, ApiResult};
-use crate::query::{Envelope, TIMELINE_RETENTION_DAYS, UNTRUSTED_NOTICE, flush_drop_counters, load_issue, minute_floor};
+use crate::query::{Envelope, ReadCtx, TIMELINE_RETENTION_DAYS, UNTRUSTED_NOTICE, load_issue, minute_floor};
 
 pub fn router() -> Router<SharedState> {
     Router::new()
@@ -222,18 +222,26 @@ async fn issue_impact(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let flush_warning = flush_drop_counters(&state).await;
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let (_, id) = load_issue(&mut tx, &access, &issue).await?;
     let release = p.release.as_deref().filter(|r| !r.is_empty());
-    let impact = impact(&mut tx, access.project.id, &[id], release, (p.from, p.to)).await?;
+    Ok(impact_envelope(&ReadCtx::of(&state, &access).await, &issue, release, (p.from, p.to)).await?.into_json())
+}
+
+pub(crate) async fn impact_envelope(
+    ctx: &ReadCtx<'_>,
+    issue: &str,
+    release: Option<&str>,
+    window: (Option<DateTime<Utc>>, Option<DateTime<Utc>>),
+) -> ApiResult<Envelope> {
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let (_, id) = load_issue(&mut tx, ctx.project.id, issue).await?;
+    let impact = impact(&mut tx, ctx.project.id, &[id], release, window).await?;
     let mut env = Envelope::new(impact.data);
     env.data["issue_id"] = json!(id);
     env.evidence_refs.push(format!("issue:{id}"));
     env.coverage = impact.coverage;
     env.warnings = impact.warnings;
-    env.warnings.extend(flush_warning);
-    Ok(env.into_json())
+    env.warnings.extend(ctx.flush_warning.clone());
+    Ok(env)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -296,10 +304,14 @@ async fn release_regressions(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let flush_warning = flush_drop_counters(&state).await;
-    let project_id = access.project.id;
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let mut scopes = regressions::release_regressions(&mut tx, project_id, &release, p.environment.as_deref(), p.platform.as_deref()).await?;
+    let ctx = ReadCtx::of(&state, &access).await;
+    Ok(release_regressions_envelope(&ctx, &release, p.environment.as_deref(), p.platform.as_deref()).await?.into_json())
+}
+
+pub(crate) async fn release_regressions_envelope(ctx: &ReadCtx<'_>, release: &str, environment: Option<&str>, platform: Option<&str>) -> ApiResult<Envelope> {
+    let project_id = ctx.project.id;
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let mut scopes = regressions::release_regressions(&mut tx, project_id, release, environment, platform).await?;
     if scopes.is_empty() {
         return Err(ApiError::not_found("release"));
     }
@@ -338,7 +350,7 @@ async fn release_regressions(
     let mut impact_data = Value::Null;
     let mut impact_coverage = Value::Null;
     if !broke.is_empty() {
-        let impact = impact(&mut tx, project_id, &broke, Some(&release), (None, None)).await?;
+        let impact = impact(&mut tx, project_id, &broke, Some(release), (None, None)).await?;
         let mut per_issue: HashMap<String, Value> = HashMap::new();
         match impact.data["by_issue"].as_array() {
             Some(rows) => per_issue.extend(rows.iter().filter_map(|r| r["issue_id"].as_str().map(|id| (id.to_string(), r.clone())))),
@@ -383,9 +395,9 @@ async fn release_regressions(
     env.warnings.push(
         "`introduced` and `escalated` are statistical statements about observed traffic at the stated thresholds, not proof of where a defect was written. A staged rollout reaches different users than the previous release did.".into(),
     );
-    env.warnings.extend(flush_warning);
+    env.warnings.extend(ctx.flush_warning.clone());
     env.warnings.push(UNTRUSTED_NOTICE.into());
-    Ok(env.into_json())
+    Ok(env)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -427,16 +439,19 @@ pub(crate) async fn fix_warnings(tx: &mut Tx, project_id: Uuid, v: &Value, warni
 
 async fn fix_verification(State(state): State<SharedState>, Path((project, issue)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let flush_warning = flush_drop_counters(&state).await;
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let (issue_data, id) = load_issue(&mut tx, &access, &issue).await?;
-    let found = regressions::fix_verification(&mut tx, access.project.id, id).await?;
+    Ok(fix_verification_envelope(&ReadCtx::of(&state, &access).await, &issue).await?.into_json())
+}
+
+pub(crate) async fn fix_verification_envelope(ctx: &ReadCtx<'_>, issue: &str) -> ApiResult<Envelope> {
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let (issue_data, id) = load_issue(&mut tx, ctx.project.id, issue).await?;
+    let found = regressions::fix_verification(&mut tx, ctx.project.id, id).await?;
     let mut env = Envelope::new(Value::Null);
     env.evidence_refs.push(format!("issue:{id}"));
     match found {
         Some(v) => {
             fix_refs(&v, &mut env.evidence_refs);
-            fix_warnings(&mut tx, access.project.id, &v, &mut env.warnings).await?;
+            fix_warnings(&mut tx, ctx.project.id, &v, &mut env.warnings).await?;
             env.data = v;
         }
         None => {
@@ -447,8 +462,8 @@ async fn fix_verification(State(state): State<SharedState>, Path((project, issue
     }
     env.coverage = json!({ "thresholds": thresholds(), "evaluated": "at read time, from the release traffic rollups" });
     env.warnings.push(VERIFIED_NOTICE.into());
-    env.warnings.extend(flush_warning);
-    Ok(env.into_json())
+    env.warnings.extend(ctx.flush_warning.clone());
+    Ok(env)
 }
 
 #[derive(Deserialize, Default)]
@@ -469,7 +484,7 @@ async fn list_fix_verifications(
     {
         return Err(ApiError::bad_request("invalid_state", "state must be awaiting_traffic|verified|recurred|not_tracked"));
     }
-    let flush_warning = flush_drop_counters(&state).await;
+    let flush_warning = crate::query::flush_drop_counters(&state).await;
     let limit = p.limit.unwrap_or(regressions::MAX_FIX_VERIFICATIONS).clamp(1, regressions::MAX_FIX_VERIFICATIONS);
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let mut rows = regressions::list_fix_verifications(&mut tx, access.project.id, limit).await?;

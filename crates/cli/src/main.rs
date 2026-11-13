@@ -113,6 +113,43 @@ impl AlertArgs {
     }
 }
 
+/// Triage agent (docs/adr/0008). Read by both commands: the server refuses to enable triage
+/// for a project without a provider key, the worker makes the model calls.
+#[derive(Args, Clone)]
+struct TriageArgs {
+    /// Anthropic API key for the triage agent. Unset: triage is unavailable; everything else works.
+    #[arg(long, env = "ARGUS_TRIAGE_ANTHROPIC_API_KEY", hide_env_values = true)]
+    triage_anthropic_api_key: Option<String>,
+    /// Base URL of the Messages API (default https://api.anthropic.com). https only, except loopback.
+    #[arg(long, env = "ARGUS_TRIAGE_ANTHROPIC_BASE_URL")]
+    triage_anthropic_base_url: Option<String>,
+    /// Price overrides: JSON `{"<model>": {"input": 2.0, "output": 10.0}}` in USD per million tokens.
+    #[arg(long, env = "ARGUS_TRIAGE_PRICES")]
+    triage_prices: Option<String>,
+    /// Timeout of one model call in seconds (default 300, 10..900).
+    /// A string so that an empty variable (what a compose file passes for "not set") means unset.
+    #[arg(long, env = "ARGUS_TRIAGE_TIMEOUT_SECS")]
+    triage_timeout_secs: Option<String>,
+}
+
+impl TriageArgs {
+    fn config(&self) -> anyhow::Result<argus_server::triage::EnvConfig> {
+        let timeout = match self.triage_timeout_secs.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            Some(t) => {
+                Some(t.parse::<u64>().map_err(|_| anyhow::anyhow!("invalid triage configuration: ARGUS_TRIAGE_TIMEOUT_SECS must be a number of seconds"))?)
+            }
+            None => None,
+        };
+        argus_server::triage::EnvConfig::from_parts(
+            self.triage_anthropic_api_key.as_deref(),
+            self.triage_anthropic_base_url.as_deref(),
+            self.triage_prices.as_deref(),
+            timeout,
+        )
+        .map_err(|e| anyhow::anyhow!("invalid triage configuration: {e}"))
+    }
+}
+
 #[derive(Args, Clone)]
 struct ApiArgs {
     /// Base URL of the Argus server.
@@ -161,6 +198,8 @@ enum Command {
         server: ServerArgs,
         #[command(flatten)]
         alerts: AlertArgs,
+        #[command(flatten)]
+        triage: TriageArgs,
     },
     /// Run the processing worker.
     Worker {
@@ -172,6 +211,8 @@ enum Command {
         worker: WorkerArgs,
         #[command(flatten)]
         alerts: AlertArgs,
+        #[command(flatten)]
+        triage: TriageArgs,
     },
     /// Run server and worker in one process (development / tiny installs).
     All {
@@ -185,6 +226,8 @@ enum Command {
         worker: WorkerArgs,
         #[command(flatten)]
         alerts: AlertArgs,
+        #[command(flatten)]
+        triage: TriageArgs,
     },
     /// Create an API key for an existing project.
     Key {
@@ -287,9 +330,10 @@ async fn open(db: &DbArgs) -> anyhow::Result<Db> {
     Ok(db)
 }
 
-fn server_config(a: &ServerArgs, email_enabled: bool) -> ServerConfig {
+fn server_config(a: &ServerArgs, email_enabled: bool, triage: argus_server::triage::Availability) -> ServerConfig {
     ServerConfig {
         email_enabled,
+        triage,
         bind: a.bind,
         dashboard_dir: a.dashboard_dir.clone(),
         ingest_rate_per_sec: a.ingest_rate_per_sec,
@@ -302,8 +346,9 @@ fn server_config(a: &ServerArgs, email_enabled: bool) -> ServerConfig {
     }
 }
 
-fn worker_config(a: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<WorkerConfig> {
+fn worker_config(a: &WorkerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> anyhow::Result<WorkerConfig> {
     let mut c = WorkerConfig {
+        triage: triage.config()?.runtime,
         concurrency: a.concurrency.max(1),
         maintenance: !a.no_maintenance,
         public_url: alerts.public_url.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string),
@@ -315,8 +360,8 @@ fn worker_config(a: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<WorkerCon
     Ok(c)
 }
 
-async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertArgs) -> anyhow::Result<()> {
-    let state = argus_server::build_state(db, blobs, server_config(args, alerts.smtp()?.is_some()));
+async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> anyhow::Result<()> {
+    let state = argus_server::build_state(db, blobs, server_config(args, alerts.smtp()?.is_some(), triage.config()?.availability));
     // Queue depth for ingest backpressure is refreshed off the request path.
     let bp = state.clone();
     tokio::spawn(async move {
@@ -346,8 +391,8 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertA
     served
 }
 
-async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs, alerts: &AlertArgs) -> anyhow::Result<()> {
-    let worker = Worker::new(db, blobs, worker_config(args, alerts)?);
+async fn run_worker(db: Db, blobs: BlobStore, args: &WorkerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> anyhow::Result<()> {
+    let worker = Worker::new(db, blobs, worker_config(args, alerts, triage)?);
     let (tx, rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
         argus_server::shutdown_signal().await;
@@ -416,18 +461,18 @@ async fn main() -> anyhow::Result<()> {
                 println!("\nKeys are shown once; only their hashes are stored.");
             }
         }
-        Command::Server { db, data, server, alerts } => {
+        Command::Server { db, data, server, alerts, triage } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
-            run_server(open(&db).await?, blobs, &server, &alerts).await?;
+            run_server(open(&db).await?, blobs, &server, &alerts, &triage).await?;
         }
-        Command::Worker { db, data, worker, alerts } => {
+        Command::Worker { db, data, worker, alerts, triage } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
-            run_worker(open(&db).await?, blobs, &worker, &alerts).await?;
+            run_worker(open(&db).await?, blobs, &worker, &alerts, &triage).await?;
         }
-        Command::All { db, data, server, worker, alerts } => {
+        Command::All { db, data, server, worker, alerts, triage } => {
             let blobs = BlobStore::open_fs(&data.data_dir).await.context("cannot open data dir")?;
             let db = open(&db).await?;
-            tokio::try_join!(run_server(db.clone(), blobs.clone(), &server, &alerts), run_worker(db, blobs, &worker, &alerts))?;
+            tokio::try_join!(run_server(db.clone(), blobs.clone(), &server, &alerts, &triage), run_worker(db, blobs, &worker, &alerts, &triage))?;
         }
         Command::Key { db, tenant, project, kind, name } => {
             let db = open(&db).await?;

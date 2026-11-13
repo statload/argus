@@ -55,6 +55,8 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
         .route("/projects/{project}/settings/ingest", get(get_ingest_settings).put(put_ingest_settings))
         .route("/projects/{project}/stats/ingest-drops", get(ingest_drops))
+        // triage agent: settings, result per issue, manual run
+        .merge(crate::triage::api::router())
         // regressions per release, impact, fix verification
         .merge(crate::insight::router())
 }
@@ -73,10 +75,13 @@ impl Envelope {
     pub(crate) fn new(data: Value) -> Self {
         Envelope { data, coverage: json!({}), ..Default::default() }
     }
-    pub(crate) fn into_json(mut self) -> Json<Value> {
+    pub(crate) fn into_json(self) -> Json<Value> {
+        Json(self.into_value())
+    }
+    pub(crate) fn into_value(mut self) -> Value {
         self.evidence_refs.sort();
         self.evidence_refs.dedup();
-        Json(json!({
+        json!({
             "schema_version": QUERY_SCHEMA_VERSION,
             "data": self.data,
             "evidence_refs": self.evidence_refs,
@@ -84,7 +89,26 @@ impl Envelope {
             "truncated": self.truncated,
             "next_cursor": self.next_cursor,
             "warnings": self.warnings,
-        }))
+        })
+    }
+}
+
+/// What a read needs once the caller is authorized: the database and the one project it may
+/// see. The HTTP handlers build it from the request's credential, the triage agent from its
+/// job — both then run the same function, so there is one read path and one tenant boundary.
+pub(crate) struct ReadCtx<'a> {
+    pub(crate) db: &'a argus_storage_postgres::Db,
+    pub(crate) project: &'a argus_storage_postgres::auth::Project,
+    /// Set when this process could not persist its newest drop counters before the read.
+    pub(crate) flush_warning: Option<String>,
+}
+
+impl<'a> ReadCtx<'a> {
+    pub(crate) fn new(db: &'a argus_storage_postgres::Db, project: &'a argus_storage_postgres::auth::Project) -> Self {
+        ReadCtx { db, project, flush_warning: None }
+    }
+    pub(crate) async fn of(state: &'a SharedState, access: &'a Access) -> Self {
+        ReadCtx { db: &state.db, project: &access.project, flush_warning: flush_drop_counters(state).await }
     }
 }
 
@@ -165,8 +189,8 @@ async fn list_issues(
     Ok(env.into_json())
 }
 
-pub(crate) async fn load_issue(tx: &mut argus_storage_postgres::Tx, access: &Access, issue: &str) -> ApiResult<(Value, Uuid)> {
-    let data = q::get_issue(tx, access.project.id, issue).await?.ok_or_else(|| ApiError::not_found("issue"))?;
+pub(crate) async fn load_issue(tx: &mut argus_storage_postgres::Tx, project_id: Uuid, issue: &str) -> ApiResult<(Value, Uuid)> {
+    let data = q::get_issue(tx, project_id, issue).await?.ok_or_else(|| ApiError::not_found("issue"))?;
     let id = data["id"].as_str().and_then(|s| Uuid::parse_str(s).ok()).ok_or_else(|| ApiError::not_found("issue"))?;
     Ok((data, id))
 }
@@ -175,7 +199,7 @@ async fn get_issue(State(state): State<SharedState>, Path((project, issue)): Pat
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
     let flush_warning = flush_drop_counters(&state).await;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let (data, id) = load_issue(&mut tx, &access, &issue).await?;
+    let (data, id) = load_issue(&mut tx, access.project.id, &issue).await?;
     let mut env = Envelope::new(data);
     env.evidence_refs.push(format!("issue:{id}"));
     if let Some(samples) = env.data["sample_event_ids"].as_array() {
@@ -186,6 +210,8 @@ async fn get_issue(State(state): State<SharedState>, Path((project, issue)): Pat
     env.data["impact"] = insight.impact;
     env.data["release_verdicts"] = insight.release_verdicts;
     env.data["fix_verification"] = insight.fix_verification;
+    // Latest root-cause hypotheses, if the triage agent ran (full document: …/issues/{issue}/triage).
+    env.data["triage"] = crate::triage::api::issue_summary(&mut tx, access.project.id, id).await?;
     env.coverage = json!({ "occurrence_retention_days": maintenance::Retention::default().error_days, "counts": "exact (idempotent occurrence ledger)",
                            "impact": insight.impact_coverage });
     env.warnings.extend(insight.warnings);
@@ -237,7 +263,7 @@ async fn patch_issue(
         return Err(ApiError::bad_request("invalid_state", "state must be new|acknowledged|resolved (regressed is set by the system)"));
     }
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let (_, id) = load_issue(&mut tx, &access, &issue).await?;
+    let (_, id) = load_issue(&mut tx, access.project.id, &issue).await?;
     let release = body.resolved_in_release.as_deref().filter(|_| body.state == "resolved");
     let previous = q::set_issue_state(&mut tx, access.project.id, id, &body.state, release).await?.ok_or_else(|| ApiError::not_found("issue"))?;
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
@@ -270,7 +296,7 @@ async fn issue_events(
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
     let limit = p.limit.unwrap_or(25).clamp(1, q::MAX_OCCURRENCES);
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let (_, id) = load_issue(&mut tx, &access, &issue).await?;
+    let (_, id) = load_issue(&mut tx, access.project.id, &issue).await?;
     let rows = q::issue_events(&mut tx, access.project.id, id, decode_cursor(p.cursor.as_deref())?, limit).await?;
     let (events, next) = page(rows, limit);
     let mut env = Envelope::new(json!(events));
@@ -310,9 +336,13 @@ fn symbolication_warnings(status: &str, derived: &Value, warnings: &mut Vec<Stri
 
 async fn get_event(State(state): State<SharedState>, Path((project, event_id)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let event_id = parse_uuid(&event_id, "event")?;
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let data = q::get_event(&mut tx, access.project.id, event_id).await?.ok_or_else(|| ApiError::not_found("event"))?;
+    Ok(event_envelope(&ReadCtx::new(&state.db, &access.project), &event_id).await?.into_json())
+}
+
+pub(crate) async fn event_envelope(ctx: &ReadCtx<'_>, event_id: &str) -> ApiResult<Envelope> {
+    let event_id = parse_uuid(event_id, "event")?;
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let data = q::get_event(&mut tx, ctx.project.id, event_id).await?.ok_or_else(|| ApiError::not_found("event"))?;
     let mut env = Envelope::new(data);
     event_refs(&env.data.clone(), &mut env.evidence_refs);
     let status = env.data["symbolication_status"].as_str().unwrap_or("not_applicable").to_string();
@@ -322,7 +352,7 @@ async fn get_event(State(state): State<SharedState>, Path((project, event_id)): 
     }
     env.coverage = json!({ "processed": env.data["processed"], "symbolication_status": status });
     env.warnings.push(UNTRUSTED_NOTICE.into());
-    Ok(env.into_json())
+    Ok(env)
 }
 
 #[derive(Deserialize, Default)]
@@ -350,11 +380,11 @@ async fn list_sessions(
 }
 
 #[derive(Deserialize, Default)]
-struct TimelineParams {
-    from: Option<DateTime<Utc>>,
-    to: Option<DateTime<Utc>>,
-    cursor: Option<String>,
-    limit: Option<i64>,
+pub(crate) struct TimelineParams {
+    pub(crate) from: Option<DateTime<Utc>>,
+    pub(crate) to: Option<DateTime<Utc>>,
+    pub(crate) cursor: Option<String>,
+    pub(crate) limit: Option<i64>,
 }
 
 fn session_coverage(session: &Option<Value>, returned: usize) -> (Value, Vec<String>) {
@@ -395,12 +425,16 @@ async fn session_timeline(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let session_id = parse_uuid(&session_id, "session")?;
+    Ok(timeline_envelope(&ReadCtx::new(&state.db, &access.project), &session_id, &p).await?.into_json())
+}
+
+pub(crate) async fn timeline_envelope(ctx: &ReadCtx<'_>, session_id: &str, p: &TimelineParams) -> ApiResult<Envelope> {
+    let session_id = parse_uuid(session_id, "session")?;
     let limit = p.limit.unwrap_or(q::MAX_TIMELINE).clamp(1, q::MAX_TIMELINE);
     let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS + 1);
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let session = q::get_session(&mut tx, access.project.id, session_id).await?;
-    let rows = q::session_timeline(&mut tx, access.project.id, session_id, since, (p.from, p.to), decode_cursor(p.cursor.as_deref())?, limit).await?;
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let session = q::get_session(&mut tx, ctx.project.id, session_id).await?;
+    let rows = q::session_timeline(&mut tx, ctx.project.id, session_id, since, (p.from, p.to), decode_cursor(p.cursor.as_deref())?, limit).await?;
     if session.is_none() && rows.is_empty() {
         return Err(ApiError::not_found("session"));
     }
@@ -414,7 +448,7 @@ async fn session_timeline(
     env.truncated = next.is_some();
     env.next_cursor = next;
     env.warnings.push(UNTRUSTED_NOTICE.into());
-    Ok(env.into_json())
+    Ok(env)
 }
 
 /// Builds the span tree of a trace. Spans whose parent was never received become roots flagged
@@ -1258,13 +1292,20 @@ async fn investigation_bundle(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
-    let budget = p.max_bytes.unwrap_or(BUNDLE_DEFAULT_BYTES).clamp(4 * 1024, BUNDLE_MAX_BYTES);
-    let project_id = access.project.id;
-    let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS + 1);
-    let flush_warning = flush_drop_counters(&state).await;
-    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    Ok(bundle_envelope(&ReadCtx::of(&state, &access).await, &issue, p.max_bytes, true).await?.into_json())
+}
 
-    let (issue_data, issue_id) = load_issue(&mut tx, &access, &issue).await?;
+/// `with_triage`: attach the summary of the latest triage result. The triage agent itself asks
+/// without it, so a run never reads an earlier run's conclusions as if they were evidence.
+pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: Option<usize>, with_triage: bool) -> ApiResult<Envelope> {
+    let budget = max_bytes.unwrap_or(BUNDLE_DEFAULT_BYTES).clamp(4 * 1024, BUNDLE_MAX_BYTES);
+    let project_id = ctx.project.id;
+    let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS + 1);
+    let flush_warning = ctx.flush_warning.clone();
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+
+    let (issue_data, issue_id) = load_issue(&mut tx, project_id, issue).await?;
+    let triage = if with_triage { crate::triage::api::issue_summary(&mut tx, project_id, issue_id).await? } else { Value::Null };
     let insight = issue_insight(&mut tx, project_id, issue_id).await?;
     let mut impact = insight.impact;
     let mut release_verdicts = insight.release_verdicts;
@@ -1406,6 +1447,7 @@ async fn investigation_bundle(
             "operation_events": operation,
             "artifact": artifact,
             "releases": { "first_bad_release": first_bad, "last_release_seen_before": last_good },
+            "triage": triage,
             "uncertainties": uncertainties,
         })
     };
@@ -1494,7 +1536,7 @@ async fn investigation_bundle(
                            "impact": insight.impact_coverage });
     env.truncated = truncated;
     env.warnings = warnings;
-    Ok(env.into_json())
+    Ok(env)
 }
 
 #[cfg(test)]

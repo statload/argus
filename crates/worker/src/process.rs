@@ -30,6 +30,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_DELIVER_ALERT => crate::alert::deliver(worker, job).await,
         jobs::KIND_EVALUATE_MONITORS => evaluate_monitors(worker, job).await,
         jobs::KIND_EVALUATE_RELEASE => evaluate_release(worker, job).await,
+        jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -85,7 +86,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             derived.derived_version = row.derived_version + 1;
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
-            let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived).await?;
+            let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, worker.config.triage_delay_secs).await?;
             crashed_override = Some(grouped.fatal);
             new_in_release = grouped.new_in_release;
             touched = Some((row.release, row.environment, row.platform));
@@ -155,6 +156,23 @@ async fn evaluate_monitors(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     }
     tx.commit().await?;
     Ok(true)
+}
+
+#[derive(Deserialize)]
+struct TriageIssue {
+    run_id: Uuid,
+}
+
+/// One budgeted triage run (docs/adr/0008). The model is called outside any transaction; the
+/// run records its own spend and outcome, so completing the job is all that is left here. A
+/// provider failure is an outcome of the run, not a job failure: it is never retried into a
+/// second paid attempt.
+async fn triage_issue(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let p: TriageIssue = serde_json::from_value(job.payload.clone()).context("triage_issue payload")?;
+    let project_id = job.project_id.ok_or_else(|| anyhow!("triage_issue job without project"))?;
+    argus_server::triage::run_job(&worker.db, worker.config.triage.as_ref(), job.tenant_id, project_id, p.run_id).await?;
+    let tx = worker.db.tenant_tx(job.tenant_id).await?;
+    finish(tx, worker, job).await
 }
 
 #[derive(Deserialize)]
@@ -229,7 +247,15 @@ struct Grouped {
 }
 
 /// Fingerprints and assigns the issue.
-async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventRow, event: &Event, derived: &Derived) -> anyhow::Result<Grouped> {
+async fn group(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    row: &ErrorEventRow,
+    event: &Event,
+    derived: &Derived,
+    triage_delay_secs: f64,
+) -> anyhow::Result<Grouped> {
     let classification = derived.crash.as_ref().map(|c| c.classification.as_str());
     let fatal = match classification {
         Some("crash") => true,
@@ -279,6 +305,9 @@ async fn group(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, row: &ErrorEventR
         let detail = assignment.regressed.then(|| serde_json::json!({ "reason": "recurred_after_fix", "release": row.release }));
         argus_storage_postgres::alerts::fan_out_with(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref())
             .await?;
+        // The same two moments start a triage run, if the project turned triage on. Independent
+        // of alert rules: triage stores hypotheses on the issue and notifies nobody.
+        argus_server::triage::request_automatic(tx, tenant_id, project_id, assignment.issue_id, trigger, level, triage_delay_secs).await?;
     }
     Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id) })
 }
