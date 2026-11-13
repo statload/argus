@@ -10,6 +10,7 @@
  *
  *   wrapProcessor(processor, { monitor: true });   // slug `<queue>-<job name>`, schedule = the job's repeat options
  */
+import { createHash } from 'node:crypto';
 import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@getargus/core';
 import { runWithContext } from './context';
 import { checkIn, monitorSlug, type MonitorSchedule, type MonitorTolerances } from './monitor';
@@ -70,7 +71,7 @@ interface AttemptRecord {
   captureId: string | undefined;
 }
 
-// (queue_namespace, job_id, execution_id) → attempt already reported by the processor boundary.
+// execution id → attempt already reported by the processor boundary.
 // Shared across bundles; bounded so a worker that never emits `failed` cannot leak.
 const attempts = (): Map<string, AttemptRecord> => globalSingleton('bullmq.attempts', () => new Map<string, AttemptRecord>());
 const MAX_TRACKED = 2_000;
@@ -80,11 +81,25 @@ function namespaceOf(job: JobLike | undefined, opts: BullmqOptions, workerName?:
 }
 
 /**
+ * Identity of ONE execution of a job: `ex1` + 32 letters `a`–`p` (wire-v1 §10.1).
+ *
  * A job id can be reused or manually re-run; the creation timestamp distinguishes executions of
- * the same id, so identity is (queue_namespace, job_id, execution_id, attempt).
+ * the same id. Both are hashed together with the queue namespace instead of being written out,
+ * for two reasons:
+ *  - the id must survive the scrubber, in the SDK and again in the server. The earlier
+ *    `<job id>@<timestamp ms>` did not: a 13-digit timestamp passes the card checksum one time
+ *    in ten and became `[card]`. Letters only cannot match any digit rule, whatever is added;
+ *  - `job_id` and the queue name are chosen by the application (a phone number or an e-mail
+ *    address as a de-duplication id is common), so they stay free text and may be redacted.
+ *    The execution id is therefore the whole identity by itself and carries nothing of them.
+ * Two jobs of one queue with the same id created in the same millisecond would collide; BullMQ
+ * does not allow two live jobs with one id.
  */
-function executionId(job: JobLike): string {
-  return `${job.id ?? 'unknown'}@${job.timestamp ?? 0}`;
+export function executionId(job: JobLike, ns: string): string {
+  const digest = createHash('sha256').update(`${ns}\n${job.id ?? ''}\n${job.timestamp ?? 0}`).digest();
+  let out = 'ex1';
+  for (let i = 0; i < 16; i++) out += String.fromCharCode(97 + (digest[i]! >> 4), 97 + (digest[i]! & 15));
+  return out;
 }
 
 function identity(job: JobLike, ns: string, attempt: number): Record<string, unknown> {
@@ -92,7 +107,7 @@ function identity(job: JobLike, ns: string, attempt: number): Record<string, unk
     queue_namespace: ns,
     job_id: job.id,
     job_name: job.name,
-    execution_id: executionId(job),
+    execution_id: executionId(job, ns),
     attempt,
     max_attempts: job.opts?.attempts ?? 1,
   };
@@ -131,8 +146,7 @@ function monitorTarget(job: JobLike, options: BullmqOptions): MonitorTarget | un
     } as MonitorSchedule;
   }
   // One id for every attempt of the execution: a retry continues the same run.
-  const checkInId = executionId(job).replace(/[^A-Za-z0-9_-]/g, '_').slice(-64);
-  return { slug, schedule, checkInId };
+  return { slug, schedule, checkInId: executionId(job, namespaceOf(job, options)) };
 }
 
 function defaultTraceparent(job: JobLike): string | undefined {
@@ -210,7 +224,7 @@ export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
           const captureId = captureException(err, opts);
           const map = attempts();
           if (map.size >= MAX_TRACKED) map.delete(map.keys().next().value as string);
-          map.set(`${ns}|${executionId(job)}`, { attempt, captureId });
+          map.set(executionId(job, ns), { attempt, captureId });
           span.end('error');
         } catch {
           /* telemetry must not change the job outcome */
@@ -240,7 +254,7 @@ export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}
         captureException(err, { mechanism: 'bullmq', handled: false, name: 'bullmq.job.attempt_failed', attributes: { queue_namespace: ns, signal: 'attempt_failed', job_missing: true } });
         return;
       }
-      const key = `${ns}|${executionId(job)}`;
+      const key = executionId(job, ns);
       const seen = attempts().get(key);
       attempts().delete(key);
       // After a failure BullMQ has already incremented attemptsMade.

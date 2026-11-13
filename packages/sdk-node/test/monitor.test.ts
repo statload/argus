@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { wrapProcessor, type JobLike } from '../src/bullmq';
+import { executionId, wrapProcessor, type JobLike } from '../src/bullmq';
 import { CHECKIN_EVENT_NAME, checkIn, monitor, monitorSlug } from '../src/index';
 import { makeClient } from './util';
 
@@ -143,7 +143,9 @@ describe('BullMQ monitor option', () => {
     ]);
     expect(got[0]!.attributes.schedule).toEqual({ cron: '0 3 * * *', timezone: 'Europe/Istanbul' });
     expect(got[1]!.attributes.check_in_id).toBe(got[0]!.attributes.check_in_id);
-    expect(got[0]!.attributes.check_in_id).toBe('repeat_9f2c_1794477600000_1794477600000');
+    // The execution id itself: letters only, so neither scrubber can mistake it for a number.
+    expect(got[0]!.attributes.check_in_id).toBe(executionId(job(), 'bull:mail'));
+    expect(got[0]!.attributes.check_in_id).toMatch(/^ex1[a-p]{32}$/);
     expect(typeof got[1]!.duration_ms).toBe('number');
     // Job identity rides along as context, as on every event of the attempt.
     expect(got[0]!.attributes).toMatchObject({ queue_namespace: 'bull:mail', job_name: 'Digest', attempt: 1 });

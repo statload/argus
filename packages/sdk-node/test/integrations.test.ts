@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureException, formatTraceparent, track } from '@getargus/core';
-import { instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
+import { executionId, instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
 import { getContext, runWithContext, setContext, startSpan, withSpan, wrapHttpHandler } from '../src/index';
 import { createOnRequestError } from '../src/next';
 import { createTrpcMiddleware, createTrpcOnError } from '../src/trpc';
@@ -292,7 +292,7 @@ describe('BullMQ', () => {
     expect(errs[0]).toMatchObject({
       name: 'bullmq.job.attempt_failed',
       exception: { mechanism: 'bullmq', handled: false, values: [{ message: 'smtp down' }] },
-      attributes: { queue_namespace: 'bull:mail', job_id: '17', job_name: 'send-mail', execution_id: '17@1794477600000', attempt: 1, max_attempts: 3, final_attempt_estimate: false },
+      attributes: { queue_namespace: 'bull:mail', job_id: '17', job_name: 'send-mail', execution_id: executionId(j, 'bull:mail'), attempt: 1, max_attempts: 3, final_attempt_estimate: false },
     });
     expect(ev.filter((e) => e.name === 'bullmq.job.retries_exhausted')).toHaveLength(0);
     const json = JSON.stringify(ev);
@@ -326,10 +326,11 @@ describe('BullMQ', () => {
     const ev = await events();
     const errs = ev.filter((e) => e.kind === 'error');
     expect(errs.map((e) => [(e.attributes as any).execution_id, (e.attributes as any).attempt])).toEqual([
-      ['17@1794477600000', 1],
-      ['17@1794477600000', 2],
-      ['17@1794477699999', 1],
+      [executionId(j, 'bull:mail'), 1],
+      [executionId(j, 'bull:mail'), 2],
+      [executionId(again, 'bull:mail'), 1],
     ]);
+    expect(executionId(again, 'bull:mail')).not.toBe(executionId(j, 'bull:mail'));
     const exhausted = ev.filter((e) => e.name === 'bullmq.job.retries_exhausted');
     expect(exhausted).toHaveLength(1);
     expect(exhausted[0]).toMatchObject({ kind: 'domain', outcome: 'error', level: 'error', attributes: { attempt: 2, max_attempts: 2, final_state_source: 'finished_on', capture_id: errs[1]!.exception!.capture_id } });

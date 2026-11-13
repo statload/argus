@@ -105,7 +105,9 @@ import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
 * tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
   downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
   capture in its own span; adapter, middleware and Next hook share one capture id.
-* BullMQ: identity is `(queue_namespace, job_id, execution_id, attempt)`. The processor wrapper
+* BullMQ: an execution is identified by `execution_id` (`ex1…`, a hash of queue namespace, job id and the
+  job's creation time: letters only, so no scrub rule can mistake it for a number) plus `attempt`.
+  `job_id` and the queue name are your text and are scrubbed like any attribute. The processor wrapper
   re-throws the original error; `failed` does not count the attempt twice and emits
   `bullmq.job.retries_exhausted` at the terminal state; worker `error` is an infrastructure
   signal; `stalled` is a domain event. Job data is never read.
