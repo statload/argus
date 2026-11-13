@@ -2,6 +2,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { createTrpcMiddleware } from '@getargus/node/trpc';
 import { confirmOffer, persistOffer, quoteOffer } from './offer';
+import { reserveOffer } from './reserve';
 
 const t = initTRPC.create();
 const procedure = t.procedure.use(createTrpcMiddleware() as never);
@@ -14,6 +15,8 @@ export const appRouter = t.router({
     quote: procedure.input(z.object({ listingId: z.string() })).query(({ input }) => quoteOffer(input.listingId)),
     // Fails on the server; the page lets the client error go unhandled (the causal chain check).
     confirm: procedure.input(z.object({ listingId: z.string() })).mutation(({ input }) => confirmOffer(input.listingId)),
+    // Fails in PostgreSQL: a statement timeout below the procedure (the dependency context check).
+    reserve: procedure.input(z.object({ listingId: z.string() })).mutation(({ input }) => reserveOffer(input.listingId)),
     // Expected domain failure: must not be reported as a server defect.
     forbidden: procedure.query(() => {
       throw new TRPCError({ code: 'FORBIDDEN', message: 'not your listing' });

@@ -11,6 +11,7 @@ RFC lists for P1, so the capture paths can be verified against the real framewor
 | Route handler | `server/fees.ts` via `app/api/boom` | `onRequestError` (route) |
 | Server action | `app/action/actions.ts` | `onRequestError` (action) |
 | tRPC mutation, tRPC queries in one HTTP batch, expected `FORBIDDEN` | `server/offer.ts`, `server/trpc.ts` | `createTrpcOnError` + middleware, request span via `wrapFetchHandler` |
+| tRPC mutation whose PostgreSQL statement runs into `statement_timeout` (57014) | `server/reserve.ts` | `instrumentPg` (`instrumentation.ts`): the query span is the proven cause of the procedure's error; shape and fingerprint only |
 | BullMQ job failing on both attempts | `worker/mail.ts` | `wrapProcessor` + `instrumentWorker` |
 | Node uncaught exception | `worker/fatal.ts` | `uncaughtExceptionMonitor`, emergency record, next-start drain |
 

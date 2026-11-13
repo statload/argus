@@ -10,6 +10,11 @@ Then the causal graph of a real browser error caused by a real failing tRPC call
 the rejection go unhandled and tells Argus nothing, and the graph must hold the chain
 browser error → client request → server handling → server error with every hop proven.
 
+Then the dependency context of a real PostgreSQL statement timeout below a tRPC procedure: the
+query span is the proven cause of the procedure's error by the rule the graph already had, the
+issue's dependency context names the statement by shape and fingerprint, and a dump of everything
+the server stored holds neither the statement's bind parameter nor its inline literal.
+
 Then the Web Vitals that scripts/p1-drive-vitals.mjs produced in real Chrome: one report per page
 view with plausible values (compared with Chrome's own entries where the driver recorded them),
 delivered while the page was going away, and the per-route p75 read endpoint.
@@ -59,6 +64,8 @@ EXPECT = [
          attrs={"procedure_path": "offer.confirm", "procedure_type": "mutation", "expected": False}, trace=True, key="confirm_server"),
     dict(name="tRPC client error, unhandled in the browser", title="offer confirmation store unavailable", platform="web", mechanism="unhandledrejection", count=1,
          handled=False, trace=True, key="confirm_browser"),
+    dict(name="tRPC mutation whose PostgreSQL statement times out", title="canceling statement due to statement timeout", platform="node", mechanism="trpc", count=1,
+         level="error", attrs={"procedure_path": "offer.reserve", "procedure_type": "mutation", "expected": False}, key="reserve_server"),
     dict(name="tRPC expected 4xx (policy: warning)", title="not your listing", platform="node", mechanism="trpc", count=1, level="warning", handled=True,
          attrs={"procedure_path": "offer.forbidden", "expected": True}),
     dict(name="BullMQ job attempts", title="smtp relay refused receipt", platform="node", mechanism="bullmq", count=2,
@@ -217,6 +224,109 @@ if crows:
     for r in crows:
         print(f"  {r[0]:<{cw}}  {r[1]:<14} {r[2]:<14} {r[3]:<7} {str(r[4])[:44]} → {str(r[5])[:44]}")
 
+# ------------------------------------------------------------------ dependency context (real PostgreSQL)
+# server/reserve.ts ran four statements through the real `pg` driver; the last one was cancelled
+# by the server's statement timeout. The app told Argus nothing about any of them.
+DEP = "dependency context (real PostgreSQL statement timeout)"
+drows = []
+if check("reserve_server" in found, DEP, "the issue of offer.reserve is missing"):
+    reserve_issue, reserve_raw = found["reserve_server"]
+    SHAPE = "SELECT pg_sleep(?), id FROM p1_offers WHERE listing = ? AND id = ?"
+    envelope = get(f"/events/{reserve_raw['event_id']}/causal-graph")
+    graph, summary = envelope["data"]["graph"], envelope["data"]["summary"]
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    failed_queries = [n for n in graph["nodes"] if n["label"].startswith("postgresql ") and n.get("failed") is True]
+    if check(len(failed_queries) == 1 and failed_queries[0]["label"] == "postgresql SELECT p1_offers", DEP, f"failed query spans in the graph: {[n['label'] for n in failed_queries]}"):
+        q = failed_queries[0]
+        check(q["type"] == "request" and q["platform"] == "node" and q.get("observed") is True, DEP, f"the query span: {q}")
+        caused = [e for e in graph["edges"] if e["kind"] == "caused_failure" and e["from"] == q["id"]]
+        if check(len(caused) == 1, DEP, f"caused_failure edges from the query: {caused}"):
+            e = caused[0]
+            check(e["rule"] == "span_parentage" and e["strength"] == "proven", DEP, f"query → error is {e['strength']} by {e['rule']}, expected proven by span_parentage")
+            # The effect is the unit of the procedure span the error was recorded in.
+            error_span = f"span:{reserve_raw.get('trace_id')}:{reserve_raw.get('span_id')}"
+            check(e["to"] in (error_span, f"event:{reserve_raw['event_id']}"), DEP, f"the edge ends at {e['to']}, not at the error or its span {error_span}")
+            drows.append(("query → error", e["kind"], e["rule"], e["strength"], q["label"], (nodes.get(e["to"]) or {}).get("label", e["to"])))
+        roots = summary.get("root_candidates") or []
+        check(summary.get("status") == "upstream_cause_proven" and len(roots) == 1 and roots[0].get("node") == q["id"] and roots[0].get("strength") == "proven", DEP,
+              f"status {summary.get('status')}, root candidates {[(r.get('label'), r.get('strength')) for r in roots]}")
+        check(not [g for g in graph["gaps"] if g.get("node") == q["id"]], DEP, f"a gap is reported on the query span: {[g for g in graph['gaps'] if g.get('node') == q['id']]}")
+    # The statements that succeeded waited in the SDK's ring and came with the error: same trace, not suspects.
+    trace_names = []
+
+    def walk_spans(spans):
+        for s in spans:
+            trace_names.append(s.get("name"))
+            walk_spans(s.get("children", []))
+
+    walk_spans(get(f"/traces/{reserve_raw['trace_id']}")["data"]["spans"])
+    for name in ("postgresql CREATE", "postgresql INSERT p1_offers", "postgresql SELECT p1_offers"):
+        check(name in trace_names, DEP, f"{name!r} is not in the trace of the failing request: {trace_names}")
+    check(trace_names.count("postgresql SELECT p1_offers") == 2, DEP, f"expected the successful and the failed SELECT: {trace_names}")
+
+    deps = get(f"/issues/{reserve_issue['id']}/dependencies")
+    d = deps["data"]
+    check(d["status"] == "on_causal_path" and d["occurrences"]["examined"] == 1 and d["occurrences"]["with_causal_dependency"] == 1, DEP, f"status {d['status']}, {d['occurrences']}")
+    if check(len(d["on_causal_path"]) == 1, DEP, f"calls on the causal path: {d['on_causal_path']}"):
+        c = d["on_causal_path"][0]
+        check((c["system"], c["operation"], c["target"], c["shape"]) == ("postgresql", "SELECT", "p1_offers", SHAPE), DEP,
+              f"{(c['system'], c['operation'], c['target'], c['shape'])}")
+        check(c["error_class"] == "57014 query_canceled", DEP, f"error class {c['error_class']}")
+        check(c["occurrences"] == 1 and c["of_examined"] == 1 and c["strength"] == {"proven": 1, "inferred_only": 0} and c["rules"] == ["span_parentage"], DEP,
+              f"{c['occurrences']} of {c['of_examined']}, {c.get('strength')}, {c.get('rules')}")
+        # statement_timeout is 300 ms: the call ran about that long, far from the 2 s it asked to sleep.
+        check(250 <= c["duration_ms"]["p50"] < 1500, DEP, f"duration {c['duration_ms']}")
+        check(c["ref"].startswith("dep:dp1") and c["ref"] in deps["evidence_refs"], DEP, f"ref {c['ref']} not citable")
+        drows.append(("issue context", c["error_class"], f"{c['occurrences']} of {c['of_examined']}", "proven", c["shape"], f"{c['duration_ms']['p50']:.0f} ms"))
+        drows.append(("baseline", "sdk statistics", "", "", json.dumps(c.get("baseline") and {k: c["baseline"][k] for k in ("calls", "errors", "p50_ms", "p95_ms")}), ""))
+    check(d["in_same_trace"] == [], DEP, f"successful fast statements are listed as suspects: {d['in_same_trace']}")
+    event = get(f"/events/{reserve_raw['event_id']}")["data"]
+    on_path = (event.get("dependencies") or {}).get("on_causal_path") or []
+    check(len(on_path) == 1 and on_path[0]["rule"] == "span_parentage" and on_path[0]["shape"] == SHAPE, DEP, f"event detail: {event.get('dependencies')}")
+    bundle = get(f"/issues/{reserve_issue['id']}/bundle")["data"]
+    check(bundle["dependencies"]["status"] == "on_causal_path" and bundle["dependencies"]["on_causal_path"][0]["shape"] == SHAPE, DEP, f"bundle: {bundle.get('dependencies')}")
+    handoff = get(f"/issues/{reserve_issue['id']}/handoff")["data"]
+    check(handoff["evidence"]["dependencies"]["on_causal_path"][0]["error_class"] == "57014 query_canceled", DEP, f"handoff: {handoff['evidence'].get('dependencies')}")
+
+    # --- nothing of the statements' values is anywhere in what the server stored ---
+    stored = pathlib.Path(os.environ["P1_WORK"], "stored.txt").read_text()
+    lines = stored.splitlines()
+    spans = [json.loads(line[len("event "):]) for line in lines if line.startswith("event ") and '"db.system"' in line]
+    pg_spans = [s for s in spans if s["attributes"]["db.system"] == "postgresql"]
+    # The scan is not vacuous: the four statements are there, by shape.
+    shapes = sorted(s["attributes"]["db.statement_shape"] for s in pg_spans)
+    check(shapes == sorted(["CREATE …", "INSERT INTO p1_offers (listing, status) VALUES (?)",
+                            "SELECT id, status FROM p1_offers WHERE listing = ? AND status = ? ORDER BY id LIMIT ?", SHAPE]), DEP, f"stored statement shapes: {shapes}")
+    check(all(set(s["attributes"]) <= {"db.system", "db.operation", "db.statement_shape", "db.statement_fingerprint", "db.tables", "db.rows", "db.in_transaction",
+                                         "db.pool_wait_ms", "slow_threshold_ms", "error.type", "db.constraint", "procedure_path", "procedure_type"} for s in pg_spans), DEP,
+          f"a query span carries an attribute outside the protocol: {[sorted(s['attributes']) for s in pg_spans]}")
+    check(any(line.startswith("call ") and SHAPE in line for line in lines) and any(line.startswith("found ") and "57014 query_canceled" in line for line in lines), DEP,
+          "the dependency tables do not hold the failed statement")
+    # One place may show the inline literal, and it is not captured data: the source lines around a
+    # symbolicated frame come from the source map the BUILD uploaded — the application's own code.
+    # Everything else of `derived` is scanned like the rest.
+    def without_source_context(v):
+        if isinstance(v, dict):
+            return {k: without_source_context(x) for k, x in v.items() if k != "context"}
+        return [without_source_context(x) for x in v] if isinstance(v, list) else v
+
+    scanned = [json.dumps(without_source_context(json.loads(line[len("derived "):]))) if line.startswith("derived ") else line for line in lines]
+    for name, needle in (("bind parameter", os.environ["RESERVE_LISTING"]), ("inline literal", os.environ["RESERVE_LITERAL"]), ("job data", "job data must never be captured")):
+        hits = [line[:160] for line in scanned if needle in line]
+        check(not hits, DEP, f"the {name} {needle!r} is in what the server stored: {hits[:3]}")
+    check(not any(os.environ["RESERVE_LISTING"] in line for line in lines), DEP, "the bind parameter is in a source context line (it is not in the source)")
+    drows.append(("stored data scan", f"{len(lines)} rows", f"{len(stored)} bytes", "clean", "no bind parameter, no inline literal", ""))
+    # BullMQ's own Redis traffic in the worker process: counted per command and key pattern, numbers only.
+    redis_rollups = [line for line in lines if line.startswith("rollup ") and " redis " in line]
+    check(len(redis_rollups) >= 1, DEP, "no Redis call statistics from the BullMQ worker reached the baseline rollup")
+    drows.append(("redis baseline (BullMQ worker)", f"{len(redis_rollups)} fingerprints", "", "", f"{sum(int(line.split()[-2]) for line in redis_rollups)} calls counted", ""))
+
+if drows:
+    print("\n  Dependency context of the real PostgreSQL statement timeout:")
+    dw = max(len(r[0]) for r in drows)
+    for r in drows:
+        print(f"  {r[0]:<{dw}}  {str(r[1]):<22} {str(r[2]):<16} {str(r[3]):<7} {str(r[4])[:70]} {r[5]}")
+
 # ------------------------------------------------------------------ Web Vitals (real Chrome)
 # scripts/p1-drive-vitals.mjs ran each scenario in its own Chrome process + profile and killed it,
 # so a stored report was delivered while its page was going away (no later page load replays it).
@@ -354,4 +464,5 @@ if failures:
     sys.exit(1)
 print("\nOK: every capture path produced the expected single issue with the right source line and context")
 print("OK: the browser error of a failed tRPC call is proven linked to its request, the server handling and the server error")
+print("OK: a real PostgreSQL statement timeout is the proven cause of its request's error; no parameter or literal was stored")
 print("OK: Web Vitals from real Chrome were stored per page view and delivered while the page was going away")
