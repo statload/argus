@@ -181,8 +181,23 @@ pub async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, sess
     Ok(())
 }
 
-/// Tracks release first/last seen. The WHERE on the update skips most writes for hot releases.
+/// Tracks release first/last seen. Every event of a release calls this, so it must not lock the
+/// row when there is nothing to write: `INSERT … ON CONFLICT DO UPDATE … WHERE` locks the
+/// conflicting row even when its WHERE is false, and holds the lock to the end of the event's
+/// transaction — every worker then queued on one row per release (measured with flow events,
+/// docs/STATUS.md). So the row is read first without a lock; it is written (and locked) only
+/// when it is missing or `at` moves it — at most about once a minute for a busy release.
 pub async fn touch_release(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, release: &str, at: DateTime<Utc>) -> Result<()> {
+    let current =
+        sqlx::query("SELECT first_seen_at <= $3 AND last_seen_at >= $3 - interval '1 minute' AS fresh FROM releases WHERE project_id = $1 AND release = $2")
+            .bind(project_id)
+            .bind(release)
+            .bind(at)
+            .fetch_optional(&mut **tx)
+            .await?;
+    if current.is_some_and(|r| r.get::<bool, _>("fresh")) {
+        return Ok(());
+    }
     sqlx::query(
         r#"
         INSERT INTO releases AS r (tenant_id, project_id, release, first_seen_at, last_seen_at)
