@@ -147,6 +147,20 @@ Doğrulanmayan: Drizzle/Prisma katmanı, gerçek kilit bekleme senaryosu bu uygu
 zaman aşımının gerçek BullMQ işinde hataya yol açması (SDK testinde gerçek `redis-server` ile var), birden çok oluşumlu issue'da
 "n / m" (yalnız e2e'de), temel çizginin anlamlı hacimde olması (bu koşuda parmak izi başına 1 çağrı).
 
+## F7 / F10 gerçek koşuları: uçuş kaydedici ve flag'ler (2026-11-13)
+
+Yerel Argus (`argus all`, `127.0.0.1:8793`, ayrı Postgres `:54445`, şema 16), Redis `:6390`. Makine koşu sırasında başka
+derlemelerle doluydu (yük ortalaması ~200); süre ölçümleri buna göre okunmalı.
+
+| Koşu | Sonuç |
+|---|---|
+| Gerçek Chrome (`scripts/p1-real-e2e.sh`, Next 15.5.29, headless) | çıkış 0; 15 yakalama yolu + nedensellik zinciri + Web Vitals eskisi gibi. **Kayıt:** sayfa 1 durum işareti + 132 breadcrumb + 2 flag kaydedip hata fırlattı → hatadan önce hiçbiri gönderilmedi; hatanın zaman çizgisinde 101 kayıt (sıra doğru, e-posta `[email]`), hata olayında `recorder: breadcrumb {count 100, evicted 32, bytes 35314}, state {count 1}`, `flags: {checkout_v2: on, new_nav: true}`; `session.flags` beyanı geldi, `GET …/flags` tek oturum için `insufficient_data` |
+| Chrome, sayfa yenileme | yenilemeden önce kaydedilen 3 kayıt (`auth.token_refreshed`, 2 breadcrumb) yenilemeden **sonraki** belgenin hatasının zaman çizgisinde; farklı `runtime_id`, kendi zaman damgalarıyla |
+| Chrome, maliyet | kayıt başına 2,4–2,7 µs; temizleme (artık yalnız gönderim / yazma anında) kayıt başına 9,5–10,7 µs; `pagehide` yazması 0,5–0,6 ms (50 kayıt, 29,5 KB; `performance.now()` 0,1 ms çözünürlükte) |
+| Node 24 (`scripts/recorder-bench.mjs`) | kayıt 1,1–1,2 µs (özniteliksiz 0,7–0,9; durum işareti 0,6–0,7); temizleme 5,0 µs; eski davranış (kayıt anında temizleme) 8,1–8,5 µs; kayıt kapalıyken 0,01 µs |
+| iOS simülatör (iPhone 17 Pro, iOS 26.4, Release; `scripts/mobile-recorder-crash.sh ios`) | uygulama 1 durum işareti + 132 breadcrumb + 2 flag kaydetti, 2,5 sn bekledi, **gerçek native çökme** (`EXC_BAD_ACCESS`, KSCrash). Sonraki açılış çökme raporunu çökme öncesi bağlamla yolladı: zaman çizgisinde 101 kayıt (çöken koşunun oturumu ve `process_run_id`'siyle, e-posta `[email]`), çökme olayında `recorder: {recovered: true, breadcrumb {count 100, evicted 32}, state {count 1}, window_ms 2522}` ve `flags: {checkout_v2: on, new_nav: true}`; çökmeyen koşunun oturumunda kayıt yok |
+| iOS çökme matrisi (`scripts/ios-crash-matrix.sh`, aynı build, aynı proje) | 7 satırın hepsi var ve doğru satıra çözülüyor. İki ret: (1) "3 native çökme bekleniyordu, 4 bulundu" — dördüncüsü yukarıdaki kayıt senaryosunun çökmesi (aynı proje); (2) JS öncesi çökmede `crash_context.uncertain: true`, `context_revision: 0` — iki denemede de. Çöken koşuda JS hiç çalışmadı ve native kod bu işte değişmedi; kod okumasına göre neden: ilk bağlam yazması `queue.async` ile yapılıyor, çökme `didFinishLaunching` içinde eşzamanlı, yüklü makinede yarışı çökme kazanıyor. Rapor bunu `uncertain` diye söylüyor; matris denetimi `false` bekliyor. **Aynı makinede değişiklik öncesi sürümle karşılaştırma koşulmadı** — yüksüz makinede matris yeniden koşulmalı |
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 

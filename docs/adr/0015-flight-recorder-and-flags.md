@@ -73,15 +73,15 @@ Two smaller findings from measuring: the per-id call into `crypto.getRandomValue
 a breadcrumb (ids now draw from a 1 KiB pool), and a disabled recorder now returns before building anything.
 
 Measured, best of five rounds of 50 000 calls, a breadcrumb with seven attributes one of them nested
-(`scripts/recorder-bench.mjs`; Chrome numbers from the real run, `scripts/p1-drive-browser.mjs`):
+(`scripts/recorder-bench.mjs`; Chrome numbers from two real runs, `scripts/p1-drive-browser.mjs`, on a machine that was busy with other builds):
 
 | | Node 24 (arm64) | Chrome (headless, real app) |
 |---|---:|---:|
-| record a breadcrumb | 1.1–1.2 µs | 2.4 µs |
+| record a breadcrumb | 1.1–1.2 µs | 2.4–2.7 µs |
 | record a breadcrumb without attributes | 0.7–0.9 µs | — |
 | record a state mark | 0.6–0.7 µs | — |
-| scrub one entry (now at flush / persist) | 5.0 µs | 9.5 µs |
-| the same breadcrumb scrubbed when recorded (before) | 8.1–8.5 µs | ≈ 12 µs (sum of the two rows) |
+| scrub one entry (now at flush / persist) | 5.0 µs | 9.5–10.7 µs |
+| the same breadcrumb scrubbed when recorded (before) | 8.1–8.5 µs | ≈ 12–13 µs (sum of the two rows) |
 | recorder switched off | 0.01 µs | — |
 
 ## Honest metadata
@@ -145,7 +145,7 @@ of the *previous document* — a reload or a hard navigation starts empty.
 **Decision: on `pagehide` the newest 50 entries / 32 KiB are written once to `sessionStorage`, scrubbed, and taken
 back by the next document of the same tab and the same product session.** `sessionStorage` because the write must
 be synchronous (an IndexedDB transaction may never finish in `pagehide`), per tab, and gone with the tab. Measured in
-the real Chrome run: 0.5 ms for a full tail (50 entries, 29.5 KB) including scrubbing them; `performance.now()` is
+the real Chrome run: 0.5–0.6 ms for a full tail (50 entries, 29.5 KB) including scrubbing them; `performance.now()` is
 quantized to 0.1 ms there. No periodic write, no write while the page lives. A page restored from the back/forward
 cache still has its recorder, so the stored copy is dropped. `recorderTail: false` switches it off.
 

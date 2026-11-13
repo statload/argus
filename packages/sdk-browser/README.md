@@ -51,7 +51,7 @@ Call `init` before the framework boots so the global listeners are in place.
   are sent only with an error, which then says what was kept and what had been evicted (`@getargus/core` README).
   The browser adds `connectivity.offline` / `connectivity.online` state marks (`collect.connectivity`) and carries
   the newest 50 entries over a full page load of the same tab and session: one scrubbed `sessionStorage` write on
-  `pagehide` (0.5 ms in Chrome), nothing while the page lives (`recorderTail: false` switches it off).
+  `pagehide` (0.5–0.6 ms in Chrome), nothing while the page lives (`recorderTail: false` switches it off).
   `recorder: { console: true }` also records `console.error` / `console.warn` — off by default.
 * **Feature flags** — `setFlags`, `setFlag`, `watchFlags`, `openFeatureHook`: reported with errors and once per
   session.
