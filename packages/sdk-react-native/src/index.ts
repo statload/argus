@@ -270,7 +270,12 @@ export function init(options: ReactNativeOptions): ArgusClient {
     // pre-crash context be joined to them. Native code then leaves them for the drain, exactly
     // as it does for an app with a `beforeSend` hook.
     const contextInJs = opts.recorder?.store !== undefined;
-    const nativeQueue = nativeQueueOf(nativeModule, { crashReportsBeforeJs: !options.beforeSend && !contextInJs && options.collect?.nativeCrashes !== false });
+    // The core scrubs a report it queues before JavaScript with its default rules; an app with its
+    // own `scrub` options (extra keys, attribute allowlists) gets them only on the JavaScript path.
+    const customScrub = !!options.scrub && Object.keys(options.scrub).length > 0;
+    const nativeQueue = nativeQueueOf(nativeModule, {
+      crashReportsBeforeJs: !options.beforeSend && !contextInJs && !customScrub && options.collect?.nativeCrashes !== false,
+    });
     let spool: Spool;
     if (nativeQueue) {
       usesNativeQueue = true;

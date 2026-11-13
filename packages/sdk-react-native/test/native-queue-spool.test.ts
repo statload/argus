@@ -151,6 +151,21 @@ describe('init with a binary built with the Rust core', () => {
     expect(native.acked).toEqual([[ID]]);
   });
 
+  it("an app with its own scrub options keeps crash reports on the JavaScript path, where those options apply", async () => {
+    const native = new NativeWithQueue([crashReport(ID)]);
+    const { client } = start({ native, scrub: { extraSensitiveKeys: ['merchant'] } });
+    expect(native.crashReportsBeforeJs).toBe(false);
+    await ready();
+    await client.flush();
+    await tick(5);
+    expect(native.puts.some((p) => p.includes(ID))).toBe(true);
+    // An empty options object changes nothing: the core's default rules are the SDK's default rules.
+    close();
+    const plain = new NativeWithQueue();
+    start({ native: plain, scrub: {} });
+    expect(plain.crashReportsBeforeJs).toBe(true);
+  });
+
   it('native code is not asked to send crash reports the app switched off', () => {
     const native = new NativeWithQueue();
     start({ native, collect: { nativeCrashes: false } });
