@@ -87,8 +87,7 @@ launch() { # launch ARCH ROLE -> instance id
   ledger instance "$id"
   log "$name: $id ($type, $ami)"
   aws ec2 wait instance-running --instance-ids "$id"
-  local i
-  for i in $(seq 1 60); do
+  for _ in $(seq 1 60); do
     aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$id" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break
     sleep 5
   done
