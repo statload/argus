@@ -1,0 +1,9 @@
+---
+packages: [build-tools]
+type: feature
+wire: false
+commits: [22570e1, 15e3014, e04f5a3, e57df27, cd80a92, 8e8ae49, 25a47f7]
+---
+Three new `argus-build` subcommands. `discover [--dir <path>] [--app <name,…>] [--json]` is read-only and makes no network calls: it lists the apps of a workspace, their framework and library versions classified against the support matrix (`src/setup/support-matrix.json`, the same data as `docs/VERIFICATION.md`), entry points and whether Argus reaches them, `init` calls and where their DSN / release come from (including a condition in the call chain that starts an init, and SDKs that are declared but not installed), tRPC procedures, BullMQ queues / workers / schedulers, the build config and artifact upload step, and labelled flow suggestions. `setup [--dir <app>] [--preset next-trpc|node-bullmq|expo-router] [--dry-run | --yes] [--no-install] [--packages-from <dir>] [--browser-dsn runtime|build] [--with-verify-route] [--entry <file>]… [--flow <procedure>]… [--json] | --undo` turns the gaps into Babel AST edits shown as a unified diff, writes only inside the app, installs with the detected package manager unless `--no-install`, journals each run in `.argus/setup/journal.json`, changes nothing on a second run, and `--undo` restores the files of the last run; configs it cannot parse are printed as manual steps. `verify [--dir <app>] [--dsn <dsn>] [--url <api>] [--project <slug>] [--app-url <url>] [--browser <chrome>] [--expect "<title>@<file>[:<line>]"]… [--timeout <s>] [--json]` sends a labelled test error and checks arrival, release, the original source line and the browser → backend trace (read key from `$ARGUS_API_KEY`). The earlier `init` command is unchanged.
+
+Packaging: `@getargus/build-tools` 0.3.0 had no runtime dependencies; it now depends on `@babel/parser`, `yaml` and `@getargus/core` (the test event of `verify`).
