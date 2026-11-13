@@ -1,8 +1,12 @@
-//! Read-only MCP server over stdio (RFC §17).
+//! Read-only MCP server (RFC §17), over stdio (`argus mcp`) and over Streamable HTTP inside the
+//! Argus server (`/mcp`, docs/adr/0017).
 //!
 //! This is a thin bridge: every tool is one GET against the Argus query API with a narrow
-//! personal access token. Authorization, tenant scoping, limits and pagination are therefore
-//! exactly the ones the dashboard uses — there is no second query layer and no SQL here.
+//! credential. Authorization, tenant scoping, limits and pagination are therefore exactly the
+//! ones the dashboard uses — there is no second query layer and no SQL here. Both transports
+//! run this same tool code; they differ only in the [`Backend`] that answers the GET: over
+//! stdio a real HTTP request with the configured key, inside the server an in-process request
+//! to the same query router with the caller's own credential.
 //! No tool writes, runs shell commands, fetches arbitrary URLs or exports whole datasets.
 //! `get_issue_triage` reads a stored triage result; it cannot start a (paid) run.
 //! `get_issue_handoff` reads the handoff document; reporting a fix attempt is not an MCP tool.
@@ -13,11 +17,17 @@
 //! `get_dependency_context` reads the failed / slow dependency calls around an issue (docs/adr/0016).
 
 use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::wrapper::Parameters;
+use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
+pub use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[derive(Debug, Clone)]
@@ -27,11 +37,68 @@ pub struct McpConfig {
     pub default_project: Option<String>,
 }
 
-#[derive(Clone)]
-pub struct ArgusMcp {
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// One tool call as the backend sees it: the tool's name and, over HTTP, the request extensions
+/// the transport's authentication put there (who is calling, for which project).
+#[derive(Clone, Default)]
+pub struct Call {
+    pub tool: String,
+    pub extensions: http::Extensions,
+    outcome: Arc<Mutex<Option<String>>>,
+}
+
+impl Call {
+    pub fn new(tool: impl Into<String>, extensions: http::Extensions) -> Self {
+        Call { tool: tool.into(), extensions, outcome: Arc::default() }
+    }
+}
+
+/// Where a tool's GET is answered. Tools never build anything but a GET under
+/// `/api/v1/projects/{project}`; a backend adds the credential and nothing else.
+pub trait Backend: Send + Sync + 'static {
+    /// GET `/api/v1/projects/{project}{path}?{query}` and return the JSON body (the API's own
+    /// error envelope on failure). `project` is what the model passed, if anything.
+    fn get<'a>(&'a self, call: &'a Call, project: Option<&'a str>, path: &'a str, query: Vec<(&'a str, String)>) -> BoxFuture<'a, Value>;
+    /// Called once per tool call after it finished. `outcome` is `ok`, the API error code, or
+    /// `invalid_input` when the tool refused its arguments without asking the API.
+    fn finished(&self, _call: &Call, _outcome: &str) {}
+}
+
+/// The stdio backend: real HTTP requests with one configured key.
+struct HttpBackend {
     config: McpConfig,
     http: reqwest::Client,
-    #[allow(dead_code)]
+}
+
+impl Backend for HttpBackend {
+    fn get<'a>(&'a self, _call: &'a Call, project: Option<&'a str>, path: &'a str, query: Vec<(&'a str, String)>) -> BoxFuture<'a, Value> {
+        Box::pin(async move {
+            let Some(project) = project.or(self.config.default_project.as_deref()) else {
+                return json!({ "error": { "code": "project_required", "message": "pass `project` (id or slug); no default project is configured" } });
+            };
+            let url = format!("{}/api/v1/projects/{}{}", self.config.base_url.trim_end_matches('/'), enc(project), path);
+            match self.http.get(&url).bearer_auth(&self.config.api_key).query(&query).send().await {
+                Err(e) => json!({ "error": { "code": "unreachable", "message": format!("Argus server not reachable: {e}") } }),
+                Ok(r) => {
+                    let status = r.status();
+                    r.json::<Value>()
+                        .await
+                        .unwrap_or_else(|_| json!({ "error": { "code": "bad_response", "message": format!("unexpected response (HTTP {status})") } }))
+                }
+            }
+        })
+    }
+}
+
+tokio::task_local! {
+    /// The tool call being answered; set by `call_tool` around the tool's future.
+    static CALL: Call;
+}
+
+#[derive(Clone)]
+pub struct ArgusMcp {
+    backend: Arc<dyn Backend>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -242,7 +309,8 @@ pub struct FlowImpact {
     pub stuck: Option<String>,
 }
 
-fn enc(segment: &str) -> String {
+/// Percent-encodes one path segment.
+pub fn enc(segment: &str) -> String {
     // Path segments come from model input: percent-encode everything outside the unreserved set
     // so a value can never add path segments or a query string.
     segment
@@ -252,28 +320,35 @@ fn enc(segment: &str) -> String {
 }
 
 impl ArgusMcp {
+    /// The stdio server: tools answered over HTTP with the configured key.
     pub fn new(config: McpConfig) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).build()?;
-        Ok(ArgusMcp { config, http, tool_router: Self::tool_router() + Self::completeness_router() })
+        Ok(Self::with_backend(Arc::new(HttpBackend { config, http })))
+    }
+
+    pub fn with_backend(backend: Arc<dyn Backend>) -> Self {
+        ArgusMcp { backend, tool_router: Self::all_tools() }
+    }
+
+    fn all_tools() -> ToolRouter<Self> {
+        Self::tool_router() + Self::completeness_router()
+    }
+
+    /// The tools this server exposes, exactly as `tools/list` returns them.
+    pub fn tools() -> Vec<rmcp::model::Tool> {
+        Self::all_tools().list_all()
     }
 
     async fn get(&self, project: Option<&str>, path: &str, query: Vec<(&str, Option<String>)>) -> String {
-        let Some(project) = project.or(self.config.default_project.as_deref()) else {
-            return json!({ "error": { "code": "project_required", "message": "pass `project` (id or slug); no default project is configured" } }).to_string();
-        };
-        let url = format!("{}/api/v1/projects/{}{}", self.config.base_url.trim_end_matches('/'), enc(project), path);
         let query: Vec<(&str, String)> = query.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
-        let res = self.http.get(&url).bearer_auth(&self.config.api_key).query(&query).send().await;
-        match res {
-            Err(e) => json!({ "error": { "code": "unreachable", "message": format!("Argus server not reachable: {e}") } }).to_string(),
-            Ok(r) => {
-                let status = r.status();
-                match r.json::<Value>().await {
-                    Ok(v) => v.to_string(),
-                    Err(_) => json!({ "error": { "code": "bad_response", "message": format!("unexpected response (HTTP {status})") } }).to_string(),
-                }
-            }
-        }
+        let Ok(call) = CALL.try_with(Call::clone) else {
+            // Only reachable if a tool ran outside `call_tool`: refuse rather than guess a caller.
+            return json!({ "error": { "code": "internal", "message": "tool called without a call context" } }).to_string();
+        };
+        let value = self.backend.get(&call, project, path, query).await;
+        let outcome = value.get("error").map_or_else(|| "ok".to_string(), |e| e.get("code").and_then(Value::as_str).unwrap_or("error").to_string());
+        *call.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
+        value.to_string()
     }
 }
 
@@ -529,11 +604,40 @@ Start with search_issues (or get_release_regressions after a deploy), then get_i
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for ArgusMcp {
+    // Written out instead of generated, so that every call carries its context (the caller the
+    // HTTP transport authenticated) to the backend and is reported once it finished.
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        let extensions = context.extensions.get::<http::request::Parts>().map(|p| p.extensions.clone()).unwrap_or_default();
+        let call = Call::new(request.name.to_string(), extensions);
+        let tcc = ToolCallContext::new(self, request, context);
+        let result = CALL.scope(call.clone(), self.tool_router.call(tcc)).await;
+        let outcome = match &result {
+            Err(_) => "protocol_error".to_string(),
+            Ok(_) => call.outcome.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "invalid_input".into()),
+        };
+        self.backend.finished(&call, &outcome);
+        result
+    }
+
     fn get_info(&self) -> rmcp::model::ServerConfig {
         rmcp::model::ServerConfig::new(rmcp::model::ServerCapabilities::builder().enable_tools().build())
             .with_server_info(rmcp::model::Implementation::new("argus", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
     }
+}
+
+/// The Streamable HTTP service for `backend`: stateless (no `Mcp-Session-Id`, so there is no
+/// session to fix or hijack; every request carries, and is authorized by, its own credential)
+/// and answering with plain JSON. Authentication, rate and concurrency limits are the embedding
+/// server's job; `config` carries the transport-level ones (Host / Origin allow-lists, body size).
+pub fn streamable_http_service(backend: Arc<dyn Backend>, config: StreamableHttpServerConfig) -> StreamableHttpService<ArgusMcp, NeverSessionManager> {
+    let tools = ArgusMcp::all_tools();
+    let config = config.with_legacy_session_mode(false).with_json_response(true);
+    StreamableHttpService::new(move || Ok(ArgusMcp { backend: backend.clone(), tool_router: tools.clone() }), Arc::new(NeverSessionManager::default()), config)
 }
 
 /// Serves MCP on stdin/stdout until the client disconnects.
@@ -555,8 +659,7 @@ mod tests {
 
     #[test]
     fn exposes_exactly_the_read_only_tools() {
-        let server = ArgusMcp::new(McpConfig { base_url: "http://127.0.0.1:1".into(), api_key: "k".into(), default_project: None }).unwrap();
-        let tools = server.tool_router.list_all();
+        let tools = ArgusMcp::tools();
         assert!(tools.iter().all(|t| t.annotations.as_ref().is_some_and(|a| a.read_only_hint == Some(true))), "every tool must be read-only");
         let mut names: Vec<String> = tools.into_iter().map(|t| t.name.to_string()).collect();
         names.sort();

@@ -158,14 +158,18 @@ dependencies = [
  "argus-blobstore",
  "argus-domain",
  "argus-fix-runner",
+ "argus-mcp",
  "argus-server",
  "argus-storage-postgres",
  "argus-worker",
+ "base64 0.22.1",
  "chrono",
  "flate2",
  "hex",
  "reqwest",
+ "rmcp",
  "serde_json",
+ "serde_urlencoded",
  "sha2 0.10.9",
  "tempfile",
  "tokio",
@@ -193,6 +197,7 @@ name = "argus-mcp"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "http",
  "reqwest",
  "rmcp",
  "schemars",
@@ -219,9 +224,11 @@ dependencies = [
  "argon2",
  "argus-blobstore",
  "argus-domain",
+ "argus-mcp",
  "argus-storage-postgres",
  "argus-symbolication",
  "axum",
+ "base64 0.22.1",
  "bytes",
  "chrono",
  "flate2",
@@ -230,8 +237,10 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "sha2 0.10.9",
  "tokio",
+ "tower",
  "tower-http 0.7.1",
  "tracing",
  "uuid",
@@ -2392,20 +2401,31 @@ version = "3.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d24a7e92f4bcaa36b97fa93c4fa7ca8f3e669eced949345b3462dba333c7f909"
 dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
  "chrono",
  "futures",
+ "http",
+ "http-body",
+ "http-body-util",
  "indexmap",
  "libc",
  "pastey",
  "pin-project-lite",
+ "rand",
+ "reqwest",
  "rmcp-macros",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "sse-stream",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-stream",
  "tokio-util",
+ "tower-service",
  "tracing",
  "uuid",
 ]
@@ -3066,6 +3086,19 @@ checksum = "85cd3e3828fb4dd5ba0e7091777edb6c3db3cd2d6fc10547b29b40f6949a29be"
 dependencies = [
  "memchr",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sse-stream"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c25ac7aff0abd1dbc474536e40416e1102c7dd9bfba0b9861c6d357f835dcfb4"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body",
+ "http-body-util",
+ "pin-project-lite",
 ]
 
 [[package]]
