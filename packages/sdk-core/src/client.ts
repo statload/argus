@@ -122,6 +122,13 @@ export interface EventInput {
   occurredAtMs?: number;
   /** Do not attach any subject (used when the identity changed while the work was in flight). */
   omitSubject?: boolean;
+  /**
+   * Overrides sampling for this one event. `always`: sent whatever the sample rate says (a failed
+   * or slow dependency call). `ring`: never sent by itself — it waits in the breadcrumb ring and
+   * travels only with an error that follows (a successful dependency call: high volume, useful
+   * only as context). Aging out of the ring is not counted as a drop.
+   */
+  delivery?: 'always' | 'ring';
 }
 
 export interface TrackOptions {
@@ -549,7 +556,9 @@ export class ArgusClient {
       if (this.sessionsEnabled && input.kind !== 'health') this.touchSession(now);
       const ev = this.build(input, now);
       if (!ev) return undefined;
-      this.route(ev);
+      if (input.delivery === 'ring') this.hold(ev, false);
+      else if (input.delivery === 'always') this.engine?.enqueue(ev);
+      else this.route(ev);
       return ev.event_id;
     }, undefined);
   }
