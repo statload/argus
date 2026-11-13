@@ -642,7 +642,8 @@ async fn an_event_that_gives_orders_gets_no_tools_and_no_claims() {
             "get_causal_graph",
             "get_suspect_commits",
             "get_dependency_context",
-            "get_issue_flags"
+            "get_issue_flags",
+            "get_flow_impact"
         ]
     );
     let Turn::ToolResults { results, .. } = &calls[1].turns[2] else { panic!("tool results expected") };
