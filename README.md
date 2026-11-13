@@ -28,6 +28,7 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **How do two releases I pick compare?** Raw issue counts and session denominators, no verdict | `GET /releases/compare?base=&target=` | `compare_releases` | `product::regression_requires_a_release_that_is_not_older_than_the_fix` |
 | **What is the evidence for this issue?** Symbolicated stacks, the user's timeline, the backend trace, artifacts, impact, release verdicts and a list of uncertainties, in a byte budget | `GET /issues/{issue}/bundle` | `get_investigation_bundle` | `product::failed_operation_is_correlated_across_client_server_and_bundle` |
 | **What might be the root cause?** Optional, off by default: ranked hypotheses from a model, each with the evidence refs that support and contradict it, what is missing and what to check next — or an explicit `no_hypothesis`. Under a hard monthly budget (see [Triage agent](#triage-agent-optional)) | `GET /issues/{issue}/triage`; summary in the issue detail and the bundle | `get_issue_triage` | `triage::a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve`, `an_exhausted_budget_stops_the_call_and_says_why`, `an_event_that_gives_orders_gets_no_tools_and_no_claims` |
+| **What does a coding agent need to fix it, and did the fix hold?** One versioned handoff document: evidence with per-frame resolution, code locations, test expectations, what is unknown, how the fix is judged. Fix attempts reported back link PR → release → verification. Argus itself changes no code (see [Handoff and fix runner](#handoff-and-fix-runner)) | `GET /issues/{issue}/handoff[?format=markdown]`, `POST/GET /issues/{issue}/fix-attempts`, `PATCH …/fix-attempts/{id}` | `get_issue_handoff` | `handoff::missing_source_maps_make_a_weak_handoff_and_the_artifacts_a_strong_one`, `a_fix_attempt_links_the_pull_request_to_the_release_and_its_verification`, `runner::the_runner_takes_a_real_handoff_to_a_verified_fix` |
 | **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level` |
 
 What the numbers mean, stated in every response instead of here only:
@@ -55,6 +56,7 @@ Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-ver
 | `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention; alert delivery; triage runs |
 | `crates/mcp` | Read-only MCP server (stdio) backed by the query API |
 | `crates/cli` | The `argus` binary |
+| `crates/fix-runner` | `argus-fix-runner`: a separate program the *user* runs in their own checkout (agent in a sandboxed worktree → limits → tests → draft PR). Depends on no other Argus crate |
 | `crates/e2e` | End-to-end acceptance tests (real Postgres, HTTP server, worker) |
 | `packages/sdk-core` | Platform-neutral TS client: delivery engine, scrubber, stack parsers |
 | `packages/sdk-browser` | Browser collectors, IndexedDB spool, React boundary, Next client helpers |
@@ -115,11 +117,33 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Twelve read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Thirteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
-`get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run). Every response is an envelope
+`get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
+`get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
+
+## Handoff and fix runner
+
+Argus never holds repository credentials and never changes code. It does two things for whoever does:
+
+* **Handoff** — `argus handoff <issue> [--format markdown]`, `GET …/issues/{issue}/handoff`, MCP `get_issue_handoff`:
+  one self-contained document (`argus.handoff` v1) with the evidence, the code locations, what a regression test
+  should assert, what Argus does *not* know, and how the fix will be judged. `strength: weak` when the frames are
+  unresolved (missing source maps) — the document then offers no source location. Captured text is listed as
+  untrusted. Contract: [docs/protocol/handoff-v1.md](docs/protocol/handoff-v1.md) (+ JSON Schema).
+* **Fix attempts** — a pull request or commit reported back with a `fix` key (`argus key --kind fix`: read + fix
+  attempts, nothing else). Naming the release that carries it starts fix verification:
+  `PR #12 merged in release web@1.0.1 → awaiting traffic (12 of 30 sessions)` → `verified` / `recurred`.
+
+**`argus-fix-runner`** is a separate program you run where the code is — your checkout, your `gh`, your agent
+subscription. It takes a handoff, lets a configured agent command work in a throw-away git worktree inside an OS
+sandbox, enforces path and size limits, runs your tests, and only then commits on a new branch and (optionally) opens
+a **draft** pull request. It never merges, never force-pushes, never pushes to the default branch, refuses a dirty
+tree. A Claude Code adapter is shipped; any command that follows the small interface works.
+Guide: [docs/fix-runner.md](docs/fix-runner.md) · threat model and what is and is not verified:
+[ADR 0010](docs/adr/0010-handoff-and-fix-runner.md).
 
 ## Triage agent (optional)
 

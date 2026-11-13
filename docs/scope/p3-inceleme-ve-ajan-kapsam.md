@@ -101,12 +101,56 @@ Tasarım, tehdit modeli, bütçe kuralları ve sağlayıcıya ne gönderildiği:
 F6 ve F12 ile ilişki: saklanan belgenin biçimi F6'nın istediği biçimdir (adaylar, destekleyen kanıt, çelişkiler, eksik veri);
 F6 kanıtı genişletir (commit, nedensellik grafiği), sözleşmeyi değil. F12 geçerli: ajanın yazma yetkisi ve yama önerisi yok.
 
+## Tamamlanan: F12 — ajan devir sözleşmesi, F3 bağlantısı ve E2 — düzeltme çalıştırıcısı
+
+Tasarım, tehdit modeli, doğrulanan ve doğrulanmayanlar: `docs/adr/0010-handoff-and-fix-runner.md`. Sözleşme:
+`docs/protocol/handoff-v1.md` + `handoff-v1.schema.json`. Kullanım: `docs/fix-runner.md`. Kanıt: `crates/e2e/tests/handoff.rs`
+(3 test; gerçek Postgres + worker, gerçek source map), `crates/fix-runner/tests/runner.rs` (12 test; gerçek git deposu, sahte ajan).
+
+**E2 ile F12'nin uzlaşması:** Argus sunucusu depo yazma yetkisi tutmaz ve kod değiştirmez. Sunucu belgeyi verir ve
+geri bildirileni kaydeder; kodu, kullanıcının kendi makinesinde/CI'ında kendi kimlik bilgileriyle çalışan ayrı bir program değiştirir.
+
+- **Devir belgesi (F12).** `GET …/issues/{issue}/handoff` (`?format=markdown`), MCP `get_issue_handoff`, `argus handoff <issue>`.
+  Sürümlü tek belge (`argus.handoff` v1): issue kimliği ve durumu; kanıt (frame başına `resolved / as_reported / unresolved`,
+  kısa zaman çizgisi, release aralığı ve kararları, `exact / lower_bound` etiketli etki sayıları); varsa triage hipotezleri
+  ("hypothesis, needs verification" etiketiyle); bakılacak kod konumları ve şüpheli kapsam; regresyon testi beklentisi
+  (beklenen / gerçekleşen, olaydan bilinen girdiler, bilinmeyenler); kısıtlar (Argus'un bilemeyeceği şeyler açıkça yazılır);
+  doğrulama sözleşmesi (ADR 0007: hangi release'ler, ne kadar trafik, durumlar) ve düzeltmenin nasıl geri bildirileceği.
+  Source map yoksa belge `weak` olur, kaynak konumu önermez ve bunu ilk uyarıda söyler. Yakalanan metin `untrusted.fields`
+  ile işaretlidir; Markdown'da kapatılamayan çit içinde durur.
+- **Düzeltme denemeleri (F3 bağlantısı).** `POST/GET …/issues/{issue}/fix-attempts`, `PATCH …/fix-attempts/{id}`
+  (`opened → merged | abandoned`; release adı verilince issue o release'te çözüldü sayılır ve D5 doğrulaması bu denemeye bağlanır).
+  Issue'da ve doğrulama cevabında görünür: "PR #12 merged in release R → awaiting traffic → verified / recurred".
+  Yeni anahtar türü `fix`: okuma + deneme bildirme, başka hiçbir şey. Tenant yalıtımlı (RLS), denetim kaydı var, tekrar gönderim güvenli.
+- **Çalıştırıcı (E2).** `argus-fix-runner`, ayrı ikili (başka hiçbir Argus crate'ine bağlı değil). Devir belgesini alır; ayrı bir git
+  worktree + yeni dal açar; yapılandırılmış ajan komutunu işletim sistemi kum havuzunda (macOS `sandbox-exec`, Linux `bwrap`),
+  süre sınırı ve izinli ortam değişkenleriyle çalıştırır; yol izin listesi + kaldırılamayan yasak liste (CI tanımları, git iç
+  dosyaları), dosya/satır sınırı uygular; projenin testlerini koşturur; yalnız geçerse commit atar, isteğe bağlı olarak dalı iter ve
+  kullanıcının kendi `gh`'ı ile **taslak** PR açar; denemeyi Argus'a kaydeder. Asla merge etmez, force-push yapmaz, varsayılan dala
+  itmez, kirli çalışma ağacında çalışmaz. Commit'e ulaşmayan çalıştırma geride worktree, dal ya da geçici dizin bırakmaz.
+  `argus-fix.toml`, `--dry-run`, ayrı çıkış kodları (0–7), isteğe bağlı yoklama (`poll`, varsayılan kapalı).
+  Gerçek ajan bağdaştırıcısı: Claude Code (`claude -p --restricted`).
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- **Claude Code bağdaştırıcısı yalnız oyuncak bir depoda, ucuz modelle iki kez gerçek çalıştırıldı** (biri kum havuzu içinde): dosyayı
+  düzeltti, test ekledi, belgeye gömülü talimatı yok saydı. Gerçek bir projede, gerçek Argus sunucusuyla uçtan uca çalıştırılmadı;
+  düzeltme kalitesi ölçülmedi.
+- **Linux `bwrap` yolu hiç çalıştırılmadı** (geliştirme makinesi macOS). Her çalıştırmanın başındaki öz-sınama yanlış bayrakta
+  çalıştırıcıyı durdurur; yine de Linux'ta test koşulana kadar doğrulanmamış sayılır. Windows desteklenmez.
+- **Gerçek `gh` ve gerçek uzak depo hiç kullanılmadı:** taslak PR adımı, argümanları kaydeden bir vekil komutla; itme yerel çıplak depoya test edildi.
+- Kum havuzu yazmayı ve ağı sınırlar, okumayı değil; ajan ağa çıkabiliyorsa (barındırılan model) veri sızdırma kanalı ajanın kendi
+  araç izinlerine kalır. Testleri geçen ince bir arka kapıyı çalıştırıcı yakalayamaz: her fark insan tarafından incelenmelidir.
+- Argus depoyu görmez: "merge edildi", "şu release'te" bildirenin beyanıdır (denetim kaydında kimin bildirdiği yazar).
+- Belgede commit / blame / diff kanıtı yok (F2 yapılmadı); şüpheli kapsam yalnız stack frame'lerden gelir.
+- Başarısız çalıştırma Argus'a kaydedilmez; yoklama durumu yerel dosyadadır (geçici CI'da önbelleğe alınmalı).
+- Panel ekranı yok.
+
 ## P4'ten öne alınanlar
 
 | # | İş | Not |
 |---|---|---|
 | E1 | Mobil için Rust çekirdek | Kuyruk, temizleme ve teslimat mantığının tek uygulaması; iOS ve Android'e bağlanır |
-| E2 | Otomatik düzeltme çalıştırıcısı | Ajanın önerdiği yamayı yalıtılmış ortamda uygular, testleri koşturur, PR açar; kendi başına merge etmez |
+| E2 ✅ | Otomatik düzeltme çalıştırıcısı | Ajanın önerdiği yamayı yalıtılmış ortamda uygular, testleri koşturur, PR açar; kendi başına merge etmez. **Yapıldı** (kullanıcının çalıştırdığı ayrı program; sınırlar yukarıda, ADR 0010) |
 
 Kapsam dışı (bugün değil): ClickHouse, hosted çok kiracılı sürüm, mobil mağaza yayını.
 
@@ -119,7 +163,7 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 |---|---|---|---|---|
 | F1 | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir |
 | F2 | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı |
-| F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". D5 üzerine PR/commit bağlantısı eklenir |
+| F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı), düzeltme denemeleri (yapıldı: PR/commit → release → doğrulama bağlantısı, ADR 0010) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". Kalan: merge ve release'in depodan/CI'dan otomatik bildirimi (bugün elle ya da CI adımıyla `argus fix-attempt update`) |
 | F4 | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı |
 | F5 | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue |
 | F6 | P1 | Kanıta dayalı kök neden sıralaması | Kaynak gösteren inceleme paketi | Tek ve kesin görünen neden yerine: adaylar, destekleyen kanıt, çelişkiler, eksik veri |
@@ -128,4 +172,4 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 | F9 | P1 | Yeniden üretme tarifi | Oturum zaman çizgisi + domain olayları | Cihaz, release, flag, durum ve eylem sırasından test tarifi. Deterministik replay garantisi verilmez |
 | F10 | P2 | Feature flag / deney korelasyonu | Domain bağlamı (flag yakalama yok) | Kullanıcının flag ve varyantı yakalanır; yalnız belirli varyantta çıkan hatalar ayrılır |
 | F11 | P2 | Sorgu ve bağımlılık hata bağlamı | Backend işlemleri / span'ler | Postgres sorgu parmak izi, Redis zaman aşımı, kuyruk tekrar denemesi, dış servis hatası aynı incelemede; ham SQL parametresi ve hassas veri toplanmaz |
-| F12 | P2 | Ajan devir ve doğrulama sözleşmesi | Salt-okunur MCP | Issue, kanıt, ilgili kod, etki alanı ve test beklentisi tek tip sözleşmeyle. Kod değiştirme yetkisi Argus'ta değil, kodlama ajanında |
+| F12 ✅ | P2 | Ajan devir ve doğrulama sözleşmesi | Salt-okunur MCP | Issue, kanıt, ilgili kod, etki alanı ve test beklentisi tek tip sözleşmeyle. Kod değiştirme yetkisi Argus'ta değil, kodlama ajanında |

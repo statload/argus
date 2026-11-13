@@ -30,7 +30,10 @@ sürüm kapsam dışı; panel görünümleri en sona.
   - Bilinen sınır: **gerçek Anthropic API'sine karşı hiç çalıştırılmadı (anahtar yoktu)**; istemci yalnız yerel HTTP sunucusuna karşı testli. Anahtar gelince: `cargo test -p argus-server -- --ignored real_api`, ardından gerçek bir issue üzerinde bir çalıştırma ve maliyet kaydının sağlayıcı faturasıyla karşılaştırılması
   - Bilinen sınır: hipotez kalitesi ölçülmedi (değerlendirme seti yok); panel ekranı yok (D bölümü)
 - [ ] B2. E1 mobil için Rust çekirdek
-- [ ] B3. E2 otomatik düzeltme çalıştırıcısı
+- [x] B3. E2 otomatik düzeltme çalıştırıcısı + F12 devir sözleşmesi + F3'ün PR → release → doğrulama bağlantısı: `argus-fix-runner` (ayrı ikili), `GET …/handoff`, MCP `get_issue_handoff`, `argus handoff`, düzeltme denemeleri API'si, `fix` anahtar türü; ADR 0010, `docs/protocol/handoff-v1.md`, `docs/fix-runner.md`. Testler: `crates/e2e/tests/handoff.rs`, `crates/fix-runner/tests/runner.rs`
+  - Bilinen sınır: **gerçek bir projede uçtan uca çalıştırılmadı.** Claude Code bağdaştırıcısı yalnız oyuncak depoda iki kez gerçek çalıştı; `gh` ve gerçek uzak depo hiç kullanılmadı (vekil komut + yerel çıplak depo)
+  - Bilinen sınır: **Linux `bwrap` kum havuzu hiç çalıştırılmadı** (yalnız macOS `sandbox-exec` testli); Linux CI'da `cargo test -p argus-fix-runner` koşulmalı
+  - Bilinen sınır: merge ve release bildirimi elle / CI adımıyla (`argus fix-attempt update`); Argus depoyu görmediği için beyanı doğrulamaz. Panel ekranı yok (D bölümü)
 - [x] B4. Mobil performans ölçümü — web'deki Web Vitals'ın karşılığı. `@getargus/react-native` iki `navigation` olayı yollar:
 
 ## C. Özellik listesi (A ve B bittikten sonra) — `p3-inceleme-ve-ajan-kapsam.md` F1–F12
@@ -39,4 +42,4 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 
 ## D. En son
 
-- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe
+- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe; issue sayfasında devir belgesi (güç, kod konumları, test beklentisi) ve düzeltme denemeleri (PR → release → doğrulama satırı), `fix` anahtarı oluşturma
