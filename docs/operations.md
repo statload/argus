@@ -1,0 +1,203 @@
+# Operating an Argus server: install, upgrade, backup, restore, recover
+
+One host runs the "Lite" profile: Caddy (TLS) → `server` + `worker` (one image) → Postgres 18. Everything here goes
+through one tool, `install.sh`, which ships in every release bundle and installs itself as `/opt/argus/install.sh`.
+Decisions and their reasons: `docs/adr/0017-server-releases-upgrades-recovery.md`. What has been proven and where:
+`docs/STATUS.md` ("Server installation").
+
+## What a release is
+
+A release bundle `argus-<version>-linux-<arch>.tar.gz` (built by the `image` workflow, attached to the GitHub
+release of tag `v<version>`) contains `install.sh`, `compose.yaml`, `Caddyfile`, `backup.sh`, `restore-drill.sh`,
+`release.env`, `SHA256SUMS` and the image itself (`images/argus-<arch>.tar.gz`). `argus-<version>.tar.gz` is the same
+without the image; it pulls the image from the registry by digest.
+
+One version, pinned everywhere:
+
+| What | Pinned by |
+|---|---|
+| installer, `compose.yaml`, scripts | the bundle; `compose.yaml` line 1 `# argus-release: <version>` must equal `release.env` (`install.sh` refuses a mix) and `SHA256SUMS` must match |
+| Argus image | `release.env`: registry digest (`ARGUS_IMAGE_DIGEST`), the layer digest per architecture (`ARGUS_IMAGE_LAYERS_<ARCH>`) and the git revision label; checked after every load or pull. Compose never pulls it (`pull_policy: never`) |
+| Postgres, Caddy, aws CLI | exact tags in `compose.yaml` / `backup.sh` (`postgres:18.7-bookworm`, `caddy:2.11.8`, `amazon/aws-cli:2.39.7`) |
+
+There is no `latest` tag and nothing is downloaded from a branch. Builds that are not releases are tagged
+`sha-<commit>` and bundled as version `0.0.0-dev.<commit>`.
+
+While the repository and its registry are private, the bundle with the image inside is the way in: download it from
+the release (or the `argus-bundles` artifact of an `image` run) with an account that can read the repository, copy it
+to the server, unpack it. Once public, the same bundle can be fetched with `curl`.
+
+## Install
+
+Requirements: Linux amd64 or arm64; 2 GiB of memory (4 GiB recommended, add swap on 2 GiB); 20 GiB of free disk is
+recommended (5 GiB is the hard minimum); a DNS name for the host; ports 80 and 443 reachable from the internet (the
+public CA validates through them) unless you use `ARGUS_TLS=internal`; Docker Engine ≥ 24 with the compose plugin
+≥ 2.20 — or, on Debian / Ubuntu, `--install-docker` installs both (and curl) from the distribution packages.
+
+```bash
+tar -xzf argus-0.2.0-linux-arm64.tar.gz && cd argus-0.2.0
+sudo ARGUS_DOMAIN=argus.example.com ./install.sh check          # optional: checks only, changes nothing
+sudo ARGUS_DOMAIN=argus.example.com ARGUS_ADMIN_EMAIL=you@example.com ./install.sh --install-docker
+```
+
+The pre-install check (`check`, and the first step of every install / upgrade) reports `ok`, `WARN` or `FAIL` for:
+Linux and the architecture; root; curl; Docker Engine and Compose versions and a reachable daemon; the domain
+resolving; ports 80 and 443 free; **whether the domain actually reaches this machine on 80 and 443** (a throwaway
+container answers a random token on both ports and the installer asks for it by name — this catches a wrong DNS record
+or a closed security group before Caddy fails to get a certificate; `ARGUS_PREFLIGHT_SKIP=reach` skips it where the
+network cannot loop back); memory and swap; free disk for Docker's data root, `/opt` and the backup directory; the
+owner and mode of `/opt/argus` and `.env`; clock synchronization. Any `FAIL` stops before anything is changed.
+
+Then it loads and verifies the image, writes `/opt/argus/.env` (generated database and dashboard passwords, mode
+600), starts the stack, creates the project (`ARGUS_PROJECT`, default `app`) and a separate `argus-selftest` project,
+and **verifies the installation end to end through its public URL** (`argus selftest`):
+
+1. `https://<domain>/health` with the certificate checked against the system trust store (curl and the image's own
+   client);
+2. dashboard login with the admin user and a session that `/api/v1/auth/me` accepts;
+3. a source map + bundle uploaded as an artifact set;
+4. a JS error sent through ingest, **processed by the worker** and resolved through that artifact to
+   `src/offer.ts:16` — so ingest, queue, worker, blob store and symbolication all work;
+5. the event's subject deleted, the event gone, and a new event of that subject refused (`subject_deleted`).
+
+It all happens in `argus-selftest`, never in your project. Output ends with `selftest ok`, or names the failed step.
+
+| File in `/opt/argus` | |
+|---|---|
+| `.env` | secrets (database passwords, `ARGUS_ADMIN_PASSWORD`), domain, `ARGUS_IMAGE`, `ARGUS_VERSION` |
+| `bootstrap.json` | DSN and the project's ingest / upload / read / admin keys (shown nowhere else) |
+| `selftest.json` | keys of the `argus-selftest` project |
+| `compose.yaml`, `Caddyfile`, `release.env`, `install.sh`, `backup.sh`, `restore-drill.sh` | the installed release |
+| `state/` | the previous release's files and the record of the last upgrade (for `rollback`) |
+
+**Running the installer again changes nothing** when that version is installed and healthy: same containers (not
+recreated), same secrets and keys, no second bootstrap; it re-checks and re-verifies (`nothing changed: same
+containers, secrets and keys`). A missing piece (a stopped container, a missing selftest project) is repaired.
+
+`ARGUS_TLS=internal` installs with Caddy's internal CA instead of a public certificate, for hosts the public CA cannot
+reach (private networks, CI). Applications must then trust `/opt/argus/caddy-root.crt`.
+
+## Upgrade
+
+```bash
+tar -xzf argus-0.3.0-linux-arm64.tar.gz && cd argus-0.3.0
+sudo ./install.sh upgrade          # running ./install.sh from a newer bundle does the same
+```
+
+1. Pre-install checks, image load and verification (nothing changed yet).
+2. **Compatibility report**: installed version and image, target version, image and revision, direction, and the
+   migration pre-check: the NEW binary's `argus migrate --plan` against the live database, which changes nothing and
+   lists pending migrations, migrations the database has that the binary does not know (a downgrade), and migrations
+   whose file changed after being applied. Then the plain statement of what going back will mean (below). A downgrade
+   or a changed migration stops here.
+3. **Backup with the service stopped**: server and worker stop (SDKs keep their events and retry), `backup.sh` writes
+   `/var/backups/argus/<time>-pre-<version>/`. The backup is exactly the state the old version left.
+4. The previous release's files go to `state/previous/`, the new ones are installed, migrations run, the stack starts.
+5. Verification (the selftest above).
+
+If step 4 or 5 fails, the installer stops and prints the way back: `sudo /opt/argus/install.sh rollback`.
+
+### Can I go back to the old binary after a migration?
+
+**No — not on the migrated database.** Migrations are forward-only and are not written to be undone. Each runs in its
+own transaction, so a failed migration leaves the database at the last one that succeeded, never half-applied. From
+this release on, a binary checks the applied migrations as a set: it refuses to serve a database with a migration it
+does not know ("applied by a newer binary") and its `migrate` refuses to touch it. (Binaries before this release
+compared only the highest number and could start on a newer schema; that is how they behave if you go back to one,
+which is why the way back is the backup, not the binary.)
+
+What the upgrade report tells you:
+
+| Migration pre-check | Going back |
+|---|---|
+| `"action":"none"` — no schema change | the old version runs on the current database; `rollback` only switches the files and image back |
+| `"action":"migrate"` — pending migrations | the old version needs the database as it was: `rollback` restores the backup of step 3 |
+
+### Rollback
+
+```bash
+sudo /opt/argus/install.sh rollback
+```
+
+Checks the pre-upgrade backup's checksums, stops server and worker, and if the upgrade changed the schema: exports the
+**deletion requests made since the backup**, restores the database from the backup (blobs are content-addressed and
+stay), switches files and image back to the previous release, starts it, **re-applies those deletion requests** (same
+ids, tombstone first, then the deletion job — a rollback cannot bring a deleted person back), and verifies.
+
+What is lost: events and other writes made between the upgrade and the rollback (the backup is from before the
+upgrade). With the service stopped during the upgrade window, that is only what the new version received while it ran.
+
+## Backup
+
+```bash
+sudo /opt/argus/install.sh enable-backups                                   # local, nightly 02:30 UTC
+sudo /opt/argus/install.sh enable-backups --s3 s3://my-bucket/argus         # and copied off the machine
+sudo /opt/argus/install.sh enable-backups --webhook https://hooks.example/… --disk-alarm-pct 80
+```
+
+`enable-backups` installs two systemd timers and runs both once:
+
+- `argus-backup.timer` — nightly `backup.sh`: `argus.pgdump` (custom format), `blobs.tar` (artifact blobs),
+  `config.tar` (`.env` and `bootstrap.json`: **it holds the dashboard password and the project keys**; leave it out
+  with `BACKUP_INCLUDE_CONFIG=0`, then keep those yourself), `MANIFEST` (version, image, snapshot time and the row
+  counts of the dumped snapshot), `SHA256SUMS`; all mode 600. The dump and the counts come from **one exported
+  snapshot**, so `MANIFEST` describes exactly what is in the dump. With `--s3` each backup is copied to the bucket
+  (the host's aws CLI, else the pinned `amazon/aws-cli` image, with the host's credentials — on EC2 the instance
+  role) and local copies are kept 2 days; otherwise 14 (`KEEP_DAYS`). Settings: `/opt/argus/backup.env`.
+  The first backup is followed by `restore-drill.sh`.
+- `argus-disk-check.timer` — every 10 minutes: when the filesystem of Docker's data root, `/opt/argus` or the backup
+  directory is at or above the threshold (85 %), a warning in the journal (`journalctl -t argus`), a POST to the
+  webhook if set, and a failed unit (`systemctl --failed`).
+
+`sudo /opt/argus/install.sh backup` takes one backup now. `/opt/argus/restore-drill.sh <backup dir>` restores a backup
+into a scratch database beside the live one and checks checksums, the row counts against `MANIFEST` and that every
+uploaded artifact has its blob; production data is not touched.
+
+## Restore (into another machine)
+
+```bash
+# on the new machine: install the same version as the backup, or a newer one
+sudo ARGUS_DOMAIN=argus.example.com ./install.sh --install-docker
+sudo /opt/argus/install.sh restore /path/to/20261113T023000Z [deletions.csv]
+```
+
+Checks the backup's checksums, stops server and worker, replaces the database with the dump and adds the blobs,
+migrates if the backup is from an older version (refuses one from a newer version), takes the dashboard login and the
+project keys from `config.tar` (this machine keeps its own database passwords and domain), starts, and checks
+consistency: the row counts (artifacts, completed deletions, events, issues, projects, tombstones, users) must equal
+the backup's `MANIFEST`, and every uploaded artifact must have its blob. Then the selftest runs; `install.sh verify
+--check-event <id> --check-set <set> --check-deleted-subject <subject>` checks particular data.
+
+Deleted people: deletion requests and tombstones are in the dump and come back with it; a restored installation keeps
+refusing their events. Deletions made **after** the backup are not in it. If the old database is still readable, export
+them there with the query in `export_deletions_since` (`install.sh`) and pass the CSV to `restore`; otherwise repeat
+those deletion requests through the API after the restore.
+
+DSNs contain the host name: point the old name at the new machine, or update the applications.
+
+## Status
+
+`sudo /opt/argus/install.sh status` — version and image, schema status, containers, backups, timers, disk.
+`sudo /opt/argus/install.sh verify` — the end-to-end check, any time.
+
+## Testing all of this
+
+`deploy/test/install-scenario.sh` is the whole sequence on one machine; it runs as two phases (machine A: check,
+fresh install, second run, data, backups and alarm; machine C: install of the previous version, an upgrade that
+fails in a migration, rollback, upgrade, rollback of a good upgrade with deletion replay, upgrade again, restore of
+A's backup). Drivers:
+
+- `gh workflow run image --ref <branch> -f install_test_prev_run=<image run id>` — builds the image, the bundles, and
+  runs both phases on fresh GitHub-hosted VMs, amd64 and arm64 (`.github/workflows/install-test.yml`); evidence is
+  kept as `evidence-*` artifacts. The VMs have Docker preinstalled and no public address (internal TLS).
+- `deploy/test/aws-install-test.sh run <prev bundles> <next bundles>` — empty EC2 machines (Ubuntu 24.04 arm64,
+  Debian 13 amd64), SSM only, every resource tagged and listed in a ledger, `teardown` and `leftovers` to clean up and
+  prove it. Opens no ports unless `PUBLIC_TLS=1`.
+- `deploy/test/install_test.sh` — the pure parts (version comparison, env file edits, thresholds, the reversibility
+  statement, bundle assembly and pinning), in CI on every change.
+
+## Staging (deploy/aws)
+
+The staging host is not installed by `install.sh`: `deploy/aws/provision.sh` + `deploy.sh` push the CI image to the
+account's ECR and deploy it with the same `compose.yaml` (`deploy.sh` pulls the image by digest itself, since compose
+does not). `deploy/aws/backup.sh` sets up its nightly S3 backups.

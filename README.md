@@ -96,7 +96,7 @@ edge rules and what the causal graph refuses to conclude: [`docs/adr/0011-causal
 | `packages/build-tools` | Artifact set id injection and upload helpers for Metro / Next / Expo |
 | `apps/dashboard` | React/Vite static dashboard |
 | `examples` | Generic node / web / Expo apps (nothing customer-specific) |
-| `deploy` | Dockerfile, Compose "Lite" profile, Caddy, backup + restore drill |
+| `deploy` | Dockerfile, Compose "Lite" profile, Caddy, installer / upgrade / rollback / restore, backup + restore drill, release bundle |
 | `fixtures` | Golden symbolication inputs with independent references |
 | `docs` | RFC, protocol specs, ADRs, status |
 
@@ -387,14 +387,18 @@ server process (exact with one server; up to N × with N). Details: wire-v1 §12
 
 ## Deploy (single server)
 
+From a release bundle (installer, compose file and image of one pinned version):
+
 ```bash
-cd deploy && cp .env.example .env && $EDITOR .env
-docker compose up -d
-docker compose run --rm bootstrap
+tar -xzf argus-<version>-linux-<arch>.tar.gz && cd argus-<version>
+sudo ARGUS_DOMAIN=argus.example.com ARGUS_ADMIN_EMAIL=you@example.com ./install.sh --install-docker
+sudo /opt/argus/install.sh enable-backups --s3 s3://my-bucket/argus     # nightly backup + disk alarm
+sudo /opt/argus/install.sh upgrade | rollback | restore <dir> | verify | status
 ```
 
-Caddy (TLS) → `server` + `worker` (same image) → Postgres. One host means no high availability: schedule
-`deploy/backup.sh` and run `deploy/restore-drill.sh` regularly. See the limits in `docs/STATUS.md`.
+Caddy (TLS) → `server` + `worker` (same image) → Postgres. One host means no high availability: enable the backups.
+Install, upgrade, the honest answer on going back after a migration, backup, restore and recovery:
+`docs/operations.md`. From a checkout, `deploy/compose.build.yaml` builds the image locally.
 
 ## Tests
 
