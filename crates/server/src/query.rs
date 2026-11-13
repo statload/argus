@@ -1416,6 +1416,128 @@ struct BundleParams {
 const BUNDLE_DEFAULT_BYTES: usize = 48 * 1024;
 const BUNDLE_MAX_BYTES: usize = 256 * 1024;
 const BUNDLE_TIMELINE_BEFORE: usize = 40;
+/// The bundle's floor (`bundle_floor`) cuts every string to this many JSON-encoded bytes, enough
+/// for ordinary titles and messages; the last resort to fewer, still more than an id. The last
+/// resort fits the 4 KiB minimum budget whatever the stored data holds (the unit test feeds it
+/// oversized, multi-byte and escaped everything).
+const BUNDLE_FLOOR_STRING_BYTES: usize = 120;
+const BUNDLE_LAST_RESORT_STRING_BYTES: usize = 40;
+
+/// Keep only `keys` of an object; anything else (null included) stays as it is.
+fn pick(v: &Value, keys: &[&str]) -> Value {
+    match v.as_object() {
+        Some(o) => Value::Object(keys.iter().filter_map(|k| o.get(*k).map(|x| (k.to_string(), x.clone()))).collect()),
+        None => v.clone(),
+    }
+}
+
+/// Cut every string to at most `max_bytes` as serialized: what the budget measures is the JSON, and
+/// a quote or a control character costs more there than in the string.
+fn clip_strings(v: &mut Value, max_bytes: usize) {
+    match v {
+        Value::String(s) => {
+            let mut used = 0;
+            let cut = s.char_indices().find(|&(_, c)| {
+                used += match c {
+                    '"' | '\\' => 2,
+                    c if c < ' ' => 6,
+                    c => c.len_utf8(),
+                };
+                used > max_bytes
+            });
+            if let Some((at, _)) = cut {
+                s.truncate(at);
+                s.push('…');
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| clip_strings(x, max_bytes)),
+        Value::Object(o) => o.values_mut().for_each(|x| clip_strings(x, max_bytes)),
+        _ => {}
+    }
+}
+
+/// Step 12: everything besides the totals and the sample, cut to what identifies it.
+fn slim_bundle_rest(data: &mut Value) {
+    if let Some(rows) = data["timeline_before_error"].as_array_mut() {
+        rows.drain(..rows.len().saturating_sub(3));
+        for o in rows.iter_mut().filter_map(Value::as_object_mut) {
+            for key in ["attributes", "span", "flags", "recorder"] {
+                o.remove(key);
+            }
+        }
+    }
+    for (section, keys) in [
+        ("session", &["session_id", "crashed", "event_count", "error_count", "sdk_dropped"][..]),
+        ("trace", &["trace_id", "spans"]),
+        ("artifact", &["artifact_set_id", "status", "release", "git_sha"]),
+        ("triage", &["run_id", "outcome", "status", "detail", "note"]),
+        ("suspect_commits", &["status", "note"]),
+        ("fix_verification", &["state"]),
+    ] {
+        data[section] = pick(&data[section], keys);
+    }
+}
+
+/// Steps 13 and 14, the floor: totals, statuses and identifiers only, every string clipped. Its
+/// size no longer depends on how much any section holds, only on `max_bytes`. The same
+/// keys as the full bundle, so a reader never has to tell a trimmed bundle by its shape.
+fn bundle_floor(data: &Value, max_bytes: usize) -> Value {
+    let status = |section: &str| pick(&data[section], &["status"]);
+    let impact = &data["impact"];
+    let mut operations = pick(&impact["operations"], &["distinct", "occurrences_in_operations", "unnamed", "critical"]);
+    if let Some(critical) = operations["critical"].as_array_mut() {
+        critical.truncate(3);
+    }
+    let samples: Vec<Value> = data["samples"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(1)
+        .map(|s| {
+            let mut out = pick(s, &["event_id", "kind", "release", "occurred_at", "session_id", "trace_id", "symbolication_status"]);
+            out["exception"] = pick(&s["derived"]["exceptions"][0], &["type", "message"]);
+            out
+        })
+        .collect();
+    let all = data["uncertainties"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut floor = json!({
+        "issue": pick(&data["issue"], &["id", "short_id", "title", "error_type", "level", "state", "platform", "provisional", "merged_into",
+                                        "occurrence_count", "sessions_affected", "subjects_affected", "first_release", "last_release",
+                                        "first_seen_at", "last_seen_at"]),
+        "causal": status("causal"),
+        "dependencies": status("dependencies"),
+        "impact": {
+            "occurrences": impact["occurrences"], "sessions": impact["sessions"], "subjects": impact["subjects"],
+            "unattributed": impact["unattributed"], "releases": impact["releases"], "release": impact["release"],
+            "first_seen_at": impact["first_seen_at"], "last_seen_at": impact["last_seen_at"], "window": impact["window"],
+            "operations": operations,
+        },
+        "release_verdicts": data["release_verdicts"].as_array().map_or_else(|| data["release_verdicts"].clone(), |v| json!(v.len())),
+        "suspect_commits": status("suspect_commits"),
+        "flags": status("flags"),
+        "fix_verification": pick(&data["fix_verification"], &["state"]),
+        "samples": samples,
+        "timeline_before_error": [],
+        "session": pick(&data["session"], &["session_id", "crashed"]),
+        "trace": pick(&data["trace"], &["trace_id"]),
+        "operation_events": [],
+        "artifact": pick(&data["artifact"], &["artifact_set_id", "status"]),
+        "releases": data["releases"],
+        "triage": pick(&data["triage"], &["run_id", "outcome", "detail"]),
+        "uncertainties": all.iter().take(1).collect::<Vec<_>>(),
+    });
+    clip_strings(&mut floor, max_bytes);
+    // Our own notes, after the clip: they say where the rest is and must stay whole.
+    if all.len() > 1
+        && let Some(list) = floor["uncertainties"].as_array_mut()
+    {
+        list.push(json!(format!("{} more uncertainties omitted to fit max_bytes; request a larger bundle.", all.len() - 1)));
+    }
+    floor["omitted"] = json!(
+        "Over byte budget: only totals, statuses and identifiers are left. Every section is one tool call away (get_issue, get_issue_impact, get_session_timeline, get_event)."
+    );
+    floor
+}
 
 fn compact_frames(derived: &mut Value, keep_context: bool, max_frames: usize) {
     let Some(exceptions) = derived["exceptions"].as_array_mut() else { return };
@@ -1626,6 +1748,8 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let mut max_frames = 40usize;
     let mut uncertainties_budget = usize::MAX;
     let mut slim_issue = false;
+    let mut slim_rest = false;
+    let mut floor: Option<usize> = None;
     let build = |samples: &[Value],
                  timeline: &[Value],
                  trace: &Option<Value>,
@@ -1659,8 +1783,11 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
         compact_frames(&mut s["derived"], keep_context, max_frames);
     }
     let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
-    for step in 0..12 {
-        if serde_json::to_vec(&data).map(|v| v.len()).unwrap_or(0) <= budget {
+    let fits = |data: &Value| serde_json::to_vec(data).map(|v| v.len()).unwrap_or(0) <= budget;
+    // Least valuable first. Every section takes part: the steps up to 12 cut what can be cut
+    // without losing a total, 13 and 14 keep only bounded fields, so the last one always fits.
+    for step in 0..15 {
+        if fits(&data) {
             break;
         }
         truncated = true;
@@ -1669,6 +1796,11 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             1 => {
                 let keep = timeline.len().min(20);
                 timeline = timeline.split_off(timeline.len() - keep);
+                // Up to 64 flags on every row: the sample keeps its own copy, the flag analysis the
+                // variants, get_session_timeline every row's.
+                for e in &mut timeline {
+                    e.as_object_mut().map(|o| (o.remove("flags"), o.remove("recorder")));
+                }
             }
             2 => operation.clear(),
             3 => {
@@ -1723,13 +1855,24 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 let status = flag_summary.borrow()["status"].clone();
                 *flag_summary.borrow_mut() = json!({ "status": status });
             }
-            _ => uncertainties_budget = 3,
+            11 => uncertainties_budget = 3,
+            12 => slim_rest = true,
+            // The floor: only bounded fields survive, so the budget holds whatever sections exist.
+            13 => floor = Some(BUNDLE_FLOOR_STRING_BYTES),
+            _ => floor = Some(BUNDLE_LAST_RESORT_STRING_BYTES),
         }
         data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
         if slim_issue && let Some(issue) = data["issue"].as_object_mut() {
             for key in ["fingerprints", "releases", "environments", "sample_event_ids", "symbolication"] {
                 issue.remove(key);
             }
+        }
+        if slim_rest {
+            slim_bundle_rest(&mut data);
+        }
+        if let Some(max_bytes) = floor {
+            data = bundle_floor(&data, max_bytes);
+            continue;
         }
         if uncertainties_budget < usize::MAX
             && let Some(list) = data["uncertainties"].as_array_mut()
@@ -1740,6 +1883,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             list.push(json!(format!("{omitted} more uncertainties omitted to fit max_bytes; request a larger bundle.")));
         }
     }
+    debug_assert!(fits(&data), "the bundle floor must fit the minimum budget");
     if truncated {
         warnings.push(
             "Bundle was trimmed to fit max_bytes. Use get_event / get_session_timeline / get_trace / get_causal_graph with the evidence_refs for the omitted parts."
@@ -1752,9 +1896,12 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     warnings
         .push("This bundle is evidence, not a diagnosis. A root cause needs a reproduction, a failing test, or data that excludes the alternatives.".into());
 
+    // Counted in what is sent: steps 12 and later cut `data`, not the vectors it was built from.
+    let included = |key: &str| data[key].as_array().map_or(0, Vec::len);
+    let (samples_included, timeline_included) = (included("samples"), included("timeline_before_error"));
     let mut env = Envelope::new(data);
     env.evidence_refs = refs;
-    env.coverage = json!({ "byte_budget": budget, "samples_included": samples.len(), "timeline_events_included": timeline.len(),
+    env.coverage = json!({ "byte_budget": budget, "samples_included": samples_included, "timeline_events_included": timeline_included,
                            "timeline_retention_days": TIMELINE_RETENTION_DAYS, "error_retention_days": maintenance::Retention::default().error_days,
                            "impact": insight.impact_coverage,
                            "model": assessment.coverage.compact(&crate::coverage::api::issue_path(&ctx.project.slug, issue_id)) });
@@ -1766,6 +1913,87 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The floor's size must not depend on the data: every field the floor keeps, longer than
+    /// anything stored, plain or multi-byte and escaped, with every section stuffed, still fits
+    /// the 4 KiB minimum budget at the last resort.
+    #[test]
+    fn the_bundle_floor_fits_the_minimum_budget_whatever_the_sections_hold() {
+        for long in ["x".repeat(10_000), "é\u{1}\"𝄞".repeat(2_000)] {
+            let id = Uuid::now_v7().to_string();
+            let flags: serde_json::Map<String, Value> = (0..64).map(|i| (format!("{i}{}", "k".repeat(62)), json!("v".repeat(64)))).collect();
+            let recorder = json!({ "window_ms": 1, "classes": (0..16).map(|i| (format!("class{i}"), json!({ "count": 1, "bytes": 2, "evicted": 3 })))
+                                                          .collect::<serde_json::Map<_, _>>() });
+            let row = json!({ "event_id": id, "kind": "error", "attributes": { "a": long }, "flags": flags, "recorder": recorder });
+            let op =
+                json!({ "name": long, "critical": true, "operations": 1, "occurrences": 1, "outcomes": { "ok": 1, "error": 1, "cancelled": 0, "unknown": 0 } });
+            let issue_keys = [
+                "id",
+                "short_id",
+                "title",
+                "error_type",
+                "level",
+                "state",
+                "platform",
+                "provisional",
+                "merged_into",
+                "occurrence_count",
+                "sessions_affected",
+                "subjects_affected",
+                "first_release",
+                "last_release",
+                "first_seen_at",
+                "last_seen_at",
+                "culprit",
+            ];
+            let data = json!({
+                "issue": issue_keys.iter().map(|k| (k.to_string(), json!(long))).collect::<serde_json::Map<_, _>>(),
+                "causal": { "status": long, "roots": [row] },
+                "dependencies": { "status": long, "calls": [row] },
+                "impact": { "occurrences": 8, "sessions": 4, "subjects": 3, "releases": 2, "release": long, "first_seen_at": long, "last_seen_at": long,
+                            "unattributed": { "anonymous_sessions": 1, "occurrences_without_subject": 4, "occurrences_without_session": 1 },
+                            "window": { "from": long, "to": long }, "by_release": [row],
+                            "operations": { "distinct": 9, "occurrences_in_operations": 5, "unnamed": 1, "critical": vec![op; 50], "other": [row] } },
+                "release_verdicts": vec![row.clone(); 3],
+                "suspect_commits": { "status": long, "summary": long },
+                "flags": { "status": long, "findings": [row] },
+                "fix_verification": { "state": long, "detail": row },
+                "samples": vec![json!({ "event_id": long, "kind": long, "release": long, "occurred_at": long, "session_id": long, "trace_id": long,
+                                        "symbolication_status": long, "flags": flags, "recorder": recorder, "attributes": row,
+                                        "derived": { "exceptions": [{ "type": long, "message": long, "frames": [row] }] } }); 3],
+                "timeline_before_error": vec![row.clone(); 40],
+                "session": { "session_id": long, "crashed": true, "subject_id": long },
+                "trace": { "trace_id": long, "spans": [row] },
+                "operation_events": [row],
+                "artifact": { "artifact_set_id": long, "status": long, "files": [row] },
+                "releases": { "first_bad_release": long, "last_release_seen_before": long },
+                "triage": { "run_id": long, "outcome": long, "detail": long, "top_hypothesis": row },
+                "uncertainties": vec![long.clone(); 30],
+            });
+            let size = |v: &Value| serde_json::to_vec(v).unwrap().len();
+            let mut slim = data.clone();
+            slim_bundle_rest(&mut slim);
+            assert!(size(&slim) < size(&data));
+            for max_bytes in [BUNDLE_FLOOR_STRING_BYTES, BUNDLE_LAST_RESORT_STRING_BYTES] {
+                let floor = bundle_floor(&slim, max_bytes);
+                assert!(size(&floor) < size(&slim));
+                // Only the last resort is bound to fit; with ordinary strings the first floor does.
+                if max_bytes == BUNDLE_LAST_RESORT_STRING_BYTES {
+                    assert!(size(&floor) <= 4 * 1024, "{} bytes", size(&floor));
+                }
+                // The same keys as the full bundle; the totals survive.
+                let keys: Vec<&String> = floor.as_object().unwrap().keys().filter(|k| *k != "omitted").collect();
+                assert_eq!(keys, data.as_object().unwrap().keys().collect::<Vec<_>>());
+                assert_eq!((floor["impact"]["occurrences"].as_i64(), floor["impact"]["subjects"].as_i64()), (Some(8), Some(3)));
+                assert_eq!(floor["impact"]["unattributed"]["occurrences_without_subject"], 4);
+                assert_eq!(floor["uncertainties"][1], "29 more uncertainties omitted to fit max_bytes; request a larger bundle.");
+            }
+            // An id survives even the last resort.
+            let mut ids = slim.clone();
+            ids["issue"]["id"] = json!(id);
+            assert_eq!(bundle_floor(&ids, BUNDLE_LAST_RESORT_STRING_BYTES)["issue"]["id"], json!(id));
+        }
+    }
 
     #[test]
     fn alert_target_validation() {
