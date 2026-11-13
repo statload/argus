@@ -50,6 +50,8 @@ const REPORTS: [string, Json, string?][] = [
   ['duplicate with a null payload', { ...full, disposition: 'duplicate', duplicate_of_event_id: PRIMARY, report: exitInfo(null) }],
   ['duplicate with a text report', { ...full, disposition: 'duplicate', duplicate_of_event_id: PRIMARY, report: 'text' }],
   ['observation keeps its payload', { ...full, disposition: 'observation', duplicate_of_event_id: PRIMARY, report: exitInfo({ reason: 'ANR' }) }],
+  ['flags and recorder are wire fields', { ...full, flags: { checkout_v2: 'on', new_nav: true }, recorder: { window_ms: 1200, scope: 'process', recovered: true, classes: { breadcrumb: { count: 2, bytes: 700, evicted: 0 } } } }],
+  ['null flags and recorder are dropped', { ...full, flags: null, recorder: null }],
   ['no event id', { ...full, event_id: '' }],
   ['event id of the wrong type', { ...full, event_id: 5 }],
   ['no time', { event_id: ID, report: {} }],

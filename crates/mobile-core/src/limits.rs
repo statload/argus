@@ -22,6 +22,10 @@ pub const MAX_MESSAGE_BYTES: usize = 2048;
 pub const MAX_FRAMES: usize = 128;
 pub const MAX_RAW_STACK_BYTES: usize = 16 * 1024;
 pub const MAX_COMPONENT_STACK_BYTES: usize = 8 * 1024;
+/// `flags` (wire-v1 §3.2): entries per event, key and string-variant length in UTF-16 units.
+pub const MAX_FLAGS: usize = 64;
+pub const MAX_FLAG_KEY_CHARS: usize = 64;
+pub const MAX_FLAG_VARIANT_CHARS: usize = 64;
 pub const FLUSH_INTERVAL_MS: usize = 5_000;
 pub const FLUSH_AT_EVENTS: usize = 50;
 pub const BATCH_TARGET_BYTES: usize = 256 * 1024;
@@ -37,7 +41,7 @@ pub const SPOOL_MAX_EVENTS: usize = 10_000;
 pub const REQUEST_TIMEOUT_MS: usize = 15_000;
 
 /// Every limit the SDK also defines, by the SDK's name.
-pub const ALL: [(&str, usize); 29] = [
+pub const ALL: [(&str, usize); 32] = [
     ("MAX_REQUEST_BYTES", MAX_REQUEST_BYTES),
     ("MAX_BATCH_EVENTS", MAX_BATCH_EVENTS),
     ("MAX_EVENT_BYTES", MAX_EVENT_BYTES),
@@ -57,6 +61,9 @@ pub const ALL: [(&str, usize); 29] = [
     ("MAX_FRAMES", MAX_FRAMES),
     ("MAX_RAW_STACK_BYTES", MAX_RAW_STACK_BYTES),
     ("MAX_COMPONENT_STACK_BYTES", MAX_COMPONENT_STACK_BYTES),
+    ("MAX_FLAGS", MAX_FLAGS),
+    ("MAX_FLAG_KEY_CHARS", MAX_FLAG_KEY_CHARS),
+    ("MAX_FLAG_VARIANT_CHARS", MAX_FLAG_VARIANT_CHARS),
     ("FLUSH_INTERVAL_MS", FLUSH_INTERVAL_MS),
     ("FLUSH_AT_EVENTS", FLUSH_AT_EVENTS),
     ("BATCH_TARGET_BYTES", BATCH_TARGET_BYTES),

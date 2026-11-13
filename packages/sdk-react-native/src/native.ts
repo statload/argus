@@ -113,6 +113,8 @@ const WIRE_FIELDS = [
   'exception',
   'report',
   'crash_context',
+  'flags',
+  'recorder',
 ] as const;
 
 /**

@@ -6,7 +6,7 @@ use crate::json::{Object, Value};
 
 /// Every top-level wire-v1 event field a drained report may carry. Anything else is the native
 /// module's bookkeeping (`disposition`, `uncertain_reasons`, `report_trimmed`, …) and is dropped.
-const WIRE_FIELDS: [&str; 17] = [
+const WIRE_FIELDS: [&str; 19] = [
     "event_id",
     "occurred_at",
     "name",
@@ -24,6 +24,8 @@ const WIRE_FIELDS: [&str; 17] = [
     "exception",
     "report",
     "crash_context",
+    "flags",
+    "recorder",
 ];
 
 /// `{...value}` for something `typeof` calls an object.

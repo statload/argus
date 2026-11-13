@@ -538,6 +538,39 @@ fn own_property(attrs: &Value, key: &str) -> Option<Value> {
     }
 }
 
+/// The wire form of a flag set (wire-v1 §3.2) — `scrubFlags` of the SDK: at most `MAX_FLAGS`
+/// entries in the given order, keys of 1 to `MAX_FLAG_KEY_CHARS` UTF-16 units, variants a string
+/// (value rules, then cut to `MAX_FLAG_VARIANT_CHARS`), a boolean or a finite number. Anything
+/// else is left out; `None` when nothing remains or `flags` is not an object.
+///
+/// Flag keys are not checked against the sensitive-key list: they are configuration names
+/// (`new_token_flow`), and redacting the variant of one would hide what is being asked.
+pub fn scrub_flags(flags: &Value) -> Option<Object> {
+    let Value::Object(obj) = flags else {
+        return None;
+    };
+    let mut out = Object::new();
+    let mut count = 0;
+    for (key, raw) in obj.iter() {
+        if count >= limits::MAX_FLAGS {
+            break;
+        }
+        // `__proto__` cannot be an ordinary property of a JS object: the SDK skips it, so does the core.
+        if key.is_empty() || key == "__proto__" || utf16_longer_than(key, limits::MAX_FLAG_KEY_CHARS) {
+            continue;
+        }
+        let variant = match raw {
+            Value::String(s) => Value::String(truncate_chars(&scrub_text(s), limits::MAX_FLAG_VARIANT_CHARS).to_owned()),
+            Value::Bool(_) => raw.clone(),
+            Value::Number(n) if n.is_finite() => raw.clone(),
+            _ => continue,
+        };
+        count += 1;
+        out.set(key, variant);
+    }
+    (count > 0).then_some(out)
+}
+
 /// Applies the per-field rules of wire-v1 §10 and the field bounds of §3 (`scrubEvent`).
 /// Identifier fields are validated, never pattern-scrubbed.
 pub fn scrub_event(event: Value, opts: &ScrubOptions) -> Result<Value, InvalidEvent> {
@@ -603,6 +636,14 @@ pub fn scrub_event(event: Value, opts: &ScrubOptions) -> Result<Value, InvalidEv
             e.remove("attributes");
         } else {
             e.set("attributes", scrubbed);
+        }
+    }
+    if let Some(flags) = e.get("flags") {
+        match scrub_flags(flags) {
+            Some(flags) => e.set("flags", flags),
+            None => {
+                e.remove("flags");
+            }
         }
     }
     if let Some(ex) = e.get("exception").filter(|ex| ex.is_truthy()) {
