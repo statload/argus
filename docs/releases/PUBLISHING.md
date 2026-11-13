@@ -1,0 +1,78 @@
+# Publishing the SDKs (owner's checklist)
+
+Everything except these steps is automated and was rehearsed against a local registry. Background:
+[README.md](README.md).
+
+## 0. Before you start
+
+* The commit you tag must be on `main` and contain the cut of the version (`docs/releases/releases.json` lists
+  it; CI is green on it). For 0.5.0 that is the commit that merged the G3 branch.
+* Do step 1 only when you can push the tag within two days: npm lets a new trusted-publisher entry expire if no
+  publish uses it within 2 days.
+
+## 1. On npmjs.com, once per package (six times)
+
+For each of `@getargus/core`, `@getargus/browser`, `@getargus/node`, `@getargus/react-native`, `@getargus/expo`,
+`@getargus/build-tools`:
+
+1. Open `https://www.npmjs.com/package/<name>` → **Settings**.
+2. Under **Trusted Publisher**, choose **GitHub Actions** and fill in:
+   * **Organization or user:** `Saati-Ne-Kadar`
+   * **Repository:** `argus`
+   * **Workflow filename:** `publish.yml` (only the file name)
+   * **Environment name:** leave empty
+   * **Allowed actions:** tick **`npm publish`** and **`npm dist-tag`**. (New entries allow only
+     `npm stage publish` by default; without `npm publish` the workflow cannot publish, without `npm dist-tag`
+     it cannot move `latest`.)
+3. **Save** (npm does not check the entry when you save; a typo shows up as a failed publish of that package).
+
+## 2. Release candidate
+
+```
+git fetch origin && git tag sdk-v0.5.0-rc.1 origin/main && git push origin sdk-v0.5.0-rc.1
+```
+
+What you will see, in GitHub → Actions → **publish-sdk** (about 25 minutes):
+
+* job `mobile-core` builds the Rust core (macOS); job `publish` checks that the tag names the 0.5.0 cut, packs,
+  checks the tarballs, rehearses the whole publish on a local registry, then publishes the six packages under the
+  dist-tag `next` and installs them from npm into clean projects;
+* the run's **Summary** shows: tarball sizes, the rehearsal, a table "Publish of 0.5.0-rc.1 (tag next)
+  complete" with one row per package, the clean-project results against npm, and "Registry state of
+  0.5.0-rc.1";
+* on npm: `npm view @getargus/core dist-tags` shows `next: '0.5.0-rc.1'`; `latest` is unchanged (0.4.0 for
+  core, 0.3.0 for the others). Nobody gets the candidate without asking for it.
+
+To try it in an app before promoting: `npm install @getargus/react-native@0.5.0-rc.1 @getargus/expo@0.5.0-rc.1`.
+
+## 3. Promote to stable
+
+When you are happy with the candidate, tag the **same commit**:
+
+```
+git tag sdk-v0.5.0 sdk-v0.5.0-rc.1^{} && git push origin sdk-v0.5.0
+```
+
+The workflow publishes 0.5.0 under `next` only after proving each tarball is, version strings aside, the
+candidate that was tested; installs 0.5.0 from npm into clean projects; then moves `latest` to 0.5.0 for all six.
+Afterwards `npm view @getargus/<name> version` prints `0.5.0` for every package.
+
+## If a run fails
+
+Open the run's Summary: the table says, per package, *published by this run*, *already on the registry*,
+*FAILED* (with npm's message) or *not attempted*. Fix the cause and press **Re-run failed jobs** on the same run;
+packages already on npm are verified and skipped, nothing is published twice. Do not delete or move the tag.
+
+| Message | Cause | Fix |
+|---|---|---|
+| `npm publish failed: … 404` / `ENEEDAUTH` / `E403` for one package | its trusted-publisher entry is missing, mistyped, or lacks **npm publish** | correct the entry (step 1), re-run |
+| promotion stops with a `dist-tag` error | **npm dist-tag** not ticked | tick it and re-run, or by hand: `npm dist-tag add @getargus/<name>@0.5.0 latest` for the remaining rows |
+| `… already on the registry with other content` | that version was published before from another build | nothing can replace it: cut the next version |
+| `no release candidate 0.5.0-rc.N` / `content differs from …-rc.N` | the final tag is not on the candidate's commit | tag the candidate's commit |
+| `sources differ from the 0.5.0 cut` | SDK code changed on `main` after the cut | tag the cut commit, or cut a new version |
+
+## Afterwards
+
+* Optional, recommended: on each package, **Settings → Publishing access → Require two-factor authentication and
+  disallow tokens**. Trusted publishing keeps working.
+* Update the npm column of `docs/VERIFICATION.md` "Packages" and check it: `python3 scripts/doc_facts_check.py --npm`.
