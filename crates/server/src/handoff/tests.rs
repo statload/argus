@@ -52,6 +52,7 @@ fn document_with(bundle: &Value, triage: Option<(&Value, &Value)>, suspects: Opt
         attempts: &[],
         prospective_baseline: &baseline,
         suspects,
+        repro: None,
         generated_at: "2026-11-13T12:00:00Z".parse().unwrap(),
     })
 }

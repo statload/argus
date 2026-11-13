@@ -15,6 +15,7 @@ pub mod api;
 pub mod attempts;
 pub mod markdown;
 
+use crate::coverage::model::{self as coverage_model, FrameCounts as Frames, Status as CoverageStatus};
 use argus_domain::regression as rules;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
@@ -86,6 +87,8 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "fix_attempts[].observed",
     "test_expectations.actual",
     "test_expectations.known_inputs",
+    "test_expectations.reproduction.first_step",
+    "test_expectations.reproduction.last_step",
     "fix_attempts[].agent",
     "fix_attempts[].summary",
     "fix_attempts[].branch",
@@ -109,6 +112,9 @@ pub(crate) struct Inputs<'a> {
     pub prospective_baseline: &'a Value,
     /// `(data, warnings)` of the suspect-commit answer (`commits::suspects::analyze`).
     pub suspects: Option<(&'a Value, &'a [String])>,
+    /// Summary of the issue's reproduction recipe (`repro::build::summary`): the handoff links
+    /// to the recipe instead of repeating it.
+    pub repro: Option<&'a Value>,
     pub generated_at: DateTime<Utc>,
 }
 
@@ -150,13 +156,6 @@ pub(crate) fn repo_path_hint(file: &str) -> Option<String> {
         || rest.chars().any(char::is_control)
         || rest.split('/').any(|seg| seg == ".." || seg == "node_modules" || seg.is_empty());
     (!bad).then(|| rest.to_string())
-}
-
-struct Frames {
-    in_app: usize,
-    resolved: usize,
-    as_reported: usize,
-    unresolved: usize,
 }
 
 fn sample(s: &Value, locations: &mut Vec<Value>, seen: &mut HashSet<(String, u64, String)>, counts: &mut Frames) -> Value {
@@ -515,33 +514,35 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         }
     }
 
-    // How much the document can carry a fix on its own.
+    // How much the document can carry a fix on its own: the symbolication status of its samples,
+    // judged by the coverage model's own rule (docs/adr/0014) so the two can never disagree. A
+    // frame without a file is no location, whatever its status says.
+    let judged = if usable.is_empty() { Frames { resolved: 0, as_reported: 0, ..counts } } else { counts };
+    let symbolication = coverage_model::frames_status(!samples.is_empty(), judged);
+    let level = coverage_model::handoff_strength(symbolication);
     let mut reasons: Vec<String> = Vec::new();
-    let level = if samples.is_empty() {
-        reasons.push("No sample event is retained for this issue: there is no stack, no timeline and no captured context.".into());
-        "weak"
-    } else if usable.is_empty() {
-        reasons.push(if counts.unresolved > 0 {
+    match symbolication {
+        _ if samples.is_empty() => {
+            reasons.push("No sample event is retained for this issue: there is no stack, no timeline and no captured context.".into());
+        }
+        CoverageStatus::Missing | CoverageStatus::Unknown => reasons.push(if counts.unresolved > 0 {
             format!("None of the {} in-app frame(s) is resolved to a source location: the exact build's artifacts (source maps / dSYM / mapping) are missing or invalid, so file and line are generated or obfuscated positions. Upload the artifacts and reprocess, or locate the code by other means.", counts.unresolved)
         } else {
             "The samples carry no in-app stack frame: there is no code location to start from.".into()
-        });
-        "weak"
-    } else if counts.unresolved > 0 || counts.resolved == 0 {
-        if counts.unresolved > 0 {
-            reasons.push(format!(
-                "{} of {} in-app frame(s) are unresolved (missing or invalid artifacts); only the resolved ones are listed as usable code locations.",
-                counts.unresolved, counts.in_app
-            ));
+        }),
+        CoverageStatus::Partial | CoverageStatus::NotApplicable => {
+            if counts.unresolved > 0 {
+                reasons.push(format!(
+                    "{} of {} in-app frame(s) are unresolved (missing or invalid artifacts); only the resolved ones are listed as usable code locations.",
+                    counts.unresolved, counts.in_app
+                ));
+            }
+            if counts.resolved == 0 {
+                reasons.push("File and line are as the runtime reported them; they were not verified against an uploaded artifact.".into());
+            }
         }
-        if counts.resolved == 0 {
-            reasons.push("File and line are as the runtime reported them; they were not verified against an uploaded artifact of the build.".into());
-        }
-        "partial"
-    } else {
-        reasons.push(format!("{} in-app frame(s) resolved through the artifacts of the exact build.", counts.resolved));
-        "strong"
-    };
+        CoverageStatus::Complete => reasons.push(format!("{} in-app frame(s) resolved through the artifacts of the exact build.", counts.resolved)),
+    }
     if issue["provisional"] == true {
         reasons.push("Grouping is provisional (computed from unsymbolicated frames): unrelated errors may share this issue.".into());
     }
@@ -611,7 +612,15 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
 
     let primary = samples.first();
     let site = locations.first().filter(|l| l["role"] == "failure_site");
-    let test_expectations = test_expectations(primary, site, bundle, &timeline);
+    let mut test_expectations = test_expectations(primary, site, bundle, &timeline);
+    // The steps that led to the failure are the recipe's business (docs/protocol/repro-v1.md).
+    test_expectations["reproduction"] = match i.repro {
+        Some(summary) => summary.clone(),
+        None => json!({ "status": "not_evaluated", "reason": "No reproduction recipe was evaluated for this document.", "confidence": null, "steps": 0,
+                        "first_step": null, "last_step": null, "session_id": null, "ref": null, "note": null }),
+    };
+    // The coverage model of the investigation, as the bundle computed it (docs/adr/0014).
+    let completeness = &i.bundle_coverage["model"];
 
     let mut doc = json!({
         "schema": HANDOFF_SCHEMA,
@@ -626,7 +635,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             "first_release": issue["first_release"], "last_release": issue["last_release"],
             "resolved_at": issue["resolved_at"], "resolved_in_release": issue["resolved_in_release"],
         },
-        "strength": { "level": level, "reasons": reasons },
+        "strength": { "level": level, "reasons": reasons, "symbolication": symbolication.as_str(), "coverage_score": completeness["score"]["level"],
+                      "rule": "`level` follows the symbolication of the sample stacks: strong = every in-app frame resolved through the exact build's artifacts; partial = some unresolved, or locations as the runtime reported them; weak = none usable. `coverage_score` is the score of the whole investigation (`coverage.completeness`): a strong handoff can still rest on a partial picture." },
         "evidence": {
             "samples": samples,
             "timeline": timeline,
@@ -668,6 +678,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             "timeline_events_included": bundle["timeline_before_error"].as_array().map_or(0, Vec::len).min(MAX_TIMELINE_EVENTS),
             "in_app_frames": { "total": counts.in_app, "resolved": counts.resolved, "as_reported": counts.as_reported, "unresolved": counts.unresolved },
             "evidence_truncated": i.bundle_truncated,
+            "completeness": completeness,
             "impact": i.bundle_coverage["impact"],
             "uncertainties": bundle["uncertainties"],
             "timeline_retention_days": i.bundle_coverage["timeline_retention_days"],

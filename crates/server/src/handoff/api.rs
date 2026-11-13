@@ -86,6 +86,9 @@ pub(crate) async fn handoff_envelope(ctx: &ReadCtx<'_>, issue: &str) -> ApiResul
     let baseline = regressions::fix_baseline(&mut tx, project_id, issue_id, None).await?;
     // The full suspect-commit answer; the bundle only carries its summary.
     let suspects = crate::commits::suspects::analyze(&mut tx, project_id, &bundle.data["issue"], issue_id, None).await?;
+    // The recipe is its own document; the handoff says where it is and how far it goes.
+    let recipe = crate::repro::api::issue_recipe(&mut tx, ctx.project, &bundle.data["issue"], issue_id, None).await?;
+    let repro = crate::repro::build::summary(&recipe, &crate::repro::api::issue_path(&ctx.project.slug, issue_id));
     let doc = build(&Inputs {
         project_id: &project_id.to_string(),
         project_slug: &ctx.project.slug,
@@ -97,12 +100,14 @@ pub(crate) async fn handoff_envelope(ctx: &ReadCtx<'_>, issue: &str) -> ApiResul
         attempts: &attempts,
         prospective_baseline: &baseline,
         suspects: Some((&suspects.data, &suspects.warnings)),
+        repro: Some(&repro),
         generated_at: chrono::Utc::now(),
     });
     let mut env = Envelope::new(Value::Null);
     env.evidence_refs = doc["evidence_refs"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(str::to_string)).collect();
     env.warnings = doc["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect();
-    env.coverage = json!({ "handoff_schema_version": HANDOFF_SCHEMA_VERSION, "strength": doc["strength"]["level"], "document": doc["coverage"] });
+    env.coverage = json!({ "handoff_schema_version": HANDOFF_SCHEMA_VERSION, "strength": doc["strength"]["level"], "score": doc["strength"]["coverage_score"],
+                           "document": doc["coverage"] });
     env.truncated = bundle.truncated;
     env.data = doc;
     Ok(env)

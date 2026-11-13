@@ -205,6 +205,17 @@ fn sample_position(event: &Event) -> f64 {
     (n >> 11) as f64 / (1u64 << 53) as f64
 }
 
+/// Event kinds whose stored sample rate drops every event of this session: the position of a
+/// session is fixed, so whether sampling keeps it is known without looking at any event.
+pub(crate) fn session_sampled_out_kinds(settings: &IngestSettings, session_id: Uuid) -> Vec<&'static str> {
+    let d = Sha256::digest(session_id.as_bytes());
+    let n = u64::from_be_bytes([d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]);
+    let position = (n >> 11) as f64 / (1u64 << 53) as f64;
+    let mut kinds: Vec<&'static str> = settings.sample_rates.iter().filter(|(_, rate)| position >= **rate).map(|(kind, _)| kind.as_str()).collect();
+    kinds.sort_unstable();
+    kinds
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct DropKey {
     tenant_id: Uuid,

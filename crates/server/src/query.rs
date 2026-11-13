@@ -65,6 +65,10 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::causal::api::router())
         // commits a release's build uploaded, suspect commits and owners of an issue
         .merge(crate::commits::api::router())
+        // how much of the truth was observed for an issue / an event / a session
+        .merge(crate::coverage::api::router())
+        // reproduction recipe of an issue / a session
+        .merge(crate::repro::api::router())
 }
 
 #[derive(Default)]
@@ -359,7 +363,11 @@ pub(crate) async fn event_envelope(ctx: &ReadCtx<'_>, event_id: &str) -> ApiResu
     if env.data["raw"]["crash_context"]["uncertain"] == true {
         env.warnings.push("Crash context is uncertain: the operation active at crash time could not be proven.".into());
     }
-    env.coverage = json!({ "processed": env.data["processed"], "symbolication_status": status });
+    // The dimensions this one row decides (docs/adr/0014); the rest need the session and the graph.
+    let (dimensions, notes) = crate::coverage::api::event_dimensions(&env.data);
+    env.warnings.extend(notes);
+    env.coverage = json!({ "processed": env.data["processed"], "symbolication_status": status, "dimensions": dimensions,
+                           "full": format!("/api/v1/projects/{}/events/{event_id}/coverage", ctx.project.slug) });
     env.warnings.push(UNTRUSTED_NOTICE.into());
     Ok(env)
 }
@@ -454,6 +462,11 @@ pub(crate) async fn timeline_envelope(ctx: &ReadCtx<'_>, session_id: &str, p: &T
     env.evidence_refs.extend(events.iter().filter_map(|e| e["event_id"].as_str().map(|id| format!("event:{id}"))));
     env.coverage = coverage;
     env.warnings = warnings;
+    // The dimensions this page decides (docs/adr/0014); the rest need the failure and the graph.
+    let (dimensions, notes) = crate::coverage::api::timeline_dimensions(&session, &events);
+    env.warnings.extend(notes);
+    env.coverage["dimensions"] = dimensions;
+    env.coverage["full"] = json!(format!("/api/v1/projects/{}/sessions/{session_id}/coverage", ctx.project.slug));
     env.truncated = next.is_some();
     env.next_cursor = next;
     env.warnings.push(UNTRUSTED_NOTICE.into());
@@ -1450,6 +1463,10 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     }
     let mut warnings: Vec<String> = Vec::new();
     warnings.extend(flush_warning);
+    // How much of the truth these samples let anyone see (docs/adr/0014). Assessed before the
+    // byte budget trims anything: the model describes the evidence, not this answer's size.
+    let sample_ids: Vec<Uuid> = samples.iter().filter_map(|s| s["event_id"].as_str().and_then(|id| Uuid::parse_str(id).ok())).collect();
+    let mut assessment = crate::coverage::api::issue_assessment(&mut tx, ctx.project, &issue_data, issue_id, &sample_ids, Some(&suspects.data)).await?;
 
     if issue_data["provisional"] == true {
         uncertainties.push("Issue grouping is provisional (computed from unsymbolicated frames); unrelated errors may be grouped together.".into());
@@ -1682,7 +1699,9 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             "Bundle was trimmed to fit max_bytes. Use get_event / get_session_timeline / get_trace / get_causal_graph with the evidence_refs for the omitted parts."
                 .into(),
         );
+        assessment.coverage.mark_truncated();
     }
+    warnings.extend(assessment.coverage.warnings());
     warnings.push(UNTRUSTED_NOTICE.into());
     warnings
         .push("This bundle is evidence, not a diagnosis. A root cause needs a reproduction, a failing test, or data that excludes the alternatives.".into());
@@ -1691,7 +1710,8 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     env.evidence_refs = refs;
     env.coverage = json!({ "byte_budget": budget, "samples_included": samples.len(), "timeline_events_included": timeline.len(),
                            "timeline_retention_days": TIMELINE_RETENTION_DAYS, "error_retention_days": maintenance::Retention::default().error_days,
-                           "impact": insight.impact_coverage });
+                           "impact": insight.impact_coverage,
+                           "model": assessment.coverage.compact(&crate::coverage::api::issue_path(&ctx.project.slug, issue_id)) });
     env.truncated = truncated;
     env.warnings = warnings;
     Ok(env)

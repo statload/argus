@@ -82,6 +82,17 @@ pub(crate) fn render(doc: &Value) -> String {
 
     let _ = writeln!(o, "## Strength of this handoff: {}\n", plain(&doc["strength"]["level"]).to_uppercase());
     bullets(&mut o, &doc["strength"]["reasons"]);
+    let completeness = &doc["coverage"]["completeness"];
+    if completeness.is_object() {
+        let _ = writeln!(
+            o,
+            "\nCoverage of the investigation: {} — how much of what happened was observed (`coverage.completeness`).\n",
+            plain(&completeness["score"]["level"]).to_uppercase()
+        );
+        for gap in completeness["score"]["lowered_by"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- {} (caps at {}): {}", plain(&gap["dimension"]), plain(&gap["caps_score_at"]), plain(&gap["message"]));
+        }
+    }
 
     let _ = writeln!(o, "\n## Issue\n");
     let _ = writeln!(
@@ -349,6 +360,17 @@ pub(crate) fn render(doc: &Value) -> String {
     let _ = writeln!(o, "\n## Test expectations\n");
     bullets(&mut o, &test["regression_test"]["should_assert"]);
     let _ = writeln!(o, "\nExpected: {}", plain(&test["expected"]));
+    let repro = &test["reproduction"];
+    if repro["ref"].is_string() {
+        let _ = writeln!(
+            o,
+            "\nReproduction recipe: {} · confidence {} · {} step(s) · {}",
+            plain(&repro["status"]),
+            plain(&repro["confidence"]),
+            plain(&repro["steps"]),
+            plain(&repro["ref"])
+        );
+    }
     let _ = writeln!(o, "\nKnown inputs — {}\n", plain(&test["known_inputs"]["note"]));
     let mut inputs = test["known_inputs"].clone();
     if let Some(map) = inputs.as_object_mut() {

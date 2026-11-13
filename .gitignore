@@ -10,6 +10,7 @@ dist
 /data
 *.log
 coverage
+!crates/*/src/coverage/
 .turbo
 .expo
 ios/Pods
