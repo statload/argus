@@ -182,7 +182,20 @@ Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0
   - **Yapıldı ve iki mimaride taze VM'de geçti** (2026-11-13, `docs/STATUS.md` "G4", kanıt `docs/evidence/g4-install-2026-11-13/`): release paketi (installer + compose + imaj tek sürüme sabit, `latest` yok); kurulum öncesi kontrol (Docker / Compose, DNS + 80/443 bu makineye ulaşıyor mu, disk, bellek, izinler); kurulum sonu `argus selftest` (TLS, giriş, test event'i, worker işleme, artifact çözümleme, silme); ikinci çalıştırma değişiklik yapmıyor; güncellemede uyumluluk raporu + `migrate --plan` + servis durmuşken yedek; patlayan güncellemeden ve başarılı güncellemeden `rollback` (yedekten sonraki silmeler yeniden uygulanıyor); ayrı makineye `restore` (sayılar, blob'lar, silinmiş kişiler tutarlı); `enable-backups` (gece yedeği, S3, disk alarmı). Migration sonrası eski binary'ye dönülemez; yol yedektir (ADR 0017, `docs/operations.md`)
   - **Kapanmadı, kalan:** (1) Docker'sız **boş makinede** koşu (`--install-docker`, Ubuntu 24.04 arm64 + Debian 13 amd64): AWS sürücüsü hazır (`deploy/test/aws-install-test.sh`, varsayılan port açmaz), çalıştırılması araç korumalığında engellendi — sahibinin çalıştırması ya da onayı gerekiyor, ~1 saat, < 1 USD; (2) kamu CA'sından sertifika ile koşu (`PUBLIC_TLS=1`: 80/443 internete açık olmalı, sahibinin açık onayı); (3) ilk `v*` etiketi: GitHub release paketi ve registry'den digest ile çekme yolu; (4) dolu veritabanında güncelleme süresi; (5) felakette yedekten sonraki silmeler (silme günlüğünü veritabanı dışına yazmak)
 - [ ] G5. Entegrasyon teşhisi ("Argus neden hatayı göstermiyor?"): uygulama tarafını kapsayan `doctor`
-  - Kanıt: `argus doctor` yalnız sunucu tarafı (README "Run it locally"); uygulama tarafı yok henüz. Ölçüt: kapsam belgesi §G5 "Bitti sayılması"
+  - **Yapıldı** (2026-11-14, ADR 0022, `docs/protocol/diagnosis-v1.md`, `docs/STATUS.md` "G5", VERIFICATION G5-DOCTOR): üç bakış noktası ayrı ayrı
+    ve birlikte. SDK `getDiagnostics()` (+ `debug: true`): maskeli DSN, son gönderim hatasının kodu (401 / 403 / 429 / DNS / TLS / CSP /
+    `fetch_failed`), kuyruk ve düşmeler, örnekleme, init sayısı ve SDK kopyaları, release / artifact kimliği, recorder, RN'de native modül ve
+    kalıcı kuyruk; aynı bilgiler `sdk.health` raporunda, rapor artık bir oturumun ilk hatasıyla da gidiyor. Sunucu `GET …/diagnose`
+    (`argus diagnose`, MCP `diagnose_integration`): varış, ingest'in reddettikleri proje bazında (iptal edilmiş / yanlış türde anahtar,
+    doğrulama, kota, örnekleme, kopya; migration `ingest_rejections`), şerit gecikmesi, dead letter, çözülmüş issue, sembolleştirme (G7
+    raporuyla), tarayıcı → backend trace, SDK öz raporları, saat kayması. `argus-build doctor` statik + ağ (DSN, anahtar türü, sunucu,
+    anahtar probu, CORS, CSP) + uygulama içi (headless Chrome ya da dosya) + sunucuyu tek raporda birleştiriyor, her hata için düzeltme
+    adımıyla; `--json` şeması belgeli.
+  - **Kapanmadı, kalan:** React Native / Expo teşhisi cihazda koşmadı (paketin test dublörleri ve `expo export` ile kanıtlı; native modülün
+    gerçekten yokluğu / varlığı ve kalıcı kuyruk bir cihazda görülmedi); "iki kez init" gerçek koşuda değil, birim + e2e testte; kayıt
+    ilk hatayla gelen sağlık raporunun hacim etkisi ölçülmedi; tarayıcıda CORS ile çevrimdışı / reklam engelleyici sayfa içinden ayırt
+    edilemiyor (doctor dışarıdan preflight ile ayırıyor); olay başı cevaplar sunucu süreci başına ve sınırlı (4 096). Ölçüt: kapsam
+    belgesi §G5 "Bitti sayılması" — gerçek kırık entegrasyonlarda somut neden + düzeltme: web ve sunucu için karşılandı, mobil cihazda eksik
 - [ ] G6. Expo / React Native crash yakalama: senaryo matrisi fiziksel cihazlarda, tek occurrence, doğru kimlik ve sınıflandırma
   - Kanıt: çökme matrisi iOS 26.4 simülatör, Android API 34 / 29 emülatör ve tek fiziksel Android (G510, API 31) (`docs/VERIFICATION.md` IOS-SIM, AND-EMU, AND-PHYS); fiziksel iPhone ve başka üretici yok. Ölçüt: kapsam belgesi §G6 "Bitti sayılması"
 - [ ] G7. Source map, native semboller ve OTA doğruluğu: kontrollü fixture'lar, artifact teşhis raporu, geç artifact'ta yeniden çözme

@@ -44,6 +44,7 @@ noted, and is not production).
 | AND-PHYS | `scripts/android-crash-matrix.sh` on a physical General Mobile G510, Android 12 / API 31 | commit `b8cad8e`, 2026-11-12; one device, one run, no log in the repo |
 | OTA | `scripts/ota-test.sh android\|ios` (real expo-updates, local update server); `scripts/eas-ota-test.sh` (real EAS Update) | STATUS RFC §23 "Aynı release, farklı OTA / rollback"; EAS on the Android emulator only |
 | G7-SYMBOLS | `examples/rn-expo` built with NO manual upload step: iOS `xcodebuild` Release for the simulator (iPhone 17 Pro, iOS 26.4) and Android `gradlew assembleRelease` (R8 on), no set id given, no `argus` binary; the `@getargus/expo` Xcode phase / Gradle task generated the id and uploaded; app run on a dedicated simulator and a read-only instance of the API 34 AVD; `eas-build-on-success` run as EAS runs it (`npm run`, EAS built-in variables) against those outputs; OTA 1 → OTA 2 → rollback with `argus-build eas-update --no-publish` and the local update server; an OTA published without the upload key, its event diagnosed, then re-resolved after the upload | 2026-11-14, `docs/evidence/g7-mobile-symbols-2026-11-14/`, STATUS "G7". Results: iOS JS → `App.tsx:92`, native → `CrashLabModule.swift:14` (dSYM 7b89b552…); Android JS → `App.tsx:92`, Java → `CrashLabModule.kt:22` (R8), `.so` → `crashlab.cpp:9 ← :17` (build id 78d65c5e…); OTA 1 / 2 / rollback → `App.tsx:95 / 100 / 95`; late upload → `App.tsx:97` after `derived_version` 2. **No real EAS cloud build, no real `eas update` with these hooks** |
+| G5-DOCTOR | `scripts/doctor-real-e2e.sh`: real `next build` of `examples/next-trpc` (withArgus upload), `next start`, real headless Chrome, a real `argus server` + `argus worker` (separate processes) on Postgres 18, `scripts/doctor-fault-proxy.mjs` breaking one thing per case; plus `scripts/rn-metro-bundle-check.sh` (`expo export` ios + android of `examples/rn-expo` with the packed SDKs) | 2026-11-14, macOS, STATUS "G5". Passed: healthy (all network checks, the SDK in the page, arrival, 2 of 2 failed browser requests joined their server trace); CSP (`network:csp` and the SDK in the page: `csp_blocked`); CORS refused by a proxy (`network:cors` and `delivery_fetch_failed`); DSN missing at runtime (`no_dsn`); upload key in the DSN (`network:dsn`, probe 403, key never printed); `traceparent` stripped (`trace_link` fail); worker stopped (`processing`: symbolication lane, 3 due, 70 s, "no worker"). `expo export`: `getDiagnostics()` with its native-module / queue rules bundled by Metro. **No device run of the diagnostics; init twice not in the real run** |
 | ACK-DEV | `scripts/android-ack-loss-test.sh` (proxy drops the response after commit) | STATUS RFC §23 "ACK kaybı", Android emulator |
 | CORE-DEV | `scripts/mobile-core-device-check.sh ios\|android` (Rust core on) | backlog B2, ADR 0009: iOS 26.4 simulator, API 34 emulator |
 | REC-DEV | `scripts/mobile-recorder-crash.sh ios\|android` | STATUS "F7 / F10", 2026-11-13 |
@@ -244,6 +245,7 @@ the cell says otherwise.
 | Publish flow (order, resume, candidate, promotion) | `scripts/sdk-release/publish.mjs`, `publish.yml` | CI-packages (`test-publish-flow.mjs`, local registry) | **never against npm** (owner: Trusted Publisher + first tag) | n/a | no |
 | `argus-build init` | `packages/build-tools/src/init.ts` | CI-js | real `next build` of the generated files; first event to a real server never (p2.5 A4); superseded by `setup` | n/a | no |
 | `argus-build discover / setup / verify` | `packages/build-tools/src/setup/` | `packages/build-tools/test/setup.test.ts` (config shapes, idempotency, undo, write boundary, discovery counts) | SETUP: clean Next + tRPC + BullMQ app to errors resolved to `server/offer.ts`, `app/argus-verify/*` and `worker/mail.ts` lines, browser → server trace joined; SETUP-EXPO: up to `expo export` + upload dry run. Discovery run read-only on the SNK monorepo (hand-checked) | Expo: never (no native build of a set-up app) | no |
+| Integration diagnosis: `argus-build doctor`, `GET …/diagnose` / `argus diagnose` / MCP `diagnose_integration`, SDK `getDiagnostics()` | `packages/build-tools/src/setup/doctor.ts`, `crates/server/src/diagnose/`, `packages/sdk-core/src/diagnostics.ts` (ADR 0022) | `e2e diagnose.rs` (8 tests: unknown event, revoked key, wrong key kind, probe not counted, quota, sampled, duplicate, validation, worker stopped, dead letter, resolved issue + 3 h clock skew, missing artifact via the artifact report, trace stripped for errors and failed requests, SDK self-reports), `server diagnose::tests`, `ledger::tests`, `packages/build-tools/test/doctor.test.ts` (wrong host, wrong key kind, revoked key, CORS, CSP, DSN missing at runtime, RN native module / queue from a file, static, CLI and JSON), `packages/{sdk-core,sdk-browser,sdk-react-native}/test/diagnostics.test.ts` | G5-DOCTOR | React Native: `expo export` only, no device | no |
 
 ## SNK integration
 
@@ -265,11 +267,11 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 <!-- doc-facts:counts -->
 | Fact | Value | Source |
 |---|---|---|
-| MCP tools | 22 | `#[tool]` in `crates/mcp/src/lib.rs` |
+| MCP tools | 23 | `#[tool]` in `crates/mcp/src/lib.rs` |
 | Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
 | Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
-| Migrations embedded | 18 | `crates/storage-postgres/migrations` (there is no 0013) |
-| Highest migration | 19 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019) |
+| Migrations embedded | 19 | `crates/storage-postgres/migrations` (there is no 0013) |
+| Highest migration | 20 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019) |
 <!-- /doc-facts:counts -->
 
 `scripts/doc_facts_check.py` (run by `ci.yml` job `js`) fails when:

@@ -76,6 +76,41 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## G5: entegrasyon teşhisi — "Argus neden hatayı göstermiyor?" (2026-11-14)
+
+Kanıt: ADR 0022, `docs/protocol/diagnosis-v1.md`, VERIFICATION anahtarı G5-DOCTOR. Yerel Postgres 18, gerçek `argus server` ve
+`argus worker` (ayrı süreçler), `examples/next-trpc`'nin gerçek `next build`'i, gerçek headless Chrome, her vakada bir şeyi bozan bir
+vekil (`scripts/doctor-fault-proxy.mjs`).
+
+**Önceden olan / eksik olan.** `argus doctor` yalnız sunucuyu (veritabanı, şema, RLS, kuyruk, veri dizini) kontrol ediyordu;
+`argus-build verify` bir test hatası gönderip varışı ölçüyordu. İngest'in reddettiği her şey (kota / örnekleme dışında) projesiz bir
+Prometheus sayacıydı; iptal edilmiş ya da yanlış türde bir anahtar hiçbir projeye yazılmıyordu; SDK kendi durumunu yalnız
+`getHealth()` sayılarıyla veriyordu (neden yok); bir hata oturumu sağlık raporu göndermeden bitebiliyordu (ADR 0014'teki `unknown`).
+
+| Vaka (gerçek koşu, `scripts/doctor-real-e2e.sh`) | Raporun söylediği |
+|---|---|
+| sağlıklı | ağ kontrollerinin hepsi geçti; sayfadaki SDK `argus-browser@0.5.0 enabled … delivered 6`; varış; "all 2 failed browser request(s) with a trace joined a server trace" |
+| CSP `connect-src 'self'` | `network:csp` "CSP blocks http://127.0.0.1:8796: the browser refuses every send before it leaves the page" / "add http://127.0.0.1:8796 to connect-src"; sayfadaki SDK'nın kendisi `csp_blocked (connect-src)` |
+| Argus önünde preflight'ı reddeden vekil | `network:cors` "the preflight from http://127.0.0.1:3296 answered 403, allow-origin missing"; SDK `delivery_fetch_failed` |
+| tarayıcı DSN'i çalışma anında yok | `app:no_dsn` "the SDK is disabled: no DSN reached init in this runtime" + nereye konacağı |
+| DSN'de upload anahtarı | "your DSN's key is an upload key: ingest refuses it (403), and it is a secret that must not ship in an app"; anahtar hiçbir çıktıda yok |
+| `traceparent` silinmiş | `trace_link` fail: "2 of 2 failed browser request(s) with a trace have no server span in their trace" |
+| worker durdurulmuş | `processing` fail: "events are accepted but the symbolication lane has 3 job(s) due, the oldest waiting 70 s" / "no worker is processing jobs: none is running anywhere in the installation" |
+
+e2e (`crates/e2e/tests/diagnose.rs`, 8 test, gerçek Postgres): iptal edilmiş anahtar (`revoked_key:ingest`, "revoked at …"), yanlış tür
+("the app's DSN holds an upload key"), doctor probu sayılmıyor, kota ("1 error event(s) over max_errors_per_minute = 1"), örnekleme,
+kopya, geçersiz tür, durmuş worker ("waiting in the symbolication lane for 5 min"), dead letter (son hata + `argus jobs rerun`),
+çözülmüş issue + 3 saat geri saat ("before the resolution … 3 h 0 min behind"), eksik artifact (G7 raporunun aranan kimliği ve nedeni),
+trace kopuk (hata ve başarısız istek yoluyla), SDK öz raporları (native modül yok, bellek kuyruğu, kuyruk düşmesi, iki init).
+
+Paket boyutu: tarayıcı `init` + `captureException` paketi esbuild 0.27.7 ile kaynaktan 78 800 → 81 097 bayt, gzip 26 277 → 27 195 bayt
+(+918 bayt; bütçe 30 KiB). `getDiagnostics()` çağıran paket 31 740 bayt gzip: teşhis kodu yalnız çağrılınca giriyor. React Native:
+`scripts/rn-metro-bundle-check.sh` (`expo export` ios + android) `getDiagnostics()` ve kurallarının Metro paketinde olduğunu doğruladı.
+
+**Ölçülmeyen / cihaz isteyen:** RN'de native modülün gerçekten bulunmadığı bir build (Expo Go ya da modülsüz binary) ve kalıcı kuyruk
+kapalıyken cihaz logundan `ARGUS_DIAGNOSTICS` satırıyla doctor — test dublörleriyle kanıtlı, cihazda koşmadı; ilk hatayla giden sağlık
+raporunun trafik etkisi.
+
 ## G7: mobil semboller build'in kendisinden, artifact teşhis raporu, doğruluk fixture'ları (2026-11-14)
 
 Kanıt: `docs/evidence/g7-mobile-symbols-2026-11-14/` (VERIFICATION anahtarı G7-SYMBOLS), ADR 0020. Yerel sunucu (Postgres 18),

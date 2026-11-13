@@ -86,9 +86,36 @@ server only, never written anywhere). Checks, each with cause and fix when it fa
 6. `--expect "<title>@<file>:<line>"`: any error the app produced (a tRPC procedure, a BullMQ job)
    arrived and resolves to that line.
 
-The check functions live in `src/setup/verify.ts` for an app-side `doctor` (G5) to reuse.
+## 4. Doctor: why does Argus not show the error?
+
+`argus-build doctor` answers it from every vantage point it can reach and prints one report (ADR 0022; the JSON
+schema `argus.doctor` v1 and the server's and the SDK's documents are in `docs/protocol/diagnosis-v1.md`):
+
+```sh
+ARGUS_API_KEY=<read key> npx argus-build doctor --dsn "$ARGUS_DSN" --project shop \
+  --app-url https://shop.example --browser "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  [--click '#checkout'] [--event <id> | --issue <id>] [--release web@1.4.0] [--minutes 30] [--json]
+```
+
+| Vantage | Needs | Finds |
+|---|---|---|
+| the app's code | run in the app (or `--dir`) | no init, init twice, DSN not wired, entry points not connected, upload step missing, secrets in client code (every `discover` gap) |
+| the network path | `--dsn`, `--app-url` | DSN does not parse, key of the wrong kind (from its prefix), host does not resolve / TLS / refused / not Argus, key refused (401 revoked or unknown, 403 wrong kind; a probe that stores nothing), CORS preflight refused for the app's origin, the page's CSP without the Argus origin in `connect-src` |
+| inside the running app | `--browser` + `--app-url`, or `--diagnostics <file>` | the SDK's own `getDiagnostics()`: disabled (no DSN at runtime), last delivery failure (401 / 403 / 429 / DNS / TLS / CSP / blocked), queue depth and drops, init count and SDK copies, release and artifact set id, native module and persistent queue (React Native: write `JSON.stringify(await getDiagnostics())` to the log or a file and pass it) |
+| the Argus server | a read key (`ARGUS_API_KEY`) | `GET …/diagnose`: did anything arrive, what was refused or dropped and why, jobs waiting (a stopped or lagging worker) or dead-lettered, the issue resolved / merged, symbolication with the artifact diagnosis, browser → backend trace, SDK self-reports, client clock skew |
+
+Every check is `pass`, `warn`, `fail` or `unknown` (not reachable from here — never "probably fine"), with the
+evidence and, for every warn and fail, the cause and the fix. Exit code 1 when a check fails. The server side alone is
+`argus diagnose --project <p> [--event <id>]` or the MCP tool `diagnose_integration`.
+
+The check functions of `verify` (`src/setup/verify.ts`) stay as they are; `doctor` reuses `discover`, the artifact
+diagnosis of `verify --event`, and the SDK's own diagnosis code.
 
 ## What has run for real
+
+`scripts/doctor-real-e2e.sh`: `doctor` against a real `next build` of `examples/next-trpc`, real Chrome and a real
+server and worker, with one fault at a time (CSP, CORS, DSN missing at runtime, upload key in the DSN, `traceparent`
+stripped, worker stopped); results in `docs/VERIFICATION.md` (key G5-DOCTOR).
 
 `scripts/setup-real-e2e.sh` (clean `examples/setup-next-trpc`, real Argus) and
 `scripts/setup-expo-e2e.sh` (clean `examples/setup-expo-router`, up to `expo export` and the upload

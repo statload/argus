@@ -211,6 +211,18 @@ A project admin sees the project's dead jobs at `GET /api/v1/projects/{p}/jobs/d
 stuck. On `docker compose stop` the worker finishes jobs in flight for 8 s, then gives the rest back (queued at once);
 after a hard kill their leases expire within 2 min and another worker takes them.
 
+## Why does a project not show an error?
+
+`argus diagnose --project <p> [--event <id>] [--release <r>] [--minutes 60]` (read key in `ARGUS_API_KEY`; `--json`
+for the `argus.diagnosis` document, docs/protocol/diagnosis-v1.md) walks the path an event takes and names the first
+thing that is wrong, with a fix: refused credentials of the project (revoked key, a key of another kind), nothing
+arriving, refused or dropped events (with the reason and the newest example), duplicates, a lane whose due jobs are
+older than 60 s (no worker, no slots, or a backlog), dead letters, a resolved / merged issue, unresolved symbolication
+(with the artifact diagnosis), browser errors whose trace has no server span, problems the SDKs report about
+themselves, and client clocks more than 5 minutes off. The same answer is `GET /api/v1/projects/{p}/diagnose` and the
+MCP tool `diagnose_integration`. What never reached the server (a wrong DSN host, a CSP / CORS block, no DSN in the
+app) is the app side: `argus-build doctor` (docs/setup.md).
+
 ## Testing all of this
 
 `deploy/test/install-scenario.sh` is the whole sequence on one machine; it runs as two phases (machine A: check,

@@ -158,7 +158,7 @@ Local (stdio):
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Twenty-two read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twenty-three read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_symbolication_report` (which build identities an event's frames were looked up by, what was found, why a candidate was rejected, what fixes it),
@@ -170,7 +170,9 @@ Twenty-two read-only tools: `search_issues`, `get_issue`, `get_event`, `get_sess
 `get_coverage` (how much of the truth was observed for an issue, an event or a session: eight dimensions and an
 explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session),
 `list_flows` (business flows and their health), `get_flow_impact` (who is stuck in a flow; a flow before vs after an
-issue or a release). Every response is an envelope
+issue or a release), `diagnose_integration` (why Argus does not show an error: arrival, what ingest refused or dropped
+and why, a stopped or lagging worker, dead letters, a resolved issue, symbolication, the browser → backend trace, SDK
+self-reports, client clocks — each with a fix). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
 
