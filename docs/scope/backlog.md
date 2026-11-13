@@ -38,6 +38,8 @@ oturumunun 2026-11-13'te bildirdiği, bu repodan doğrulanmamış bilgi.
   - Kanıt: iOS teslimatı SNK oturumunun kaydı (platform `ios`, release `com.saatinekadar.app@1.0.0+1`, ortam `development`, ~2 sn); Android: yok henüz (staging'de `android` platformlu issue yok)
   - Ölçüt: SNK Android build'inden bilerek üretilen bir hata staging'de `android` platformlu issue olarak görünür; 0.5.0 yayınından sonra uygulama `persist` açık ve elle verilen modüller olmadan çalışır; TestFlight / iç test build'i SDK'yı içerir (mağaza gönderimi sahibinde)
 - [ ] A7. Sentry'nin SNK'den tamamen kaldırılması (paketler, `withSentryConfig`, CSP, gizlilik metni); `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` adları başka yerlerde yük taşıyor, dokunulmaz
+  - Hazır, push edilmedi (2026-11-13, SNK): `feat/argus-web-entegrasyon` (web + admin + ajans, Sentry yanında) → `chore/sentry-kaldir-sunucu` → `chore/sentry-kaldir-mobil`, sırayla üst üste. Derlenmiş web staging Argus'a karşı gerçek tarayıcıyla sürüldü: tarayıcı hatası sunucu hatasına aynı trace ile bağlandı (`inferred`: sunucu span olayı gönderilmedi). npm 0.5.0 yayınını bekliyor (lockfile). Sahibinden: sunucu env (`ARGUS_BROWSER_DSN`, `ARGUS_URL`, `ARGUS_UPLOAD_KEY_FILE`), EAS `EXPO_PUBLIC_ARGUS_DSN`, gizlilik / KVKK metinlerindeki Sentry cümleleri
+  - Bilinen sınır: statik prerender sayfalardan gelen tarayıcı olayında ortam etiketi yok (DSN ve CSP build anında); iOS donma / OOM tespiti ve Android < API 30 native çökmeleri Sentry ile birlikte gider
   - Kanıt: yok henüz
   - Ölçüt: SNK deposunda `@sentry/*` bağımlılığı ve `withSentryConfig` yok, CSP ve gizlilik metni güncel; A2, A5, A6 ölçütleri sağlanmış (Argus her yerde yerini almış)
 - [ ] A8. Prod için Argus DSN ve env hazırlığı (deploy sahibi yapar)
@@ -176,6 +178,7 @@ Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0
 - [ ] G6. Expo / React Native crash yakalama: senaryo matrisi fiziksel cihazlarda, tek occurrence, doğru kimlik ve sınıflandırma
   - Kanıt: çökme matrisi iOS 26.4 simülatör, Android API 34 / 29 emülatör ve tek fiziksel Android (G510, API 31) (`docs/VERIFICATION.md` IOS-SIM, AND-EMU, AND-PHYS); fiziksel iPhone ve başka üretici yok. Ölçüt: kapsam belgesi §G6 "Bitti sayılması"
 - [ ] G7. Source map, native semboller ve OTA doğruluğu: kontrollü fixture'lar, artifact teşhis raporu, geç artifact'ta yeniden çözme
+  - SNK bulgusu (2026-11-13): mobilde Argus sembol yüklemesi (dSYM / R8 mapping / Hermes map) build sürecine bağlı değil (EAS kancası yok); Sentry mobilden çıkınca otomatik yükleme de gider ve mobil çökmeler çözülmeden gelir. `chore/sentry-kaldir-mobil` merge edilmeden önce çözülmeli
   - Kanıt: `crates/e2e/tests/p0a.rs`, `fixtures/`, `scripts/ota-test.sh`, `scripts/eas-ota-test.sh` (yalnız Android); artifact teşhis raporu yok henüz. Ölçüt: kapsam belgesi §G7 "Bitti sayılması"
 - [ ] G11. Sunucu ve worker güvenilirliği: migration kümesi + checksum, iş türü başına eşzamanlılık, dead-letter, kill / restart / DB kesintisi testleri
   - Kanıt: çalışan süreçler şemayı yalnız en yüksek sürümle karşılaştırıyor (`crates/cli/src/main.rs` `current_version` / `latest_version`; `crates/server/src/metrics.rs`) — madde geçerli; `migrate.rs` sürümleri tek tek uygular ve checksum saklar; poison job / claim sonrası crash `p0a.rs`'de. Ölçüt: kapsam belgesi §G11 "Bitti sayılması"
