@@ -145,7 +145,7 @@ noted, and is not production).
 | Android | other vendors (Samsung, Xiaomi, Huawei …) | Unverified | SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified |
 | Expo Go / web target | — | Unverified | native module should report unavailable; device checklist item never run |
 
-Rows by status: 19 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 10 "Unverified", 1 "Partly verified", 1 "Limited", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 21 supported, 20 expected-unverified, 4 unsupported.
+Rows by status: 19 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 2 "Partly verified", 1 "Limited", 9 "Unverified", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 21 supported, 20 expected-unverified, 4 unsupported.
 <!-- /doc-facts:matrix -->
 
 ## Feature status on five rungs

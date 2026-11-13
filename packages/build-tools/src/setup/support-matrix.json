@@ -64,10 +64,10 @@
     },
     {
       "group": "Server",
-      "component": "One-command installer `deploy/install.sh`",
-      "version": "—",
-      "status": "Unverified",
-      "evidence": "never run on an empty machine (`p2.5-kurulum-kapasite-kapsam.md` A6; G4)",
+      "component": "One-command installer `deploy/install.sh` (release bundle)",
+      "version": "Ubuntu 24.04, amd64 + arm64",
+      "status": "Partly verified",
+      "evidence": "install, second run, upgrade, failed-upgrade rollback and restore into a separate machine pass on fresh GitHub-hosted VMs (`install-test.yml`, run 43496939271, `docs/evidence/g4-install-2026-11-13/`); Docker was preinstalled and TLS used Caddy's internal CA. Not run on an empty machine (`--install-docker`), with a public certificate, or from a `v*` release (G4 open)",
       "class": "expected-unverified"
     },
     {
