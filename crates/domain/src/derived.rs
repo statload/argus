@@ -140,6 +140,19 @@ pub struct CrashInfo {
     pub classification: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_reason: Option<String>,
+    /// How the process ended, one vocabulary for every platform: `crash`, `anr`, `low_memory_kill`,
+    /// `resource_kill`, `signal_kill`, `initialization_failure`, `user_stop`, `self_exit`,
+    /// `package_update`, `other_kill`. Absent for events processed before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_kind: Option<String>,
+    /// What the classification rests on: `in_process_handler` (the app's own crash handler saw it
+    /// happen), `os_exit_record` (Android `ApplicationExitInfo`, written by the OS afterwards),
+    /// `os_tombstone`, or `heuristic` (inferred, never a proven crash). Absent for older events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+    /// Set when the report carries no stack, with the reason in plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

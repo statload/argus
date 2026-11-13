@@ -214,6 +214,9 @@ fn kscrash(payload: &Value) -> Normalized {
             thread,
             classification: classification.into(),
             exit_reason: None,
+            exit_kind: (classification == "crash").then(|| "crash".into()),
+            evidence: Some("in_process_handler".into()),
+            stack_unavailable: None,
         }),
         unsupported: None,
         main_image: report.get("system").or_else(|| payload.get("system")).and_then(|s| str_of(s, "CFBundleExecutable")).map(str::to_string),
@@ -270,6 +273,8 @@ fn android_uncaught(payload: &Value) -> Normalized {
         crash: Some(CrashInfo {
             thread: payload.get("thread").and_then(|t| str_of(t, "name")).map(str::to_string),
             classification: "crash".into(),
+            exit_kind: Some("crash".into()),
+            evidence: Some("in_process_handler".into()),
             ..Default::default()
         }),
         ..Default::default()
@@ -290,15 +295,45 @@ fn android_exit_info(payload: &Value) -> Normalized {
         _ => "observation",
     };
     let description = str_of(payload, "description").map(str::to_string);
+    let has_trace = payload.get("trace_text").and_then(Value::as_str).is_some_and(|t| !t.is_empty());
+    let stack_unavailable = match reason.as_str() {
+        "ANR" if has_trace => "ANR: the OS attached its thread dump (payload trace_text); it is shown as text, not as resolved frames",
+        "ANR" => "ANR: the OS attached no thread dump to this exit record",
+        "CRASH" => "the OS exit record carries no stack (the uncaught-exception record of this crash was not available)",
+        "CRASH_NATIVE" => "the OS exit record carries no stack (no tombstone was available: API < 31, or it could not be read)",
+        "LOW_MEMORY" | "EXCESSIVE_RESOURCE_USAGE" | "SIGNALED" | "USER_REQUESTED" | "USER_STOPPED" | "EXIT_SELF" | "PACKAGE_UPDATED" => {
+            "the process was ended from outside or by itself; there is no crashing thread and no stack"
+        }
+        _ => "the OS exit record carries no stack",
+    };
     Normalized {
         exceptions: vec![ExceptionValue { ty: Some(format!("ApplicationExit.{reason}")), message: description, stack: None }],
         crash: Some(CrashInfo {
             signal: payload.get("status").and_then(Value::as_i64).filter(|s| *s != 0 && reason == "CRASH_NATIVE").map(|s| format!("signal {s}")),
             classification: classification.into(),
+            exit_kind: Some(exit_kind_of(&reason).into()),
+            evidence: Some("os_exit_record".into()),
+            stack_unavailable: Some(stack_unavailable.into()),
             exit_reason: Some(reason),
             ..Default::default()
         }),
         ..Default::default()
+    }
+}
+
+/// `ApplicationExitInfo.REASON_*` → the platform-neutral `exit_kind` (see `CrashInfo`).
+fn exit_kind_of(reason: &str) -> &'static str {
+    match reason {
+        "CRASH" | "CRASH_NATIVE" => "crash",
+        "ANR" => "anr",
+        "LOW_MEMORY" => "low_memory_kill",
+        "EXCESSIVE_RESOURCE_USAGE" | "FREEZER" => "resource_kill",
+        "SIGNALED" => "signal_kill",
+        "INITIALIZATION_FAILURE" => "initialization_failure",
+        "USER_REQUESTED" | "USER_STOPPED" => "user_stop",
+        "EXIT_SELF" => "self_exit",
+        "PACKAGE_UPDATED" | "PACKAGE_STATE_CHANGE" => "package_update",
+        _ => "other_kill",
     }
 }
 
@@ -422,6 +457,32 @@ mod tests {
         assert_eq!(cls(json!({"reason": "CRASH", "matched_uncaught_event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f"})), "observation");
         // Exit record whose tombstone is shipped as its own crash event.
         assert_eq!(cls(json!({"reason": "CRASH_NATIVE", "matched_event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f"})), "observation");
+    }
+
+    #[test]
+    fn every_exit_says_what_it_rests_on_and_why_it_has_no_stack() {
+        let info = |payload: Value| parse(&report("android_exit_info", payload)).crash.unwrap();
+        for (reason, kind) in [
+            ("CRASH", "crash"),
+            ("ANR", "anr"),
+            ("LOW_MEMORY", "low_memory_kill"),
+            ("SIGNALED", "signal_kill"),
+            ("USER_REQUESTED", "user_stop"),
+            ("EXIT_SELF", "self_exit"),
+            ("PACKAGE_UPDATED", "package_update"),
+            ("EXCESSIVE_RESOURCE_USAGE", "resource_kill"),
+            ("PERMISSION_CHANGE", "other_kill"),
+        ] {
+            let c = info(json!({ "reason": reason }));
+            assert_eq!(c.exit_kind.as_deref(), Some(kind), "{reason}");
+            assert_eq!(c.evidence.as_deref(), Some("os_exit_record"), "{reason}");
+            assert!(c.stack_unavailable.is_some(), "{reason}: an exit record never has a stack");
+        }
+        assert!(info(json!({"reason": "ANR", "trace_text": "\"main\" prio=5 tid=1 Sleeping"})).stack_unavailable.unwrap().contains("thread dump"));
+        let ks = parse(&report("kscrash_json", ks())).crash.unwrap();
+        assert_eq!((ks.exit_kind.as_deref(), ks.evidence.as_deref(), ks.stack_unavailable), (Some("crash"), Some("in_process_handler"), None));
+        let java = parse(&report("argus_android_uncaught", json!({"exceptions": [{"class": "a.B", "frames": []}]}))).crash.unwrap();
+        assert_eq!((java.exit_kind.as_deref(), java.evidence.as_deref()), (Some("crash"), Some("in_process_handler")));
     }
 
     #[test]
