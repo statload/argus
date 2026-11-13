@@ -288,7 +288,7 @@ export function topLevelDeclarations(program: t.Program): Map<string, t.Node> {
 }
 
 /** Where a call sits: at module level, at module level under a condition, or inside a named function. */
-export type Placement = { kind: 'top-level' } | { kind: 'conditional' } | { kind: 'in-function'; name: string | undefined };
+export type Placement = { kind: 'top-level' } | { kind: 'conditional' } | { kind: 'in-function'; name: string | undefined; conditional?: boolean };
 
 export function placementOf(ancestors: t.Node[]): Placement {
   let conditional = false;
@@ -303,7 +303,7 @@ export function placementOf(ancestors: t.Node[]): Placement {
         if (parent?.type === 'VariableDeclarator' && parent.id.type === 'Identifier') name = parent.id.name;
         else if (parent?.type === 'ObjectProperty') name = propertyName(parent);
       }
-      return { kind: 'in-function', name };
+      return conditional ? { kind: 'in-function', name, conditional } : { kind: 'in-function', name };
     }
     if (a.type === 'IfStatement' || a.type === 'ConditionalExpression' || a.type === 'LogicalExpression' || a.type === 'SwitchStatement') conditional = true;
   }

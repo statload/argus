@@ -282,7 +282,7 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
       if (c.placement.kind !== 'in-function') return { state: 'yes', via: `${c.callee}() at ${r(c.file)}:${c.line}${c.placement.kind === 'conditional' ? ' (conditional)' : ''}` };
       if (c.placement.name) {
         const up = startsFrom(c.file, c.placement.name, depth + 1, seen);
-        if (up.state === 'yes') return { state: 'yes', via: `${c.callee}() in ${c.placement.name}() ← ${up.via}` };
+        if (up.state === 'yes') return { state: 'yes', via: `${c.callee}()${c.placement.conditional ? ' (under a condition)' : ''} in ${c.placement.name}() ← ${up.via}` };
       }
     }
     return { state: 'undetermined' };
