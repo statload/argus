@@ -71,12 +71,12 @@ pub async fn health() -> impl IntoResponse {
 
 /// Ready = database reachable and schema at the version this binary expects.
 pub async fn ready(State(state): State<SharedState>) -> impl IntoResponse {
-    let expected = argus_storage_postgres::migrate::latest_version();
-    match argus_storage_postgres::migrate::current_version(state.db.pool()).await {
-        Ok(v) if v == expected => (StatusCode::OK, Json(json!({ "status": "ready", "schema_version": v }))),
-        Ok(v) => (
+    match argus_storage_postgres::migrate::status(state.db.pool()).await {
+        Ok(s) if s.is_current() => (StatusCode::OK, Json(json!({ "status": "ready", "schema_version": s.database_latest }))),
+        Ok(s) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({ "status": "schema_mismatch", "schema_version": v, "expected": expected, "hint": "run `argus migrate`" })),
+            Json(json!({ "status": "schema_mismatch", "schema_version": s.database_latest, "expected": s.binary_latest,
+                         "pending": s.pending, "unknown": s.unknown, "modified": s.modified, "hint": s.summary() })),
         ),
         Err(_) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "status": "database_unavailable" }))),
     }

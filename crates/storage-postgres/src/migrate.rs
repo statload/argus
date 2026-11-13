@@ -67,6 +67,104 @@ pub fn versions() -> Vec<i32> {
     MIGRATIONS.iter().map(|m| m.version).collect()
 }
 
+/// How a database's applied migrations compare with the ones this binary embeds. Compared as
+/// sets, never by the highest number: branches land migrations out of order (0014 after 0017).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SchemaStatus {
+    /// Highest version this binary embeds.
+    pub binary_latest: i32,
+    /// Highest version applied to the database (0: empty database).
+    pub database_latest: i32,
+    /// Embedded but not applied: `argus migrate` applies them.
+    pub pending: Vec<String>,
+    /// Applied but not embedded: the database was migrated by a newer binary. This binary must
+    /// not run against it, and its `migrate` refuses (a downgrade needs the pre-upgrade backup).
+    pub unknown: Vec<i32>,
+    /// Applied with a different checksum than the embedded file.
+    pub modified: Vec<String>,
+}
+
+impl SchemaStatus {
+    /// Server and worker may run: the schema is exactly the one this binary was built for.
+    pub fn is_current(&self) -> bool {
+        self.pending.is_empty() && self.unknown.is_empty() && self.modified.is_empty()
+    }
+
+    /// `argus migrate` with this binary would bring the database to `is_current`.
+    pub fn can_migrate(&self) -> bool {
+        self.unknown.is_empty() && self.modified.is_empty()
+    }
+
+    /// One line for logs, `doctor` and the refusal message.
+    pub fn summary(&self) -> String {
+        if self.is_current() {
+            return format!("version {} (all {} migrations applied)", self.binary_latest, MIGRATIONS.len());
+        }
+        let mut parts = Vec::new();
+        if !self.pending.is_empty() {
+            parts.push(format!("pending {} (run `argus migrate`)", self.pending.join(", ")));
+        }
+        if !self.unknown.is_empty() {
+            let v: Vec<String> = self.unknown.iter().map(|v| format!("{v:04}")).collect();
+            parts.push(format!(
+                "applied by a newer binary: {} (this binary is older than the database; going back needs the backup taken before the upgrade)",
+                v.join(", ")
+            ));
+        }
+        if !self.modified.is_empty() {
+            parts.push(format!("changed after being applied: {}", self.modified.join(", ")));
+        }
+        parts.join("; ")
+    }
+}
+
+/// Pure comparison of applied `(version, checksum)` pairs with the embedded migrations.
+pub fn compare(applied: &[(i32, String)]) -> SchemaStatus {
+    compare_with(MIGRATIONS, applied)
+}
+
+fn compare_with(embedded: &[Migration], applied: &[(i32, String)]) -> SchemaStatus {
+    let mut status = SchemaStatus {
+        binary_latest: embedded.last().map_or(0, |m| m.version),
+        database_latest: applied.iter().map(|(v, _)| *v).max().unwrap_or(0),
+        pending: Vec::new(),
+        unknown: Vec::new(),
+        modified: Vec::new(),
+    };
+    for m in embedded {
+        match applied.iter().find(|(v, _)| *v == m.version) {
+            None => status.pending.push(format!("{:04}_{}", m.version, m.name)),
+            Some((_, sum)) if *sum != checksum(m.sql) => status.modified.push(format!("{:04}_{}", m.version, m.name)),
+            Some(_) => {}
+        }
+    }
+    let mut unknown: Vec<i32> = applied.iter().map(|(v, _)| *v).filter(|v| !embedded.iter().any(|m| m.version == *v)).collect();
+    unknown.sort_unstable();
+    status.unknown = unknown;
+    status
+}
+
+async fn applied_on(conn: &mut PgConnection) -> Result<Vec<(i32, String)>> {
+    let exists: bool = sqlx::query("SELECT to_regclass('_argus_migrations') IS NOT NULL").fetch_one(&mut *conn).await?.get(0);
+    if !exists {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query("SELECT version, checksum FROM _argus_migrations ORDER BY version").fetch_all(&mut *conn).await?;
+    Ok(rows.iter().map(|r| (r.get("version"), r.get("checksum"))).collect())
+}
+
+/// Schema status as seen by any role that may read `_argus_migrations` (server, worker, doctor).
+pub async fn status(pool: &sqlx::PgPool) -> Result<SchemaStatus> {
+    let mut conn = pool.acquire().await?;
+    Ok(compare(&applied_on(&mut conn).await?))
+}
+
+/// Schema status over a fresh connection; changes nothing (`argus migrate --plan`).
+pub async fn status_at(url: &str) -> Result<SchemaStatus> {
+    let mut conn = PgConnection::connect(url).await?;
+    Ok(compare(&applied_on(&mut conn).await?))
+}
+
 /// Versions are looked up one by one, never compared with the highest applied: a migration
 /// numbered below an applied one is still applied.
 async fn run_locked(conn: &mut PgConnection, wanted: impl Fn(i32) -> bool) -> Result<Vec<String>> {
@@ -78,8 +176,13 @@ async fn run_locked(conn: &mut PgConnection, wanted: impl Fn(i32) -> bool) -> Re
     .execute(&mut *conn)
     .await?;
 
-    let rows = sqlx::query("SELECT version, checksum FROM _argus_migrations ORDER BY version").fetch_all(&mut *conn).await?;
-    let applied: Vec<(i32, String)> = rows.iter().map(|r| (r.get("version"), r.get("checksum"))).collect();
+    let applied = applied_on(&mut *conn).await?;
+    let before = compare(&applied);
+    if !before.unknown.is_empty() {
+        // An older binary must not "migrate" a database a newer one already moved on: nothing it
+        // could apply makes the schema its own again. The way back is the pre-upgrade backup.
+        return Err(StorageError::Migration(format!("refusing to migrate: {}", before.summary())));
+    }
 
     let mut ran = Vec::new();
     for m in MIGRATIONS {
@@ -119,8 +222,63 @@ pub async fn set_app_role_password(owner_url: &str, password: &str) -> Result<()
     Ok(())
 }
 
-/// Schema version as seen by any role; used by `/ready` and `argus doctor`.
+/// Highest applied version as seen by any role. Not a compatibility check on its own (versions
+/// land out of order): use [`status`] for that.
 pub async fn current_version(pool: &sqlx::PgPool) -> Result<i32> {
     let row = sqlx::query("SELECT COALESCE(max(version), 0) AS v FROM _argus_migrations").fetch_one(pool).await?;
     Ok(row.get("v"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: Migration = Migration { version: 1, name: "a", sql: "SELECT 1" };
+    const B: Migration = Migration { version: 2, name: "b", sql: "SELECT 2" };
+    const D: Migration = Migration { version: 4, name: "d", sql: "SELECT 4" };
+
+    fn applied(ms: &[&Migration]) -> Vec<(i32, String)> {
+        ms.iter().map(|m| (m.version, checksum(m.sql))).collect()
+    }
+
+    #[test]
+    fn same_set_is_current() {
+        let s = compare_with(&[A, B, D], &applied(&[&A, &B, &D]));
+        assert!(s.is_current() && s.can_migrate(), "{s:?}");
+        assert_eq!((s.binary_latest, s.database_latest), (4, 4));
+    }
+
+    #[test]
+    fn a_gap_below_the_highest_is_pending_although_the_highest_matches() {
+        // The old max(version) comparison called this database current.
+        let s = compare_with(&[A, B, D], &applied(&[&A, &D]));
+        assert_eq!(s.pending, ["0002_b"]);
+        assert!(!s.is_current() && s.can_migrate());
+        assert_eq!((s.binary_latest, s.database_latest), (4, 4));
+    }
+
+    #[test]
+    fn a_database_migrated_by_a_newer_binary_cannot_be_used_or_migrated() {
+        let s = compare_with(&[A, B], &applied(&[&A, &B, &D]));
+        assert_eq!(s.unknown, [4]);
+        assert!(!s.is_current() && !s.can_migrate());
+        assert!(s.summary().contains("newer binary"), "{}", s.summary());
+    }
+
+    #[test]
+    fn a_changed_file_is_reported_and_blocks_migration() {
+        let mut rows = applied(&[&A, &B]);
+        rows[1].1 = "0000".into();
+        let s = compare_with(&[A, B], &rows);
+        assert_eq!(s.modified, ["0002_b"]);
+        assert!(!s.can_migrate());
+    }
+
+    #[test]
+    fn an_empty_database_has_everything_pending() {
+        let s = compare_with(&[A, B], &[]);
+        assert_eq!(s.pending, ["0001_a", "0002_b"]);
+        assert_eq!(s.database_latest, 0);
+        assert!(s.can_migrate());
+    }
 }
