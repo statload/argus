@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argus.dev/schemas/repro-v1.schema.json",
+  "title": "Argus reproduction recipe v1",
+  "description": "A recipe distilled from the events of one failing session. Not a deterministic replay. See docs/protocol/repro-v1.md.",
+  "type": "object",
+  "required": [
+    "schema", "schema_version", "generated_at", "project", "source", "status", "reason", "not_a_replay", "confidence", "environment",
+    "preconditions", "steps", "failure", "expected", "data_requirements", "variation", "denoising", "unknown", "test_skeleton",
+    "untrusted", "evidence_refs", "warnings"
+  ],
+  "properties": {
+    "schema": { "const": "argus.repro" },
+    "schema_version": { "const": 1 },
+    "generated_at": { "type": "string", "minLength": 20 },
+    "project": {
+      "type": "object",
+      "required": ["id", "slug"],
+      "properties": { "id": { "type": "string" }, "slug": { "type": "string" } }
+    },
+    "source": {
+      "type": "object",
+      "required": ["issue_id", "issue_short_id", "session_id", "failure_event_id", "selected_by"],
+      "properties": {
+        "issue_id": { "type": ["string", "null"] },
+        "issue_short_id": { "type": ["integer", "null"] },
+        "session_id": { "type": ["string", "null"] },
+        "failure_event_id": { "type": ["string", "null"] },
+        "selected_by": { "enum": ["requested_session", "richest_of_newest_failing_sessions", "session", "no_failing_session_available"] }
+      }
+    },
+    "status": { "enum": ["recipe", "no_usable_recipe"] },
+    "reason": { "type": ["string", "null"] },
+    "not_a_replay": { "type": "string", "minLength": 20 },
+    "confidence": {
+      "type": "object",
+      "required": ["level", "reasons", "coverage", "rule"],
+      "properties": {
+        "level": { "$ref": "#/$defs/level" },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "coverage": { "type": ["object", "null"] },
+        "rule": { "type": "string" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": [
+        "platform", "runtime_class", "release", "environment", "os", "device_class", "browser", "app", "build", "locale", "timezone",
+        "feature_flags", "network_changes"
+      ],
+      "properties": {
+        "platform": { "type": ["string", "null"] },
+        "runtime_class": { "enum": ["browser", "mobile", "server", "unknown"] },
+        "release": { "type": ["string", "null"] },
+        "environment": { "type": ["string", "null"] },
+        "os": { "type": "object", "required": ["name", "version"] },
+        "device_class": { "type": "object", "required": ["model", "arch", "api_level"] },
+        "browser": { "$ref": "#/$defs/slot" },
+        "app": { "type": "object", "required": ["version", "build", "runtime_version", "update_id", "is_embedded", "dist"] },
+        "build": {
+          "type": "object",
+          "required": ["artifact_set_id", "artifact_set_status", "git_sha"],
+          "properties": {
+            "artifact_set_id": { "type": ["string", "null"] },
+            "artifact_set_status": { "type": ["string", "null"] },
+            "git_sha": { "type": ["string", "null"] }
+          }
+        },
+        "locale": { "$ref": "#/$defs/slot" },
+        "timezone": { "$ref": "#/$defs/slot" },
+        "feature_flags": {
+          "type": "object",
+          "required": ["status", "flags"],
+          "properties": { "status": { "enum": ["captured", "not_captured"] }, "flags": { "type": "array" } }
+        },
+        "network_changes": {
+          "type": "object",
+          "required": ["status", "changes"],
+          "properties": {
+            "status": { "enum": ["captured", "not_captured"] },
+            "changes": {
+              "type": "array",
+              "items": { "type": "object", "required": ["state", "evidence_ref"], "properties": { "state": { "type": "string" }, "evidence_ref": { "type": "string" } } }
+            }
+          }
+        }
+      }
+    },
+    "preconditions": {
+      "type": "object",
+      "required": ["authentication", "authentication_note", "entry_route", "prior_navigation", "session_start_in_window"],
+      "properties": {
+        "authentication": { "enum": ["signed_in", "anonymous", "unknown"] },
+        "authentication_note": { "type": "string" },
+        "entry_route": { "type": ["string", "null"] },
+        "prior_navigation": { "type": "array", "items": { "type": "string" } },
+        "session_start_in_window": { "type": "boolean" }
+      }
+    },
+    "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+    "failure": {
+      "type": ["object", "null"],
+      "required": ["kind", "exception_type", "message", "handled", "mechanism", "error_code", "at", "operation", "request", "evidence_ref"],
+      "properties": {
+        "kind": { "type": ["string", "null"] },
+        "exception_type": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"], "maxLength": 400 },
+        "handled": { "type": ["boolean", "null"] },
+        "fatal": { "type": ["boolean", "null"] },
+        "mechanism": { "type": ["string", "null"] },
+        "error_code": { "type": ["string", "null"] },
+        "at": {
+          "type": ["object", "null"],
+          "required": ["file", "line", "function", "resolution"],
+          "properties": {
+            "file": { "type": "string" },
+            "line": { "type": ["integer", "null"] },
+            "function": { "type": ["string", "null"] },
+            "resolution": { "enum": ["resolved", "as_reported"] }
+          }
+        },
+        "at_note": { "type": ["string", "null"] },
+        "operation": { "type": ["string", "null"] },
+        "request": {
+          "type": ["object", "null"],
+          "required": ["method", "host", "route", "status_code", "outcome", "linked_to_failure", "evidence_ref"],
+          "properties": {
+            "method": { "type": "string" },
+            "host": { "type": ["string", "null"] },
+            "route": { "type": "string" },
+            "status_code": { "type": ["integer", "null"] },
+            "outcome": { "type": ["string", "null"] },
+            "linked_to_failure": { "type": "boolean" },
+            "backend_handling_observed": { "type": ["boolean", "null"] },
+            "evidence_ref": { "type": "string" }
+          }
+        },
+        "evidence_ref": { "type": ["string", "null"] }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "required": ["status", "statement", "basis", "evidence_ref"],
+      "properties": {
+        "status": { "enum": ["derived", "not_derivable"] },
+        "statement": { "type": ["string", "null"] },
+        "basis": { "type": "string" },
+        "evidence_ref": { "type": ["string", "null"] }
+      }
+    },
+    "data_requirements": { "type": "array", "items": { "type": "string" } },
+    "variation": {
+      "type": "object",
+      "required": ["status", "sessions_compared", "sessions", "common_steps", "incidental_steps", "only_in_other_sessions", "note"],
+      "properties": {
+        "status": { "enum": ["single_sample", "compared"] },
+        "sessions_compared": { "type": "integer", "minimum": 1 },
+        "sessions": { "type": "array", "items": { "type": "string" } },
+        "common_steps": { "type": "array", "items": { "$ref": "#/$defs/step_brief" } },
+        "incidental_steps": { "type": "array", "items": { "$ref": "#/$defs/step_brief" } },
+        "only_in_other_sessions": { "type": "array", "items": { "type": "string" } },
+        "note": { "type": "string" }
+      }
+    },
+    "denoising": {
+      "type": "object",
+      "required": ["events_read", "dropped", "rules"],
+      "properties": {
+        "events_read": { "type": "integer", "minimum": 0 },
+        "dropped": {
+          "type": "object",
+          "required": [
+            "provably_unrelated_requests", "provably_unrelated_refs", "vitals_reports", "internal_spans", "bookkeeping_events",
+            "earlier_steps_not_listed"
+          ],
+          "properties": {
+            "provably_unrelated_requests": { "type": "integer", "minimum": 0 },
+            "provably_unrelated_refs": { "type": "array", "items": { "type": "string" } },
+            "vitals_reports": { "type": "integer", "minimum": 0 },
+            "internal_spans": { "type": "integer", "minimum": 0 },
+            "bookkeeping_events": { "type": "integer", "minimum": 0 },
+            "earlier_steps_not_listed": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "rules": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "unknown": { "type": "array", "items": { "type": "string" } },
+    "test_skeleton": {
+      "type": ["object", "null"],
+      "required": ["kind", "notice", "text"],
+      "properties": {
+        "kind": { "enum": ["playwright_pseudocode", "manual_checklist"] },
+        "notice": { "type": "string" },
+        "text": { "type": "string" }
+      }
+    },
+    "untrusted": {
+      "type": "object",
+      "required": ["notice", "fields"],
+      "properties": { "notice": { "type": "string" }, "fields": { "type": "array", "items": { "type": "string" } } }
+    },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "level": { "enum": ["high", "medium", "low"] },
+    "slot": {
+      "type": "object",
+      "required": ["status"],
+      "properties": { "status": { "enum": ["captured", "not_captured", "not_applicable"] }, "note": { "type": "string" } }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "n", "kind", "action", "detail", "outcome", "repeat", "collapsed", "relation_to_failure", "in_all_compared_sessions", "evidence_ref",
+        "evidence_refs"
+      ],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "kind": { "enum": ["navigate", "lifecycle", "network_state", "operation", "action", "request", "error"] },
+        "action": { "type": "string", "minLength": 1 },
+        "detail": { "type": "object" },
+        "outcome": { "type": ["string", "null"] },
+        "repeat": { "type": "integer", "minimum": 1 },
+        "collapsed": { "enum": ["repeated_poll", null] },
+        "relation_to_failure": { "enum": ["linked_to_failure", "not_linked_to_failure"] },
+        "in_all_compared_sessions": { "type": ["boolean", "null"] },
+        "evidence_ref": { "type": "string", "minLength": 7 },
+        "evidence_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "step_brief": {
+      "type": "object",
+      "required": ["n", "action"],
+      "properties": { "n": { "type": "integer", "minimum": 1 }, "action": { "type": "string" }, "seen_in_sessions": { "type": "integer", "minimum": 1 } }
+    }
+  }
+}
