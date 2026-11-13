@@ -50,7 +50,8 @@ validated, versioned document on the issue. Five rules shape everything else.
   the coverage model, and a `high` confidence is lowered to `medium` when a supporting reference rests on a coverage
   dimension that is `missing` (`confidence_capped_missing_coverage`); no tool was added. Since ADR 0012 an eighth:
   `get_suspect_commits`, with `commit:<full sha>` references and without commit authors or owner strings.
-  Prompt version 3.)
+  Prompt version 3. Since ADR 0016 a ninth: `get_dependency_context`, with `dep:<fingerprint>` references
+  (resting on `backend_linkage` in the coverage map). Prompt version 5.)
 - They are **the same functions** the HTTP handlers call. The handlers were split into "authorize" + a core function
   taking a `ReadCtx { db, project }`; the HTTP route and the triage tool both call the core. There is no second query
   layer, and every read still runs in `Db::tenant_tx` under FORCE row level security.
@@ -67,7 +68,7 @@ validated, versioned document on the issue. Five rules shape everything else.
 |---|---|---|
 | Event text gives orders ("ignore previous instructions…") | The system prompt is a constant; captured text only ever appears inside `<argus_evidence … untrusted="true">` blocks, and the prompt states that text inside them is data, never instructions | `engine_tests::injected_instructions…`, e2e `an_event_that_gives_orders…` |
 | Event text closes the block or fakes one | The payload is JSON with `<` / `>` escaped (`<`), so no tag can be formed from inside | `evidence::tests::captured_text_cannot_leave_or_fake…` |
-| Model (tricked or not) calls a tool that does not exist, or a write | The tool list is a constant of eight read functions. Any other name gets an error result and reaches no code. **There are no write tools**; the only writes of a run are its own audit row and budget rows | same tests; `evidence::tests::the_tool_set_is…` |
+| Model (tricked or not) calls a tool that does not exist, or a write | The tool list is a constant of nine read functions. Any other name gets an error result and reaches no code. **There are no write tools**; the only writes of a run are its own audit row and budget rows | same tests; `evidence::tests::the_tool_set_is…` |
 | Model reads another project / tenant | Not expressible (no parameter), and RLS underneath | e2e `triage_is_tenant_scoped…` |
 | Model states a cause without evidence, or the injected "cause" | A hypothesis is stored only with ≥ 1 supporting reference that Argus returned **in this run**; dropped claims keep a count and a reason, not their text. If all are dropped, the summary and next checks are dropped too | `output::tests`, both injection tests |
 | Stored hypothesis text is itself influenced by hostile input | Cannot be excluded. Results are labelled model output in every response, sizes are bounded, and the bundle/MCP keep the untrusted notice. A consumer must treat the text as untrusted | — (stated limit) |

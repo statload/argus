@@ -33,7 +33,8 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **Which commit could have caused it, and who owns that code?** From commit data the *build* uploads — Argus reads no repository: the commits between the last good release and the failing one, ranked by how directly each touched the failing stack (`line_overlap` > `function_overlap` > `file_overlap`, with the frame and line range as evidence; never a probability), the CODEOWNERS owners of the failing files, and an explicit reason when the answer is empty or weak (see [Suspect commits](#suspect-commits-and-code-owners)) | `GET /issues/{issue}/suspect-commits`, `GET /releases/{release}/commits`; summary in the bundle and the handoff | `get_suspect_commits` | `commits::the_commit_that_changed_the_failing_line_ranks_first_with_its_evidence_and_owners`, `an_empty_or_weak_answer_says_why`, `incomplete_ranges_rollbacks_and_code_free_regressions_are_stated`, `a_reported_fix_commit_seen_in_a_later_release_is_marked_as_observed` |
 | **How much of the truth was observed?** Eight independent dimensions with a status each (`complete`, `partial`, `missing`, `unknown`, `not_applicable`) and the evidence: symbolication, backend linkage (by the causal graph's rules), telemetry loss (SDK-reported drops by reason, server quota and sampling drops, session sampling), late or recovered delivery, the timeline window, identity, build identity, instrumentation limits. One score — `high`, `medium` or `low` — that is the lowest cap any reported gap imposes by a fixed table, with the gaps that lowered it, most limiting first (see [Coverage and reproduction](#coverage-and-reproduction)) | `GET /issues/{issue}/coverage`, `GET /events/{event_id}/coverage`, `GET /sessions/{session_id}/coverage`; `coverage.model` of the bundle, `coverage.completeness` of the handoff | `get_coverage` | `coverage::symbolication_and_backend_linkage_decide_the_score_and_every_surface_agrees`, `sdk_reported_drops_capabilities_and_server_drops_make_telemetry_loss_partial`, `a_late_delivered_spooled_crash_says_how_it_arrived`, `the_envelope_stays_what_it_was_with_the_model_added` |
 | **How would I try to reproduce it?** A recipe distilled from one failing session — explicitly not a replay: environment, preconditions, ordered steps with the event each came from (polls merged, a request dropped only when provably unrelated), the observed failure, abstract data requirements (never ids or values), steps common to all failing sessions vs incidental, what is not known, a confidence with reasons, and a test skeleton with TODOs. "No usable recipe" with the reason when the timeline is too thin | `GET /issues/{issue}/repro[?session=&format=markdown]`, `GET /sessions/{session_id}/repro`; linked from the handoff | `get_repro_recipe` | `repro::a_browser_session_becomes_an_ordered_recipe_with_resolving_refs`, `steps_common_to_three_failing_sessions_are_told_from_incidental_ones`, `a_thin_timeline_a_server_error_and_a_calm_session_have_no_usable_recipe`, `a_mobile_session_gets_a_checklist_and_another_tenant_gets_nothing` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `coverage::a_server_failure_a_session_without_an_error_and_another_tenant`, `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated` |
+| **Which dependency failed or was slow, and is that the usual story of this issue?** The failing PostgreSQL statement, Redis command or outgoing HTTP request in the same investigation as the error — by the causal graph's own edges (`proven` when the failed call is a child of the span the error surfaced in), with how many occurrences share it ("9 of 10 follow a `57014 query_canceled` on `SELECT … FROM offers …`"), its duration next to a baseline counted over every call, and the queue attempts the errors were reported in. Statements arrive as literal-free shapes and fingerprints; bind parameters, rows, cache values, bodies and query strings are never collected (see [Dependency context](#dependency-context)) | `GET /issues/{issue}/dependencies`; per event in `GET /events/{id}`; summary in the bundle and the handoff | `get_dependency_context` | `dependencies::a_statement_timeout_is_the_proven_cause_of_the_request_error_and_nine_of_ten_occurrences_share_it`, `no_literal_reaches_the_answer_even_from_a_client_that_sends_raw_sql`, `an_outgoing_request_a_cache_timeout_in_a_job_and_the_attempts_it_was_retried_in`, `dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describes` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `coverage::a_server_failure_a_session_without_an_error_and_another_tenant`, `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated`, `dependencies::dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describes` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -127,11 +128,12 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Seventeen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Eighteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
 `get_suspect_commits` (commits that touched the failing path, and owners; from what builds uploaded),
+`get_dependency_context` (failed / slow PostgreSQL, Redis and HTTP calls around an issue's errors; shapes, no values),
 `get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool),
 `get_coverage` (how much of the truth was observed for an issue, an event or a session: eight dimensions and an
 explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session). Every response is an envelope
@@ -223,6 +225,39 @@ GET /api/v1/projects/{project}/issues/{issue}/suspect-commits
 Protocol: [docs/protocol/commits-v1.md](docs/protocol/commits-v1.md) · design, privacy and limits:
 [ADR 0012](docs/adr/0012-suspect-commits.md).
 
+## Dependency context
+
+Opt-in per dependency, in the Node SDK ([`@getargus/node`](packages/sdk-node/README.md)):
+
+```ts
+import pg from 'pg';
+import Redis from 'ioredis';
+import { instrumentPg } from '@getargus/node/pg';
+import { instrumentRedis } from '@getargus/node/redis';
+import { instrumentHttp } from '@getargus/node/http';
+
+instrumentPg(pg);        // every Pool / Client: Drizzle, Knex, TypeORM … run on this driver
+instrumentRedis(Redis);  // every connection, BullMQ's included
+instrumentHttp();        // global fetch and http(s).request
+```
+
+* **What leaves the process.** A statement as its literal-free shape (`SELECT … FROM offers WHERE id = ? AND status = ?`)
+  and a fingerprint, the verb, tables, row count, SQLSTATE; a Redis command with the *pattern* of its key
+  (`cart:8812:items` → `cart:*`); an HTTP call with method, host, normalised route and status. **Never** bind
+  parameters, rows, cache values, request bodies, headers or query strings — the shape is built from tokens that
+  cannot hold a value, and the server checks it again before showing it.
+* **What it costs.** A failed or slow call is sent (at most 30 a minute per statement and process). A successful call
+  travels only with an error of its trace. Every call is counted into a per-statement histogram sent once a minute,
+  which is the baseline a failing call is compared with. Measured: about 14–24 µs of CPU per successful query inside
+  a request, 1–3 µs outside one (ADR 0016).
+* **What the answer says.** `GET /issues/{issue}/dependencies` lists the calls the causal graph links to the error
+  (`on_causal_path`, with the strength of that link) apart from the ones that merely share its trace
+  (`in_same_trace`), how many of the examined occurrences share each, the duration next to p50 / p95 of all calls of
+  that statement per release, and the queue attempts the errors were reported in. A call on the causal path is where
+  the evidence starts — not why the dependency failed.
+
+Design, guarantees of the SQL normaliser and its known gaps, limits: [ADR 0016](docs/adr/0016-dependency-context.md).
+
 ## Triage agent (optional)
 
 Off by default. When a project turns it on, the worker asks a model for **ranked root-cause hypotheses** each time an
@@ -238,11 +273,12 @@ curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Beare
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
 ```
 
-* **Evidence only.** The model reads the issue's investigation bundle and may call eight read-only lookups of the same
+* **Evidence only.** The model reads the issue's investigation bundle and may call nine read-only lookups of the same
   project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
-  verification, causal graph, suspect commits — the last without commit authors and owners). It has no write tool and
-  cannot name another project or issue. It may cite causal edges (`edge:<id>`) and commits (`commit:<sha>`); an edge
-  labelled `correlation_only` is not counted as support for a hypothesis.
+  verification, causal graph, suspect commits — without commit authors and owners — and dependency context). It has no
+  write tool and cannot name another project or issue. It may cite causal edges (`edge:<id>`), commits
+  (`commit:<sha>`) and dependency calls (`dep:<fingerprint>`); an edge labelled `correlation_only` is not counted as
+  support for a hypothesis.
 * **Captured text is data.** Error messages, attributes and logs reach the model only inside labelled evidence blocks
   they cannot break out of; an event that says "ignore previous instructions" changes neither the tools nor the rules.
 * **Checked output.** A hypothesis is stored only if it cites at least one reference Argus returned during that run

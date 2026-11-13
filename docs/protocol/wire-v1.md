@@ -105,6 +105,8 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
+| `health` | `argus.dependency.stats` (reserved) | per-fingerprint call counts and duration histograms of a server runtime, see "Dependency calls" below |
+| `span` | `postgresql <VERB> …` \| `redis <COMMAND>` | a datastore call: `attributes.db.system`, `db.statement_shape`, `db.statement_fingerprint`, …; see "Dependency calls" below |
 
 ### Client requests and the errors they cause (kind `network`, browser and mobile)
 
@@ -138,6 +140,66 @@ other string (§10) — an application may well use a phone number as a de-dupli
 tell two executions apart. SDKs up to 0.5.0 sent `execution_id` as `<job id>@<creation timestamp ms>`; the server
 still links attempts by such a value when it arrives intact, and reports `job_identity_redacted` when it does not
 (§10.1).
+
+### Dependency calls (server runtimes: PostgreSQL, Redis, outgoing HTTP)
+
+One event per call of a dependency, a child (`parent_span_id`) of the request / job span it was made in. Additive
+within `schema_version` 1: a server that does not know these attributes stores the events as any span.
+
+| Call | Event | `name` | `attributes` |
+|---|---|---|---|
+| PostgreSQL statement | kind `span`, `span.kind: client` | `postgresql <VERB> [<first table>]` | `db.system: "postgresql"`, `db.operation` (verb), `db.statement_shape`, `db.statement_fingerprint`, `db.tables` (≤ 8 names), `db.rows` (affected / returned row count), `db.in_transaction: true`, `db.pool_wait_ms` (first statement after a pool checkout), `db.constraint` (name of the violated constraint) |
+| Redis command | kind `span`, `span.kind: client` | `redis <COMMAND>` | `db.system: "redis"`, `db.operation` (command), `db.key_pattern`, `db.statement_shape` (`<COMMAND> <key pattern>`), `db.statement_fingerprint` |
+| Outgoing HTTP request | kind `network`, name `http.client` (as above) | `http.client` | `method`, `host`, `route` (normalised, no query), `status_code` (0 without a response), `http.fingerprint`, `retry_count` (from an `x-retry-count` request header), `trace_propagated: false` |
+| all three | | | `error.type` on failure, `slow_threshold_ms` when the call took at least the integration's threshold |
+
+* **`db.statement_shape`** is the statement with every literal and bind placeholder replaced by `?`, comments and
+  whitespace removed, lists collapsed (`IN (?)`, `VALUES (?)`), bounded to 300 characters (a long select list becomes
+  `SELECT … FROM`). It is assembled from token classes that cannot hold a value — keywords, identifiers, operators,
+  punctuation; where the lexer cannot tell where a literal ends it stops (`… ` at the end). Statements that are not
+  SELECT / INSERT / UPDATE / DELETE / MERGE are sent as their first keyword only (`SET …`). **Bind parameters, result
+  rows, Redis values and arguments, HTTP query strings, headers and bodies are never sent.**
+* **`db.key_pattern`** is a Redis key reduced to its leading word segments and `*` (`cart:8812:items` → `cart:*`):
+  it stops at the first segment with a digit or any character outside letters `_` `-`, never keeps the last segment
+  of a multi-segment key, and keeps at most three. Commands whose first argument is not a key send no pattern.
+* **Fingerprints** (`db.statement_fingerprint`, `http.fingerprint`) are `dp1` + 32 letters `a`–`p`: the first 16
+  bytes of SHA-256, each nibble as a letter (§10.1), over the parts joined by `\n` — `"postgresql"` + the whole
+  normalised statement (tokens joined by one space, unquoted words lower-cased); `"redis"` + the shape; `"http"` +
+  method + host + route. A server derives one from system, operation and target when none (or a malformed one) is sent.
+* **Outcome.** `span.status: error` and `outcome: error | timeout` on failure. `error_code` is a code, never a message:
+  the SQLSTATE (`23505`, `57014`, `40001`, `55P03`), the leading word of a Redis error reply (`MOVED`, `WRONGTYPE`), a
+  transport code (`ECONNREFUSED`, `UND_ERR_HEADERS_TIMEOUT`) or the HTTP status of a 5xx. `error.type` is the class when
+  the code does not say: `timeout`, `connection`, `pool_timeout`, `moved`, `cluster`, `readonly`, `loading`, `busy`,
+  `oom`, `noscript`, `wrongtype`, `auth`, `transaction`, `reply_error`, `http_5xx`, `http_4xx`, `error`. An HTTP 4xx
+  carries no `outcome` (an answer, not a failure of the dependency); a call the caller aborted is `cancelled`.
+* **Sampling in the SDK.** A failed or slow call is always sent — at most 30 per fingerprint per minute and process
+  (`maxSentPerMinute`); beyond that it is treated like a successful one. A successful call inside a request / job is
+  held in the breadcrumb ring and sent only with an error of the same trace, unless its trace falls into the
+  integration's `sampleRate` (deterministic by trace id, default 0). A successful call outside any request / job
+  produces no event. Every call is counted in the statistics below, whatever happens to its event.
+* **`argus.dependency.stats`** (kind `health`): because of that sampling the stored calls are a biased sample, so the
+  baseline is counted by the SDK over **every** call and sent once a minute per process — numbers only:
+
+  ```jsonc
+  { "kind": "health", "name": "argus.dependency.stats",
+    "attributes": {
+      "interval_ms": 60000,
+      "entries": [                               // ≤ 60 per event; a process sends several events when it has more
+        { "f": "dp1…", "s": "postgresql",        // fingerprint, system (postgresql | redis | http)
+          "n": 1234, "e": 2,                     // calls, failed calls
+          "b": [0,3,800,400,20,5,3,2,1,0,0,0,0,0,0,0] } // calls per duration bucket: upper bounds 1, 2, 5, 10, 20, 50,
+      ],                                         // 100, 200, 500 ms, 1, 2, 5, 10, 30, 60 s (inclusive), then everything above
+      "overflow_calls": 0                        // calls of fingerprints beyond the 600 a process tracks per interval
+    } }
+  ```
+
+  The server folds an entry into `project × fingerprint × release × day` only when it is exactly this (`sum(b) = n`,
+  `0 ≤ e ≤ n`, a well-formed fingerprint); anything else is ignored. The event is ordinary telemetry for §12: it counts
+  towards `max_events_per_minute` and is never sampled (the SDK sends `health` unconditionally).
+* **Queue job attempts** additionally carry `backoff_delay_ms`, `backoff_type` (the job's retry policy) and
+  `stalled_count` (how often the job was re-queued after a stall), when they apply.
+* Read side: `GET /api/v1/projects/{project}/issues/{issue}/dependencies`, `data.dependencies` of an error's event
+  detail, of the investigation bundle and of the handoff (`evidence.dependencies`). See ADR 0016.
 
 ### Operations (kind `domain`)
 
@@ -408,7 +470,7 @@ Events with `occurred_at` older than 8 days are rejected with `too_old`.
 | spool cap | 10 MiB (RN SQLite), IndexedDB best-effort (web) |
 | retry | exponential backoff, full jitter, base 1 s, cap 5 min |
 | drop priority | debug/network first → normal domain → errors last (reserved share for crashes) |
-| breadcrumb ring | 100 events: breadcrumbs and sampled-out telemetry, sent only when an error follows (servers: the error's own trace) |
+| breadcrumb ring | 100 events: breadcrumbs, sampled-out telemetry and successful dependency calls, sent only when an error follows (servers: the error's own trace) |
 
 SDK must never instrument its own ingest requests. Data is scrubbed **before** it is written to the local spool.
 
@@ -463,6 +525,8 @@ number) or 13 (card) digits — a card or phone number may have spaces or dashes
 | `request_id`, `subject_id`, `artifact_set_id`, `release`, `dist` | own fields | application-chosen | fields are not scrubbed (validated / bounded) |
 | `exception.capture_id`, `attributes.capture_id` | `exception`, `attributes` | UUID | UUID rule |
 | BullMQ `execution_id` | `attributes` | `ex1` + 32 letters | no digits |
+| `db.statement_fingerprint`, `http.fingerprint`, stats `f` | `attributes` | `dp1` + 32 letters | no digits |
+| `db.statement_shape`, `db.key_pattern` | `attributes` | literal-free text built by the SDK | **scrubbed** like any string, and unchanged by it: the SDK emits no quote, no number outside an identifier, no URL. The server re-checks a shape before showing it and withholds one that could hold a literal |
 | monitor `check_in_id` — generated | `attributes` | UUID, or the BullMQ `execution_id` | UUID rule / no digits |
 | monitor `check_in_id` — chosen by the job, `monitor` slug | `attributes` | §11 grammar | listed position above |
 | Next.js `digest` (default) | `attributes` | decimal 32-bit hash, ≤ 10 digits | too short for any rule. A digest the application sets itself is its own text |

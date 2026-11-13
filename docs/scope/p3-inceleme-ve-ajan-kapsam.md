@@ -311,6 +311,63 @@ ve `crates/server/src/repro/` birim testleri (boyut başına + puanlama kurallar
 - Rakam içermeyen serbest metin (istisna mesajındaki bir ad, kullanıcı verisi gömülmüş bir olay adı) tanınamaz ve
   tarifte kalabilir; alan "güvenilmez" diye işaretlidir.
 - Panel ekranı yok (D bölümü). Kapsama için CLI komutu yok (API / MCP).
+## Tamamlanan: F11 — sorgu ve bağımlılık hata bağlamı
+
+Tasarım, normalleştiricinin garantileri ve bilinen boşlukları, örnekleme ve hacim kuralları, ölçüm, doğrulanan ve
+doğrulanmayanlar: `docs/adr/0016-dependency-context.md`. Sözleşme: `docs/protocol/wire-v1.md` §3 "Dependency calls".
+Kanıt: `packages/sdk-node/test/{sql-normalize,dependencies,dependencies.real}.test.ts` (71 test; gerçek PostgreSQL,
+gerçek `redis-server`, yerel HTTP sunucusu), `crates/e2e/tests/dependencies.rs` (4 test), `crates/server/src/dependencies/`
+birim testleri (12), gerçek koşu (`scripts/p1-real-e2e.sh`).
+
+- **SDK (Node), bağımlılık başına açılır, kütüphaneye bağımlılık yok.** `@getargus/node/pg` (`pg` sürücüsü: Pool ve
+  Client; Drizzle/Knex/TypeORM bunun üstünde çalışır), `/redis` (`ioredis`; BullMQ'nun bağlantıları dahil), `/http`
+  (global `fetch` + `http(s).request`). Her çağrı, içinde çalıştığı istek/iş span'inin çocuğu olan bir span'dir.
+- **Gönderilen:** sorgunun literalsiz **şekli** (`SELECT … FROM offers WHERE id = ? AND status = ?`) ve parmak izi
+  (`dp1` + 32 harf), fiil, tablolar, satır sayısı, transaction içinde mi, havuz bekleme süresi, SQLSTATE
+  (`23505`, `57014`, `40001`, `55P03`), ihlal edilen kısıtın adı; Redis komut adı + anahtar **kalıbı**
+  (`cart:8812:items` → `cart:*`); HTTP metot, host, normalleştirilmiş rota, durum, hata sınıfı (zaman aşımı / bağlantı /
+  5xx). **Asla gönderilmeyen:** bind parametreleri, sonuç satırları, Redis değerleri ve diğer argümanlar, anahtarın
+  kendisi, HTTP sorgu dizgisi / başlıklar / gövdeler, hata **mesajı** (yalnız kod ve sınıf).
+- **Şekil süzülmez, kurulur.** Çıktı yalnız değer taşıyamayan token sınıflarından (anahtar sözcük, tanımlayıcı,
+  operatör, noktalama) ve literal/yer tutucu yerine `?`'den oluşur. Literalin nerede bittiğinden emin olunamayan her
+  yerde durulur (kapanmamış dizge, düz dizgede ters bölü — `standard_conforming_strings` bilinemez). DML olmayan
+  ifadeler yalnız ilk sözcükleriyle gönderilir (`SET …`). Sunucu şekli göstermeden önce **yeniden** denetler; ham SQL
+  gönderen bir istemcinin şekli gösterilmez ve kataloğa yazılmaz.
+- **Örnekleme.** Başarısız veya yavaş çağrı (pg 500 ms, Redis 100 ms, HTTP 1 sn) her zaman gönderilir — parmak izi ve
+  süreç başına dakikada en çok 30. Başarılı çağrı halkada bekler, yalnız aynı trace'in hatasıyla birlikte gider
+  (ya da `sampleRate`); istek dışında olay üretmez. Saklanan span'ler bu yüzden yanlı bir örnektir: **temel çizgi
+  span'lerden değil, SDK'nın her çağrıyı saydığı dakikalık histogramdan** (`argus.dependency.stats`) gelir.
+- **Yeni nedensellik kuralı yok.** Başarısız sorgu span'i, hatanın ortaya çıktığı span'in doğrudan çocuğudur: mevcut
+  `span_parentage` kuralı `caused_failure` kenarını `proven` çizer. Tek ekleme: `db.system` taşıyan başarısız bir çağrı
+  için "arkada işleme yok" boşluğu bildirilmez.
+- **Sunucu.** Worker, `link_causal` işinin kurduğu grafın üstünde her oluşum için nedensel yoldaki çağrıları ve yalnız
+  aynı trace'te olanları saklar (migration 0017: `dependency_occurrences`, `dependency_examinations`,
+  `dependency_calls`, `dependency_rollups`). Okuma: "10 incelenen oluşumun 9'u `SELECT … FROM offers …` üzerindeki
+  `57014 query_canceled` çağrısını izliyor", süre ve o parmak izinin 14 günlük p50/p95'i (release'e göre ayrık), kuyruk
+  denemeleri (yeniden deneme mi, son deneme mi; `retries_exhausted` olayı varsa kanıtlı, yoksa sayaç tahmini).
+- **Yüzeyler.** `GET …/issues/{issue}/dependencies`, olay detayında `data.dependencies`, paket `data.dependencies`,
+  devir belgesi `evidence.dependencies`, MCP `get_dependency_context`, triage aracı (dokuzuncu araç, istem sürümü 5; `dep:` referansı kapsama modelinde `backend_linkage` boyutuna dayanır,
+  `dep:<parmak izi>` referansı).
+- **Temizleyici değişmedi.** Parmak izi yalnız harf, şekilde tırnak ve tanımlayıcı dışı rakam yok: hiçbir kural
+  eşleşmez. `crates/mobile-core` ve `fixtures/conformance` dokunulmadı.
+- **Ölçüm** (geliştirme makinesi, yerel Postgres, `scripts/bench-dependency-overhead.mjs`): istek içindeki başarılı
+  sorgu başına yaklaşık 14–24 µs CPU (makine yüküne göre; halka için bir olayın kurulup temizlenmesi), istek dışında
+  1–3 µs.
+
+Sınırlar (ayrıntı ADR 0016):
+
+- Tanımlayıcılar yazıldığı gibi kalır: uygulamanın değerden ürettiği bir tanımlayıcı (kiracı başına tablo adı) şeklin
+  parçasıdır. Redis anahtarının **ortasındaki** bir ad varsayılan kalıpta kalır (`user:alice:profile` → `user:alice:*`;
+  `keyPattern: 'hash'`).
+- Yalnız Node; yalnız PostgreSQL sözdizimi. `postgres` (porsager), `pg-cursor`, `pg-query-stream`, `pg-native` yamalanmaz
+  (`traceQuery` ile elle). Drizzle/Prisma'nın kendisi denenmedi (altındaki sürücü denendi). Redis Cluster yönlendirmesi
+  gerçek kümede denenmedi.
+- Halka küçük (100) ve süreçte ortak: yoğun sunucuda bir isteğin başarılı çağrıları hatasından önce düşebilir
+  (başarısız çağrı etkilenmez).
+- Temel çizgi istatistiğe bağlı: ilk dakikasından önce çıkan süreç `flushDependencyStats()` çağırmazsa katkı vermez;
+  yüzdelikler histogram kovasında ara değerdir. Sayılar inceleme anındaki veriden: alt sınır.
+- `57014` her iptaldir; `timeout` etiketi sunucunun İngilizce mesajına bakar. "Yavaş" sabit eşiktir, temel çizgiye göre değil.
+- Panel ekranı, CLI komutu ve bağımlılık hata oranına alarm kuralı yok.
 
 ## P4'ten öne alınanlar
 
@@ -338,5 +395,5 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 | F8 ✅ | P1 | İz bütünlüğü ve kapsama puanı | coverage / warnings / truncated | Paketin ne kadarının gerçekten gözlendiği: eksik backend span, çevrimdışı olay, düşen telemetri, eşleşmeyen artifact ayrı ayrı. **Yapıldı** (sekiz boyut + tablodan türetilen `high / medium / low` puanı; API + MCP + paket + devir belgesi + triage doğrulaması; sınırlar yukarıda, ADR 0014) |
 | F9 ✅ | P1 | Yeniden üretme tarifi | Oturum zaman çizgisi + domain olayları | Cihaz, release, flag, durum ve eylem sırasından test tarifi. Deterministik replay garantisi verilmez. **Yapıldı** (`argus.repro` v1: sıralı adımlar + kanıt, soyut veri gereksinimleri, güven düzeyi, test iskeleti; flag SDK'da yakalanmadığı için "yakalanmadı" yuvası; sınırlar yukarıda, ADR 0014) |
 | F10 | P2 | Feature flag / deney korelasyonu | Domain bağlamı (flag yakalama yok) | Kullanıcının flag ve varyantı yakalanır; yalnız belirli varyantta çıkan hatalar ayrılır |
-| F11 | P2 | Sorgu ve bağımlılık hata bağlamı | Backend işlemleri / span'ler | Postgres sorgu parmak izi, Redis zaman aşımı, kuyruk tekrar denemesi, dış servis hatası aynı incelemede; ham SQL parametresi ve hassas veri toplanmaz |
+| F11 ✅ | P2 | Sorgu ve bağımlılık hata bağlamı | Backend işlemleri / span'ler | Postgres sorgu parmak izi, Redis zaman aşımı, kuyruk tekrar denemesi, dış servis hatası aynı incelemede; ham SQL parametresi ve hassas veri toplanmaz |
 | F12 ✅ | P2 | Ajan devir ve doğrulama sözleşmesi | Salt-okunur MCP | Issue, kanıt, ilgili kod, etki alanı ve test beklentisi tek tip sözleşmeyle. Kod değiştirme yetkisi Argus'ta değil, kodlama ajanında |

@@ -120,6 +120,32 @@ Derlenmiş `argus` ikilisiyle, ayrı bir Postgres veritabanına karşı: `argus 
 
 Bu koşu sentetik bir oturumla yapıldı: gerçek bir SDK'nın ürettiği oturum, gerçek bir tarayıcı ve tarifi izleyen bir kişi
 ya da ajan yok (bkz. `docs/adr/0014-coverage-and-reproduction.md`, "Not verified").
+## F11 gerçek koşusu: bağımlılık bağlamı (2026-11-13)
+
+`scripts/p1-real-e2e.sh`, `examples/next-trpc` ile (gerçek `next build` / `next start`, Next 15.5.29 + tRPC 11.28 + `pg` 8.23.1 +
+BullMQ 6.7.5 / ioredis 5.11.1), ayrı portlarda yerel Argus (`:8790`), Postgres 18 ve `redis-server`. Yeni tRPC prosedürü
+`offer.reserve` (`server/reserve.ts`) gerçek Postgres'e dört ifade çalıştırır; pool `statement_timeout: 300` ile kurulu ve dördüncü
+ifade (`pg_sleep`) sunucu tarafından iptal edilir (SQLSTATE 57014). Uygulama Argus'a bu ifadeler hakkında hiçbir şey söylemez;
+`instrumentation.ts` yalnız `instrumentPg(pg)` çağırır. Üç ardışık koşu geçti.
+
+| Kontrol | Sonuç |
+|---|---|
+| Hata | `TRPCError: canceling statement due to statement timeout`, `mechanism: trpc`, tek issue, tek oluşum |
+| Nedensellik grafiği | `postgresql SELECT p1_offers` (başarısız `client` span) → hatanın kaydedildiği `trpc.offer.reserve` span'i: `caused_failure`, kural `span_parentage`, **`proven`**; tek kök aday sorgu span'i; sorgu için "arkada işleme yok" boşluğu yok |
+| Aynı trace | başarılı üç ifade (`CREATE …`, `INSERT`, ilk `SELECT`) halkada bekleyip hatayla birlikte geldi; şüpheli olarak listelenmiyor |
+| `GET …/issues/{issue}/dependencies` | `on_causal_path`: `postgresql` · `SELECT` · `p1_offers` · şekil `SELECT pg_sleep(?), id FROM p1_offers WHERE listing = ? AND id = ?` · `57014 query_canceled` · 1 / 1 oluşum, `proven` · süre 303–304 ms (zaman aşımı 300 ms) · `dep:dp1…` referansı |
+| Olay detayı, paket, devir belgesi | aynı çağrı (`rule: span_parentage`), aynı şekil |
+| Saklanan verinin taranması | proje için sunucunun sakladığı her şey (olay yükleri, hata izdüşümleri, issue başlıkları, `dependency_*` tabloları: 156 satır, ~330 KB) sahip rolüyle dökülüp tarandı: **bind parametresi (`L-reserve-7781`) hiçbir yerde yok; satır içi literal (`inline-lit-4417`) hiçbir yükte yok** |
+| Redis (BullMQ işçisi) | `instrumentRedis(Redis)`: BullMQ'nun kendi trafiğinden 5 parmak izi, 25–27 çağrı temel çizgi tablosuna sayıldı; iş verisi (`secretNote`) hiçbir yerde yok |
+
+Koşunun bulduğu ve ele alınan: ilk koşuda tarama literal'i **buldu** — SDK'nın gönderdiği yükte değil, sembolize edilmiş stack'in
+**kaynak bağlam satırlarında** (`derived.frames[].context`). Bu satırlar build'in yüklediği source map'ten gelen uygulama kaynak
+kodudur (literal `server/reserve.ts` içinde yazılı); çalışma zamanında yakalanan veri değildir. Tarama artık `derived` içindeki kaynak
+bağlamını ayrı tutuyor ve bind parametresinin orada da olmadığını ayrıca doğruluyor.
+
+Doğrulanmayan: Drizzle/Prisma katmanı, gerçek kilit bekleme senaryosu bu uygulamada (SDK testinde gerçek Postgres'le var), Redis
+zaman aşımının gerçek BullMQ işinde hataya yol açması (SDK testinde gerçek `redis-server` ile var), birden çok oluşumlu issue'da
+"n / m" (yalnız e2e'de), temel çizginin anlamlı hacimde olması (bu koşuda parmak izi başına 1 çağrı).
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
