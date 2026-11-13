@@ -26,7 +26,9 @@ sürüm kapsam dışı; panel görünümleri en sona.
 ## B. P3 / P4'ten öne alınanlar
 
 - [x] D1 regresyon, D2 etki, D5 düzeltme doğrulaması (API + MCP)
-- [ ] B1. D3 ajan kök neden hipotezleri (bütçe tavanlı)
+- [x] B1. D3 ajan kök neden hipotezleri (bütçe tavanlı): API + MCP, sahte sağlayıcıyla uçtan uca testli (`crates/e2e/tests/triage.rs`), ADR 0008
+  - Bilinen sınır: **gerçek Anthropic API'sine karşı hiç çalıştırılmadı (anahtar yoktu)**; istemci yalnız yerel HTTP sunucusuna karşı testli. Anahtar gelince: `cargo test -p argus-server -- --ignored real_api`, ardından gerçek bir issue üzerinde bir çalıştırma ve maliyet kaydının sağlayıcı faturasıyla karşılaştırılması
+  - Bilinen sınır: hipotez kalitesi ölçülmedi (değerlendirme seti yok); panel ekranı yok (D bölümü)
 - [ ] B2. E1 mobil için Rust çekirdek
 - [ ] B3. E2 otomatik düzeltme çalıştırıcısı
 - [x] B4. Mobil performans ölçümü — web'deki Web Vitals'ın karşılığı. `@getargus/react-native` iki `navigation` olayı yollar:
@@ -37,4 +39,4 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 
 ## D. En son
 
-- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4)
+- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe

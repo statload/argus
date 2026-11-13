@@ -10,7 +10,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone **ertelendi** (cihaz yok; TestFlight/canlıda bakılacak). İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (11 test). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
 | **P2** SNK geçişi | Sürüyor: staging sunucusu AWS'te ayakta; workers entegrasyonu taslak PR'da (env ile seçilir, varsayılan Sentry). Web, mobil, admin, ajans sırada |
-| **P3** inceleme, etki, ajan | Sürüyor. **Geçiyor:** otomatik regresyon tespiti (D1), etki analizi (D2), düzeltme doğrulaması (D5) — `crates/e2e/tests/insight.rs` (8 test), ADR 0007; yalnız API + MCP. Ajan kök neden hipotezleri (D3) ve inceleme öncelikli panel (D4) başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
+| **P3** inceleme, etki, ajan | Sürüyor. **Geçiyor:** otomatik regresyon tespiti (D1), etki analizi (D2), düzeltme doğrulaması (D5) — `crates/e2e/tests/insight.rs` (8 test), ADR 0007; yalnız API + MCP. Ajan kök neden hipotezleri (D3): bütçeli triage ajanı sahte sağlayıcıyla geçiyor — `crates/e2e/tests/triage.rs` (8 test), ADR 0008; **gerçek sağlayıcı API'sine karşı denenmedi (anahtar yok)**. İnceleme öncelikli panel (D4) başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
 | **P4** ClickHouse, mobil Rust core, fix runner, hosted auth | Kapsam dışı (ADR gerekir) |
 
 ## RFC §23 test matrisi
@@ -38,7 +38,7 @@ Son güncelleme: 2026-11-12. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
-| LLM quota / prompt injection | Uygulanamaz (dahili triage yok); MCP araçları salt-okunur, çıktılar "untrusted" uyarılı | `mcp::tests` |
+| LLM quota / prompt injection | Bütçe dolunca yeni ücretli çağrı yapılmaz; olay içindeki talimat araç yetkisini genişletmez ve referanssız iddia saklanmaz (sahte sağlayıcıyla). MCP araçları salt-okunur, çıktılar "untrusted" uyarılı | `e2e triage::an_exhausted_budget_stops_the_call_and_says_why`, `triage::an_event_that_gives_orders_gets_no_tools_and_no_claims`, `mcp::tests` |
 
 ## P1 gerçek kütüphane koşusunun bulduğu ve düzeltilen hatalar
 Fake'lerle yeşil olan ama gerçek build'de ortaya çıkanlar (hepsi düzeltildi, koşu tekrar yeşil):

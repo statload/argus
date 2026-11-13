@@ -1,6 +1,6 @@
 # P3 — İnceleme, etki ve ajan (kapsam)
 
-Durum: **sürüyor** — D1, D2, D5 tamam (API + MCP; panel ekranı D4'te). Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
+Durum: **sürüyor** — D1, D2, D3, D5 tamam (API + MCP; panel ekranı D4'te). D3'ün gerçek sağlayıcı yolu anahtar olmadığı için denenmedi. Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
 
 Hedef: Argus hatayı göstermekle kalmaz; neyin bozduğunu, kimi etkilediğini ve düzelip düzelmediğini söyler.
 
@@ -13,7 +13,7 @@ Her biri için önce mevcut durum denetlenir (kod + test), README'de kanıtıyla
 | Etkilenen kullanıcıları bulma | Kısmi kanıt | ✅ D2. Önceden yalnız issue başına iki ayrık sayı vardı (`sessions_affected`, `subjects_affected`; pencere yok, eksik veri beyanı yok). Şimdi kullanıcı / oturum / kritik akış etkisi, issue ve release düzeyinde, alt sınır etiketiyle |
 | Regresyon tespiti | Belirsiz | ✅ D1. Önceden: issue bazında `resolved → regressed` + elle çağrılan `releases/compare`. Şimdi worker her release için kararı kendisi üretip saklıyor |
 | Düzeltme doğrulaması | (README'de yoktu) | ✅ D5. Önceden yalnız "tekrar görülürse `regressed`" vardı; "yeterli trafik geldi, görülmedi" durumu yoktu |
-| Ajana kod değişikliği önerme | Kısmi | Kaynak referanslı inceleme paketinden yama önerisi (öneri; uygulama P4 çalıştırıcısında) |
+| Ajana kod değişikliği önerme | Kısmi | Kaynak referanslı inceleme paketinden yama önerisi (öneri; uygulama P4 çalıştırıcısında). D3 hipotez üretir, yama önermez |
 | İnceleme merkezli panel | Belirsiz | Issue listesi yerine bağlantılı zaman çizgisi, release ve kod kanıtı öne çıkar |
 
 ## İşler
@@ -22,7 +22,7 @@ Her biri için önce mevcut durum denetlenir (kod + test), README'de kanıtıyla
 |---|---|---|---|
 | D1 ✅ | P1 | Otomatik regresyon tespiti | Yeni release'in başlattığı ve geri getirdiği hatalar, o release görüldükten sonra elle sorgu olmadan listelenir; yanlış pozitifi sınırlayan eşik ve gözlem penceresi belgelidir |
 | D2 ✅ | P1 | Etki analizi | Bir hata için: etkilenen kullanıcı, oturum, ve işaretlenmiş kritik akış (operation) sayıları; örneklemeli veride sayının güven aralığı ya da "alt sınır" olduğu açıkça belirtilir |
-| D3 | P1 | Ajan kök neden hipotezleri | Ajan olası nedenleri kanıt referanslarıyla (olay, frame, commit, release) sıralar; kanıtsız iddia çıktıya giremez; bütçe tavanı zorunlu |
+| D3 ✅ | P1 | Ajan kök neden hipotezleri | Ajan olası nedenleri kanıt referanslarıyla (olay, frame, commit, release) sıralar; kanıtsız iddia çıktıya giremez; bütçe tavanı zorunlu |
 | D4 | P2 | İnceleme öncelikli arayüz | Issue sayfası tek ekranda zaman çizgisi + release + kod kanıtını bağlar |
 | D5 ✅ | P2 | Düzeltme doğrulaması | "Şu release'te düzeltildi" işaretinden sonra hatanın o release ve sonrasında görülüp görülmediği izlenir; yeterli trafik gelmeden "doğrulandı" denmez |
 
@@ -60,6 +60,46 @@ Kurallar, eşikler ve gerekçeleri: `docs/adr/0007-release-regressions-impact-fi
   bu değişiklikten önceki SDK sürümlerinde yoktur.
 - Karar 30 sn + kuyruk gecikmesiyle gelir; release ilk görüldükten 14 gün sonra dondurulur. Özetler 90 gün saklanır.
 - Eşikler sabittir (proje bazında ayarlanamaz). Yük testi yapılmadı. Panel ekranı yok (D4).
+
+## Tamamlanan: D3 — bütçeli triage ajanı
+
+Tasarım, tehdit modeli, bütçe kuralları ve sağlayıcıya ne gönderildiği: `docs/adr/0008-triage-agent.md`. Kanıt:
+`crates/e2e/tests/triage.rs` (8 test; gerçek Postgres + worker, sahte sağlayıcı) ve `crates/server/src/triage/` birim testleri.
+
+- **Varsayılan kapalı, proje bazında.** `GET/PUT …/settings/triage`: `enabled`, `monthly_budget_usd_cents` (aylık kesin tavan),
+  `max_rounds` (ilk tur + en fazla 2 araştırma turu), `min_level`, `triggers` (`new_issue`, `regression`), `model`
+  (varsayılan `claude-sonnet-5-5`). Sunucuda `ARGUS_TRIAGE_ANTHROPIC_API_KEY` yoksa açılamaz (`triage_not_configured`).
+- **Yalnız kanıt.** Model, MCP köprüsünün arkasındaki aynı okuma fonksiyonlarını kullanır (paket, olay, oturum zaman çizgisi,
+  etki, release regresyonları, düzeltme doğrulaması); yalnız o projeyi ve o issue'yu görür. Yazma aracı yoktur.
+- **Olay içeriği güvenilmez veridir.** Yakalanan metin modele yalnız etiketli kanıt blokları içinde gider; "önceki talimatları
+  yok say" diyen bir hata mesajı ne araç listesini ne kuralları değiştirir (iki ayrı testle kanıtlı).
+- **Denetlenebilir çıktı** (sürümlü JSON): sıralı hipotezler; her birinde ifade, güven (`low | medium | high`, yüzde yok),
+  destekleyen ve çelişen kanıt referansları, eksik veri, önerilen sonraki kontroller; ya da açıkça `no_hypothesis`.
+  Referansı o çalıştırmada Argus'un döndürdüğü bir şeye çözülmeyen iddia hipotez olarak saklanmaz. Durum hiçbir zaman
+  "kök neden bulundu" değildir.
+- **Yarışılamayan bütçe.** Her model çağrısından önce en kötü durum maliyeti transaction içinde ayrılır (proje + takvim ayı,
+  UTC); sığmayan çağrı yapılmaz, çalıştırma `budget_exhausted` olur. Çağrıdan sonra gerçek kullanım (sağlayıcının bildirdiği
+  token sayısı × fiyat tablosu) düşülür. Her çalıştırma `triage_runs` tablosunda: token, maliyet, tur, sonuç, model, süre.
+- **API + MCP.** `GET …/issues/{issue}/triage` (son sonuç + çalıştırma geçmişi + ay içi harcama ve kalan bütçe),
+  `POST …/issues/{issue}/triage` (elle çalıştırma; admin; bütçeye tabi), issue detayı ve inceleme paketinde özet;
+  MCP `get_issue_triage`. Triage alarm göndermez, issue durumunu değiştirmez.
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- **Gerçek sağlayıcı yolu denenmedi: API anahtarı yoktu.** Anthropic istemcisi yerel bir HTTP sunucusuna karşı (istek biçimi,
+  başlıklar, yeniden deneme, hata işleme) ve belgelenen yanıt biçimine karşı test edildi; gerçek API'ye karşı değil.
+  Anahtar varken çalışan test: `cargo test -p argus-server -- --ignored real_api`. O geçene kadar istemci doğrulanmamış sayılır.
+  Gerçek model çıktısı hiç değerlendirilmedi; hipotez kalitesi bilinmiyor, RFC §18'deki değerlendirme seti yok.
+- Sunucu referansın *var olduğunu* doğrular, iddiayı *desteklediğini* değil. Prompt enjeksiyonu azaltılmıştır, çözülmemiştir:
+  model gösterilen kanıt hakkında ne yazacağı konusunda yine yönlendirilebilir; yapamayacağı şey eylemde bulunmak, proje
+  dışını okumak ya da referanssız iddia saklatmaktır.
+- Rezervasyon kasıtlı olarak fazla tahmin eder (girdi için 3–4 kat); küçük bütçenin son kısmı kullanılamaz.
+- Commit / kaynak deposu bağlantısı yok: hipotezler stack frame ve release gösterir, diff göstermez (F2). Aynı kanıt için
+  önbellek yok. Ani artış (spike) tetikleyicisi yok. Tur sınırı çalıştırma başınadır; tekrar geri gelen issue yeniden çalışır.
+- Triage açılınca model sağlayıcısı alt işleyen olur ve veri yurtdışına aktarılır (RFC §20); karar işletmecinindir.
+- Panel ekranı yok (D4).
+
+F6 ve F12 ile ilişki: saklanan belgenin biçimi F6'nın istediği biçimdir (adaylar, destekleyen kanıt, çelişkiler, eksik veri);
+F6 kanıtı genişletir (commit, nedensellik grafiği), sözleşmeyi değil. F12 geçerli: ajanın yazma yetkisi ve yama önerisi yok.
 
 ## P4'ten öne alınanlar
 

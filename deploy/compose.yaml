@@ -22,6 +22,11 @@ x-argus: &argus
     ARGUS_SMTP_PASSWORD: ${ARGUS_SMTP_PASSWORD:-}
     ARGUS_SMTP_FROM: ${ARGUS_SMTP_FROM:-}
     ARGUS_SMTP_TLS: ${ARGUS_SMTP_TLS:-}
+    # Triage agent (optional, off per project by default). Leave the key empty to run without it.
+    ARGUS_TRIAGE_ANTHROPIC_API_KEY: ${ARGUS_TRIAGE_ANTHROPIC_API_KEY:-}
+    ARGUS_TRIAGE_ANTHROPIC_BASE_URL: ${ARGUS_TRIAGE_ANTHROPIC_BASE_URL:-}
+    ARGUS_TRIAGE_PRICES: ${ARGUS_TRIAGE_PRICES:-}
+    ARGUS_TRIAGE_TIMEOUT_SECS: ${ARGUS_TRIAGE_TIMEOUT_SECS:-}
   volumes:
     - argus-data:/var/lib/argus/data
 

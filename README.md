@@ -27,7 +27,8 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **Did the fix hold?** After "resolved in release X": `awaiting_traffic` → `verified` (enough traffic of the fixed release without recurrence) or `recurred` | `GET /issues/{issue}/fix-verification`, `GET /fix-verifications` | `get_fix_verification` | `insight::a_fix_is_verified_only_by_enough_traffic_without_recurrence` |
 | **How do two releases I pick compare?** Raw issue counts and session denominators, no verdict | `GET /releases/compare?base=&target=` | `compare_releases` | `product::regression_requires_a_release_that_is_not_older_than_the_fix` |
 | **What is the evidence for this issue?** Symbolicated stacks, the user's timeline, the backend trace, artifacts, impact, release verdicts and a list of uncertainties, in a byte budget | `GET /issues/{issue}/bundle` | `get_investigation_bundle` | `product::failed_operation_is_correlated_across_client_server_and_bundle` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `product::tenant_isolation_holds_at_api_and_database_level` |
+| **What might be the root cause?** Optional, off by default: ranked hypotheses from a model, each with the evidence refs that support and contradict it, what is missing and what to check next — or an explicit `no_hypothesis`. Under a hard monthly budget (see [Triage agent](#triage-agent-optional)) | `GET /issues/{issue}/triage`; summary in the issue detail and the bundle | `get_issue_triage` | `triage::a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve`, `an_exhausted_budget_stops_the_call_and_says_why`, `an_event_that_gives_orders_gets_no_tools_and_no_claims` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -50,8 +51,8 @@ Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-ver
 | `crates/storage-postgres` | Migrations, tenant-scoped transactions (RLS), all SQL |
 | `crates/symbolication` | KSCrash / Android report parsers; `sourcemap`, `symbolic`, `proguard` adapters |
 | `crates/blobstore` | Private content-addressed artifact store (filesystem adapter) |
-| `crates/server` | axum: ingest, artifact upload, query API, dashboard login, static dashboard |
-| `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention |
+| `crates/server` | axum: ingest, artifact upload, query API, dashboard login, static dashboard; the triage agent (`src/triage`) |
+| `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention; alert delivery; triage runs |
 | `crates/mcp` | Read-only MCP server (stdio) backed by the query API |
 | `crates/cli` | The `argus` binary |
 | `crates/e2e` | End-to-end acceptance tests (real Postgres, HTTP server, worker) |
@@ -114,11 +115,47 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Eleven read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twelve read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
-`get_investigation_bundle`. Every response is an envelope
+`get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
+
+## Triage agent (optional)
+
+Off by default. When a project turns it on, the worker asks a model for **ranked root-cause hypotheses** each time an
+issue is new or regresses, and stores a checked result on the issue. It needs a provider key on the deployment
+(server and worker):
+
+```bash
+export ARGUS_TRIAGE_ANTHROPIC_API_KEY=sk-ant-…        # without it, enabling is refused (triage_not_configured)
+curl -X PUT "$ARGUS_URL/api/v1/projects/demo/settings/triage" -H "authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \
+  -d '{"enabled": true, "monthly_budget_usd_cents": 2000, "max_rounds": 3, "min_level": "error",
+       "triggers": ["new_issue", "regression"], "model": "claude-sonnet-5-5"}'
+curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $READ_KEY"          # result, runs, budget
+curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
+```
+
+* **Evidence only.** The model reads the issue's investigation bundle and may call six read-only lookups of the same
+  project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
+  verification). It has no write tool and cannot name another project or issue.
+* **Captured text is data.** Error messages, attributes and logs reach the model only inside labelled evidence blocks
+  they cannot break out of; an event that says "ignore previous instructions" changes neither the tools nor the rules.
+* **Checked output.** A hypothesis is stored only if it cites at least one reference Argus returned during that run
+  (`event:`, `frame:`, `source:`, `release:`, `operation:` …); the rest is dropped and counted. Confidence is
+  `low | medium | high`, the status is `needs_verification` — never "root cause found" — and `no_hypothesis` is a
+  normal outcome. The server checks that a reference exists, not that it proves the claim.
+* **Hard monthly cap.** Before every model call the worker reserves the call's worst-case cost in a transaction; a call
+  that does not fit is not made and the run ends `budget_exhausted` with the numbers. Actual cost comes from the
+  provider's reported token usage and a price table (`ARGUS_TRIAGE_PRICES` overrides it). Every run is recorded:
+  trigger, model, rounds, tokens, cost, outcome, duration. Month-to-date spend and what is left are in every answer.
+* **What leaves your server:** for the issue under triage, the scrubbed evidence the read API returns (stack frames,
+  source context, timeline events, release and impact numbers). No keys, DSNs, webhook URLs or settings. Enabling
+  triage makes the model provider a sub-processor of that data.
+* Triage sends no alert and changes no issue state.
+
+Not verified against the real provider API in this repository's CI (no key there): see the limits in
+[`docs/adr/0008-triage-agent.md`](docs/adr/0008-triage-agent.md), which also has the threat model and budget semantics.
 
 ## Alerts
 
