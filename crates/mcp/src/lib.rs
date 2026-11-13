@@ -7,6 +7,7 @@
 //! `get_issue_triage` reads a stored triage result; it cannot start a (paid) run.
 //! `get_issue_handoff` reads the handoff document; reporting a fix attempt is not an MCP tool.
 //! `get_causal_graph` reads the causal graph of an issue or an event (docs/adr/0011).
+//! `get_suspect_commits` reads what builds uploaded about commits; Argus itself reads no repository.
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -157,6 +158,15 @@ pub struct CausalGraph {
     pub max_nodes: Option<u32>,
     /// With `issue_id`: how many of the newest occurrences to start from, 1-5 (default 3).
     pub samples: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SuspectCommits {
+    pub project: Option<String>,
+    /// Issue UUID or short numeric id.
+    pub issue_id: String,
+    /// Look at this release instead of the one Argus picks from its verdicts (the issue must have been seen in it).
+    pub release: Option<String>,
 }
 
 fn enc(segment: &str) -> String {
@@ -334,13 +344,23 @@ impl ArgusMcp {
     async fn get_issue_handoff(&self, Parameters(p): Parameters<IssueRef>) -> String {
         self.get(p.project.as_deref(), &format!("/issues/{}/handoff", enc(&p.issue_id)), vec![]).await
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Which commits could have caused an issue, and who owns the failing code? Answers from the commit data the builds uploaded (Argus reads no repository): `data.release` is the release where the issue appeared and its basis (a verdict — regressed / introduced / escalated — or only `first_seen`, which is weaker) and the baseline release before it; `data.range` the commits between their two commits and whether that range is complete; `data.suspects` the commits that touched the failing stack, strongest first, each with a strength label (`line_overlap`: changed lines contain a frame's line; `function_overlap`: changed lines within 20 lines of it; `file_overlap`: same file) and the evidence (frame, changed line range, carried to the failing build's line numbers); `data.in_range_no_overlap` the commits that touched nothing on the stack; `data.owners` the CODEOWNERS owners of the failing files (opaque strings) and the last commit in the known range that changed them (not a blame). `data.status` is `suspects`, `no_overlap` (no code change overlaps the failing path: think configuration, data, dependencies), `no_commit_data`, `unresolved_frames` (no source maps, nothing to match) or `no_release`. Strength is ordinal evidence, never a probability; read `warnings` and `data.cannot_conclude` before naming a commit."
+    )]
+    async fn get_suspect_commits(&self, Parameters(p): Parameters<SuspectCommits>) -> String {
+        self.get(p.project.as_deref(), &format!("/issues/{}/suspect-commits", enc(&p.issue_id)), vec![("release", p.release)]).await
+    }
 }
 
 const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application errors: issues, events with symbolicated \
 stacks, user session timelines, distributed traces, release comparisons, what each release introduced / regressed / escalated, \
 who an issue affected, whether a fix held, stored triage hypotheses (get_issue_triage; model output, never an established \
 root cause), the causal graph of an issue or event (get_causal_graph: which failure caused which, with the proof and the \
-strength of every link; `correlation_only` is not a cause), build artifact status, and a handoff document for a coding agent (get_issue_handoff: evidence, code locations, \
+strength of every link; `correlation_only` is not a cause), build artifact status, the commits between two releases that \
+touched an issue's failing path with the owners of that code (get_suspect_commits: overlap evidence from commit data the \
+builds uploaded, never a diagnosis), and a handoff document for a coding agent (get_issue_handoff: evidence, code locations, \
 test expectations and how a fix will be judged; Argus itself changes no code). Every response is an \
 envelope {schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}. Read `warnings`, `coverage` and \
 `truncated` before concluding anything: missing artifacts, dropped events and partial traces are reported there, and absence of \
@@ -397,6 +417,7 @@ mod tests {
                 "get_issue_triage",
                 "get_release_regressions",
                 "get_session_timeline",
+                "get_suspect_commits",
                 "get_trace",
                 "search_issues"
             ]

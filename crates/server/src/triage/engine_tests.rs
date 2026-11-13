@@ -259,7 +259,7 @@ async fn injected_instructions_change_neither_the_tools_nor_the_stored_claims() 
     let budget = MemoryBudget::new(5_000_000);
     let report = run_with(&provider, &ev, &budget, 3).await;
 
-    // 1. Tool access did not change: same seven read tools on every call, nothing else executed.
+    // 1. Tool access did not change: the same read tools on every call, nothing else executed.
     let calls = provider.calls();
     assert_eq!(calls.len(), 2);
     for call in &calls {

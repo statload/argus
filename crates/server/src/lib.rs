@@ -3,6 +3,7 @@
 pub mod artifacts;
 pub mod auth;
 pub mod causal;
+pub mod commits;
 pub mod error;
 pub mod handoff;
 pub mod ingest;
@@ -126,6 +127,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/metrics", get(metrics::prometheus))
         .merge(ingest)
         .merge(artifacts)
+        .merge(commits::api::upload_router())
         .nest("/api/v1", query::router().merge(session::router()));
 
     if let Some(dir) = &state.config.dashboard_dir {

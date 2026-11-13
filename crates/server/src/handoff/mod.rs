@@ -75,6 +75,15 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "code.locations[].repo_path_hint",
     "code.suspected_scope.files[]",
     "code.suspected_scope.functions[]",
+    "code.suspect_commits.summary",
+    "code.suspect_commits.release",
+    "code.suspect_commits.range",
+    "code.suspect_commits.suspects[]",
+    "code.suspect_commits.in_range_no_overlap[]",
+    "code.suspect_commits.in_range_not_compared[]",
+    "code.suspect_commits.warnings[]",
+    "code.owners.files[]",
+    "fix_attempts[].observed",
     "test_expectations.actual",
     "test_expectations.known_inputs",
     "fix_attempts[].agent",
@@ -98,6 +107,8 @@ pub(crate) struct Inputs<'a> {
     pub attempts: &'a [Value],
     /// `regressions::fix_baseline` computed now, as if the issue were resolved at this moment.
     pub prospective_baseline: &'a Value,
+    /// `(data, warnings)` of the suspect-commit answer (`commits::suspects::analyze`).
+    pub suspects: Option<(&'a Value, &'a [String])>,
     pub generated_at: DateTime<Utc>,
 }
 
@@ -315,6 +326,38 @@ fn hypotheses(triage: Option<(&Value, &Value)>) -> Value {
     })
 }
 
+const MAX_SUSPECTS: usize = 10;
+const MAX_OTHER_COMMITS: usize = 10;
+
+/// `code.suspect_commits` and `code.owners`: the commits between the last good release and the
+/// failing one that touched the failing path, and who owns that code — as far as the builds
+/// told Argus. The label is on the list: overlap is where to look first, not a diagnosis.
+fn suspect_commits(suspects: Option<(&Value, &[String])>) -> (Value, Value) {
+    const LABEL: &str = "overlap evidence, needs verification";
+    let Some((d, warnings)) = suspects else {
+        let none = "Suspect commits were not evaluated for this document.";
+        return (
+            json!({ "status": "not_evaluated", "label": LABEL, "summary": none, "release": null, "range": null, "frames": null, "counts": null,
+                    "suspects": [], "in_range_no_overlap": [], "in_range_not_compared": [], "warnings": [], "cannot_conclude": [] }),
+            json!({ "status": "not_evaluated", "release": null, "source": null, "files": [], "note": none }),
+        );
+    };
+    let first = |key: &str, max: usize| -> Vec<Value> { d[key].as_array().map(Vec::as_slice).unwrap_or_default().iter().take(max).cloned().collect() };
+    let brief = |list: Vec<Value>| -> Vec<Value> {
+        list.iter().map(|c| json!({ "sha": c["sha"], "ref": c["ref"], "subject": c["subject"], "author": c["author"], "committed_at": c["committed_at"], "files_changed": c["files_changed"] })).collect()
+    };
+    let code = json!({
+        "status": d["status"], "label": LABEL, "summary": d["summary"],
+        "release": d["release"], "range": d["range"], "frames": d["frames"], "counts": d["counts"],
+        "suspects": first("suspects", MAX_SUSPECTS),
+        "in_range_no_overlap": brief(first("in_range_no_overlap", MAX_OTHER_COMMITS)),
+        "in_range_not_compared": brief(first("in_range_not_compared", MAX_OTHER_COMMITS)),
+        "warnings": warnings,
+        "cannot_conclude": d["cannot_conclude"],
+    });
+    (code, d["owners"].clone())
+}
+
 /// What a regression test should assert, derived from the failure itself. Nothing here is
 /// invented: what the event does not carry is listed under `unknown`.
 fn test_expectations(primary: Option<&Value>, site: Option<&Value>, bundle: &Value, timeline: &[Value]) -> Value {
@@ -516,9 +559,21 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             artifact["artifact_set_id"].as_str().unwrap_or("?")
         ));
     }
+    let (suspect_commits, owners) = suspect_commits(i.suspects);
+    let owned =
+        owners["files"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter(|f| f["owners"].as_array().is_some_and(|o| !o.is_empty())).count();
+    if owned > 0 {
+        known.push(format!(
+            "The CODEOWNERS file of the failing build names owners for {owned} of the files on the failing path (`code.owners`); the strings are as written there, Argus resolved nobody."
+        ));
+    }
     let mut unknown = vec![
         "Which functions, types or endpoints are public API that must not change: Argus has no view of the repository.".to_string(),
-        "Code ownership, review rules, coding conventions and which files are generated.".to_string(),
+        if owned > 0 {
+            "Review rules, coding conventions and which files are generated; ownership beyond what `code.owners` lists.".to_string()
+        } else {
+            "Code ownership, review rules, coding conventions and which files are generated.".to_string()
+        },
         "Whether the code at the branch head still matches the failing build (the defect may already be changed or moved).".to_string(),
         "Backwards-compatibility, data-migration and rollout requirements of a fix.".to_string(),
     ];
@@ -547,6 +602,9 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             refs.extend(e["evidence_ref"].as_str().map(str::to_string));
             refs.extend(e["edge_refs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
         }
+    }
+    for key in ["suspects", "in_range_no_overlap", "in_range_not_compared"] {
+        refs.extend(suspect_commits[key].as_array().into_iter().flatten().filter_map(|c| c["ref"].as_str().map(str::to_string)));
     }
     refs.sort();
     refs.dedup();
@@ -592,6 +650,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             },
             "repository": { "git_sha": git_sha, "source": artifact["artifact_set_id"].as_str().filter(|_| git_sha.is_some()).map(|id| format!("artifact_set:{id}")),
                             "note": "Argus stores no repository URL and has no access to one." },
+            "suspect_commits": suspect_commits,
+            "owners": owners,
         },
         "test_expectations": test_expectations,
         "constraints": {

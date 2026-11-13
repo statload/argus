@@ -449,9 +449,12 @@ pub(crate) async fn fix_verification_envelope(ctx: &ReadCtx<'_>, issue: &str) ->
     let mut env = Envelope::new(Value::Null);
     env.evidence_refs.push(format!("issue:{id}"));
     match found {
-        Some(v) => {
+        Some(mut v) => {
             fix_refs(&v, &mut env.evidence_refs);
             fix_warnings(&mut tx, ctx.project.id, &v, &mut env.warnings).await?;
+            // Whether the measured release is known to carry the fix commit, or only said to.
+            crate::commits::observe::observe_fix(&mut tx, ctx.project.id, &mut v).await?;
+            env.evidence_refs.extend(v["fix_attempt"]["observed"]["ref"].as_str().map(str::to_string));
             env.data = v;
         }
         None => {

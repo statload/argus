@@ -106,6 +106,14 @@ pub fn tool_specs() -> Vec<ToolSpec> {
                 &[],
             ),
         },
+        ToolSpec {
+            name: "get_suspect_commits",
+            description: "The commits between the last release without the issue under triage and the release where it appeared, ranked by how directly each touched the failing stack (line_overlap > function_overlap > file_overlap; the rest are listed as in range without overlap), with the evidence per commit (frame, changed line range) and the code owners of the failing files. status and warnings say when the answer is empty or weak: no commit data uploaded, an incomplete range, unresolved frames. Overlap is where to look, not proof; cite a commit as commit:<sha>.",
+            input_schema: schema(
+                json!({ "release": { "type": "string", "description": "Look at this release instead of the one Argus picked. Exactly as it appears in the evidence." } }),
+                &[],
+            ),
+        },
     ]
 }
 
@@ -206,10 +214,44 @@ impl ProjectEvidence {
                     None => crate::causal::api::issue_graph_envelope(&ctx, &issue, &params).await,
                 }
             }
+            "get_suspect_commits" => {
+                let p = fields(input, &["release"])?;
+                crate::commits::api::suspects_envelope(&ctx, &issue, text(p, "release")?).await
+            }
             other => return Err(unknown_tool(other)),
         };
-        envelope.map(|e| e.into_value()).map_err(api_error)
+        let mut value = envelope.map(|e| e.into_value()).map_err(api_error)?;
+        // Who wrote a commit and who owns a file are not evidence about the failure, and they
+        // are personal data of the project's contributors (CODEOWNERS may hold e-mail
+        // addresses): neither goes to the model provider.
+        match tool {
+            BUNDLE_TOOL => without_people(&mut value["data"]["suspect_commits"]),
+            "get_suspect_commits" => without_people(&mut value["data"]),
+            _ => {}
+        }
+        Ok(value)
     }
+}
+
+/// Removes the owners block of a suspect-commit answer (or of its summary in the bundle) and
+/// `author` from every commit object in it.
+fn without_people(answer: &mut Value) {
+    fn authors(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                if o.contains_key("sha") {
+                    o.remove("author");
+                }
+                o.values_mut().for_each(authors);
+            }
+            Value::Array(a) => a.iter_mut().for_each(authors),
+            _ => {}
+        }
+    }
+    if let Some(o) = answer.as_object_mut() {
+        o.remove("owners");
+    }
+    authors(answer);
 }
 
 impl Evidence for ProjectEvidence {
@@ -274,6 +316,8 @@ fn walk(v: &Value, out: &mut BTreeSet<String>, weak: &mut BTreeSet<String>) {
                         "issue_id" => Some("issue"),
                         "operation_id" => Some("operation"),
                         "artifact_set_id" => Some("artifact_set"),
+                        // Full commit ids only: a claim cites a commit Argus was sent, not a prefix.
+                        "head_sha" | "baseline_head_sha" if s.len() >= 40 => Some("commit"),
                         k if RELEASE_KEYS.contains(&k) => Some("release"),
                         _ => None,
                     };
@@ -375,7 +419,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tool_set_is_the_seven_read_paths_and_nothing_else() {
+    fn the_tool_set_is_the_eight_read_paths_and_nothing_else() {
         let names: Vec<&str> = tool_specs().iter().map(|t| t.name).collect();
         assert_eq!(
             names,
@@ -386,7 +430,8 @@ mod tests {
                 "get_issue_impact",
                 "get_release_regressions",
                 "get_fix_verification",
-                "get_causal_graph"
+                "get_causal_graph",
+                "get_suspect_commits"
             ]
         );
         for spec in tool_specs() {
@@ -399,6 +444,26 @@ mod tests {
         }
         assert!(!is_known_tool("patch_issue") && !is_known_tool("search_issues"));
         assert!(unknown_tool("delete_issue").contains("read-only"));
+    }
+
+    #[test]
+    fn commit_authors_and_owners_are_not_handed_to_the_model() {
+        // The suspect-commit answer: commits stay, people go.
+        let mut answer = json!({
+            "status": "suspects",
+            "suspects": [{ "sha": "abc", "subject": "Fix", "author": { "name": "Ada Lovelace" }, "evidence": [{ "file": "src/a.ts" }] }],
+            "in_range_no_overlap": [{ "sha": "def", "subject": "Docs", "author": { "name": "Grace Hopper", "email": "grace@example.com" } }],
+            "owners": { "files": [{ "file": "src/a.ts", "owners": ["@org/web", "lead@example.com"],
+                                    "last_changed_in_range": { "file": { "sha": "abc", "author": { "name": "Ada Lovelace" } } } }] },
+        });
+        without_people(&mut answer);
+        let text = answer.to_string();
+        for gone in ["Ada Lovelace", "Grace Hopper", "grace@example.com", "lead@example.com", "@org/web"] {
+            assert!(!text.contains(gone), "{gone} would reach the model: {text}");
+        }
+        assert!(text.contains("\"subject\":\"Fix\"") && text.contains("src/a.ts") && text.contains("\"sha\":\"def\""), "{text}");
+        // Nothing to remove is not an error.
+        without_people(&mut Value::Null);
     }
 
     #[test]
@@ -454,6 +519,16 @@ mod tests {
         assert_eq!(refs.len(), index.len());
         assert!(!index.contains("frame:e1:1.1") && !index.contains("event:") && !index.contains("release:7"));
         assert!(!index.contains("event:e2"), "an id Argus never returned does not resolve");
+
+        // Commits are citable exactly when an answer showed them: by its refs, or as the commit
+        // a release was built from.
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let head = "89abcdef0123456789abcdef0123456789abcdef";
+        let suspects = json!({ "evidence_refs": [format!("commit:{sha}")],
+                               "data": { "release": { "target": "app@1.2.0", "head_sha": head, "baseline_head_sha": "abc1234" }, "suspects": [{ "sha": sha }] } });
+        index.harvest(&suspects);
+        assert!(index.contains(&format!("commit:{sha}")) && index.contains(&format!("commit:{head}")));
+        assert!(!index.contains("commit:abc1234") && !index.contains(&format!("commit:{}", "f".repeat(40))));
     }
 
     #[test]

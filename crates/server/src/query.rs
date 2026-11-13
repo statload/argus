@@ -63,6 +63,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::handoff::api::router())
         // causal graph of an issue / an event
         .merge(crate::causal::api::router())
+        // commits a release's build uploaded, suspect commits and owners of an issue
+        .merge(crate::commits::api::router())
 }
 
 #[derive(Default)]
@@ -243,8 +245,9 @@ async fn issue_insight(tx: &mut argus_storage_postgres::Tx, project_id: Uuid, is
     let mut warnings = impact.warnings;
     let release_verdicts = json!(regressions::issue_verdicts(tx, project_id, issue_id).await?);
     let fix_verification = match regressions::fix_verification(tx, project_id, issue_id).await? {
-        Some(v) => {
+        Some(mut v) => {
             crate::insight::fix_warnings(tx, project_id, &v, &mut warnings).await?;
+            crate::commits::observe::observe_fix(tx, project_id, &mut v).await?;
             v
         }
         None => Value::Null,
@@ -1438,6 +1441,13 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let mut samples = q::issue_samples(&mut tx, project_id, issue_id, 3).await?;
     let mut refs = vec![format!("issue:{issue_id}")];
     let mut uncertainties: Vec<String> = Vec::new();
+    // Which commits between the last good release and the failing one touched the failing path.
+    let suspects = crate::commits::suspects::analyze(&mut tx, project_id, &issue_data, issue_id, None).await?;
+    let mut suspect_commits = crate::commits::suspects::bundle_summary(&suspects);
+    refs.extend(suspect_commits["suspects"].as_array().into_iter().flatten().filter_map(|s| s["ref"].as_str().map(str::to_string)));
+    if suspects.data["status"] != "suspects" {
+        uncertainties.extend(suspects.data["summary"].as_str().map(|s| format!("suspect commits: {s}")));
+    }
     let mut warnings: Vec<String> = Vec::new();
     warnings.extend(flush_warning);
 
@@ -1566,29 +1576,36 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let mut max_frames = 40usize;
     let mut uncertainties_budget = usize::MAX;
     let mut slim_issue = false;
-    let build =
-        |samples: &[Value], timeline: &[Value], trace: &Option<Value>, operation: &[Value], impact: &Value, release_verdicts: &Value, causal: &Value| {
-            json!({
-                "issue": issue_data,
-                "causal": causal,
-                "impact": impact,
-                "release_verdicts": release_verdicts,
-                "fix_verification": insight.fix_verification,
-                "samples": samples,
-                "timeline_before_error": timeline,
-                "session": session_summary,
-                "trace": trace,
-                "operation_events": operation,
-                "artifact": artifact,
-                "releases": { "first_bad_release": first_bad, "last_release_seen_before": last_good },
-                "triage": triage,
-                "uncertainties": uncertainties,
-            })
-        };
+    let build = |samples: &[Value],
+                 timeline: &[Value],
+                 trace: &Option<Value>,
+                 operation: &[Value],
+                 impact: &Value,
+                 release_verdicts: &Value,
+                 causal: &Value,
+                 suspect_commits: &Value| {
+        json!({
+            "issue": issue_data,
+            "causal": causal,
+            "impact": impact,
+            "release_verdicts": release_verdicts,
+            "suspect_commits": suspect_commits,
+            "fix_verification": insight.fix_verification,
+            "samples": samples,
+            "timeline_before_error": timeline,
+            "session": session_summary,
+            "trace": trace,
+            "operation_events": operation,
+            "artifact": artifact,
+            "releases": { "first_bad_release": first_bad, "last_release_seen_before": last_good },
+            "triage": triage,
+            "uncertainties": uncertainties,
+        })
+    };
     for s in samples.iter_mut() {
         compact_frames(&mut s["derived"], keep_context, max_frames);
     }
-    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal);
+    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits);
     for step in 0..12 {
         if serde_json::to_vec(&data).map(|v| v.len()).unwrap_or(0) <= budget {
             break;
@@ -1628,6 +1645,8 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 release_verdicts = json!(release_verdicts.as_array().map(|v| v.len()).unwrap_or(0));
                 // Root candidates stay; the rest is one get_causal_graph away.
                 causal = crate::causal::api::slim_summary(&causal);
+                suspect_commits = json!({ "status": suspect_commits["status"], "summary": suspect_commits["summary"],
+                                          "note": "omitted: over byte budget; use get_suspect_commits" });
             }
             8 => uncertainties_budget = 6,
             9 => {
@@ -1643,7 +1662,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             10 => slim_issue = true,
             _ => uncertainties_budget = 3,
         }
-        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal);
+        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits);
         if slim_issue && let Some(issue) = data["issue"].as_object_mut() {
             for key in ["fingerprints", "releases", "environments", "sample_event_ids", "symbolication"] {
                 issue.remove(key);

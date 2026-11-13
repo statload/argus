@@ -39,7 +39,7 @@ pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
 pub const MAX_ROUNDS: u8 = 3;
 /// Bumped whenever the system prompt, the tool set or the evidence wrapping changes; stored
 /// with every run so results can be compared across prompt generations.
-pub const PROMPT_VERSION: i32 = 2;
+pub const PROMPT_VERSION: i32 = 3;
 pub const MAX_BUDGET_USD_CENTS: u32 = 1_000_000;
 const LEVELS: &[&str] = &["debug", "info", "warning", "error", "fatal"];
 pub const TRIGGERS: &[&str] = &["new_issue", "regression"];

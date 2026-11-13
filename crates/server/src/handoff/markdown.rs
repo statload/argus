@@ -139,6 +139,61 @@ pub(crate) fn render(doc: &Value) -> String {
     let _ = writeln!(o, "\n{}", plain(&scope["basis"]));
     let _ = writeln!(o, "\nFailing build's commit: {}", inline(&code["repository"]["git_sha"]));
 
+    let sc = &code["suspect_commits"];
+    let _ = writeln!(o, "\n## Suspect commits — {}\n", plain(&sc["label"]));
+    let _ = writeln!(
+        o,
+        "Status: {} · release {} ({}) · baseline {} · range complete: {}\n",
+        plain(&sc["status"]),
+        inline(&sc["release"]["target"]),
+        plain(&sc["release"]["basis"]),
+        inline(&sc["release"]["baseline"]),
+        plain(&sc["range"]["complete"])
+    );
+    let _ = writeln!(o, "Summary: {}\n", inline(&sc["summary"]));
+    for s in sc["suspects"].as_array().into_iter().flatten() {
+        let author = if s["author"]["name"].is_string() { format!(" · by {}", inline(&s["author"]["name"])) } else { String::new() };
+        let _ = writeln!(
+            o,
+            "{}. `{}` {} — **{}**{author} · {}",
+            plain(&s["rank"]),
+            plain(&s["short_sha"]),
+            inline(&s["subject"]),
+            plain(&s["strength"]),
+            plain(&s["ref"])
+        );
+        for e in s["evidence"].as_array().into_iter().flatten() {
+            let hunk = match (e["hunk_in_failing_build"]["start"].as_u64(), e["hunk_in_failing_build"]["end"].as_u64()) {
+                (Some(a), Some(b)) => format!(" · changed lines {a}–{b} of the failing build"),
+                _ => String::new(),
+            };
+            let _ = writeln!(
+                o,
+                "   - {}: {} ({}) · {}{hunk} — {}",
+                plain(&e["overlap"]),
+                location(&e["frame"]),
+                plain(&e["frame"]["role"]),
+                plain(&e["frame_ref"]),
+                plain(&e["basis"])
+            );
+        }
+    }
+    let others = sc["counts"]["no_overlap"].as_u64().unwrap_or(0);
+    if others > 0 {
+        let _ = writeln!(o, "\n{others} commit(s) in the range touch no file on the failing path (not suspects).");
+    }
+    for w in sc["warnings"].as_array().into_iter().flatten() {
+        let _ = writeln!(o, "- {}", inline(w));
+    }
+    let owners = &code["owners"];
+    let _ = writeln!(o, "\nOwners (CODEOWNERS of the failing build, {}; status: {}):\n", inline(&owners["source"]), plain(&owners["status"]));
+    for f in owners["files"].as_array().into_iter().flatten() {
+        let names: Vec<String> = f["owners"].as_array().into_iter().flatten().map(inline).collect();
+        let last = &f["last_changed_in_range"]["file"];
+        let changed = if last.is_object() { format!(" · last changed in the known range by commit `{}`", plain(&last["short_sha"])) } else { String::new() };
+        let _ = writeln!(o, "- {} — {}{changed}", inline(&f["file"]), if names.is_empty() { "no owner known".to_string() } else { names.join(", ") });
+    }
+
     for s in doc["evidence"]["samples"].as_array().into_iter().flatten() {
         let _ = writeln!(
             o,
@@ -349,6 +404,9 @@ pub(crate) fn render(doc: &Value) -> String {
     }
     for a in attempts {
         let _ = writeln!(o, "- {} — by {} · {}", inline(&a["status_line"]), inline(&a["agent"]), inline(&a["pr_url"]));
+        if a["observed"]["state"] == "observed" {
+            let _ = writeln!(o, "  - {}", inline(&a["observed"]["statement"]));
+        }
     }
 
     let _ = writeln!(o, "\n## Warnings and uncertainties\n");
