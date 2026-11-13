@@ -26,7 +26,7 @@ export interface BullmqReport {
   workers: WorkerRef[];
   schedulers: { kind: 'upsertJobScheduler' | 'repeat'; id: string | undefined; file: string; line: number }[];
   producersWithTrace: number;
-  factories: { file: string; name: string; instrumented: boolean }[];
+  factories: { file: string; name: string; line: number; instrumented: boolean }[];
 }
 
 const ARGUS_BULLMQ = '@getargus/node/bullmq';
@@ -96,7 +96,7 @@ export function discoverBullmq(graph: ModuleGraph, files: Iterable<string>): Bul
   };
 
   // Pass 1: direct `new Worker`, queues, schedulers; and factory functions (`new Worker(param, …)`).
-  const factories = new Map<string, { file: string; name: string; nameIndex: number; procIndex: number; instrumented: boolean; wrapped: boolean }>();
+  const factories = new Map<string, { file: string; name: string; line: number; nameIndex: number; procIndex: number; instrumented: boolean; wrapped: boolean }>();
   for (const file of list) {
     const info = graph.info(file);
     if (!info.parsed) continue;
@@ -128,7 +128,7 @@ export function discoverBullmq(graph: ModuleGraph, files: Iterable<string>): Bul
         if (fname) {
           const procParam = n.arguments[1] ? unwrapTs(n.arguments[1]) : undefined;
           const procIndex = procParam?.type === 'Identifier' ? fn.params.findIndex((p) => p.type === 'Identifier' && p.name === procParam.name) : -1;
-          factories.set(`${file}#${fname}`, { file, name: fname, nameIndex: paramIndex, procIndex, instrumented: instrumented || returnsInstrumented(fn, file), wrapped });
+          factories.set(`${file}#${fname}`, { file, name: fname, line: lineOf(n), nameIndex: paramIndex, procIndex, instrumented: instrumented || returnsInstrumented(fn, file), wrapped });
           return;
         }
       }
@@ -165,7 +165,7 @@ export function discoverBullmq(graph: ModuleGraph, files: Iterable<string>): Bul
       });
     }
   }
-  report.factories = [...factories.values()].map((f) => ({ file: f.file, name: f.name, instrumented: f.instrumented }));
+  report.factories = [...factories.values()].map((f) => ({ file: f.file, name: f.name, line: f.line, instrumented: f.instrumented }));
   if (report.queues.length + report.workers.length + report.schedulers.length + report.factories.length === 0) return undefined;
   return report;
 

@@ -45,6 +45,8 @@ export interface FileInfo {
   initSites: InitSite[];
   /** Local names bound to each imported module (for call matching). */
   bindings: Map<string, { source: string; imported: string }>;
+  /** Every binding of a name with its line: `const { register } = await import(…)` may appear twice in one file. */
+  bindingLines: Map<string, { source: string; imported: string; line: number; static: boolean }[]>;
   /** `process.env.X` read anywhere in the file. */
   envRefs: { name: string; line: number }[];
   /** The file starts with a `'use client'` directive. */
@@ -97,7 +99,7 @@ export class ModuleGraph {
     const cached = this.files.get(file);
     if (cached) return cached;
     const result = parseFile(file);
-    const info: FileInfo = { file, parsed: undefined, parseError: undefined, imports: [], initSites: [], bindings: new Map(), envRefs: [], useClient: false };
+    const info: FileInfo = { file, parsed: undefined, parseError: undefined, imports: [], initSites: [], bindings: new Map(), bindingLines: new Map(), envRefs: [], useClient: false };
     this.files.set(file, info);
     if (!result) {
       info.parseError = 'cannot be read';
@@ -110,7 +112,17 @@ export class ModuleGraph {
     info.parsed = result.parsed;
     const imports = importsOf(result.parsed.program);
     info.imports = imports.map((i) => ({ ...i, target: this.resolver.resolve(file, i.source) }));
-    for (const i of imports) if (i.kind !== 'reexport') for (const n of i.names) info.bindings.set(n.local, { source: i.source, imported: n.imported });
+    for (const i of imports) {
+      if (i.kind === 'reexport') continue;
+      for (const n of i.names) {
+        const b = { source: i.source, imported: n.imported };
+        // A static import wins for file-wide lookups; local (dynamic / require) ones only fill gaps.
+        if (i.kind === 'import' || !info.bindings.has(n.local)) info.bindings.set(n.local, b);
+        const list = info.bindingLines.get(n.local) ?? [];
+        list.push({ ...b, line: i.line, static: i.kind === 'import' });
+        info.bindingLines.set(n.local, list);
+      }
+    }
     info.initSites = this.findInitSites(info);
     info.useClient = result.parsed.program.directives.some((d) => d.value.value === 'use client');
     walk(result.parsed.program, (n) => {
@@ -130,7 +142,10 @@ export class ModuleGraph {
       let module: string | undefined;
       let fn: string | undefined;
       if (callee?.length === 1) {
-        const b = info.bindings.get(callee[0]!);
+        // The binding in effect at this call: the nearest one declared above it (no full scope analysis).
+        const list = info.bindingLines.get(callee[0]!) ?? [];
+        const line = lineOf(node);
+        const b = list.filter((x) => !x.static && x.line <= line).sort((x, y) => y.line - x.line)[0] ?? list.find((x) => x.static);
         if (b && ARGUS_INIT[b.source]?.fn.includes(b.imported)) [module, fn] = [b.source, b.imported];
       } else if (callee?.length === 2) {
         const b = info.bindings.get(callee[0]!);

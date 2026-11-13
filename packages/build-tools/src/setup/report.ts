@@ -10,7 +10,7 @@ function app(a: AppReport): string[] {
     out.push('  versions');
     for (const v of a.versions) {
       const sup = v.support ? `${v.support.class}${v.support.row ? ` — matrix: ${v.support.row} (${v.support.status})` : ` — ${v.support.status}`}` : 'not in the support matrix';
-      out.push(`    ${v.package.padEnd(14)} ${(v.installed ?? 'could not determine').padEnd(10)} declared ${v.declared}  ${sup}`);
+      out.push(`    ${v.package.padEnd(14)} ${(v.installed ?? (v.source.startsWith('declared') ? 'not installed' : 'could not determine')).padEnd(10)} declared ${v.declared}  ${sup}`);
     }
   }
   const b = a.build;

@@ -23,6 +23,7 @@ import { uploadCommits, type CommitIdentity, type UploadCommitsOptions } from '.
 import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
 import { runInit, type RunInitOptions } from './init';
 import { discover } from './setup/discover';
+import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
 import { runUploads, type RunOptions } from './upload';
 
@@ -77,8 +78,8 @@ Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), AR
 ARGUS_RELEASE, ARGUS_COMMIT_IDENTITY.
 `;
 
-const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help']);
-const MULTI_FLAGS = new Set(['dir']);
+const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
+const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'expect']);
 
 export interface ParsedArgs {
   positionals: string[];
@@ -222,6 +223,8 @@ export interface CliIo {
   env?: Record<string, string | undefined>;
   cwd?: string;
   exec?: RunOptions['exec'];
+  /** `setup`: runs the package manager (tests pass a fake). */
+  setupExec?: (argv: string[], cwd: string) => number;
   /** `init`: asks before writing. Default: a y/N prompt when stdin and stdout are terminals, else no prompt. */
   confirm?: RunInitOptions['confirm'];
 }
@@ -267,6 +270,57 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         const apps = s(args.flags.app)?.split(',').map((a) => a.trim()).filter(Boolean);
         const report = discover(apps ? { dir, apps } : { dir });
         out(args.flags.json ? JSON.stringify(report, null, 2) : renderDiscovery(report));
+        return 0;
+      }
+      case 'setup': {
+        const dir = resolve(cwd, (args.multi.dir ?? [])[0] ?? '.');
+        if (args.flags.undo) {
+          const u = undoSetup(dir);
+          if (!u.runId) {
+            out('Nothing to undo: no setup run is recorded in .argus/setup/journal.json.');
+            return 0;
+          }
+          for (const f of u.restored) out(`restored  ${relative(dir, f)}`);
+          for (const f of u.deleted) out(`deleted   ${relative(dir, f)}`);
+          for (const f of u.skipped) err(`skipped   ${relative(dir, f.path)} — ${f.why}`);
+          if (u.restored.some((f) => /package\.json$|lock/.test(f))) out('package.json / lockfile restored: run your package manager\'s install to sync node_modules.');
+          return u.skipped.length ? 1 : 0;
+        }
+        const preset = s(args.flags.preset);
+        if (preset && !(preset in PRESETS)) throw new Error(`--preset must be one of ${Object.keys(PRESETS).join(', ')}`);
+        const browserDsn = s(args.flags['browser-dsn']);
+        if (browserDsn && browserDsn !== 'runtime' && browserDsn !== 'build') throw new Error('--browser-dsn must be runtime or build');
+        const opts: SetupOptions = { dir };
+        if (preset) opts.preset = preset as Preset;
+        if (browserDsn) opts.browserDsn = browserDsn as 'runtime' | 'build';
+        if (args.flags['with-verify-route']) opts.withVerifyRoute = true;
+        if (args.multi.entry) opts.entries = args.multi.entry;
+        if (args.multi.flow) opts.flows = args.multi.flow;
+        const from = s(args.flags['packages-from']);
+        if (from) opts.packagesFrom = resolve(cwd, from);
+        const plan = planSetup(opts);
+        if (args.flags.json && (args.flags['dry-run'] || !args.flags.yes)) {
+          out(JSON.stringify(plan, null, 2));
+          return 0;
+        }
+        const install = !args.flags['no-install'];
+        if (args.flags['dry-run']) {
+          out(renderPlan(plan, 'dry-run'));
+          return 0;
+        }
+        let apply = !!args.flags.yes;
+        const confirm = io.confirm ?? (process.stdin.isTTY && process.stdout.isTTY && !io.out ? ttyConfirm : undefined);
+        if (!apply && confirm && (plan.changes.length > 0 || plan.install)) {
+          out(renderPlan(plan, 'preview'));
+          apply = await confirm('\nApply these changes? [y/N] ');
+          if (!apply) return 0;
+        } else if (!apply) {
+          out(renderPlan(plan, 'preview'));
+          return 0;
+        }
+        applySetup(plan, io.setupExec ? { install, exec: io.setupExec } : { install });
+        out(renderPlan(plan, 'applied', false));
+        if (!install && plan.install) out(`\nNot installed (--no-install): ${plan.install.commands.map((c) => c.join(' ')).join(' && ')}`);
         return 0;
       }
       case 'new-id':

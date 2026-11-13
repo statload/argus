@@ -492,7 +492,7 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
   for (const name of VERSION_PACKAGES[kind]) {
     if (!deps[name]) continue;
     const iv = installedVersion(app.dir, root, name, deps[name]);
-    report.versions.push({ package: name, declared: deps[name] ?? null, installed: iv.version ?? null, source: iv.source, support: classify(name, iv.version, { appKind: kind, facts }) ?? null });
+    report.versions.push({ package: name, declared: deps[name] ?? null, installed: iv.source.startsWith('declared') ? null : (iv.version ?? null), source: iv.source, support: classify(name, iv.version, { appKind: kind, facts }) ?? null });
     if (!iv.version) undetermined.push({ what: `${name} version`, why: `declared ${deps[name]}; ${iv.source}` });
   }
   const nodeVersion = readText(join(root, '.nvmrc'))?.trim() || readText(join(app.dir, '.nvmrc'))?.trim() || pkg.engines?.node || (readJson(join(root, 'package.json')) as PackageJson | undefined)?.engines?.node;
