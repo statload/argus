@@ -2,6 +2,7 @@
 
 pub mod artifacts;
 pub mod auth;
+pub mod causal;
 pub mod error;
 pub mod handoff;
 pub mod ingest;
