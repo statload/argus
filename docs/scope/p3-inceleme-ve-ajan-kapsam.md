@@ -1,6 +1,6 @@
 # P3 — İnceleme, etki ve ajan (kapsam)
 
-Durum: **sürüyor** — D1, D2, D3, D5 ve F1 tamam (API + MCP; panel ekranı D4'te). D3'ün gerçek sağlayıcı yolu anahtar olmadığı için denenmedi. Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
+Durum: **sürüyor** — D1, D2, D3, D5, F1, F2, F4 ve F5 tamam (API + MCP; panel ekranı D4'te). D3'ün gerçek sağlayıcı yolu anahtar olmadığı için denenmedi. Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
 
 Hedef: Argus hatayı göstermekle kalmaz; neyin bozduğunu, kimi etkilediğini ve düzelip düzelmediğini söyler.
 
@@ -370,6 +370,70 @@ Sınırlar (ayrıntı ADR 0016):
 - `57014` her iptaldir; `timeout` etiketi sunucunun İngilizce mesajına bakar. "Yavaş" sabit eşiktir, temel çizgiye göre değil.
 - Panel ekranı, CLI komutu ve bağımlılık hata oranına alarm kuralı yok.
 
+## Tamamlanan: F4 — iş akışı etki analizi ve F5 — hata sayısının ötesinde regresyon
+
+Model, terk kuralı, testler, eşikler ve simülasyonla ölçülen yanlış pozitif oranları, kilit sırası, bilinen sınırlar:
+`docs/adr/0013-business-flows-and-performance-regressions.md`. Kanıt: `crates/e2e/tests/flows.rs` (12 test + 1 ölçüm; gerçek ingest,
+worker, Postgres/RLS), `crates/domain/src/{flow,signal}.rs` ve `crates/storage-postgres/src/flows/evaluate.rs` birim
+testleri (her karar kuralı + sabit tohumlu simülasyon). Ölçüm: `docs/STATUS.md`, "Worker: akış ve performans rollup maliyeti".
+
+- **Akış = operation adı.** `startOperation(name)` ile gelen her operation bir akışın bir koşusudur (bir `operation_id`,
+  bir platform). Worker her olayı işlerken saatlik rollup'lara yazar: başlayan, tamamlanan, başarısız (hata koduna göre),
+  iptal, **terk** (akışın zaman aşımı içinde sonuç gelmedi), sonuç başına ayrık oturum ve kullanıcı, tamamlananların süre
+  histogramı. Olay başına sabit sayıda ifade (koşu olayı 3, adım 1, span 1; ek okuma yok); `events` taranmaz. Olaylar hangi sırayla ve
+  kaç kez gelirse gelsin koşu bir kez sayılır (durum makinesi `argus_domain::flow::transition`).
+- **Terk kuralı.** Zaman aşımı: akış için proje ayarı (`PUT …/flows/{name}/settings`) → yoksa akışın kendi p99'unun 3 katı
+  (60 sn … 60 dk, 30 tamamlanmış koşudan sonra) → yoksa 30 dk. Yalnız zaman aşımı terk ettirir; oturumun bitmesi ya da
+  uygulamanın arka plana geçmesi ettirmez. Sonuç geç gelirse terk geri alınır (`late_results`).
+- **Takılan kullanıcılar.** `GET …/flows/{name}`: tamamlanmayan oturum / kullanıcı sayısı, en yeni başarısız / terk edilmiş
+  koşular, her birinin durduğu son adım (`op.track`), koşunun içinde yakalanan hatalar (`operation_id` ile) ve o hataların
+  **kanıtlı** nedenleri (ADR 0011, `proven`). Aynı oturumdaki diğer hatalar yalnız sayılır, koşuya atfedilmez.
+- **Öncesi / sonrası.** `GET …/issues/{issue}/flow-impact` (hatanın yakalandığı akışlar ve her birinin issue ilk
+  görülmeden önceki / sonraki tamamlama, başarısızlık, terk oranı ve p50 / p95 süresi; release karışımı; issue'nun ilk
+  release'i aynı saatlerde diğerlerine karşı) ve `GET …/releases/{release}/flow-impact` (release'in her akışı tabanına
+  karşı). Her karşılaştırma ADR 0007 disipliniyle: en az hacim, fark için test, "yetersiz veri" birinci sınıf cevap.
+- **Akış düzeyinde issue.** Başarısızlık ya da terk oranı tabanının anlamlı biçimde üstüne çıkan akış, akış + neden sınıfı
+  başına TEK issue açar (izleyicilerdeki gibi mevcut issue düzeneğiyle: issue listesi, alarm, MCP). İstisna atılmasa da
+  ("ödeme adımı herkese reddedildi döndü") görünür. Oran düzelince veri issue'yu kendisi çözer; yeniden bozulursa aynı
+  issue `regressed` olur. Release'ten bağımsız bozulma da yakalanır (taban: aynı release'in önceki günleri).
+- **F5 — aynı motor, yeni sinyaller.** `evaluate_release` işi artık release başına şunları da değerlendirir: akış başarısızlık
+  ve terk oranı (Fisher kesin testi, p < 0,001; en az 30 yerleşmiş oturum, en az 1 puan artış ve 2 kat ya da 10 puan),
+  süreler — akış, backend route'u (`server` / `consumer` span), Web Vitals (LCP, INP, CLS), mobil (soğuk açılış, ekran
+  geçişi) — histogramlar üzerinde Mann–Whitney + tabanın p95'ini aşan pay (her biri p < 0,0005; en az 200 örnek, yüzdelik
+  %25 ve mutlak taban kadar artmış olmalı). Simülasyon: değişmeyen 80.000 oran çiftinde 55, 10.000 süre çiftinde 3 yanlış karar.
+- **Benimsenme.** Release'in kapsamdaki payı (son 24 saatin yeni oturumları; oturum yoksa olaylar) her kararın kanıtında.
+  Hacim yetmiyorsa karar yok ve nedeni söylenir (`awaiting_adoption`). Kademeli yayında yeni release, önceki release'in
+  **aynı saatlerdeki** trafiğiyle karşılaştırılır (`concurrent`); yoksa önceki release'in 14 günü, o da yoksa release'in
+  kendi önceki günleri. Kendisi bozuk bir release sağlık ölçütü sayılmaz.
+- **Alarm.** `regression` kuralları, (sinyal, anahtar, release) ve olay başına bir kez (`release_signals.alerted_at`).
+  Sonraki bir release tabana dönünce önceki release'in kaydı `superseded` olur, issue çözülür.
+- **Dürüst sayılar.** Sunucu örneklemesinde oranlar `estimate`, sayılar `lower_bound`; kota olay düşürdüyse tamamlama
+  `lower_bound`, terk `upper_bound` ve terk için karar verilmez (`unreliable_coverage`).
+- **Yüzeyler.** `GET …/flows`, `GET …/flows/{name}`, iki `flow-impact` ucu, `…/releases/{release}/regressions` içinde kapsam
+  başına `adoption` + `signals`, `GET …/releases` içinde rozet verisi, inceleme paketinde ve devir belgesinde `flow_impact`
+  özeti, MCP `list_flows` / `get_flow_impact` (17 araç), triage ajanında dokuzuncu araç ve `flow:<ad>` referansı (prompt sürümü 4).
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- İstatistik, nedensellik değil. Eşzamanlı taban günün saatini ve ortak arızayı eler; farklı kullanıcı kitlesine yapılan
+  kademeli yayını elemez.
+- Akış başına tek "başarısızlık" sınıfı: hata kodları kanıttır (baskın kod başlıkta), kod başına ayrı karar yok. Toplam oran
+  eşiğin altında kalırken ortaya çıkan yeni bir kod karar üretmez.
+- `release` taşımayan olaylar sayılır ve okunur ama değerlendirilmez. Saatlik kova: "eşzamanlı" ve "release'ten önce" tam saattir.
+- Aynı anahtar her değerlendirmede yeniden sınanır (tekrarlı bakış düzeltmesi yok); histerezis ve etki tabanı tek korumadır.
+  Süre örnekleri oturum içinde bağımsız değildir.
+- Kota düşüşleri proje düzeyinde sayılır (hangi akışın olayı düştüğü bilinmez; en kötüsü varsayılır). SDK'nın bildirdiği
+  düşüşler yalnız okuma cevaplarını etiketler.
+- Route başına tek dağılım (durum kodu / metot ayrımı yok); kapsam ve saat başına 100 anahtar, fazlası `(other)`.
+- **Maliyet küçük değil.** Operation olayında worker işi bu makinede yaklaşık iki katına çıktı (0,48 → 0,92 ms; span %40, Web Vitals %60):
+  akış + release + saat kovası tek satırdır ve akışın her koşusu onu yazar, worker'lar o satırda sıraya girer. Sinyal
+  değerlendirmesi iki haftalık saatlik kovaları okur (100 bin satırda ≈ 1 sn); bu yüzden kapsam başına en çok 5 dakikada bir
+  çalışır, tespit gecikmesi ≤ ≈ 5,5 dk. Kovayı parçalama / eski kovaları günlüğe sıkıştırma yapılmadı.
+- Geriye dönük doldurma yok: akışlar migration'dan itibaren sayılır. Yük testi yok; maliyet tek geliştirme makinesinde ölçüldü.
+- Triage aracı ve yeni prompt gerçek modele karşı çalıştırılmadı (anahtar yok; ADR 0008 sınırı). Panel ekranı yok (D bölümü).
+- **SDK değişikliği yapılmadı.** Yararlı olacaklar ADR 0013'ün sonunda: operation olaylarında açık işaret (bugün
+  `x.completed` adlı bir adım, başlangıç olayı işlenene kadar sonuçtan ayırt edilemiyor; başlangıç gelince düzelir),
+  sonuç olayında başlangıç zamanı, her backend entegrasyonunda `server` span'inde `route`.
+
 ## P4'ten öne alınanlar
 
 | # | İş | Not |
@@ -389,8 +453,8 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 | F1 ✅ | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir. **Yapıldı** (API + MCP + paket + devir belgesi + triage aracı; sınırlar yukarıda, ADR 0011) |
 | F2 ✅ | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı. **Yapıldı** (build commit verisini yükler, sunucu depoyu görmez; fonksiyon yerine satır + 20 satır yakınlık, tam blame yerine "bilinen aralıkta son değiştiren"; sınırlar yukarıda, ADR 0012) |
 | F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı), düzeltme denemeleri (yapıldı: PR/commit → release → doğrulama bağlantısı, ADR 0010) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". Kalan: merge ve release'in depodan/CI'dan otomatik bildirimi (bugün elle ya da CI adımıyla `argus fix-attempt update`). F2 ile: bildirilen commit bir release'in commit aralığında görülürse `observed` diye işaretlenir |
-| F4 | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı |
-| F5 | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue |
+| F4 ✅ | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı. **Yapıldı** (API + MCP + paket + devir belgesi + triage aracı; akış başına tek başarısızlık sınıfı, saatlik kova, geriye dönük doldurma yok; sınırlar yukarıda, ADR 0013) |
+| F5 ✅ | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue. **Yapıldı** (aynı `evaluate_release` motoru; akış oranları, akış / route süreleri, web ve mobil vitaller; kademeli yayında eşzamanlı karşılaştırma; tekrarlı bakış düzeltmesi yok; sınırlar yukarıda, ADR 0013) |
 | F6 | P1 | Kanıta dayalı kök neden sıralaması | Kaynak gösteren inceleme paketi | Tek ve kesin görünen neden yerine: adaylar, destekleyen kanıt, çelişkiler, eksik veri |
 | F7 ✅ | P1 | SDK uçuş kaydedici | Halka tampon (breadcrumb), spool | Cihazda son kritik olaylar sınırlı halkada; hata anında öncesi bağlam. Normalde düşük maliyet. **Yapıldı** (sınıf başına sayı + bayt bütçesi, temizleme bellekten çıkarken; hata olayında `recorder` dökümü; mobilde native çökmeden sonra geri okunur, tarayıcıda sayfa yenilemesini aşar; sınırlar ADR 0015) |
 | F8 ✅ | P1 | İz bütünlüğü ve kapsama puanı | coverage / warnings / truncated | Paketin ne kadarının gerçekten gözlendiği: eksik backend span, çevrimdışı olay, düşen telemetri, eşleşmeyen artifact ayrı ayrı. **Yapıldı** (sekiz boyut + tablodan türetilen `high / medium / low` puanı; API + MCP + paket + devir belgesi + triage doğrulaması; sınırlar yukarıda, ADR 0014) |

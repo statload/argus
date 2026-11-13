@@ -1,6 +1,6 @@
 # ADR 0007 — Release regression verdicts, impact and fix verification
 
-Status: accepted · 2026-11-13 · Scope: P3 D1 / D2 / D5 · Extends ADR 0005 (issue lifecycle)
+Status: accepted · 2026-11-13 · Scope: P3 D1 / D2 / D5 · Extends ADR 0005 (issue lifecycle) · Extended by ADR 0013 (flow and latency signals, adoption, on the same engine)
 Code: `crates/domain/src/regression.rs` (pure rules + thresholds), `crates/storage-postgres/src/regressions.rs`,
 `…/impact.rs`, migration `0007`, `crates/server/src/insight.rs` · Proof: `crates/e2e/tests/insight.rs`
 

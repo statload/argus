@@ -37,6 +37,7 @@ Son güncelleme: 2026-11-13. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Aynı release, farklı OTA / rollback | **iOS simülatör ve Android emülatörde geçiyor** (gerçek expo-updates, yerel güncelleme sunucusu): gömülü → OTA 1 → OTA 2 → rollback; aynı satır her bundle'da farklı yerde ve her event kendi map'iyle çözülüyor, rollback eski map'e dönüyor; OTA sırasında native crash doğru çözülüyor (Android: R8 mapping parent set'ten, iOS: dSYM UUID ile); dört bundle'ın hatası tek issue. **Gerçek EAS Update servisiyle de geçiyor** (Android emülatör: `eas update` ile iki güncelleme + `eas update:republish` ile rollback; EAS'in verdiği update id event'te) | `scripts/ota-test.sh android\|ios`, `scripts/eas-ota-test.sh` |
 | Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
+| İş akışı: istisnasız bozulan akış → tek issue + tek alarm; terk (zaman aşımı, geç sonuç); issue için öncesi / sonrası; %10 benimsenmede kademeli yayın (karar yok → eşzamanlı karşılaştırmayla karar); etki tabanlı gecikme regresyonu; düzelme / yeniden açılma / `superseded`; örnekleme ve kota etiketleri; kiracı yalıtımı | Geçiyor (ADR 0013). Sayılar tek makine ölçümü; triage aracı gerçek modelle denenmedi | `e2e flows::*` (12 test), `domain::flow`, `domain::signal` (sabit tohumlu yanlış pozitif simülasyonu), `storage flows::evaluate::tests` |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
 | LLM quota / prompt injection | Bütçe dolunca yeni ücretli çağrı yapılmaz; olay içindeki talimat araç yetkisini genişletmez ve referanssız iddia saklanmaz (sahte sağlayıcıyla). MCP araçları salt-okunur, çıktılar "untrusted" uyarılı | `e2e triage::an_exhausted_budget_stops_the_call_and_says_why`, `triage::an_event_that_gives_orders_gets_no_tools_and_no_claims`, `mcp::tests` |
 
@@ -259,6 +260,39 @@ Sonuç:
   büyük olmalı, düzeltmenin kazancı da. Staging'de tekrarlanmadı. İstemci (Python, 8–32 thread) sunucuyla aynı çekirdekleri paylaşıyor; mutlak
   event/sn değerleri bu makineye özgü.
 
+### Worker: akış ve performans rollup maliyeti, öncesi / sonrası (2026-11-13, geliştirme makinesi, `fsync=off`)
+
+`cargo test --release -p argus-e2e --test flows_cost -- --ignored --nocapture` (ADR 0013). Aynı dosya bu işten önceki commit'in
+(`587e807`) ayrı bir kopyasında da derlendi; iki ikili art arda, ikişer kez çalıştırıldı. Karışım başına 4.000 olay ingest edilir,
+sonra worker (eşzamanlılık 4, olay başına bir iş; release değerlendirmesi üretimdeki gibi 30 sn gecikmeli, yani ölçüme girmez)
+kuyruğu boşaltır. Ölçülen: boşaltmanın duvar süresi ÷ olay sayısı; koşu başına 3 turun en iyisi, tabloda iki koşunun en iyisi.
+
+| Karışım | Önce | Sonra | Olay başına eklenen |
+|---|---|---|---|
+| Diğer telemetri (session, network, lifecycle) | 0,427 ms (2.340 olay/sn) | 0,420 ms (2.380 olay/sn) | 0 ifade; yalnız yeni oturum başına 1 (saatlik benimsenme sayacı) |
+| Operation: başlangıç + sonuç, tek akış | 0,477 ms (2.100 olay/sn) | 0,915 ms (1.090 olay/sn) | 3 ifade (koşuyu kilitle, oturum / kullanıcı sayaçları, koşu + saat kovası) |
+| Operation: başlangıç + 2 adım + sonuç | 0,408 ms (2.450 olay/sn) | 0,668 ms (1.500 olay/sn) | adım: 1 ifade |
+| Backend span (20 route) | 0,280 ms (3.560 olay/sn) | 0,392 ms (2.550 olay/sn) | 1 ifade |
+| Web Vitals (sayfa başına 3 metrik, 20 route) | 0,550 ms (1.820 olay/sn) | 0,897 ms (1.110 olay/sn) | 3 ifade |
+
+* **Okuma:** rollup'a girmeyen olay türlerinin maliyeti değişmedi. Operation olayında maliyet bu makinede yaklaşık iki katına çıktı;
+  span'de %40, Web Vitals'ta %60 arttı. Olay başına iş sabittir (olay sayısıyla ya da tablo boyutuyla büyümez) ama küçük değildir.
+* **En kötü durum ölçüldü:** olayların tamamı tek bir akışın (ya da 20 route'un) olayıdır. Aynı akış + release + saat kovası tek satırdır
+  ve o akışın her koşusu onu yazar; dört worker bu satırda sıraya girer. Tek bağlantıda, çekişmesiz ölçüldüğünde üç ifade toplam
+  ≈ 0,3–0,4 ms tutuyor (`psql` ile, 2.000 yineleme); farkın kalanı satır kilidi beklemesidir. Kova bu yüzden işlemin **son** yazmasıdır
+  (işin tamamlanma kaydından da sonra): kilit yalnız commit süresince tutulur. Gerçek trafikte operation olayları toplamın küçük bir
+  payıdır; yalnız operation / span gönderen yoğun bir backend bu tablodaki oranı görür.
+* **Bulunan ve düzeltilen:** ilk sürümde akış satırları oturum ve release-scope satırlarından önce alınıyordu; e2e testleri `deadlock
+  detected` verdi (yeni oturumun ilk olayı ↔ başka oturumun sonraki olayı). Sıra tersine çevrildi ve her yerde aynı (ADR 0013 §3).
+* **Sinyal değerlendirmesi** (`cargo test --release -p argus-e2e --test flows -- --ignored --nocapture measure`): 2 release, 14 gün,
+  50 akış + 100 route = 100.500 saatlik kova satırı (satırlar sentetik; yalnız okuma ve karar ölçülür), 250 anahtar: salt-okunur
+  hesap ≈ 0,9 sn, değerlendirme + yazma ≈ 0,9 sn. Hata kararlarından (ADR 0007: iki küçük rollup) çok daha pahalı; bu yüzden bir
+  kapsam en çok **on gecikmede bir** (üretimde 5 dakikada bir) değerlendirilir, aradaki son olaylar için tek bir ertelenmiş
+  değerlendirme kuyruğa alınır. Tespit gecikmesi: en çok ≈ 5,5 dk.
+* **Güven:** ölçüm sırasında makine başka derlemelerle paylaşılıyordu (yük ortalaması 7–25; daha önceki denemelerde 100–250 iken
+  alınan sayılar atıldı). Aynı karışımın koşuları arasında ±%15 oynama görüldü. Büyüklük mertebesidir, kapasite kanıtı değildir;
+  `fsync` açıkken ve dolu tablolarla tekrarlanmadı.
+
 ### Nedensellik grafiği (2026-11-13, geliştirme makinesi, `fsync=off`)
 
 `cargo test --release -p argus-e2e --test causal -- --ignored --nocapture measure` (ADR 0011). Makine ölçüm sırasında başka derlemelerle
@@ -276,6 +310,8 @@ paylaşılıyordu; sayılar büyüklük mertebesidir, kapasite kanıtı değildi
 ## Ölçülmeyenler
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
 sırasında makinenin yük ortalaması 12–26 idi, aynı ifadenin tek koşuları 4 sn ile 87 sn arasında değişti. Sessiz makinede tekrarlanmalı.
+Akış / performans rollup'ları (ADR 0013): `fsync` açıkken, dolu tablolarla ve gerçek trafik karışımıyla **ölçülmedi**; `issue_occurrences_operation`
+kısmi indeksinin yazma maliyeti ayrıca ölçülmedi; sinyal değerlendirmesi yalnız sentetik kova satırlarıyla ölçüldü.
 Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
 Docker image'ı ve Compose profili yazıldı ama bu makinede build edilip çalıştırılmadı (Docker daemon kapalıydı).
 Lisans kaydı metadata düzeyinde; hukuki inceleme değil.

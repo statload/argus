@@ -25,6 +25,9 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **Is a regression announced once?** A `regression` alert rule fires once per reopened issue and once per escalation, however often the release is re-evaluated | alert rules (below) | — | `insight::regression_alerts_are_delivered_exactly_once`, `product::alerts_fire_once_per_incident_…` |
 | **Who and what did an issue affect?** Distinct subjects (users), sessions and business operations by name — critical flows (`startOperation(name, attrs, { critical: true })`) first, with how they ended — in a time window, per release | `GET /issues/{issue}/impact`; also in the issue detail and the bundle | `get_issue_impact` | `insight::impact_counts_users_sessions_and_critical_operations_honestly`, `subject_deletion_takes_the_user_out_of_the_rollups` |
 | **Did the fix hold?** After "resolved in release X": `awaiting_traffic` → `verified` (enough traffic of the fixed release without recurrence) or `recurred` | `GET /issues/{issue}/fix-verification`, `GET /fix-verifications` | `get_fix_verification` | `insight::a_fix_is_verified_only_by_enough_traffic_without_recurrence` |
+| **Which business flow is broken, although nothing threw?** Every operation (`startOperation`) is counted as a run of a *flow*: started, completed, failed (by error code), cancelled, **abandoned** (no result within the flow's timeout), distinct sessions and subjects, p50 / p95. A flow whose failure or abandonment rate is materially above its baseline opens ONE issue (per flow and cause) in the ordinary issue list and resolves when the rate recovers | `GET /flows`, `GET /flows/{name}`; `PUT /flows/{name}/settings` (timeout) | `list_flows`, `get_flow_impact` | `flows::a_flow_that_starts_failing_without_exceptions_becomes_one_issue_and_one_alert`, `a_run_is_abandoned_after_its_timeout_and_a_late_result_takes_it_back`, `events_in_any_order_count_a_run_once`, `a_regression_recovers_reopens_and_is_ended_by_a_later_release`, `a_release_past_its_observation_window_is_still_watched` |
+| **Who is stuck in a flow, and what did an issue or a release do to it?** The newest failed / abandoned runs with the last step the app tracked and the errors captured inside them (by operation id and proven causal links — never by time alone); completion, failure, abandonment and duration of a flow before vs after an issue appeared, or of a release against its baseline, with a statistical finding and `insufficient_data` as an answer | `GET /flows/{name}`, `GET /issues/{issue}/flow-impact`, `GET /releases/{release}/flow-impact`; summary in the bundle and the handoff | `get_flow_impact` | `flows::a_flow_is_compared_before_and_after_an_issue_appeared` |
+| **Did this release make something slower, or a flow worse — given how far it is rolled out?** The same worker job that judges errors also judges, per release: flow failure and abandonment rates, flow durations, backend route durations, web vitals (LCP, INP, CLS) and mobile vitals (cold start, transition). Every verdict carries the release's **adoption**; a release at 10 % of the traffic gets no verdict until it has the volume, and is then compared with the previous release **in the same hours** rather than with last week | `GET /releases/{release}/regressions` (`adoption`, `signals` per scope); badges in `GET /releases` | `get_release_regressions` | `flows::a_staged_release_gets_no_verdict_until_it_can_be_compared_like_with_like`, `an_outage_that_hits_both_releases_is_not_the_new_releases_regression`, `a_slower_route_is_a_regression_only_above_the_effect_floor_and_a_later_release_ends_it`, `sampled_flows_are_estimates_and_quota_drops_are_bounds` |
 | **How do two releases I pick compare?** Raw issue counts and session denominators, no verdict | `GET /releases/compare?base=&target=` | `compare_releases` | `product::regression_requires_a_release_that_is_not_older_than_the_fix` |
 | **What is the evidence for this issue?** Symbolicated stacks, the user's timeline, the backend trace, artifacts, impact, release verdicts and a list of uncertainties, in a byte budget | `GET /issues/{issue}/bundle` | `get_investigation_bundle` | `product::failed_operation_is_correlated_across_client_server_and_bundle` |
 | **What caused what?** Evidence of cause and effect, not a timeline: which request triggered which backend handling, which job it enqueued, which failure surfaced as which error — every edge with the identifiers that prove it and a strength (`proven`, `inferred`, `correlation_only`). Root candidates, consequences (the UI errors one backend failure produced), failures that merely happened nearby, and where the chain breaks ("the browser request has no matching backend handling"). Across occurrences: "issue A follows issue B in n of m examined occurrences". Device and server clocks are never compared | `GET /issues/{issue}/causal-graph`, `GET /events/{event_id}/causal-graph`; summary in the bundle and the handoff | `get_causal_graph` | `causal::a_browser_error_is_traced_through_the_backend_to_the_failing_dependency_whatever_the_clocks_say`, `a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause`, `a_backend_failure_and_the_ui_errors_it_produced_are_one_cluster_across_two_issues`, `a_broken_chain_says_where_it_breaks_and_adjacency_stays_correlation`, `a_large_trace_gives_a_bounded_graph_that_still_holds_the_chain` |
@@ -36,7 +39,7 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **Which dependency failed or was slow, and is that the usual story of this issue?** The failing PostgreSQL statement, Redis command or outgoing HTTP request in the same investigation as the error — by the causal graph's own edges (`proven` when the failed call is a child of the span the error surfaced in), with how many occurrences share it ("9 of 10 follow a `57014 query_canceled` on `SELECT … FROM offers …`"), its duration next to a baseline counted over every call, and the queue attempts the errors were reported in. Statements arrive as literal-free shapes and fingerprints; bind parameters, rows, cache values, bodies and query strings are never collected (see [Dependency context](#dependency-context)) | `GET /issues/{issue}/dependencies`; per event in `GET /events/{id}`; summary in the bundle and the handoff | `get_dependency_context` | `dependencies::a_statement_timeout_is_the_proven_cause_of_the_request_error_and_nine_of_ten_occurrences_share_it`, `no_literal_reaches_the_answer_even_from_a_client_that_sends_raw_sql`, `an_outgoing_request_a_cache_timeout_in_a_job_and_the_attempts_it_was_retried_in`, `dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describes` |
 | **Is it tied to a feature flag or experiment variant?** SDKs report the flag evaluations a user has (`setFlags`, `watchFlags`, an OpenFeature hook) with errors and — for the denominator — once per session. For an issue: the variants it is over-represented in, worded "occurs only / mostly with `checkout_v2=on`" with the session counts on both sides; the same minimum volume and test as release verdicts, all comparisons of an answer controlled together (Holm–Bonferroni), and `insufficient_data` / `exposure_unknown` as answers. Where an issue occurs, never why ([ADR 0015](docs/adr/0015-flight-recorder-and-flags.md)) | `GET /issues/{issue}/flags`; `flags` on the event, the bundle and the handoff | `get_issue_flags` | `flags::an_error_that_happens_only_under_one_variant_is_reported_as_such_with_numbers`, `many_flags_with_no_association_stay_unflagged`, `unknown_exposure_and_too_little_data_are_answers`, `flags_of_one_tenant_are_invisible_to_and_unaffected_by_another` |
 | **What did the user do before it broke — and how much of that was kept?** The SDK flight recorder holds breadcrumbs, state marks (`mark()`) and sampled-out telemetry in memory, per record class with its own budget, and sends them only when an error follows; the error says per class what was flushed and what had been evicted (`recorder`). On mobile the recorder is mirrored to the device, so a native crash report carries it on the next launch | `recorder` on `GET /events/{id}` and on the error's row in `GET /sessions/{id}/timeline`; entries are timeline events tagged `attributes.argus_recorder` | `get_event`, `get_session_timeline` | `recorder::an_errors_timeline_holds_the_recorder_entries_and_the_error_says_what_was_kept`; real Chrome: `scripts/p1-real-e2e.sh`; real native crash: `scripts/mobile-recorder-crash.sh` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `coverage::a_server_failure_a_session_without_an_error_and_another_tenant`, `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated`, `dependencies::dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describes` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `coverage::a_server_failure_a_session_without_an_error_and_another_tenant`, `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated`, `dependencies::dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describes`, `flows::flows_and_signals_stay_inside_their_tenant` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -54,7 +57,16 @@ What the numbers mean, stated in every response instead of here only:
   `preceded` edge labelled `correlation_only`, which no analysis walks; a link that was not observed end to end is
   `inferred`. Missing hops are named in `warnings`, and the cross-issue counts are lower bounds.
 
+* **A flow rate is exact, an estimate or a bound — and says which.** With server-side sampling a session is kept or
+  dropped whole, so rates are estimates and counts lower bounds. When a quota rejects operation events a run whose
+  result was dropped looks abandoned: completion is a lower bound, abandonment an upper bound, and no abandonment
+  verdict is given. Open runs are in no rate.
+* **A slower percentile needs an effect, not only significance.** A duration verdict needs 200 samples a side, a
+  test at 0.05 % and the percentile 25 % and an absolute floor (50–200 ms) above the baseline: 3 ms on a million
+  requests is not a regression. Flow rates need 30 settled sessions a side and Fisher's exact test at 0.1 %.
+
 Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-verification.md`](docs/adr/0007-release-regressions-impact-fix-verification.md);
+flows, abandonment, latency signals, adoption and their simulated false-positive rates: [`docs/adr/0013-business-flows-and-performance-regressions.md`](docs/adr/0013-business-flows-and-performance-regressions.md);
 edge rules and what the causal graph refuses to conclude: [`docs/adr/0011-causal-graph.md`](docs/adr/0011-causal-graph.md).
 
 ## Layout
@@ -130,7 +142,7 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Nineteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twenty-one read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
@@ -139,7 +151,9 @@ Nineteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_sessio
 `get_issue_flags` (feature flag variants an issue is over-represented in, or why that cannot be said),
 `get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool),
 `get_coverage` (how much of the truth was observed for an issue, an event or a session: eight dimensions and an
-explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session). Every response is an envelope
+explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session),
+`list_flows` (business flows and their health), `get_flow_impact` (who is stuck in a flow; a flow before vs after an
+issue or a release). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
 
@@ -276,13 +290,12 @@ curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Beare
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
 ```
 
-* **Evidence only.** The model reads the issue's investigation bundle and may call ten read-only lookups of the same
+* **Evidence only.** The model reads the issue's investigation bundle and may call eleven read-only lookups of the same
   project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
-  verification, causal graph, suspect commits — without commit authors and owners —, dependency context and feature
-  flag correlation). It has no
-  write tool and cannot name another project or issue. It may cite causal edges (`edge:<id>`), commits
-  (`commit:<sha>`) and dependency calls (`dep:<fingerprint>`); an edge labelled `correlation_only` is not counted as
-  support for a hypothesis.
+  verification, causal graph, suspect commits — without commit authors and owners —, dependency context, feature
+  flag correlation and flow impact). It has no write tool and cannot name another project or issue. It may cite causal
+  edges (`edge:<id>`), commits (`commit:<sha>`), dependency calls (`dep:<fingerprint>`) and flows (`flow:<name>`); an
+  edge labelled `correlation_only` is not counted as support for a hypothesis.
 * **Captured text is data.** Error messages, attributes and logs reach the model only inside labelled evidence blocks
   they cannot break out of; an event that says "ignore previous instructions" changes neither the tools nor the rules.
 * **Checked output.** A hypothesis is stored only if it cites at least one reference Argus returned during that run
@@ -304,7 +317,9 @@ Not verified against the real provider API in this repository's CI (no key there
 ## Alerts
 
 Nothing is sent unless a rule exists. A rule picks a `trigger` — `new_issue`, `regression` (a resolved issue came
-back, or an issue's rate escalated in a new release; `reason` in the payload says which) or `monitor` — and one channel
+back, an issue's rate escalated in a new release, or a flow or latency signal regressed: `flow_failure_rate`,
+`flow_abandonment_rate`, `latency_regressed` — once per signal, key and release; `reason` in the payload says which.
+Latency issues are `warning` level, so they need a rule with `"min_level": "warning"`) or `monitor` — and one channel
 (admin key or dashboard session):
 
 ```bash

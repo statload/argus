@@ -51,7 +51,10 @@ validated, versioned document on the issue. Five rules shape everything else.
   dimension that is `missing` (`confidence_capped_missing_coverage`); no tool was added. Since ADR 0012 an eighth:
   `get_suspect_commits`, with `commit:<full sha>` references and without commit authors or owner strings.
   Prompt version 3. Since ADR 0016 a ninth: `get_dependency_context`, with `dep:<fingerprint>` references
-  (resting on `backend_linkage` in the coverage map). Prompt version 5.)
+  (resting on `backend_linkage` in the coverage map). Prompt version 5. Since ADR 0013 a tenth: `get_flow_impact`
+  (the flows the issue's errors happened in, each before vs after the issue appeared), with `flow:<name>`
+  references — citable only when an answer lists the flow in its `evidence_refs`; an attribute named `flow` in
+  captured data names nothing — resting on `telemetry_loss` in the coverage map. Prompt version 6.)
 - They are **the same functions** the HTTP handlers call. The handlers were split into "authorize" + a core function
   taking a `ReadCtx { db, project }`; the HTTP route and the triage tool both call the core. There is no second query
   layer, and every read still runs in `Db::tenant_tx` under FORCE row level security.
@@ -148,13 +151,14 @@ carries a human-readable `reason`.
 
 Only when a project admin enabled triage, and only for the issue under triage:
 
-- the constant system prompt and the eight tool definitions (no project data);
+- the constant system prompt and the nine tool definitions (no project data);
 - the investigation bundle of the issue: issue metadata (title, culprit, counts, releases), up to 3 sample events with
   derived stack frames (symbolicated file / line / function and source context lines when artifacts exist), up to 40
   timeline events of one session before the error (names, attributes, routes), the backend trace, artifact status,
   release bracket and verdicts, impact numbers, fix verification, uncertainties;
-- whatever the model then asks for through the eight tools, within the same project: event detail (the scrubbed stored
-  payload), session timeline pages, impact, release regressions, fix verification, suspect commits;
+- whatever the model then asks for through the nine tools, within the same project: event detail (the scrubbed stored
+  payload), session timeline pages, impact, release regressions, fix verification, suspect commits, flow impact
+  (flow names, rates, counts);
 - since ADR 0012, when builds upload commit data: commit ids, subjects, changed paths and line ranges (in the bundle's
   `suspect_commits` summary and through `get_suspect_commits`). **Commit author names, e-mail addresses and CODEOWNERS
   owner strings are removed before anything reaches the model** (`evidence::without_people`). Subjects and paths are

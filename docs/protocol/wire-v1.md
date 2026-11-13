@@ -221,6 +221,19 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
 * Impact analysis (`GET /api/v1/projects/{project}/issues/{issue}/impact`) lists the operations an issue's errors
   happened in by name, with the outcome split. `domain` events are subject to project sampling and quotas (§12) and to
   the timeline retention; errors are not, so an affected operation can be known by id only.
+* **Flows** (docs/adr/0013). The server counts every operation as a run of the *flow* named by the operation
+  (`GET /api/v1/projects/{project}/flows`): started / completed / failed (by `error_code`) / cancelled / abandoned,
+  distinct sessions and subjects per outcome, and the duration of completed runs. One run is one `operation_id` **on
+  one `platform`**; events may arrive in any order and more than once.
+  * A run with no result within the flow's timeout is **abandoned**. The timeout is the project's setting for the flow,
+    else 3 × the p99 of its completed runs (60 s … 60 min), else 30 minutes. Nothing else abandons a run — not
+    `session.end`, not `app.background`. A result that arrives later takes the abandonment back.
+  * A result without a stored start still counts as a started run. A second result of the same run is ignored.
+  * Any other `domain` event that carries the `operation_id` (`op.track(name)`) is a **step**; the last one, by
+    `(occurred_at, sequence)`, is where a stuck run stopped. Do not name a step `<something>.started | completed |
+    failed | cancelled`: before the run's own `.started` is processed the server cannot tell such a step from a result
+    (it corrects itself when the start arrives; a run whose start never arrives stays counted under the step's name).
+  * An operation name is a flow name: keep ids out of it. A project tracks at most 200 flows.
 
 ### 3.1 `recorder` (kinds `error`, `crash`)
 
@@ -300,7 +313,8 @@ No dedicated wire field: everything is in `attributes`, so older servers store i
 `rating` is `good | needs-improvement | poor` by the published thresholds (LCP 2500/4000 ms, CLS 0.1/0.25,
 INP 200/500 ms, TTFB 800/1800 ms, FCP 1800/3000 ms). A metric the browser cannot measure is absent, never `0`.
 `occurred_at` is the report time (end of the view), not its start.
-Read side: `GET /api/v1/projects/{project}/stats/web-vitals` (p75 per metric per route).
+Read side: `GET /api/v1/projects/{project}/stats/web-vitals` (p75 per metric per route). LCP, INP and CLS are also
+rolled up per release, route and hour and judged for regressions against the release's baseline (docs/adr/0013).
 
 ### `app_start` and `screen_vitals` (kind `navigation`, React Native)
 
@@ -348,7 +362,10 @@ second); `js_stall` / `hang`: good = no stall (`value < 250`), poor = a severe o
 own bars (justified in `packages/sdk-react-native/src/vitals.ts`), not a published standard.
 `occurred_at` is the report time; a warm start is stamped with the time of its first frame.
 Read side: `GET /api/v1/projects/{project}/stats/mobile-vitals[?platform=ios|android]` — p75 per metric, app starts
-per platform (with the count of excluded starts per reason), screen metrics per platform and route.
+per platform (with the count of excluded starts per reason), screen metrics per platform and route. `cold_start`
+(cold, not excluded) and `transition` are also rolled up per release and hour and judged for regressions
+(docs/adr/0013); so is the `duration_ms` of `server` and `consumer` spans (§6), keyed by `attributes.route`, else by
+the span name.
 
 ## 4. `exception`
 
