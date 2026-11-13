@@ -153,7 +153,21 @@ impl Db {
     }
 }
 
+/// Seed of the per-subject deletion lock (`pg_advisory_xact_lock(hashtextextended(key, seed))`),
+/// distinct from the other advisory locks so their keys never meet.
+pub const SUBJECT_LOCK_SEED: i64 = 0x5d17;
+
+/// Key of a subject's deletion lock: ingest holds it shared from its tombstone check to its
+/// commit, a deletion request takes it exclusive while it writes the tombstone.
+pub fn subject_lock_key(project_id: Uuid, subject_id: &str) -> String {
+    format!("{project_id}:{subject_id}")
+}
+
 /// Registers a deletion request + tombstone. The heavy delete runs in the worker.
+///
+/// Waits for every ingest transaction that is storing events of this subject: otherwise a
+/// batch that checked before the tombstone existed could commit after the deletion job ran, and
+/// the person's events would stay.
 pub async fn request_subject_deletion(
     tx: &mut Tx,
     tenant_id: Uuid,
@@ -162,6 +176,11 @@ pub async fn request_subject_deletion(
     requested_by: &str,
     tombstone_days: i64,
 ) -> Result<Uuid> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
+        .bind(subject_lock_key(project_id, subject_id))
+        .bind(SUBJECT_LOCK_SEED)
+        .execute(&mut **tx)
+        .await?;
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO subject_tombstones (tenant_id, project_id, subject_id, expires_at)
@@ -198,6 +217,17 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
         .map(|r| r.get("session_id"))
         .collect();
 
+    // Error projections first: processing holds an error event's row lock from its re-read to
+    // its commit, so this waits for an event being processed right now, and every statement
+    // below (a new snapshot each) then sees the occurrence that processing committed. A
+    // processing job that starts later finds its error event gone and changes nothing.
+    let errors = sqlx::query("DELETE FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(&sessions)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
     let events = sqlx::query("DELETE FROM events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
         .bind(project_id)
         .bind(subject_id)
@@ -234,13 +264,6 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
     .iter()
     .map(|r| r.get("issue_id"))
     .collect();
-    let errors = sqlx::query("DELETE FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
-        .bind(project_id)
-        .bind(subject_id)
-        .bind(&sessions)
-        .execute(&mut **tx)
-        .await?
-        .rows_affected();
     let forgotten: Vec<(Option<String>, Option<String>, Option<String>)> =
         sqlx::query("DELETE FROM sessions WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) RETURNING release, environment, platform")
             .bind(project_id)

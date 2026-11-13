@@ -17,9 +17,24 @@ use uuid::Uuid;
 use crate::{Result, Tx};
 
 /// Subjects in `candidates` that have an active deletion tombstone for the project.
+///
+/// Takes the subjects' deletion locks (shared) for the rest of the ingest transaction first: a
+/// deletion request for one of them waits until this batch is committed, so the deletion job
+/// that follows the request sees, and deletes, what this batch stores; and a batch that comes
+/// after a request sees its tombstone (see `maintenance::request_subject_deletion`).
 pub async fn tombstoned_subjects(tx: &mut Tx, project_id: Uuid, candidates: &[String]) -> Result<HashSet<String>> {
     if candidates.is_empty() {
         return Ok(HashSet::new());
+    }
+    let mut sorted: Vec<&String> = candidates.iter().collect();
+    sorted.sort();
+    sorted.dedup();
+    for subject in sorted {
+        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, $2))")
+            .bind(crate::maintenance::subject_lock_key(project_id, subject))
+            .bind(crate::maintenance::SUBJECT_LOCK_SEED)
+            .execute(&mut **tx)
+            .await?;
     }
     let rows = sqlx::query("SELECT subject_id FROM subject_tombstones WHERE project_id = $1 AND subject_id = ANY($2) AND expires_at > now()")
         .bind(project_id)

@@ -225,7 +225,10 @@ pub async fn request_link(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_
 
 /// `(issue, receive time)` of an error occurrence, from the ledger.
 pub async fn occurrence(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<(Uuid, DateTime<Utc>)>> {
-    let row = sqlx::query("SELECT issue_id, received_at FROM issue_occurrences WHERE project_id = $1 AND event_id = $2")
+    // FOR SHARE: a subject deletion deleting this occurrence waits for the examination to commit
+    // (and then removes what it stored), or the examination waits for the deletion and finds no
+    // occurrence. Without it, rows written for a just-deleted occurrence would stay.
+    let row = sqlx::query("SELECT issue_id, received_at FROM issue_occurrences WHERE project_id = $1 AND event_id = $2 FOR SHARE")
         .bind(project_id)
         .bind(event_id)
         .fetch_optional(&mut **tx)
