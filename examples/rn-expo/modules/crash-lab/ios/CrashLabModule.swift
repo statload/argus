@@ -23,6 +23,16 @@ public class CrashLabModule: Module {
       DispatchQueue.main.async { CrashLab.crashNow() }
     }
 
+    // An uncaught NSException whose reason carries personal data: the scrubber's test case.
+    Function("crashWithPersonalData") {
+      DispatchQueue.main.async {
+        NSException(
+          name: NSExceptionName("ArgusCrashLabException"),
+          reason: "Argus crash lab: payment failed for qa.person@example.com, card 4111 1111 1111 1111", userInfo: nil
+        ).raise()
+      }
+    }
+
     // A real main-thread hang (not a crash): the main run loop does not turn for `ms`.
     Function("blockMainThread") { (ms: Double) in
       DispatchQueue.main.async { Thread.sleep(forTimeInterval: ms / 1000) }

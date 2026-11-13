@@ -87,6 +87,9 @@ function Home() {
       case 'native_lib':
         CrashLab?.crashNativeLib?.();
         return;
+      case 'native_pii':
+        CrashLab?.crashWithPersonalData?.();
+        return;
       case 'signal':
         CrashLab?.crashSignal?.();
         return;
@@ -108,6 +111,15 @@ function Home() {
       case 'logout_identify':
         await reset();
         await identify('user-2');
+        break;
+      case 'flood':
+        // Queue under pressure (run it offline, with a small EXPO_PUBLIC_ARGUS_MAX_SPOOL_BYTES):
+        // far more low-priority telemetry than the queue holds, and two errors in the middle of
+        // it. Drop priority must cost the telemetry, oldest first, and keep the errors.
+        for (let i = 0; i < 400; i++) {
+          track('flood.tick', { i, pad: 'x'.repeat(600) }, i % 2 ? { level: 'debug' } : {});
+          if (i === 50 || i === 200) captureException(new Error(`Argus example: error inside the flood #${i}`));
+        }
         break;
       default:
         break; // "idle": just start, drain reports and flush

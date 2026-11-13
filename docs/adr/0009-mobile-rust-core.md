@@ -161,6 +161,13 @@ The core returns `{action: "send", body, …}` and is told the outcome; it never
 | iOS arm64, linked into an image (dead-stripped) | ≈ 550 KiB | (follows from the same code) |
 | iOS static archives in the package | 894 KiB device, 1764 KiB simulator (2 architectures) | |
 
+In the example app (`examples/rn-expo`, Release, same sources, core on vs off):
+
+| Build | Without the core | With `rustCore: true` | Difference |
+|---|---:|---:|---:|
+| Android universal APK (three ABIs, libraries stored uncompressed) | 68 194 474 B | 69 931 341 B | **+1.74 MB** = the three `.so` files (1.72 MB) + 21 KB; one ABI on a device: +0.45 … 0.65 MB |
+| iOS simulator app, main executable (arm64, not symbol-stripped) | 5 631 024 B | 6 318 496 B | **+687 KB** |
+
 Measured by `packages/expo-observability/scripts/native-core.js report --budget` after every build (the CI job
 prints the table). 270 KB of each binary is the Rust standard library's floor; the patterns cost 67 KB
 (`regex-lite`; the `regex` crate would be +1132 KB). `opt-level = "s"`: `"z"` saves 3 % and `3` costs 11 %.
@@ -208,23 +215,49 @@ Off by default: the shipped behaviour does not change until the core has been ve
 With the core on:
 
 * **One queue.** The core's log (`<app support>/argus/core/queue.log`) is the queue for native crash reports and
-  JS events alike. `@getargus/react-native` detects it (`isNativeQueueEnabled()`) and uses a `Spool` backed by the
-  bridge instead of SQLite / MMKV; the JS delivery engine and `fetch` stay as they are.
-* **Next launch, before JavaScript**: the native module turns every pending report of a previous run into a
-  `crash` event, scrubs it and appends it — all in the core — and only then deletes it from the collector's
-  store. A report the core did not take (I/O error, core unavailable) stays there and is drained by JS as today.
-* If the core cannot be loaded or opened, everything runs as with the core off; health says why.
+  JS events alike. `@getargus/react-native` asks the module during `init()` (`isNativeQueueEnabled()`, synchronous)
+  and then uses a `Spool` backed by the bridge instead of SQLite / MMKV; the JS delivery engine and `fetch` stay as
+  they are. The answer is final for the run on both sides, so they cannot disagree about who owns the queue.
+* **Next launch, before JavaScript** — for an app *without* a `beforeSend` hook: the native module turns every
+  pending report of a previous run into a `crash` event, scrubs it and appends it — all in the core — and only
+  then deletes it from the collector's store. A report the core did not take (I/O error, core unavailable) stays
+  there and is drained by JS as today; one that can never be an event is dropped once, counted.
+* **An app with a `beforeSend` hook keeps its contract**: only JavaScript can run the hook, so its crash reports
+  stay in the collector's store and go through the SDK's drain (hook → TypeScript scrubber → the same queue). The
+  SDK says which it is when it claims the queue (`crashReportsBeforeJs`), and native code remembers the answer in
+  a marker file for the launches where it has to decide before JS exists.
+* **No claim, no move.** Until a JS SDK that knows the native queue has claimed it once, native code moves
+  nothing: an app whose JS bundle predates the feature (OTA, version skew) cannot strand reports in a queue
+  nobody reads. Only the app's main process opens the queue.
+* If the core cannot be loaded or opened, everything runs as with the core off; health says why
+  (`getCaptureHealth().core`).
 
 Limits of this first step, stated plainly:
 
-* Crash reports queued natively **do not pass the app's `beforeSend`** (they are in the queue before JS exists).
-  JS events do, as before.
-* Delivery is still started by JavaScript. The delivery state machine is in the core, conformance-tested and
+* **Delivery is still started by JavaScript.** The delivery state machine is in the core, conformance-tested and
   exported (`ARGUS_OP_FLUSH_NEXT` / `_RESULT`), but no native code drives it yet: sending from Swift / Kotlin
   when JS never starts (a crash loop before the bundle loads) needs the ingest key in native config, which the
   config plugin deliberately does not write today. That is a separate decision.
+* JS events are still scrubbed and fitted by the TypeScript implementation before they reach the queue (the two
+  are proven equal; running the core's scrubber for every JS event would add a bridge round trip per event for
+  no change in the result). The core's scrubber runs where there was none: on the native path.
 * With the core on, the `sqlite`, `mmkv`, `persist` and `spool` options of the React Native SDK are ignored:
   there is one queue.
+
+## Verified on a simulator and an emulator (2026-11-13)
+
+`examples/rn-expo`, Release builds, iOS 26.4 simulator (arm64) and Android 14 emulator (API 34, arm64-v8a), against a
+local Argus. Not run on a physical device.
+
+| Check | iOS simulator | Android emulator |
+|---|---|---|
+| Crash matrix, core **off** (`scripts/{ios,android}-crash-matrix.sh`) | passes, 6 issues | passes, 7 issues |
+| Crash matrix, core **on**, no `beforeSend` hook (native code queues crash reports) | passes, same issues and counts | passes, same issues and counts |
+| Crash matrix, core on, **with** the hook (reports go through JS into the native queue) | passes; all 3 crash events carry the hook's mark | — |
+| `scripts/mobile-core-device-check.sh`: crash with an e-mail address and a card number → next launch → in the queue file as `[email]` / `[card]`, never seen by JS; queue survives kills while offline; back online delivered once, one occurrence; queue over a 200 KB cap keeps both errors and drops debug telemetry first | passes (flood: 0 of 200 debug, 155 of 200 normal, 2 of 2 errors kept; 199 712 B queued) | passes |
+| ACK loss (`scripts/android-ack-loss-test.sh`): server commits, response dropped | — | passes: one occurrence throughout, 11 `duplicate` answers while dropping, nothing re-sent after the ACK |
+
+The queue file on the device is read by `scripts/mobile-core-queue-dump.py`, an independent reader of the format.
 
 ## Consequences
 

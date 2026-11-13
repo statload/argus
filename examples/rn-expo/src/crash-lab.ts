@@ -10,6 +10,12 @@ interface CrashLabNative {
   crashSignal?(): void;
   /** Android: null dereference inside the app's own libcrashlab.so. */
   crashNativeLib?(): void;
+  /**
+   * Both: a crash whose native message carries personal data (an e-mail address and a card
+   * number): NSException on iOS, RuntimeException on Android. What reaches the queue and the
+   * server must hold `[email]` and `[card]` instead.
+   */
+  crashWithPersonalData?(): void;
   /** Both: the NEXT launch crashes natively during application start, before the JS bundle runs. */
   armPreJsCrash(): void;
   /** Both: keeps the native main thread busy for `ms` (a hang, not a crash). */

@@ -4,6 +4,8 @@
 # device/emulator. Needs JAVA_HOME (JDK 17), ANDROID_HOME, adb, and the Argus env
 # (EXPO_PUBLIC_ARGUS_DSN, ARGUS_URL, ARGUS_UPLOAD_KEY, ARGUS_BIN). The device reaches a local
 # Argus through `adb reverse`, so the DSN can stay on 127.0.0.1.
+# Optional: ARGUS_RUST_CORE=1 builds with the Rust mobile core (ADR 0009); EXPO_PUBLIC_ARGUS_BEFORE_SEND=0
+# leaves the example's beforeSend hook out, so that native code queues crash reports itself.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"

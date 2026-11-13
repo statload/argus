@@ -145,6 +145,14 @@ Android is the same with `scripts/android-build-example.sh` and `scripts/android
 (SIGSEGV → OS tombstone on API 31+). `app.json` enables cleartext HTTP so a local Argus is reachable; remove
 `usesCleartextTraffic` for anything that is not a test build.
 
+**With the Rust mobile core** (`docs/adr/0009-mobile-rust-core.md`; off by default): build with `ARGUS_RUST_CORE=1`
+(the config plugin's `rustCore`; a source checkout needs `scripts/mobile-core-build.sh` first) and run the same
+matrix — it must give the same result. `EXPO_PUBLIC_ARGUS_BEFORE_SEND=0` leaves the example's `beforeSend` hook
+out, which is when native code queues crash reports itself, before JavaScript starts. What only the core does is
+checked by `scripts/mobile-core-device-check.sh ios|android` (build additionally with
+`EXPO_PUBLIC_ARGUS_MAX_SPOOL_BYTES=200000` and a DSN on the proxy port 8792): scenarios `native_pii` (a crash whose
+message carries an e-mail address and a card number) and `flood` (far more telemetry than the queue holds).
+
 OTA (two updates + rollback) is automated by `scripts/ota-test.sh android|ios`: it serves updates with
 `scripts/ota-test-server.mjs` (a minimal expo-updates protocol server; `app.json` points `updates.url` at it),
 shifts the lines of `App.tsx` before each export and asserts that every bundle's error resolves through its own

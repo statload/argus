@@ -190,7 +190,7 @@ Kurallar, reddedilen çıkarımlar, depolama/hesaplama kararı ve ölçüm: `doc
 
 | # | İş | Not |
 |---|---|---|
-| E1 | Mobil için Rust çekirdek | Kuyruk, temizleme ve teslimat mantığının tek uygulaması; iOS ve Android'e bağlanır |
+| E1 | Mobil için Rust çekirdek | Kuyruk, temizleme ve teslimat mantığının tek uygulaması; iOS ve Android'e bağlanır. **Yapıldı, varsayılan kapalı** (`rustCore: true` ile açılır): `crates/mobile-core`, ADR 0009, TypeScript ile eşitliği 2283 örnekle kanıtlı, simülatör ve emülatörde doğrulandı. Sınırlar: teslimatı hâlâ JS başlatır, fiziksel cihazda denenmedi (`backlog.md` B2) |
 | E2 ✅ | Otomatik düzeltme çalıştırıcısı | Ajanın önerdiği yamayı yalıtılmış ortamda uygular, testleri koşturur, PR açar; kendi başına merge etmez. **Yapıldı** (kullanıcının çalıştırdığı ayrı program; sınırlar yukarıda, ADR 0010) |
 
 Kapsam dışı (bugün değil): ClickHouse, hosted çok kiracılı sürüm, mobil mağaza yayını.

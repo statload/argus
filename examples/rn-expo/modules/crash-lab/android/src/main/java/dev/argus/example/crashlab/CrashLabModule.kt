@@ -32,6 +32,11 @@ class CrashLabModule : Module() {
       CrashLab.crashOnMainThread("Argus crash lab: Java crash")
     }
 
+    // An uncaught exception whose message carries personal data: the scrubber's test case.
+    Function("crashWithPersonalData") {
+      CrashLab.crashOnMainThread("Argus crash lab: payment failed for qa.person@example.com, card 4111 1111 1111 1111")
+    }
+
     // A real native signal: the OS writes a tombstone and records REASON_CRASH_NATIVE (API 30+/31+).
     // There is no NDK code in this app, so the signal is raised against our own process.
     Function("crashSignal") {
