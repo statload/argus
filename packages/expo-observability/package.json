@@ -19,6 +19,7 @@
   "sideEffects": false,
   "files": [
     "build",
+    "scripts/build-hook.js",
     "plugin",
     "!plugin/__tests__",
     "app.plugin.js",
@@ -28,6 +29,7 @@
     "!ios/Tests",
     "android/build.gradle",
     "android/src/main",
+    "android/argus.gradle",
     "native-core",
     "README.md",
     "LICENSE"

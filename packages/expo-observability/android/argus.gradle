@@ -1,0 +1,71 @@
+// @getargus/expo: build identity and symbol upload for Android release variants.
+// Applied from android/app/build.gradle by the config plugin (`uploadSymbols`, on by default).
+//
+// For every non-debuggable variant:
+//   argusArtifactSetId<Variant>  writes a NEW artifact set id for this build (unless
+//                                ARGUS_ARTIFACT_SET_ID_ANDROID / ARGUS_ARTIFACT_SET_ID or the
+//                                gradle property argus.artifactSetId give one); it is merged into
+//                                the manifest (dev.argus.ARTIFACT_SET_ID), which is what the app reports
+//   argusUpload<Variant>         after the JS bundle, R8 and the native library merge: uploads the
+//                                R8 mapping, the Hermes-composed source map and unstripped .so files
+//                                (argus-build gradle); assemble<Variant> and bundle<Variant> depend on it
+// Credentials: ARGUS_URL / ARGUS_UPLOAD_KEY from the build environment, never into the app.
+// ARGUS_SYMBOL_UPLOAD (or gradle property argus.symbolUpload): auto | required | off.
+
+def argusHook = new File(buildscript.sourceFile.parentFile.parentFile, "scripts/build-hook.js").absolutePath
+def argusPolicy = (System.getenv("ARGUS_SYMBOL_UPLOAD") ?: project.findProperty("argus.symbolUpload") ?: "auto").toString()
+def argusFixedId = (System.getenv("ARGUS_ARTIFACT_SET_ID_ANDROID") ?: System.getenv("ARGUS_ARTIFACT_SET_ID") ?: project.findProperty("argus.artifactSetId") ?: "").toString()
+def argusNode = (project.findProperty("argus.node") ?: "node").toString()
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def buildType = android.buildTypes.findByName(variant.buildType)
+        boolean debuggable = buildType != null && buildType.debuggable
+        if (debuggable || argusPolicy == "off") {
+            variant.manifestPlaceholders.put("argusArtifactSetId", "")
+            return
+        }
+        def cap = variant.name.capitalize()
+        def idFile = project.layout.buildDirectory.file("argus/${variant.name}/artifact-set-id.txt")
+        def output = variant.outputs.first()
+        def versionName = output.versionName
+        def versionCode = output.versionCode
+        def fixedId = argusFixedId
+
+        def idTask = project.tasks.register("argusArtifactSetId${cap}") {
+            group = "argus"
+            description = "Writes the artifact set id of this ${variant.name} build"
+            outputs.file(idFile)
+            // A new id for every build: two builds never share an immutable artifact set.
+            outputs.upToDateWhen { false }
+            doLast {
+                def f = idFile.get().asFile
+                f.parentFile.mkdirs()
+                def prefix = "android-${versionName.getOrElse('0')}-${versionCode.getOrElse(0)}".replaceAll(/[^A-Za-z0-9._-]/, "")
+                f.text = fixedId ?: "${prefix}-${UUID.randomUUID().toString().replace('-', '')}"
+            }
+        }
+        variant.manifestPlaceholders.put("argusArtifactSetId", idTask.map { t ->
+            def f = idFile.get().asFile
+            f.exists() ? f.text.trim() : ""
+        })
+
+        def uploadTask = project.tasks.register("argusUpload${cap}", Exec) {
+            group = "argus"
+            description = "Uploads the R8 mapping, Hermes source map and native symbols of this ${variant.name} build to Argus"
+            dependsOn(idTask)
+            def before = ["createBundle${cap}JsAndAssets", "minify${cap}WithR8", "merge${cap}NativeLibs", "process${cap}MainManifest"].collect { it.toString() }
+            dependsOn(project.tasks.matching { before.contains(it.name) })
+            workingDir project.projectDir
+            outputs.upToDateWhen { false }
+            commandLine argusNode, argusHook, "gradle", "--app-dir", project.projectDir.absolutePath, "--variant", variant.name,
+                "--id-file", idFile.get().asFile.absolutePath, "--policy", argusPolicy
+            argumentProviders.add({
+                ["--version-name", versionName.getOrElse("0").toString(), "--version-code", versionCode.getOrElse(0).toString(),
+                 "--application-id", variant.applicationId.get().toString()]
+            } as CommandLineArgumentProvider)
+        }
+        def lifecycle = ["assemble${cap}", "bundle${cap}"].collect { it.toString() }
+        project.tasks.matching { lifecycle.contains(it.name) }.configureEach { it.dependsOn(uploadTask) }
+    }
+}

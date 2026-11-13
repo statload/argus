@@ -12,6 +12,8 @@
     "ios:release": "expo run:ios --configuration Release",
     "android:release": "expo run:android --variant release",
     "export": "expo export --dump-sourcemap",
+    "update": "argus-build eas-update --platform all --",
+    "eas-build-on-success": "argus-build eas-build-hook",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
