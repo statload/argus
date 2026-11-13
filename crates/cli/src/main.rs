@@ -3,6 +3,7 @@
 //! docs/adr/0010), so the binary that serves data never contains code that drives a repository.
 
 mod client;
+mod selftest;
 mod upload;
 
 use anyhow::{Context, bail};
@@ -173,7 +174,16 @@ enum Command {
         /// Also set the login password of the runtime role from ARGUS_APP_DB_PASSWORD.
         #[arg(long)]
         set_app_password: bool,
+        /// Change nothing: print how the database compares with this binary as JSON (pending,
+        /// unknown = applied by a newer binary, modified) and exit 0 only if migrating is possible.
+        #[arg(long, conflicts_with = "set_app_password")]
+        plan: bool,
     },
+    /// Check a running installation end to end through its public URL: TLS, dashboard login,
+    /// artifact upload, an event processed by the worker and resolved through that artifact,
+    /// and subject deletion. Works in its own project (keys as `bootstrap --json` prints them,
+    /// read from --keys, `-` = stdin), so the application's data is never touched.
+    Selftest(selftest::SelftestArgs),
     /// Create a tenant, a project, its keys and (optionally) a dashboard admin user.
     Bootstrap {
         #[command(flatten)]
@@ -415,9 +425,9 @@ fn init_logging() {
 
 async fn open(db: &DbArgs) -> anyhow::Result<Db> {
     let db = Db::connect(&db.database_url, db.db_max_connections).await.context("cannot connect to Postgres")?;
-    let (have, want) = (migrate::current_version(db.pool()).await.unwrap_or(0), migrate::latest_version());
-    if have != want {
-        bail!("database schema is at version {have}, this binary needs {want}; run `argus migrate` first");
+    let status = migrate::status(db.pool()).await.context("cannot read the schema version")?;
+    if !status.is_current() {
+        bail!("database schema does not match this binary: {}", status.summary());
     }
     Ok(db)
 }
@@ -517,7 +527,25 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     init_logging();
     match cli.command {
-        Command::Migrate { migrate_database_url, set_app_password } => {
+        Command::Migrate { migrate_database_url, plan: true, .. } => {
+            let status = migrate::status_at(&migrate_database_url).await?;
+            let action = if status.is_current() {
+                "none"
+            } else if status.can_migrate() {
+                "migrate"
+            } else {
+                "refuse"
+            };
+            let mut out = serde_json::to_value(&status)?;
+            out["action"] = action.into();
+            out["summary"] = status.summary().into();
+            println!("{out}");
+            if action == "refuse" {
+                std::process::exit(2);
+            }
+        }
+        Command::Selftest(args) => selftest::run(args).await?,
+        Command::Migrate { migrate_database_url, set_app_password, plan: false } => {
             let ran = migrate::run(&migrate_database_url).await?;
             if ran.is_empty() {
                 println!("schema up to date (version {})", migrate::latest_version());
@@ -674,10 +702,13 @@ async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
         Err(e) => check("database", Err(e.to_string())),
         Ok(db) => {
             check("database", Ok("connected".into()));
-            let (have, want) = (migrate::current_version(db.pool()).await.unwrap_or(0), migrate::latest_version());
             check(
                 "schema",
-                if have == want { Ok(format!("version {have}")) } else { Err(format!("version {have}, binary needs {want}; run `argus migrate`")) },
+                match migrate::status(db.pool()).await {
+                    Ok(s) if s.is_current() => Ok(s.summary()),
+                    Ok(s) => Err(s.summary()),
+                    Err(e) => Err(e.to_string()),
+                },
             );
             // The runtime role must be bound by row level security.
             let role: Result<(String, bool, bool), _> = {
