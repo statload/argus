@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod artifacts;
 pub mod auth;
 pub mod errors;
+pub mod fix_attempts;
 pub mod impact;
 pub mod ingest;
 pub mod jobs;

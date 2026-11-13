@@ -686,7 +686,14 @@ pub async fn fix_baseline(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, fix_rel
 pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> Result<Option<Value>> {
     let row = sqlx::query(
         "SELECT i.id, i.short_id, i.title, i.state, i.resolved_at, i.resolved_in_release, i.fix_baseline,
-                (SELECT r.first_seen_at FROM releases r WHERE r.project_id = i.project_id AND r.release = i.resolved_in_release) AS fix_release_first_seen
+                (SELECT r.first_seen_at FROM releases r WHERE r.project_id = i.project_id AND r.release = i.resolved_in_release) AS fix_release_first_seen,
+                -- The reported change this fix is (docs/adr/0010): the attempt whose release resolved the issue.
+                (SELECT jsonb_build_object('id', a.id, 'pr_url', a.pr_url, 'pr_number', a.pr_number, 'commit_sha', a.commit_sha,
+                                           'merge_commit_sha', a.merge_commit_sha, 'branch', a.branch, 'release', a.release, 'agent', a.agent)
+                 FROM fix_attempts a
+                 WHERE a.project_id = i.project_id AND a.tracked_resolved_at = i.resolved_at
+                   AND a.issue_id IN (SELECT m.id FROM issues m WHERE m.id = i.id OR m.merged_into = i.id)
+                 ORDER BY a.released_at DESC LIMIT 1) AS fix_attempt
          FROM issues i WHERE i.project_id = $1 AND i.id = $2",
     )
     .bind(project_id)
@@ -707,6 +714,7 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
         "issue_id": row.get::<Uuid, _>("id"), "short_id": row.get::<i64, _>("short_id"), "title": row.get::<String, _>("title"),
         "issue_state": state, "resolved_at": resolved_at, "fix_release": fix_release,
         "fix_release_first_seen_at": fix_release_first_seen,
+        "fix_attempt": row.get::<Option<Value>, _>("fix_attempt"),
     });
     let Some(baseline) = baseline else {
         out["state"] = json!(rules::FixState::NotTracked.as_str());

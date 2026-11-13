@@ -13,6 +13,8 @@ pub enum KeyKind {
     Upload,
     Read,
     Admin,
+    /// Reads like `Read` and may report fix attempts; held by a fix runner next to a coding agent.
+    Fix,
 }
 
 impl KeyKind {
@@ -22,6 +24,7 @@ impl KeyKind {
             KeyKind::Upload => "upload",
             KeyKind::Read => "read",
             KeyKind::Admin => "admin",
+            KeyKind::Fix => "fix",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -30,6 +33,7 @@ impl KeyKind {
             "upload" => KeyKind::Upload,
             "read" => KeyKind::Read,
             "admin" => KeyKind::Admin,
+            "fix" => KeyKind::Fix,
             _ => return None,
         })
     }
@@ -39,6 +43,7 @@ impl KeyKind {
             KeyKind::Upload => "argus_up_",
             KeyKind::Read => "argus_rk_",
             KeyKind::Admin => "argus_ak_",
+            KeyKind::Fix => "argus_fk_",
         }
     }
 }
