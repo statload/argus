@@ -5,14 +5,17 @@
 # Installed and operated by install.sh from a release bundle (docs/operations.md): the line
 # above then names the release, and install.sh refuses a compose file of another release.
 # ARGUS_IMAGE is the release's image, verified by its layer digest; it is never pulled by tag.
-# Postgres, Caddy and the aws CLI image are pinned to exact versions here, so one release is
-# one set of images. From a checkout: compose.build.yaml builds the image locally.
+# Postgres and Caddy are pinned to exact versions and the digests of their multi-arch indexes
+# (2026-11-14) here, so one release is one set of images. From a checkout: compose.build.yaml builds the image locally.
 name: argus
 
 x-argus: &argus
   image: ${ARGUS_IMAGE:?set ARGUS_IMAGE (install.sh does)}
   pull_policy: never
   restart: unless-stopped
+  # The process runs as uid 10001 on an unprivileged port and needs no capability at all.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   environment: &argus-env
     ARGUS_DATABASE_URL: postgres://argus_app:${ARGUS_APP_DB_PASSWORD}@postgres:5432/argus
     ARGUS_PUBLIC_URL: https://${ARGUS_DOMAIN}
@@ -36,7 +39,7 @@ x-argus: &argus
 
 services:
   postgres:
-    image: postgres:18.7-bookworm
+    image: postgres:18.7-bookworm@sha256:ece55f7868da684e400f82f1030a050718adbdd65c23aa500c486f6e2950dc0f
     restart: unless-stopped
     environment:
       POSTGRES_USER: argus_owner
@@ -105,7 +108,7 @@ services:
         limits: { memory: 2g, cpus: "2" }
 
   caddy:
-    image: caddy:2.11.8
+    image: caddy:2.11.8@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:

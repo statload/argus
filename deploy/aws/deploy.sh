@@ -24,7 +24,7 @@ PROJECT="${ARGUS_PROJECT:-app}"; ADMIN_EMAIL="${ARGUS_ADMIN_EMAIL:-admin@$DOMAIN
 
 # Registry logins go to a throwaway config: nothing is written to ~/.docker (and a broken
 # Docker Desktop credential helper cannot get in the way).
-export DOCKER_CONFIG="$(mktemp -d)"; trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+DOCKER_CONFIG="$(mktemp -d)"; export DOCKER_CONFIG; trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 echo "== image → ECR"
 # The image is built by CI (.github/workflows/image.yml) and exported as a workflow artifact.
 # It is downloaded with the GitHub CLI and pushed to this account's ECR with YOUR AWS credentials;
@@ -89,10 +89,10 @@ case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true o
 ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
-for i in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
+for _ in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
 CMD="$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "$PARAMS" --query Command.CommandId --output text)"
 # `aws ssm wait` gives up after ~100 s; a first deploy (image pull + migrations) takes longer.
-for i in $(seq 1 180); do
+for _ in $(seq 1 180); do
   STATUS="$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)"
   case "$STATUS" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
 done
@@ -100,6 +100,6 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query '
 [ "$STATUS" = Success ] || { echo "deploy command ended with status $STATUS"; exit 1; }
 echo "== check"
 # The first request also waits for the TLS certificate to be issued.
-for i in $(seq 1 30); do curl -fsS --max-time 20 "https://$DOMAIN/health" 2>/dev/null && { echo " ← https://$DOMAIN/health"; OK=1; break; }; sleep 4; done
+for _ in $(seq 1 30); do curl -fsS --max-time 20 "https://$DOMAIN/health" 2>/dev/null && { echo " ← https://$DOMAIN/health"; OK=1; break; }; sleep 4; done
 [ "${OK:-}" = 1 ] || { echo "https://$DOMAIN/health did not become healthy"; exit 1; }
 echo "keys:  aws ssm get-parameter --with-decryption --name /argus/$NAME/bootstrap --query Parameter.Value --output text"

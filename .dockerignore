@@ -10,3 +10,12 @@ fixtures
 **/.next
 **/build
 data
+# Never in the build context: local secrets and other checkouts (worktrees under .claude/).
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+.claude
+.github
+docs
+dist

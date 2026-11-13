@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1
 # One image, two commands: `argus server` and `argus worker` (RFC §4).
+# Base images are pinned by the digest of their multi-arch index (amd64 + arm64), read from Docker
+# Hub on 2026-11-14, so one commit builds from one set of bases; Dependabot proposes new digests
+# (.github/dependabot.yml). Bump a tag and its digest together.
 
-FROM node:24-bookworm-slim AS dashboard
+FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS dashboard
 WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -10,7 +13,7 @@ COPY apps/dashboard apps/dashboard
 RUN pnpm install --frozen-lockfile --filter @argus/dashboard... \
  && pnpm --filter @argus/dashboard build
 
-FROM rust:1.99.1-bookworm AS build
+FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS build
 WORKDIR /src
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -19,7 +22,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p argus-cli \
  && cp target/release/argus /usr/local/bin/argus
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /var/lib/argus --create-home argus \

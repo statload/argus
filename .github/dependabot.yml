@@ -1,0 +1,13 @@
+# Base images are pinned by digest (deploy/Dockerfile, deploy/compose.yaml): Dependabot proposes the
+# new digest when a pinned tag is rebuilt (security patches of the base) and new tags as they appear.
+# A proposal is a pull request; CI (image.yml, install-test.yml) decides whether it is taken.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly

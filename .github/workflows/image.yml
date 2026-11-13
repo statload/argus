@@ -73,6 +73,12 @@ jobs:
           docker run --rm "$IMAGE" --version
           docker run --rm "$IMAGE" artifacts new-id --prefix smoke
           docker run --rm --entrypoint ls "$IMAGE" /usr/share/argus/dashboard/index.html
+          # Runs as the service user, never root; ships the binary, the dashboard and the notices,
+          # and no source maps, env files or keys (G17, docs/security.md).
+          [ "$(docker run --rm --entrypoint id "$IMAGE" -u)" = 10001 ]
+          docker run --rm --entrypoint sh "$IMAGE" -c '! find /usr/share/argus -name "*.map" -o -name "*.pem" -o -name "*.key" | grep -q .'
+          docker run --rm --entrypoint sh "$IMAGE" -c '! find / -xdev \( -name .env -o -name ".env.*" \) -print | grep -q .'
+          docker run --rm --entrypoint sh "$IMAGE" -c '! find / -xdev \( -path /proc -o -path /sys \) -prune -o \( -name Cargo.toml -o -name "*.rs" -o -name package.json \) -print | grep -q .'
       # The deployment profile itself: named volume owned by the service user, migrations,
       # server + worker staying up, bootstrap. A crash loop here is a broken release.
       - name: Smoke test the compose profile

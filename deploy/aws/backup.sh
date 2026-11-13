@@ -63,7 +63,7 @@ ENVS="export NAME='$NAME' REGION='$REGION' BUCKET='$BUCKET' BACKUP_B64='$(b64 "$
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== timer + first backup + restore drill on $ID"
 CMD="$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "$PARAMS" --query Command.CommandId --output text)"
-for i in $(seq 1 120); do
+for _ in $(seq 1 120); do
   STATUS="$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)"
   case "$STATUS" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
 done
