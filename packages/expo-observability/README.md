@@ -126,6 +126,11 @@ so: `crash_context.uncertain = true`, `uncertain_reasons: ["context_newer_than_p
 newest in-memory revision is published through a crash-safe side channel during normal execution (KSCrash's mmap'd
 user-info store on iOS; an `AtomicLong` read by the handler on Android).
 
+The sidecar holds identifiers only (five strings, 1 KiB, written on the hot path). What the user *did* before the
+crash — the flight recorder — and the feature flag evaluations in effect are not in it: `@getargus/react-native`
+mirrors them to its own store under the same `process_run_id` and joins them to the drained report on the next
+launch (`docs/adr/0015-flight-recorder-and-flags.md`). This module needed no change for that.
+
 ### `drainReports` / `ackReports`
 
 `drainReports()` returns every report left by **previous** runs, each already shaped as a wire-v1 crash event
@@ -264,7 +269,7 @@ The native `process_run_id` is not the JS runtime id; a JS reload keeps the same
 `{ "rustCore": true }` links the **Rust mobile core** into the app and makes native code the owner of the event
 queue. The core is one implementation — instead of one per language — of scrubbing, event fitting and limits, the
 durable queue (order, TTL, size cap, drop priority) and delivery state, proven equal to the TypeScript SDK by a
-shared corpus of 2283 cases (`fixtures/conformance`). Design, numbers and limits: `docs/adr/0009-mobile-rust-core.md`.
+shared corpus of 2362 cases (`fixtures/conformance`). Design, numbers and limits: `docs/adr/0009-mobile-rust-core.md`.
 
 **Off by default.** Without the option nothing below applies and the app links none of it (the podspec vendors
 the library and Gradle packages the `.so` files only when the plugin wrote `argus.rustCore` into
@@ -279,7 +284,7 @@ What changes with it:
 | | Without the core (default) | With `rustCore: true` |
 |---|---|---|
 | Where events wait | the JS SDK's queue (`expo-sqlite` / MMKV) | one file owned by native code, `…/argus/core/queue.log`; `@getargus/react-native` detects it and uses it (`storage: "native_core"`) — its `sqlite`, `mmkv`, `persist` and `spool` options are then ignored |
-| A crash report of a previous run | waits in the collector's store until JS starts, drains it, scrubs it and queues it | **app without a `beforeSend` hook:** on the next launch native code turns it into a `crash` event, scrubs it and queues it — in the core, *before JavaScript starts* — and then deletes it from the collector's store. **App with a `beforeSend` hook:** unchanged, it goes through JavaScript so the hook sees it (and is queued in the same file) |
+| A crash report of a previous run | waits in the collector's store until JS starts, drains it, scrubs it and queues it | **app without a `beforeSend` hook:** on the next launch native code turns it into a `crash` event, scrubs it and queues it — in the core, *before JavaScript starts* — and then deletes it from the collector's store. **App with a `beforeSend` hook, or with the flight recorder mirrored to SQLite / MMKV (the default when one of them is there):** unchanged, it goes through JavaScript — the hook sees it and the pre-crash context is joined there (and is queued in the same file) |
 | Who sends | JavaScript (`fetch`) | JavaScript (`fetch`), unchanged |
 | Added to the app | — | Android: one `.so`, 0.45–0.65 MB per ABI. iOS: about 0.6 MB of the executable (measured on the example app: see the ADR) |
 

@@ -206,8 +206,11 @@ and `spool` options are ignored — crash reports that native code queued before
 file, and events put anywhere else would leave them behind. Order, TTL, size cap (`maxSpoolBytes`) and drop
 priority are the same rules, implemented once in the core and checked against this SDK by a shared corpus.
 
-Whether native code queues crash reports itself depends on `beforeSend`: without the hook it does (scrubbed by
-the core, before JS starts); with the hook they are drained by this SDK as always, so the hook runs on them. If
+Whether native code queues crash reports itself depends on what JavaScript has to add to them: with a
+`beforeSend` hook, or with the flight recorder mirrored to a store (see "Flight recorder across a native crash";
+the default when SQLite or MMKV is available), they are drained by this SDK as always, so the hook runs on them and
+the pre-crash context is joined. Without either, native code queues them itself (scrubbed by the core, before JS
+starts). If
 the native queue fails at run time the SDK falls back to memory (`storage: "memory_fallback"`).
 
 ## Flight recorder across a native crash
