@@ -354,7 +354,7 @@ def check_readme(root, facts, errors):
         tools = facts["mcp_tools"]
         if n != len(tools):
             errors.append(f"{rel}: says {m.group(1)} MCP tools, crates/mcp/src/lib.rs has {len(tools)}")
-        listed = set(re.findall(r"`((?:get|list|search|compare)_\w+)`", m.group(2)))
+        listed = set(re.findall(r"`((?:get|list|search|compare|diagnose)_\w+)`", m.group(2)))
         if listed != set(tools):
             errors.append(
                 f"{rel}: MCP tool list differs from crates/mcp/src/lib.rs: missing {sorted(set(tools) - listed)}, "

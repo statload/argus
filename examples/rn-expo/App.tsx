@@ -5,6 +5,7 @@ import {
   breadcrumb,
   captureException,
   flush,
+  getDiagnostics,
   getHealth,
   identify,
   mark,
@@ -58,6 +59,15 @@ function Home() {
     const c = h.capabilities;
     log(`queue=${h.queue_depth} delivered=${h.delivered} storage=${h.storage} last_failure=${h.last_failure ?? '-'}`);
     log(`native=${c.native_crash_capture} before_js=${c.native_installed_before_js} pending_reports=${c.native_pending_reports} rejections=${c.rejection_tracker} artifact_set=${c.artifact_set_source}`);
+  };
+
+  // The SDK's own diagnosis (G5): every problem with its fix. The JSON line (marker ARGUS_DIAGNOSTICS)
+  // can be copied from the device log into `argus-build doctor --diagnostics <file>`.
+  const showDiagnostics = async () => {
+    const d = await getDiagnostics();
+    console.log(`ARGUS_DIAGNOSTICS ${JSON.stringify(d)}`);
+    if (d.problems.length === 0) return log('diagnostics: no problem found');
+    for (const p of d.problems) log(`${p.severity} ${p.code}: ${p.fix}`);
   };
 
   useEffect(() => {
@@ -209,6 +219,8 @@ function Home() {
             }
           }}
         />
+
+        <Button title="SDK diagnostics (what is wrong, and the fix)" onPress={() => void showDiagnostics()} />
 
         {section('Performance')}
         <Button title="Open the detail screen" onPress={() => navigationRef.navigate('Detail', { id: '42' })} />

@@ -54,5 +54,7 @@ for (const platform of ['ios', 'android']) {
     const body = at === -1 ? '' : bundle.slice(at, at + 400);
     check(/return\s+[\w$]+\(\s*_dependencyMap\[\d+\]/.test(body), `${platform}: ${fn}() requires through the dependency map`);
   }
+  // G5: the app's diagnostics screen pulls the SDK's own diagnosis into the bundle (it is not part of init).
+  check(bundle.includes('argus.sdk-diagnostics') && bundle.includes('native_module_absent') && bundle.includes('queue_not_durable'), `${platform}: getDiagnostics() and its native-module / queue rules bundled`);
 }
 process.exit(failed ? 1 : 0);
