@@ -60,7 +60,9 @@ const REPORTS: [string, Json, string?][] = [
   ['not an object: null', null],
 ];
 
-describe('conformance corpus (fixtures/conformance)', () => {
+// Bulk replay of thousands of cases: pure CPU, a few hundred ms alone but several seconds on a
+// loaded CI machine. The default 5 s is for single-behaviour tests.
+describe('conformance corpus (fixtures/conformance)', { timeout: 120_000 }, () => {
   it('crash-events', () => {
     const cases = REPORTS.map(([name, report, environment]) => {
       const input = jsonClone(report);

@@ -160,7 +160,7 @@ describe('scrubber (wire-v1 §10)', () => {
     expect(scrubText('4111111111111111')).toBe('[card]');
     const withIds = scrubEvent({ event_id: '0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f', kind: 'error', occurred_at: '', trace_id: '41111111111111114111111111111111', span_id: '4111111111111111', parent_span_id: '4111111111111111', request_id: '1763028000000', subject_id: '10000000146', artifact_set_id: '1763028000000', release: '4111111111111111' } as ArgusEvent);
     expect(withIds).toMatchObject({ trace_id: '41111111111111114111111111111111', span_id: '4111111111111111', parent_span_id: '4111111111111111', request_id: '1763028000000', subject_id: '10000000146', artifact_set_id: '1763028000000', release: '4111111111111111' });
-  });
+  }, 60_000); // property test over many generated ids: CPU-bound, slow on a loaded machine
 
   it('code text keeps URLs but scrubs the rest', () => {
     const raw = 'at f (https://app.example/_next/static/chunks/a.js?v=1:1:200)\n mail a@b.co';

@@ -1051,7 +1051,9 @@ async function runScenario(s: Scenario): Promise<Case> {
 
 /* ---------------------------------------------------------------------- suite */
 
-describe('conformance corpus (fixtures/conformance)', () => {
+// Bulk replay of thousands of cases: pure CPU, a few hundred ms alone but several seconds on a
+// loaded CI machine. The default 5 s is for single-behaviour tests.
+describe('conformance corpus (fixtures/conformance)', { timeout: 120_000 }, () => {
   it('limits', () => {
     expect(checkCorpus('limits', [{ LIMITS, DEFAULT_DELIVERY_CONFIG, DEFAULTABLE_FIELDS: [...DEFAULTABLE_FIELDS] }])).toBeUndefined();
   });
