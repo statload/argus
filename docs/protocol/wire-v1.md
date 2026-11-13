@@ -120,7 +120,8 @@ An `http.client` event **is** a span: its `trace_id` + `span_id` identify the re
 * The ids are present on every request, whether or not `traceparent` was sent. When it was not (the host is not a
   trace propagation target, or the application set its own `traceparent`), the event carries
   `attributes.trace_propagated: false` — the only value ever sent; absence means the ids travelled with the request.
-  SDKs up to 0.5.0 omitted the ids on such requests instead.
+  Published SDKs up to `@getargus/browser` / `react-native` 0.3.0 (and `main` before `88dc292`) omitted the ids on
+  such requests instead.
 * An `error` event that the SDK can **prove** came from one request carries that request's `trace_id` + `span_id`
   (and no `parent_span_id`): it is reported as recorded in the request's span. Proof is object identity only — the
   error a `fetch` rejected with, or an error that references the `Response` / XHR of the request (`cause`, `response`,
@@ -142,7 +143,8 @@ emitted while the processor runs carry in `attributes`:
 
 `execution_id` is the identity of the execution **by itself**. `job_id` and `queue_namespace` are scrubbed like any
 other string (§10) — an application may well use a phone number as a de-duplication id — and must not be needed to
-tell two executions apart. SDKs up to 0.5.0 sent `execution_id` as `<job id>@<creation timestamp ms>`; the server
+tell two executions apart. Published SDKs up to `@getargus/node` 0.3.0 (and `main` before `c2b0de6`) sent
+`execution_id` as `<job id>@<creation timestamp ms>`; the server
 still links attempts by such a value when it arrives intact, and reports `job_identity_redacted` when it does not
 (§10.1).
 

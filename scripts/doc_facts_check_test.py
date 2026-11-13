@@ -53,6 +53,10 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("@getargus/node on main is 0.5.1")
         self.assertDrift("README.md: says `main` is 0.5.0, but @getargus/node 0.5.1")
 
+    def test_an_sdk_version_constant_left_behind(self):
+        self.edit("packages/sdk-node/src/index.ts", "SDK_VERSION = '0.5.0'", "SDK_VERSION = '0.4.0'")
+        self.assertDrift("packages/sdk-node/src/index.ts: reports SDK version 0.4.0, @getargus/node is 0.5.0")
+
     def test_a_wrong_tool_count_in_the_readme(self):
         text = doc_facts_check.slurp(os.path.join(self.tmp, "README.md"))
         word = re.search(r"(\S+) read-only tools:", text).group(1)

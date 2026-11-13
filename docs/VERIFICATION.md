@@ -234,6 +234,8 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
   matrix, the counts);
 * the README's MCP tool count or tool list, its count of triage lookups, or its "`main` is x.y.z" differs from the
   code;
+* an SDK's in-code version (`SDK_VERSION`, `CORE_SDK_VERSION`, the Edge `sdk.version`) differs from its
+  `package.json`;
 * the Rust toolchain differs between `rust-toolchain.toml`, `ci.yml`, `publish.yml` and `deploy/Dockerfile`;
 * `crates/storage-postgres/src/migrate.rs` does not embed exactly the files in `migrations/`;
 * an end-to-end test cited by name in the README (`<module>::<test>`) or in a row of this page (`e2e <file>.rs` with

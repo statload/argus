@@ -318,7 +318,9 @@ itself defines as identifiers and validates by grammar: `monitor` and `check_in_
 the run reported as missed), and the version / build fields of `app` in the server. The audit of every other
 generated identifier is the table in wire-v1 §10.1; `job_id` is in it as deliberately scrubbed.
 
-*Back-compat.* The server links attempts by a `<job id>@<timestamp>` id of SDKs up to 0.5.0 whenever it arrives
+*Back-compat.* The server links attempts by a `<job id>@<timestamp>` id of SDKs up to 0.5.0 (corrected 2026-11-13:
+read "published `@getargus/node` up to 0.3.0 and `main` before `c2b0de6`"; 0.5.0 was never published and its
+version number predates this change) whenever it arrives
 intact (e2e). `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
 an opaque id.
 

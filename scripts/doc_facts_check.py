@@ -19,6 +19,7 @@ INPUTS = [
     "README.md",
     "docs/VERIFICATION.md",
     "packages/*/package.json",
+    "packages/*/src/*.ts",
     "examples/next-trpc/package.json",
     "examples/rn-expo/package.json",
     "crates/mcp/src/lib.rs",
@@ -79,6 +80,13 @@ def code_facts(root, errors):
         if not d.get("private"):
             packages[d["name"]] = d["version"]
     facts["packages"] = packages
+    # The version an SDK reports in every event (`sdk.version`) must be its package version.
+    for path in sorted(glob.glob(os.path.join(root, "packages/*/src/*.ts"))):
+        pkg = json.loads(slurp(os.path.join(os.path.dirname(os.path.dirname(path)), "package.json")))
+        src = slurp(path)
+        for v in re.findall(r"SDK_VERSION = '([^']+)'", src) + re.findall(r"sdk: \{ name: '[^']+', version: '([^']+)'", src):
+            if v != pkg["version"]:
+                errors.append(f"{os.path.relpath(path, root)}: reports SDK version {v}, {pkg['name']} is {pkg['version']}")
 
     mcp = read(root, "crates/mcp/src/lib.rs")
     facts["mcp_tools"] = re.findall(r"#\[tool\((?:[^\]]|\n)*?\)\]\s*(?:pub\s+)?async fn (\w+)", mcp)
