@@ -101,7 +101,7 @@ noted, and is not production).
 | Server OS / arch | macOS arm64, from source | Development only | every recorded real run used `argus all` on macOS |
 | Server OS | Windows | Unsupported | never built |
 | Rust (to build the server) | 1.99.1 | Supported | pinned; CI-rust |
-| One-command installer `deploy/install.sh` | — | Unverified | never run on an empty machine (`p2.5-kurulum-kapasite-kapsam.md` A6; G4) |
+| One-command installer `deploy/install.sh` (release bundle) | Ubuntu 24.04, amd64 + arm64 | Partly verified | install, second run, upgrade, failed-upgrade rollback and restore into a separate machine pass on fresh GitHub-hosted VMs (`install-test.yml`, run 43496939271, `docs/evidence/g4-install-2026-11-13/`); Docker was preinstalled and TLS used Caddy's internal CA. Not run on an empty machine (`--install-docker`), with a public certificate, or from a `v*` release (G4 open) |
 | **Node / web SDKs** | | | |
 | Node | 24 | Supported | CI-js; P1 (Node 24.22) |
 | Node | 18.17 – 22 | Expected, unverified | `engines` says `>=18.17`; never run (`publish.yml` would use 22, has never run) |
