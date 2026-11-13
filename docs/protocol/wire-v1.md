@@ -470,7 +470,8 @@ number) or 13 (card) digits — a card or phone number may have spaces or dashes
 | BullMQ `job_id`, `queue_namespace` | `attributes` | application-chosen | **scrubbed**, deliberately: not identifiers of the protocol. `execution_id` exists so that nothing depends on them |
 
 Shared tests: `crates/domain/src/scrub.rs` and `packages/sdk-core/test/scrub.test.ts` generate these forms from the
-same description; `packages/sdk-node/test/identifiers.test.ts` runs the SDK code paths that produce them.
+same description; `packages/sdk-node/test/identifiers.test.ts` runs the SDK code paths that produce them. The Rust mobile
+core (`crates/mobile-core`) applies the same identifier positions; `fixtures/conformance/scrub.json` holds the cases.
 
 ## 11. Monitor check-ins (scheduled jobs)
 
