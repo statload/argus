@@ -1,7 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { createTrpcMiddleware } from '@getargus/node/trpc';
-import { persistOffer, quoteOffer } from './offer';
+import { confirmOffer, persistOffer, quoteOffer } from './offer';
 
 const t = initTRPC.create();
 const procedure = t.procedure.use(createTrpcMiddleware() as never);
@@ -12,6 +12,8 @@ export const appRouter = t.router({
     // Unexpected failure: a plain Error thrown below the procedure (becomes INTERNAL_SERVER_ERROR).
     submit: procedure.input(z.object({ listingId: z.string(), amount: z.number() })).mutation(({ input }) => persistOffer(input)),
     quote: procedure.input(z.object({ listingId: z.string() })).query(({ input }) => quoteOffer(input.listingId)),
+    // Fails on the server; the page lets the client error go unhandled (the causal chain check).
+    confirm: procedure.input(z.object({ listingId: z.string() })).mutation(({ input }) => confirmOffer(input.listingId)),
     // Expected domain failure: must not be reported as a server defect.
     forbidden: procedure.query(() => {
       throw new TRPCError({ code: 'FORBIDDEN', message: 'not your listing' });

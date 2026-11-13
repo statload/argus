@@ -10,6 +10,10 @@ export function persistOffer(offer: Offer): string {
   return 'stored';
 }
 
+export function confirmOffer(listingId: string): string {
+  throw new Error(`offer confirmation store unavailable for ${listingId}`);
+}
+
 export function quoteOffer(listingId: string): number {
   const rates: Record<string, number> = {};
   // Reading a missing rate: a classic TypeError deep inside a query procedure.

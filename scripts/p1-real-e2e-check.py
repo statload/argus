@@ -6,6 +6,10 @@ number of occurrences, the right TypeScript file + line + function from the depl
 own source maps, and the right context. Expected lines are located by searching the fixture's
 sources, so editing the fixture does not silently invalidate the check.
 
+Then the causal graph of a real browser error caused by a real failing tRPC call: the page lets
+the rejection go unhandled and tells Argus nothing, and the graph must hold the chain
+browser error → client request → server handling → server error with every hop proven.
+
 Then the Web Vitals that scripts/p1-drive-vitals.mjs produced in real Chrome: one report per page
 view with plausible values (compared with Chrome's own entries where the driver recorded them),
 delivered while the page was going away, and the per-route p75 read endpoint.
@@ -50,6 +54,11 @@ EXPECT = [
     dict(name="tRPC query in HTTP batch (unexpected)", title="toFixed", platform="node", mechanism="trpc", count=1, level="error",
          file="server/offer.ts", line=line_of("server/offer.ts", "toFixed(2)"), function="quoteOffer",
          attrs={"procedure_path": "offer.quote", "procedure_type": "query"}, trace=True, batch=True),
+    dict(name="tRPC mutation the page leaves unhandled (server side)", title="offer confirmation store unavailable", platform="node", mechanism="trpc", count=1, level="error",
+         file="server/offer.ts", line=line_of("server/offer.ts", "confirmation store unavailable"), function="confirmOffer",
+         attrs={"procedure_path": "offer.confirm", "procedure_type": "mutation", "expected": False}, trace=True, key="confirm_server"),
+    dict(name="tRPC client error, unhandled in the browser", title="offer confirmation store unavailable", platform="web", mechanism="unhandledrejection", count=1,
+         handled=False, trace=True, key="confirm_browser"),
     dict(name="tRPC expected 4xx (policy: warning)", title="not your listing", platform="node", mechanism="trpc", count=1, level="warning", handled=True,
          attrs={"procedure_path": "offer.forbidden", "expected": True}),
     dict(name="BullMQ job attempts", title="smtp relay refused receipt", platform="node", mechanism="bullmq", count=2,
@@ -60,6 +69,7 @@ EXPECT = [
 
 issues = get("/issues?limit=50")["data"]
 failures, rows, matched = [], [], set()
+found = {}  # EXPECT key → (issue, sample event)
 
 
 def check(cond, label, detail=""):
@@ -69,8 +79,9 @@ def check(cond, label, detail=""):
 
 
 for exp in EXPECT:
-    hits = [i for i in issues if exp["title"] in i["title"]]
-    if not check(len(hits) == 1, exp["name"], f"expected exactly one issue containing {exp['title']!r}, found {[i['title'] for i in hits]}"):
+    # One failure seen in two runtimes is two issues with the same text: the platform tells them apart.
+    hits = [i for i in issues if exp["title"] in i["title"] and i["platform"] == exp["platform"]]
+    if not check(len(hits) == 1, exp["name"], f"expected exactly one {exp['platform']} issue containing {exp['title']!r}, found {[i['title'] for i in hits]}"):
         rows.append((exp["name"], "MISSING" if not hits else "SPLIT", "", ""))
         continue
     issue = hits[0]
@@ -78,6 +89,8 @@ for exp in EXPECT:
     detail = get(f"/issues/{issue['id']}")["data"]
     event = get(f"/events/{detail['sample_event_ids'][0]}")["data"]
     raw, derived = event["raw"], event.get("derived") or {}
+    if "key" in exp:
+        found[exp["key"]] = (issue, raw)
     exc = raw.get("exception", {})
     frames = [f for e in derived.get("exceptions", []) for f in e.get("frames", [])]
     n = exp["name"]
@@ -130,6 +143,79 @@ w = max(len(r[0]) for r in rows)
 for r in rows:
     print(f"  {r[0]:<{w}}  {r[1]:<8} {r[2] or '':<19} {r[3]}")
 print(f"\n{len(issues)} issues recorded, {len(EXPECT)} capture paths checked")
+
+# ------------------------------------------------------------------ causal chain (real Chrome)
+# The page calls a failing tRPC mutation and lets the rejection go unhandled; it passes no ids to
+# Argus. The browser SDK must have stamped the error with the request it came from, so that the
+# graph proves the whole chain by identifiers — nothing in it may rest on time.
+crows = []
+CAUSAL = "causal chain (browser error of a failed tRPC call)"
+if check("confirm_browser" in found and "confirm_server" in found, CAUSAL, "the browser or the server issue of offer.confirm is missing"):
+    (_, browser_raw), (server_issue, server_raw) = found["confirm_browser"], found["confirm_server"]
+    request_node = f"span:{browser_raw.get('trace_id')}:{browser_raw.get('span_id')}"
+    check(bool(browser_raw.get("trace_id")) and bool(browser_raw.get("span_id")) and not browser_raw.get("parent_span_id"), CAUSAL,
+          f"the browser error does not carry its request's trace and span id: {[browser_raw.get(k) for k in ('trace_id', 'span_id', 'parent_span_id')]}")
+    check(browser_raw.get("trace_id") == server_raw.get("trace_id"), CAUSAL, "browser error and server error are not in one trace")
+    envelope = get(f"/events/{browser_raw['event_id']}/causal-graph")
+    graph, summary = envelope["data"]["graph"], envelope["data"]["summary"]
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    browser_node, server_node = f"event:{browser_raw['event_id']}", f"event:{server_raw['event_id']}"
+
+    def edge(kind, src, dst):
+        return next((e for e in graph["edges"] if e["kind"] == kind and e["from"] == src and e["to"] == dst), None)
+
+    def hop(label, kind, src, dst, rule):
+        e = edge(kind, src, dst)
+        if check(e is not None, CAUSAL, f"{label}: no {kind} edge {src} → {dst}; edges from it: {[(x['kind'], x['to']) for x in graph['edges'] if x['from'] == src]}"):
+            check(e["strength"] == "proven" and e["rule"] == rule, CAUSAL, f"{label}: {e['strength']} by {e['rule']}, expected proven by {rule}")
+            crows.append((label, kind, e["rule"], e["strength"], (nodes.get(src) or {}).get("label", src), (nodes.get(dst) or {}).get("label", dst)))
+        return e
+
+    # 1. the browser error is in the client request (the SDK's stamp, nothing the page passed)
+    req = nodes.get(request_node) or {}
+    check(req.get("type") == "request" and req.get("platform") == "web" and req.get("observed") is True, CAUSAL, f"the error's span is not a received browser request: {req}")
+    check((req.get("attributes") or {}).get("status_code") == 500 and "offer.confirm" in ((req.get("attributes") or {}).get("route") or ""), CAUSAL,
+          f"the request is not the failing offer.confirm call: {req.get('attributes')}")
+    hop("browser error → client request", "part_of", browser_node, request_node, "span_id")
+    # 2. the request triggered a server handling (traceparent sent by the browser, continued by the server)
+    handlings = [e for e in graph["edges"] if e["kind"] == "triggered" and e["from"] == request_node]
+    if check(len(handlings) == 1, CAUSAL, f"expected one handling of the request, found {[(e['to'], e['rule']) for e in handlings]}"):
+        handling_node = handlings[0]["to"]
+        handling = nodes.get(handling_node) or {}
+        check(handling.get("type") == "handling" and handling.get("platform") == "node" and handling.get("failed") is True, CAUSAL, f"not a failed server handling: {handling}")
+        hop("client request → server handling", "triggered", request_node, handling_node, "trace_parent")
+        # 3. the server error is in a span of that handling (the procedure span, nested in it)
+        inside = next((e for e in graph["edges"] if e["kind"] == "part_of" and e["from"] == server_node and e["rule"] == "span_id"), None)
+        if check(inside is not None, CAUSAL, "the server error is in no span"):
+            cur, steps = inside["to"], 0
+            hop("server error → its span", "part_of", server_node, cur, "span_id")
+            while cur != handling_node and steps < 8:
+                up = next((e for e in graph["edges"] if e["kind"] == "part_of" and e["from"] == cur and e["rule"] == "span_nesting"), None)
+                if not check(up is not None, CAUSAL, f"span {cur} is not nested under the handling {handling_node}"):
+                    break
+                hop("span → server handling", "part_of", cur, up["to"], "span_nesting")
+                cur, steps = up["to"], steps + 1
+            check(cur == handling_node, CAUSAL, "the server error's span does not lead to the handling the browser request triggered")
+    # 4. and the failure itself: the server error is the proven root cause of the browser error
+    check(summary.get("status") == "upstream_cause_proven", CAUSAL, f"status {summary.get('status')}")
+    roots = summary.get("root_candidates") or []
+    if check(len(roots) == 1 and roots[0].get("event_id") == server_raw["event_id"], CAUSAL, f"root candidates {[(r.get('event_id'), r.get('label')) for r in roots]}"):
+        check(roots[0].get("strength") == "proven" and (roots[0].get("issue") or {}).get("id") == server_issue["id"], CAUSAL, f"root candidate {roots[0]}")
+    chain = envelope["coverage"]["hops"]["causal_chain"]
+    causal_hops = [h for h in chain if h.get("kind")]
+    check(len(causal_hops) >= 1 and all(h["kind"] == "caused_failure" and h["strength"] == "proven" for h in causal_hops), CAUSAL, f"causal chain {chain}")
+    # Nothing between this error and its request rests on time.
+    check(not any(e["kind"] == "preceded" and browser_node in (e["from"], e["to"]) and request_node in (e["from"], e["to"]) for e in graph["edges"]), CAUSAL,
+          "the error and its request are joined by temporal adjacency")
+    check("no_backend_handling" not in [g["kind"] for g in graph["gaps"] if g.get("node") == request_node], CAUSAL, "the request is reported as unanswered")
+    for h in causal_hops:
+        crows.append(("failure travels", h["kind"], h["rule"], h["strength"], (nodes.get(h.get("cause")) or {}).get("label", h.get("cause")), (nodes.get(h.get("effect")) or {}).get("label", h.get("effect"))))
+
+if crows:
+    print("\n  Causal chain of the real browser error (every edge from stored identifiers):")
+    cw = max(len(r[0]) for r in crows)
+    for r in crows:
+        print(f"  {r[0]:<{cw}}  {r[1]:<14} {r[2]:<14} {r[3]:<7} {str(r[4])[:44]} → {str(r[5])[:44]}")
 
 # ------------------------------------------------------------------ Web Vitals (real Chrome)
 # scripts/p1-drive-vitals.mjs ran each scenario in its own Chrome process + profile and killed it,
@@ -267,4 +353,5 @@ if failures:
         print("  -", f)
     sys.exit(1)
 print("\nOK: every capture path produced the expected single issue with the right source line and context")
+print("OK: the browser error of a failed tRPC call is proven linked to its request, the server handling and the server error")
 print("OK: Web Vitals from real Chrome were stored per page view and delivered while the page was going away")

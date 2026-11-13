@@ -48,6 +48,17 @@ export default function Home() {
       >
         trpc batch
       </button>
+      <button
+        id="trpc-throw"
+        onClick={() => {
+          // Nobody handles this failure: the browser reports the tRPC client error as an unhandled
+          // rejection. Nothing here tells Argus which request it came from.
+          setTimeout(() => done('trpc-throw'), 1500);
+          void trpc.offer.confirm.mutate({ listingId: 'L-42' });
+        }}
+      >
+        trpc unhandled
+      </button>
       <button id="action" onClick={async () => { try { await failingAction('L-42'); } catch { /* shown by Argus */ } await done('action'); }}>server action</button>
       <button id="work" onClick={() => { burn(80); setWork(work + 1); }}>work ({work})</button>
       <input id="note" aria-label="note" />

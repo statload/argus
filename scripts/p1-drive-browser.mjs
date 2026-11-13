@@ -10,7 +10,7 @@ ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) pending.get(d.id)?
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 const evalJs = async e => (await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true })).result.result?.value;
 await send('Network.enable'); await send('Page.enable');
-for (const step of ['throw', 'reject', 'trpc', 'action', 'render']) {
+for (const step of ['throw', 'reject', 'trpc', 'trpc-throw', 'action', 'render']) {
   await send('Page.navigate', { url: base + '/' }); await sleep(1500);
   await evalJs(`document.getElementById('${step}').click()`); await sleep(3500);
   console.log(step, '->', await evalJs(`(document.getElementById('log')?.textContent ?? '') + ' | ' + (document.getElementById('error-boundary')?.textContent ?? document.getElementById('global-error')?.textContent ?? '')`));
