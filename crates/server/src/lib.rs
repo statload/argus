@@ -12,6 +12,7 @@ pub mod flows;
 pub mod handoff;
 pub mod ingest;
 pub mod insight;
+pub mod jobs;
 pub mod mcp;
 pub mod metrics;
 pub mod query;
@@ -107,6 +108,9 @@ pub struct AppState {
     pub traffic: traffic::ReleaseTraffic,
     /// Remote MCP endpoint and its OAuth state; `None` when it is off.
     pub mcp: Option<mcp::Remote>,
+    /// Ingest committed new jobs: workers are told through `NOTIFY`, outside the ingest
+    /// transaction and coalesced (see [`notify_workers`]).
+    pub jobs_wake: Arc<tokio::sync::Notify>,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -126,7 +130,21 @@ pub fn build_state(db: Db, blobs: BlobStore, config: ServerConfig) -> SharedStat
         config,
         metrics: metrics::Metrics::default(),
         keys: auth::KeyCache::default(),
+        jobs_wake: Arc::new(tokio::sync::Notify::new()),
     })
+}
+
+/// Tells the workers that ingest committed new jobs (docs/adr/0019 §2). Not in the ingest
+/// transaction: a transaction that issues `NOTIFY` takes a cluster-wide lock at commit, which
+/// would serialize every ingest commit. Bursts coalesce into one `NOTIFY` per round trip, and a
+/// lost one costs at most the workers' poll interval.
+async fn notify_workers(state: SharedState) {
+    loop {
+        state.jobs_wake.notified().await;
+        if let Err(e) = state.db.wake_workers(argus_storage_postgres::jobs::WAKE_INGEST).await {
+            tracing::debug!(error = %e, "could not notify workers; they find the jobs by polling");
+        }
+    }
 }
 
 pub fn router(state: SharedState) -> Router {
@@ -165,8 +183,18 @@ pub async fn serve(state: SharedState) -> anyhow::Result<()> {
 /// Serves on an already bound listener (tests bind port 0).
 pub async fn serve_on(listener: tokio::net::TcpListener, state: SharedState) -> anyhow::Result<()> {
     tracing::info!(addr = %listener.local_addr()?, "argus server listening");
+    let notifier = tokio::spawn(notify_workers(state.clone()));
+    let _stop_notifier = AbortOnDrop(notifier);
     axum::serve(listener, router(state).into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())
+}
+
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 pub async fn shutdown_signal() {

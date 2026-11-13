@@ -90,6 +90,17 @@ pub async fn prometheus(State(state): State<SharedState>) -> impl IntoResponse {
         let _ = writeln!(out, "argus_jobs{{state=\"dead\"}} {}", q.dead);
         let _ = writeln!(out, "argus_jobs_oldest_queued_age_seconds {}", q.oldest_queued_age_secs.unwrap_or(0.0));
     }
+    // Per lane (docs/adr/0019): a lane whose due backlog grows while the others drain is a lane
+    // short of slots, or stuck.
+    if let Ok(lanes) = state.db.lane_stats().await {
+        for l in lanes {
+            let lane = l.lane.as_str();
+            let _ = writeln!(out, "argus_lane_jobs{{lane=\"{lane}\",state=\"due\"}} {}", l.due);
+            let _ = writeln!(out, "argus_lane_jobs{{lane=\"{lane}\",state=\"running\"}} {}", l.running);
+            let _ = writeln!(out, "argus_lane_jobs{{lane=\"{lane}\",state=\"dead\"}} {}", l.dead);
+            let _ = writeln!(out, "argus_lane_oldest_due_age_seconds{{lane=\"{lane}\"}} {}", l.oldest_due_age_secs.unwrap_or(0.0));
+        }
+    }
     let _ = writeln!(out, "argus_ingest_backpressure {}", u8::from(state.backpressure.engaged()));
     ([(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")], out)
 }

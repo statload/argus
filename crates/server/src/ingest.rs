@@ -139,10 +139,30 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
     // 5. per-project sampling and quota (see `quota.rs`): in memory, no database work per event.
     //    A dropped event is answered `rejected` — terminal for the SDK. `retryable` would make
     //    every client resend exactly the load the limit exists to shed.
+    //    Dedup comes first: an event that is already stored (a retry after a lost ACK) is a
+    //    duplicate, never a drop, and uses none of the budget (docs/adr/0019 §6).
+    let mut charged: Option<(std::sync::Arc<crate::quota::IngestSettings>, i64)> = None;
     if !prepared.is_empty() {
         let settings = state.quota.settings_for(&state.db, key.tenant_id, project_id).await?;
         if !settings.is_unlimited() {
+            let ids: Vec<Uuid> = prepared.iter().map(|(_, p)| p.event.event_id).collect();
+            let stored = {
+                let mut tx = state.db.tenant_tx(key.tenant_id).await?;
+                let stored = store::already_stored(&mut tx, project_id, &ids).await?;
+                tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+                stored
+            };
+            if !stored.is_empty() {
+                prepared.retain(|(index, p)| {
+                    let dup = stored.contains(&p.event.event_id);
+                    if dup {
+                        results[*index].status = ResultStatus::Duplicate;
+                    }
+                    !dup
+                });
+            }
             let minute = received_at.timestamp().div_euclid(60);
+            charged = Some((settings.clone(), minute));
             let verdicts = state.quota.admit(project_id, &settings, prepared.iter().map(|(_, p)| &p.event), minute);
             let mut kept = Vec::with_capacity(prepared.len());
             for ((index, p), verdict) in prepared.into_iter().zip(verdicts) {
@@ -176,14 +196,33 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
                 to_store.push(p);
             }
         }
-        let accepted = store::insert_batch(&mut tx, key.tenant_id, project_id, received_at, &to_store).await?;
-        // Release traffic: at most one write per scope and interval rides in this transaction;
-        // the rest is counted in memory (see `traffic`). Dropping the claim on an error below
-        // undoes its bookkeeping.
-        let traffic = state.traffic.claim(key.tenant_id, project_id, store::scope_traffic(&to_store, &accepted, received_at), std::time::Instant::now());
-        store::add_scope_traffic(&mut tx, key.tenant_id, project_id, traffic.to_write()).await?;
-        tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
-        traffic.settle();
+        let durable = async {
+            let accepted = store::insert_batch(&mut tx, key.tenant_id, project_id, received_at, &to_store).await?;
+            // Release traffic: at most one write per scope and interval rides in this transaction;
+            // the rest is counted in memory (see `traffic`). Dropping the claim on an error below
+            // undoes its bookkeeping.
+            let traffic = state.traffic.claim(key.tenant_id, project_id, store::scope_traffic(&to_store, &accepted, received_at), std::time::Instant::now());
+            store::add_scope_traffic(&mut tx, key.tenant_id, project_id, traffic.to_write()).await?;
+            tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+            traffic.settle();
+            Ok::<_, argus_storage_postgres::StorageError>(accepted)
+        }
+        .await;
+        // What the quota charged for events that stored nothing new is given back: all of them
+        // when the transaction failed (the client retries), the duplicates a concurrent request
+        // stored first otherwise.
+        if let Some((settings, minute)) = &charged {
+            let unstored = to_store.iter().filter(|p| match &durable {
+                Ok(accepted) => !accepted.contains(&p.event.event_id),
+                Err(_) => true,
+            });
+            state.quota.refund(project_id, settings, unstored.map(|p| &p.event), *minute);
+        }
+        let accepted = durable?;
+        // Workers wait for this instead of polling (docs/adr/0019 §2).
+        if !accepted.is_empty() {
+            state.jobs_wake.notify_one();
+        }
 
         // 7. only now — after commit — do results become accepted/duplicate
         let stored: HashSet<Uuid> = to_store.iter().map(|p| p.event.event_id).collect();

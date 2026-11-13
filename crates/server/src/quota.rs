@@ -33,6 +33,28 @@ pub const SETTINGS_TTL: Duration = Duration::from_secs(30);
 /// How often the binary persists pending drop counters.
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(10);
 const SDK_HEALTH_EVENT_NAME: &str = "sdk.health";
+
+/// What the limits mean across processes, as the API states it (`enforcement`).
+pub const ENFORCEMENT: Enforcement = Enforcement {
+    scope: "per_server_process",
+    window: "wall_clock_minute",
+    duplicates_use_quota: false,
+    failed_commits_use_quota: false,
+    drop_counters: "exact_across_processes_lag_one_flush_interval",
+};
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Enforcement {
+    /// Each server process counts its own traffic: N processes let up to N × the limit through.
+    pub scope: &'static str,
+    /// A burst straddling a minute boundary can pass up to twice the limit within 60 seconds.
+    pub window: &'static str,
+    /// An event already stored (a retry after a lost ACK) is answered `duplicate` and is free.
+    pub duplicates_use_quota: bool,
+    /// A batch whose transaction failed (answered 503) gives its budget back.
+    pub failed_commits_use_quota: bool,
+    pub drop_counters: &'static str,
+}
 const MAX_PER_MINUTE: u32 = 10_000_000;
 /// Guard for a database outage that outlasts ingest traffic; far above any normal backlog.
 const MAX_PENDING_KEYS: usize = 100_000;
@@ -318,6 +340,32 @@ impl Quota {
             .collect()
     }
 
+    /// Gives back the budget `admit` charged for events that were kept but stored nothing new:
+    /// the batch's transaction failed (the client retries them), or they turned out to be
+    /// duplicates of events another request stored meanwhile. Without it a database hiccup or a
+    /// concurrent retry would use up a minute's budget for events that were never stored, and the
+    /// retry itself would be dropped as over quota. Only the minute that charged is refunded.
+    pub fn refund<'a>(&self, project_id: Uuid, s: &IngestSettings, events: impl Iterator<Item = &'a Event>, minute: i64) {
+        let mut windows = lock(&self.windows);
+        for e in events {
+            let bucket = match classify(e) {
+                Class::Exempt => continue,
+                Class::Error if s.max_errors_per_minute.is_some() => Bucket::Errors,
+                Class::Error => continue,
+                Class::Telemetry => match s.max_per_kind_per_minute.contains_key(&e.kind) {
+                    true => Bucket::Kind(e.kind),
+                    false if s.max_events_per_minute.is_some() => Bucket::Telemetry,
+                    false => continue,
+                },
+            };
+            if let Some((at, used)) = windows.get_mut(&(project_id, bucket))
+                && *at == minute
+            {
+                *used = used.saturating_sub(1);
+            }
+        }
+    }
+
     /// Counts dropped events for the persisted rollup.
     pub fn record_drop(&self, tenant_id: Uuid, project_id: Uuid, minute: i64, kind: EventKind, reason: DropReason, n: u64) {
         let key = DropKey { tenant_id, project_id, minute, kind, reason };
@@ -574,6 +622,29 @@ mod tests {
         assert_eq!(IngestSettings::from_stored(Uuid::nil(), Some(serde_json::to_value(&s).unwrap())), s);
         assert_eq!(IngestSettings::from_stored(Uuid::nil(), Some(json!({ "sample_rates": { "error": 0.1 } }))), IngestSettings::default());
         assert_eq!(IngestSettings::from_stored(Uuid::nil(), None), IngestSettings::default());
+    }
+
+    #[test]
+    fn refund_gives_back_exactly_what_admit_charged_in_that_minute() {
+        let (q, p) = (Quota::default(), Uuid::now_v7());
+        let s = settings(
+            json!({ "max_events_per_minute": 3, "max_errors_per_minute": 2, "max_per_kind_per_minute": { "span": 1 }, "sample_rates": { "network": 0.0 } }),
+        );
+        let batch = [event("domain", json!({})), event("domain", json!({})), event("error", json!({})), event("span", json!({})), event("crash", json!({}))];
+        assert_eq!(kept(&q, p, &s, &batch, 5), [true, true, true, true, true]);
+        // The transaction failed: the whole batch is given back, the retry fits again.
+        q.refund(p, &s, batch.iter(), 5);
+        assert_eq!(kept(&q, p, &s, &batch, 5), [true, true, true, true, true]);
+        assert_eq!(count(&q, p, &s, "domain", 5, 5), 1, "3 telemetry per minute, 2 used by the retry");
+        // A refund never goes below zero, never touches another minute and never another project.
+        q.refund(p, &s, batch.iter().chain(batch.iter()), 6);
+        assert_eq!(count(&q, p, &s, "domain", 5, 5), 0);
+        q.refund(Uuid::now_v7(), &s, batch.iter(), 5);
+        assert_eq!(count(&q, p, &s, "span", 2, 5), 0);
+        // Unlimited classes and sampled kinds were never charged, so nothing is given back for them.
+        let unlimited = IngestSettings::default();
+        q.refund(p, &unlimited, batch.iter(), 5);
+        assert_eq!(count(&q, p, &s, "domain", 1, 5), 0);
     }
 
     #[test]

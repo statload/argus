@@ -57,6 +57,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/stats/ingest-drops", get(ingest_drops))
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
+        .merge(crate::jobs::router())
         // regressions per release, impact, fix verification
         .merge(crate::insight::router())
         // agent handoff document and the fix attempts reported back
@@ -737,6 +738,8 @@ fn ingest_settings_envelope(state: &SharedState, settings: &IngestSettings) -> E
         // The deployment-wide limit every project has regardless of these settings (HTTP 429).
         "server": { "events_per_second": state.config.ingest_rate_per_sec, "burst": state.config.ingest_burst },
         "applies_within_seconds": crate::quota::SETTINGS_TTL.as_secs(),
+        // Machine-readable form of QUOTA_SCOPE_NOTICE (docs/adr/0019 §7).
+        "enforcement": crate::quota::ENFORCEMENT,
     }));
     env.warnings.push(QUOTA_SCOPE_NOTICE.into());
     env
@@ -795,7 +798,8 @@ async fn ingest_drops(
     let data = quota_store::drop_summary(&mut tx, access.project.id, from, to).await?;
     let mut env = Envelope::new(data);
     env.coverage = json!({ "from": from, "to": to, "resolution": "minute", "series_bucket": "hour", "time_basis": "server received_at",
-                           "retention_days": TIMELINE_RETENTION_DAYS, "flush_interval_seconds": crate::quota::FLUSH_INTERVAL.as_secs() });
+                           "retention_days": TIMELINE_RETENTION_DAYS, "flush_interval_seconds": crate::quota::FLUSH_INTERVAL.as_secs(),
+                           "enforcement": crate::quota::ENFORCEMENT });
     env.warnings.push(
         "Counts are events answered `rejected` with reason quota_exceeded or sampled. Other server processes write their counters every flush_interval_seconds, so their newest drops may be missing."
             .into(),
