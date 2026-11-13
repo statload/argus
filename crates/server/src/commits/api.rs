@@ -101,6 +101,11 @@ async fn upload(State(state): State<SharedState>, Path(release): Path<String>, h
         }
     };
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    if outcome != "already_recorded" {
+        // Suspect commits and owners are derived from this: who uploaded it is on record.
+        let detail = json!({ "outcome": outcome, "head_sha": set.head_sha, "commits": checked.commits.len() });
+        state.db.audit(tenant_id, Some(project_id), &actor, "release_commits.upload", Some(release), detail).await?;
+    }
     state.metrics.inc(&format!("argus_commit_uploads_total{{result=\"{outcome}\"}}"));
     state.metrics.add("argus_commits_stored_total", added);
     let mut out = set_json(&set);

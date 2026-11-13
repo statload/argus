@@ -45,6 +45,9 @@ pub async fn create_set(State(state): State<SharedState>, headers: HeaderMap, bo
     Ok(match outcome {
         CreateOutcome::Created(set) => {
             state.metrics.inc("argus_artifact_sets_total{result=\"created\"}");
+            // Artifacts decide which source lines every later event shows: who registered a set is on record.
+            let detail = json!({ "platform": set.platform, "release": set.release, "files": set.files.len() });
+            state.db.audit(key.tenant_id, Some(project_id), &format!("key:{}", key.key_id), "artifact_set.create", Some(&set.artifact_set_id), detail).await?;
             (StatusCode::CREATED, Json(set_json(&set))).into_response()
         }
         CreateOutcome::Existing(set) => (StatusCode::OK, Json(set_json(&set))).into_response(),
@@ -75,8 +78,13 @@ pub async fn finalize(State(state): State<SharedState>, Path(set_id): Path<Strin
     // Events that arrived before their artifacts are parked on these keys; wake them up in the
     // same transaction that makes the set `ready`.
     let reprocess = enqueue_reprocess_for_keys(&mut tx, key.tenant_id, project_id, &keys).await?;
+    let was_ready = set.status == "ready";
     let set = store::get_set(&mut tx, project_id, &set_id).await?.ok_or_else(|| ApiError::not_found("artifact set"))?;
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    if !was_ready {
+        let detail = json!({ "reprocess_queued": reprocess });
+        state.db.audit(key.tenant_id, Some(project_id), &format!("key:{}", key.key_id), "artifact_set.finalize", Some(&set.artifact_set_id), detail).await?;
+    }
     state.metrics.inc("argus_artifact_sets_total{result=\"ready\"}");
     state.metrics.add("argus_reprocess_jobs_total", reprocess);
     let mut out = set_json(&set);

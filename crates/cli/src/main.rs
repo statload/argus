@@ -279,6 +279,39 @@ enum Command {
         kind: String,
         #[arg(long, default_value = "")]
         name: String,
+        /// Stop accepting the key after this many days (default: no expiry).
+        #[arg(long)]
+        expires_days: Option<u32>,
+    },
+    /// List, revoke and rotate API keys. Revocation of read / admin / fix / upload keys takes effect
+    /// on the next request; an ingest key within 30 s (the ingest path caches keys).
+    Keys {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[command(subcommand)]
+        command: KeysCommand,
+    },
+    /// Dashboard users: remove a membership, end every session of a user.
+    Users {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[command(subcommand)]
+        command: UsersCommand,
+    },
+    /// The audit log of a tenant (key and user lifecycle, settings, deletions, re-runs, MCP), newest first, as JSON lines.
+    Audit {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long, default_value = "default")]
+        tenant: String,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
     },
     /// Queue a project's retained error/crash events for reprocessing (e.g. after an upgrade that
     /// changes symbolication or grouping). Occurrence counts are not affected.
@@ -426,6 +459,35 @@ enum Command {
         project: Option<String>,
     },
 }
+
+#[derive(Subcommand)]
+enum KeysCommand {
+    /// Keys of the tenant (or one project) as JSON lines: prefix, kind, name, created / expires / revoked. Never a token.
+    List {
+        #[arg(long)]
+        project: Option<String>,
+    },
+    /// Revoke the key whose token starts with this prefix (the first 17 characters, as `list` shows).
+    Revoke { prefix: String },
+    /// Issue a replacement key (same kind, project and name) and let the old one expire after
+    /// `--grace-hours` (0: revoked now). Prints the new token once.
+    Rotate {
+        prefix: String,
+        #[arg(long, default_value_t = 0)]
+        grace_hours: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum UsersCommand {
+    /// Remove the user's membership of the tenant: their sessions and MCP connections stop reaching it at once.
+    Remove { email: String },
+    /// End every dashboard session of the user (sign out everywhere).
+    RevokeSessions { email: String },
+}
+
+/// Who the audit log names for an operator action taken with direct database access.
+const CLI_ACTOR: &str = "operator:cli";
 
 #[derive(Subcommand)]
 enum JobsCommand {
@@ -678,14 +740,16 @@ async fn main() -> anyhow::Result<()> {
                 Some(p) => p,
                 None => db.create_project(tenant_id, &project, project_name.as_deref().unwrap_or(&project)).await?,
             };
-            let ingest = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Ingest, "bootstrap").await?;
-            let upload = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Upload, "bootstrap").await?;
-            let read = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Read, "bootstrap").await?;
-            let admin = db.create_api_key(tenant_id, Some(proj.id), KeyKind::Admin, "bootstrap").await?;
+            let ingest = db.issue_api_key(tenant_id, proj.id, KeyKind::Ingest, "bootstrap", None, "operator:bootstrap").await?;
+            let upload = db.issue_api_key(tenant_id, proj.id, KeyKind::Upload, "bootstrap", None, "operator:bootstrap").await?;
+            let read = db.issue_api_key(tenant_id, proj.id, KeyKind::Read, "bootstrap", None, "operator:bootstrap").await?;
+            let admin = db.issue_api_key(tenant_id, proj.id, KeyKind::Admin, "bootstrap", None, "operator:bootstrap").await?;
             if let Some(email) = &admin_email {
                 let pw = std::env::var("ARGUS_ADMIN_PASSWORD").context("ARGUS_ADMIN_PASSWORD is not set")?;
                 let hash = argus_server::session::hash_password(&pw).map_err(anyhow::Error::msg)?;
-                db.create_user(tenant_id, &email.trim().to_ascii_lowercase(), &hash, "owner").await?;
+                let email = email.trim().to_ascii_lowercase();
+                db.create_user(tenant_id, &email, &hash, "owner").await?;
+                db.audit(tenant_id, None, "operator:bootstrap", "user.add", Some(&email), serde_json::json!({ "role": "owner" })).await?;
             }
             let dsn = match public_url.split_once("://") {
                 Some((scheme, rest)) => format!("{scheme}://{ingest}@{}", rest.trim_end_matches('/')),
@@ -723,12 +787,62 @@ async fn main() -> anyhow::Result<()> {
             let db = open(&db).await?;
             tokio::try_join!(run_server(db.clone(), blobs.clone(), &server, &alerts, &triage), run_worker(db, blobs, &worker, &alerts, &triage))?;
         }
-        Command::Key { db, tenant, project, kind, name } => {
+        Command::Key { db, tenant, project, kind, name, expires_days } => {
             let db = open(&db).await?;
             let kind = KeyKind::parse(&kind).context("kind must be ingest|upload|read|admin|fix")?;
             let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
             let proj = db.find_project(tenant_id, &project).await?.context("project not found")?;
-            println!("{}", db.create_api_key(tenant_id, Some(proj.id), kind, &name).await?);
+            let expires = expires_days.map(|d| chrono::Utc::now() + chrono::Duration::days(i64::from(d)));
+            println!("{}", db.issue_api_key(tenant_id, proj.id, kind, &name, expires, CLI_ACTOR).await?);
+        }
+        Command::Keys { db, tenant, command } => {
+            let db = open(&db).await?;
+            let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
+            match command {
+                KeysCommand::List { project } => {
+                    let project_id = match project {
+                        Some(p) => Some(db.find_project(tenant_id, &p).await?.context("project not found")?.id),
+                        None => None,
+                    };
+                    for k in db.list_api_keys(tenant_id, project_id).await? {
+                        println!("{}", serde_json::to_string(&k)?);
+                    }
+                }
+                KeysCommand::Revoke { prefix } => {
+                    let n = db.revoke_api_key_as(tenant_id, &prefix, CLI_ACTOR).await?;
+                    anyhow::ensure!(n > 0, "no live key with prefix {prefix} in tenant {tenant}");
+                    eprintln!("revoked {prefix}");
+                }
+                KeysCommand::Rotate { prefix, grace_hours } => {
+                    let grace = chrono::Duration::hours(i64::from(grace_hours));
+                    let token = db.rotate_api_key(tenant_id, &prefix, grace, CLI_ACTOR).await?.with_context(|| format!("no live key with prefix {prefix}"))?;
+                    println!("{token}");
+                    eprintln!("{prefix} {}", if grace_hours == 0 { "revoked".to_string() } else { format!("expires in {grace_hours} h") });
+                }
+            }
+        }
+        Command::Users { db, tenant, command } => {
+            let db = open(&db).await?;
+            let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
+            match command {
+                UsersCommand::Remove { email } => {
+                    anyhow::ensure!(db.remove_membership(tenant_id, &email, CLI_ACTOR).await?, "{email} is not a member of {tenant}");
+                }
+                UsersCommand::RevokeSessions { email } => {
+                    eprintln!("ended {} session(s)", db.revoke_user_sessions(&email, CLI_ACTOR).await?);
+                }
+            }
+        }
+        Command::Audit { db, tenant, project, limit } => {
+            let db = open(&db).await?;
+            let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
+            let project_id = match project {
+                Some(p) => Some(db.find_project(tenant_id, &p).await?.context("project not found")?.id),
+                None => None,
+            };
+            for row in db.list_audit(tenant_id, project_id, limit).await? {
+                println!("{row}");
+            }
         }
         Command::Reprocess { db, tenant, project, status } => {
             let db = open(&db).await?;
