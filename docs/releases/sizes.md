@@ -1,0 +1,28 @@
+# SDK sizes per release
+
+Measured by `scripts/sdk-release/check-tarballs.mjs` and `clean-projects.mjs` (bundle) on the packed tarballs;
+the budgets that fail CI are in `scripts/sdk-release/budgets.json` (packages, browser bundle) and ADR 0009 (the
+Rust core binaries, `native-core.js report --budget`). Add a row set for every release; a budget is raised only
+with a reason in the commit.
+
+## 0.5.0 (cut 2026-11-13, measured 2026-11-14 on macOS, Node 24.22)
+
+| Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |
+|---|---:|---:|---:|---:|
+| `@getargus/core` | 7 | 116.2 KiB | 405.1 KiB | 0.4.0: 647.1 KiB |
+| `@getargus/browser` | 23 | 44.8 KiB | 150.2 KiB | 0.3.0: 276.6 KiB |
+| `@getargus/node` | 57 | 79.6 KiB | 282.4 KiB | 0.3.0: 351.9 KiB |
+| `@getargus/react-native` | 13 | 90.8 KiB | 318.4 KiB | 0.3.0: 412.5 KiB |
+| `@getargus/expo` | 54 | 2144.0 KiB | 4653.9 KiB, of which 4359.1 KiB the Rust core | 0.3.0: 275.5 KiB (no Rust core) |
+| `@getargus/build-tools` | 28 | 381.5 KiB | 1384.5 KiB | 0.3.0: 1111.6 KiB |
+
+The same sources packed with source maps (as 0.3.0 / 0.4.0 were) measured: core 982.6 KiB, browser 351.5 KiB,
+node 713.7 KiB, react-native 711.1 KiB, build-tools 4043.7 KiB unpacked.
+
+Rust core inside `@getargus/expo` (ABI 1, rustc 1.99.1): Android `arm64-v8a` 586.8 KiB, `armeabi-v7a` 455.1 KiB,
+`x86_64` 639.2 KiB; iOS static archives `ios-arm64` 896.5 KiB, simulator (arm64 + x86_64) 1769.5 KiB. An app that
+leaves `rustCore` off links none of it (prebuild writes no switch; the podspec vendors no framework; Gradle adds no
+`jniLibs`); the effect on a final app binary was not measured with a native build.
+
+Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 77.2 KiB, **25.7 KiB gzip**
+(budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes (tree shaking holds).
