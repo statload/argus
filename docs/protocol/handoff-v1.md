@@ -34,7 +34,7 @@ over the change stays with the coding agent and the people who run it.
 | Field | What it holds |
 |---|---|
 | `project`, `issue` | Identity and state: ids, title, culprit, level, platform, `state` (`new \| acknowledged \| resolved \| regressed`), `provisional`, counts, first/last seen, first/last release |
-| `strength` | `level`: `strong \| partial \| weak`, and `reasons`. How far the document can carry a fix on its own (below) |
+| `strength` | `level`: `strong \| partial \| weak`, and `reasons`. How far the document can carry a fix on its own (below). *(added in v1, ADR 0014)* `symbolication`: the coverage status `level` is derived from; `coverage_score`: `high \| medium \| low`, the score of the whole investigation; `rule` |
 | `evidence.samples[]` | Up to 3 error events: exceptions with frames. Each frame has `ref` (`frame:<event>:<exception>.<frame>`), `function`, `file`, `line`, `column`, `in_app`, `resolution`, the `artifact` that resolved it and, for in-app frames, source `context` lines. Also `symbolication_status`, `artifact_set_id`, `handled`, `mechanism`, and `captured_context` (`attributes`, `app`, `device`) |
 | `evidence.timeline[]` | At most 25 events of the same session before the error, oldest first: kind, name, outcome, error code; attributes only when small |
 | `evidence.releases` | `first_observed_in`, `last_release_seen_before`, `last_seen_in`, and the stored release verdicts (`introduced`, `regressed`, `escalated`, …; ADR 0007) |
@@ -67,6 +67,15 @@ over the change stays with the coding agent and the people who run it.
 | `strong` | At least one in-app frame is `resolved` and none is `unresolved` |
 | `partial` | Some usable location exists, but frames are `as_reported` or some are `unresolved` |
 | `weak` | No sample event, no in-app frame, or no usable location at all (typically: source maps were never uploaded) |
+
+`level` is derived, not judged twice: it is a function of the `symbolication` status of the coverage model
+(`docs/adr/0014-coverage-and-reproduction.md`) — `complete` → `strong`, `partial` or `not_applicable` → `partial`,
+`missing` or `unknown` → `weak` — and `strength.symbolication` carries that status. Strength is about the code
+location only. How much of everything else was observed (backend linkage, dropped telemetry, late delivery, the
+timeline window, build identity) is `coverage.completeness`: the compact coverage model with `score.level`,
+`score.lowered_by` (the gaps that lowered it, most limiting first) and a status per dimension; its level is repeated
+as `strength.coverage_score`. A `strong` handoff with `coverage_score: medium` names the right place in the code and
+rests on a partial picture of how the failure came about.
 
 A weak handoff says so in `strength.reasons` and as the first entry of `warnings`; `code.suspected_scope.files` is
 empty and `test_expectations.actual.at` is null. Unresolved positions are still shown in `code.locations` — as
@@ -106,6 +115,10 @@ Derived from the failure, nothing invented:
   happened in, the last session events before it, release / environment / platform. Not guaranteed to be the failing
   function's arguments.
 - `unknown` — always: arguments, locals, request and response bodies (never captured), and the specification.
+- `reproduction` *(added in v1, ADR 0014)* — a link to the issue's reproduction recipe and how far it goes, not a
+  copy of it: `status` (`recipe | no_usable_recipe | not_evaluated`), `reason`, `confidence`, `steps` (a count),
+  `first_step`, `last_step`, `session_id` and `ref` (the path of the recipe, `docs/protocol/repro-v1.md`). The steps
+  that led to the failure, the environment and the data a reproduction needs are in that document.
 
 ### `constraints`
 

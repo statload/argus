@@ -45,7 +45,10 @@
       "required": ["level", "reasons"],
       "properties": {
         "level": { "enum": ["strong", "partial", "weak"] },
-        "reasons": { "type": "array", "items": { "type": "string" } }
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "symbolication": { "enum": ["complete", "partial", "missing", "unknown", "not_applicable"] },
+        "coverage_score": { "enum": ["high", "medium", "low", null] },
+        "rule": { "type": "string" }
       }
     },
     "evidence": {
@@ -296,6 +299,25 @@
         "timeline_events_included": { "type": "integer", "minimum": 0 },
         "in_app_frames": { "type": "object", "required": ["total", "resolved", "as_reported", "unresolved"] },
         "evidence_truncated": { "type": "boolean" },
+        "completeness": {
+          "type": ["object", "null"],
+          "required": ["schema", "schema_version", "score", "dimensions", "full"],
+          "properties": {
+            "schema": { "const": "argus.coverage" },
+            "schema_version": { "const": 1 },
+            "score": {
+              "type": "object",
+              "required": ["level", "rule", "lowered_by", "notes"],
+              "properties": {
+                "level": { "enum": ["high", "medium", "low"] },
+                "lowered_by": { "type": "array", "items": { "$ref": "#/$defs/coverage_gap" } },
+                "notes": { "type": "array", "items": { "$ref": "#/$defs/coverage_gap" } }
+              }
+            },
+            "dimensions": { "type": "object" },
+            "full": { "type": "string" }
+          }
+        },
         "uncertainties": { "type": ["array", "null"] }
       }
     },
@@ -303,6 +325,16 @@
   },
   "$defs": {
     "resolution": { "enum": ["resolved", "as_reported", "unresolved"] },
+    "coverage_gap": {
+      "type": "object",
+      "required": ["dimension", "code", "caps_score_at", "message"],
+      "properties": {
+        "dimension": { "type": "string" },
+        "code": { "type": "string" },
+        "caps_score_at": { "enum": ["high", "medium", "low"] },
+        "message": { "type": "string" }
+      }
+    },
     "causal_entry": {
       "type": "object",
       "required": ["label", "type", "strength", "edge_refs"],

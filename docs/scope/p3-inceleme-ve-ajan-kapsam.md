@@ -245,6 +245,68 @@ build hattı gönderir; sunucu yalnız bunları çözülmüş stack ile karşıl
 - Yazar adı katkıda bulunanların kişisel verisidir; varsayılan `name`. Commit konu satırları ve yollar da hassas olabilir.
 - Panel ekranı yok (D bölümü).
 
+## Tamamlanan: F8 — iz bütünlüğü ve kapsama puanı, F9 — yeniden üretme tarifi
+
+Kurallar, tavan tablosu, gizlilik seçimleri, doğrulanan ve doğrulanmayanlar: `docs/adr/0014-coverage-and-reproduction.md`.
+Sözleşme: `docs/protocol/repro-v1.md` + `repro-v1.schema.json`. Kanıt: `crates/e2e/tests/coverage.rs` (5 test) ve
+`crates/e2e/tests/repro.rs` (4 test; gerçek ingest, gerçek source map, worker, Postgres/RLS), `crates/server/src/coverage/`
+ve `crates/server/src/repro/` birim testleri (boyut başına + puanlama kuralları; adım damıtma + gizlilik).
+
+- **Kapsama modeli (F8).** `GET …/issues/{issue}/coverage`, `GET …/events/{event_id}/coverage`,
+  `GET …/sessions/{session_id}/coverage`, MCP `get_coverage`. Sekiz bağımsız boyut, her birinde durum
+  (`complete | partial | missing | unknown | not_applicable`), kanıt ve "sonuçlar için ne anlama gelir" cümlesi:
+  `symbolication` (çalışma zamanı başına), `backend_linkage` (nedensellik grafiği motorunun kendi kenar ve boşlukları —
+  ikinci bir hesap yok), `telemetry_loss` (SDK'nın nedene göre bildirdiği düşmeler, pencere içindeki sunucu kota /
+  örnekleme düşmeleri, oturumun örneklenip örneklenmediği), `delivery` (geç teslim, sonraki çalıştırmanın getirdiği çökme
+  raporu, belirsiz çökme bağlamı, kırpılan saat), `timeline_window` (saklama süresi, sınır, halka tampon), `identity`
+  (anonim / kimlikli, silinen özneler; kimlik hiç yazılmaz), `build_identity` (release, artifact seti, commit verisi),
+  `instrumentation` (çalışma zamanının göremediğini söylediği şeyler).
+- **Puan bir tablo araması ve bir minimumdur.** Her boşluğun bir kodu ve sabit bir tavanı var (`data.rules`); puan
+  (`high | medium | low`) bildirilen boşlukların en düşük tavanıdır. `score.lowered_by` puanı düşürenleri en kısıtlayandan
+  başlayarak, `score.notes` düşürmeyenleri listeler. `low` yalnız hatanın koddaki yeri bilinmiyorsa (olay yok, çözülmüş
+  in-app frame yok); `medium` olanın bir kısmının gözlenmediği biliniyorsa; gerisi nottur. Ağırlık, ortalama, ayar yok.
+- **Tek uygulama, her yüzey.** İnceleme paketinde `coverage.model` (+ uyarılar), devir belgesinde `coverage.completeness`;
+  devir belgesinin `strength` düzeyi artık aynı işlevden **türetilir** (ayrı karar yok). `get_event` ve oturum zaman
+  çizgisi eski anahtarlarını korur, satırın kendi karar verebildiği boyutları ve tam cevabın yolunu ekler. Triage ajanı
+  modeli paketten görür (`PROMPT_VERSION` 4); çıktı doğrulaması, destekleyen referansı `missing` bir boyuta dayanan
+  `high` güveni `medium`'a indirir (`frame:` / `source:` → symbolication, `edge:` / `trace:` → backend_linkage,
+  `session:` → timeline_window, `commit:` / `artifact_set:` → build_identity).
+- **Tarif (F9).** `GET …/issues/{issue}/repro[?session=&format=json|markdown]`, `GET …/sessions/{session_id}/repro`, MCP
+  `get_repro_recipe`, `argus repro <issue>`. Sürümlü belge (`argus.repro` v1): ortam (platform, işletim sistemi / cihaz
+  sınıfı, release, kesin build; flag, yerel ayar, saat dilimi, tarayıcı için "yakalanmadı" yuvaları), önkoşullar
+  (giriş yapılmış / anonim — kim olduğu asla; giriş rotası, önceki gezinme), navigasyon / yaşam döngüsü / domain / ağ
+  olaylarından damıtılmış **sıralı adımlar** (her adımda kaynak olay referansı; art arda tekrarlar ve yoklamalar
+  birleştirilir; bir istek yalnız nedensellik grafiği iki tarafta da hatasız tamamlandığını gösterdiğinde ve hata ile
+  hiçbir kimlik paylaşmadığında "kanıtlanabilir ilgisiz" diye atılır, aksi halde tutulur ve etiketlenir), gözlenen
+  hata, türetilebiliyorsa beklenen davranış, soyut veri gereksinimleri, birden çok hatalı oturum varsa ortak / tesadüfi
+  adımlar, "bilinmeyenler" listesi, güven düzeyi ve gerekçeleri, web için Playwright tarzı TODO'lu sözde kod, mobil
+  için elle denetim listesi. Zaman çizgisi çok inceyse cevap gerekçesiyle `no_usable_recipe`.
+- **Gizlilik.** Tarife hiçbir attribute **değeri** girmez: yalnız rota biçimleri (yeniden normalleştirilir), olay
+  adları, yöntem, host, durum kodu ve hassas olmayan attribute anahtar adları. Kopyalanan her metin ingest kurallarıyla
+  yeniden temizlenir, tek satıra indirilir, işaretleme karakterlerinden arındırılır; istisna mesajında rakam içeren her
+  sözcük `‹value›` olur. Yakalanan metinden üretilen alanlar `untrusted.fields` içinde listelenir.
+- **Devir belgesi.** `test_expectations.reproduction` tarifi kopyalamaz; durumunu, güvenini, adım sayısını ve yolunu verir.
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- **Tarif gerçek bir kişi ya da ajan tarafından izlenmedi; iskelet hiç çalıştırılmadı.** Bütün oturumlar testte elle
+  kurulmuş JSON; tarifin hatayı gerçekten üretip üretmediği ölçülmedi. Deterministik replay değildir ve öyle demez.
+- **Yük ölçümü yok.** Paket artık ikinci bir nedensellik komşuluğu yüklüyor, devir belgesi iki kez değerlendiriyor;
+  süreler ölçülmedi. Migration `0015`'in (health raporları için kısmi indeks) ingest'e etkisi ölçülmedi.
+- **Puan kuralları bir yargıdır**, yalnız iç tutarlılığı testli. Gerçek projelerde `medium`'un ne sıklıkta çıkacağı
+  bilinmiyor. `high` "bilinen boşluk yok" demektir, "eksiksiz" değil: kimsenin bildirmediği kayıp görülemez.
+- **SDK health raporu yoksa `telemetry_loss` ve `instrumentation` `unknown` kalır** (not; puanı düşürmez). SDK yalnız
+  sayaç değişince ve en çok beş dakikada bir rapor gönderdiği için kısa oturumlar sessizdir. Gerçek SDK raporlarıyla
+  denenmedi.
+- Sunucu örneklemesi projenin **şimdiki** ayarlarıyla değerlendirilir; kota düşmeleri oturuma atfedilemez.
+- Flag, yerel ayar, saat dilimi, tarayıcı adı/sürümü, ağ durumu değişiklikleri ve halka boyutu SDK tarafından
+  gönderilmiyor: tarifte "yakalanmadı" yuvaları, kapsamada varsayılan halka boyutu (100) var. SDK değişiklikleri ayrı iş.
+- Beklenen davranış yalnız aynı operasyon aynı oturumda daha önce tamamlandıysa türetilir; akış tamamlanma
+  istatistikleri (F4) yok.
+- Sunucu tarafı hatalar için (oturum yok) tarif üretilmez; nedensellik grafiğine yönlendirilir.
+- Rakam içermeyen serbest metin (istisna mesajındaki bir ad, kullanıcı verisi gömülmüş bir olay adı) tanınamaz ve
+  tarifte kalabilir; alan "güvenilmez" diye işaretlidir.
+- Panel ekranı yok (D bölümü). Kapsama için CLI komutu yok (API / MCP).
+
 ## P4'ten öne alınanlar
 
 | # | İş | Not |
@@ -268,8 +330,8 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 | F5 | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue |
 | F6 | P1 | Kanıta dayalı kök neden sıralaması | Kaynak gösteren inceleme paketi | Tek ve kesin görünen neden yerine: adaylar, destekleyen kanıt, çelişkiler, eksik veri |
 | F7 | P1 | SDK uçuş kaydedici | Halka tampon (breadcrumb), spool | Cihazda son kritik olaylar sınırlı halkada; hata anında öncesi bağlam. Normalde düşük maliyet |
-| F8 | P1 | İz bütünlüğü ve kapsama puanı | coverage / warnings / truncated | Paketin ne kadarının gerçekten gözlendiği: eksik backend span, çevrimdışı olay, düşen telemetri, eşleşmeyen artifact ayrı ayrı |
-| F9 | P1 | Yeniden üretme tarifi | Oturum zaman çizgisi + domain olayları | Cihaz, release, flag, durum ve eylem sırasından test tarifi. Deterministik replay garantisi verilmez |
+| F8 ✅ | P1 | İz bütünlüğü ve kapsama puanı | coverage / warnings / truncated | Paketin ne kadarının gerçekten gözlendiği: eksik backend span, çevrimdışı olay, düşen telemetri, eşleşmeyen artifact ayrı ayrı. **Yapıldı** (sekiz boyut + tablodan türetilen `high / medium / low` puanı; API + MCP + paket + devir belgesi + triage doğrulaması; sınırlar yukarıda, ADR 0014) |
+| F9 ✅ | P1 | Yeniden üretme tarifi | Oturum zaman çizgisi + domain olayları | Cihaz, release, flag, durum ve eylem sırasından test tarifi. Deterministik replay garantisi verilmez. **Yapıldı** (`argus.repro` v1: sıralı adımlar + kanıt, soyut veri gereksinimleri, güven düzeyi, test iskeleti; flag SDK'da yakalanmadığı için "yakalanmadı" yuvası; sınırlar yukarıda, ADR 0014) |
 | F10 | P2 | Feature flag / deney korelasyonu | Domain bağlamı (flag yakalama yok) | Kullanıcının flag ve varyantı yakalanır; yalnız belirli varyantta çıkan hatalar ayrılır |
 | F11 | P2 | Sorgu ve bağımlılık hata bağlamı | Backend işlemleri / span'ler | Postgres sorgu parmak izi, Redis zaman aşımı, kuyruk tekrar denemesi, dış servis hatası aynı incelemede; ham SQL parametresi ve hassas veri toplanmaz |
 | F12 ✅ | P2 | Ajan devir ve doğrulama sözleşmesi | Salt-okunur MCP | Issue, kanıt, ilgili kod, etki alanı ve test beklentisi tek tip sözleşmeyle. Kod değiştirme yetkisi Argus'ta değil, kodlama ajanında |

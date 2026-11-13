@@ -105,6 +105,22 @@ aralık tamdır ve cevap "o build bu ortamda görülmedi, hata daha önce yoktu 
 Doğrulanmayan: Turbopack build'i, `output: 'standalone'`, `.git` olmayan Docker bağlamı (yalnız birim testinde), gerçek CI
 (sığ klon birim testinde, gerçek `actions/checkout` ile değil), gerçek büyük depo.
 
+## F8 / F9 gerçek koşusu: kapsama ve yeniden üretme tarifi (2026-11-13)
+
+Derlenmiş `argus` ikilisiyle, ayrı bir Postgres veritabanına karşı: `argus migrate` (0015 dahil) → `argus bootstrap` →
+`argus all` (özel port) → `argus send` ile elle kurulmuş bir tarayıcı oturumu (navigasyon, form olayı, operasyon,
+500 dönen istek, drop bildiren `sdk.health`, source map'i olmayan hata).
+
+| Adım | Sonuç |
+|---|---|
+| `argus repro 1` (Markdown) | 5 sıralı adım, her biri olay referanslı; rotalar `/listings/:id/offer` biçiminde; mesaj `Offer for listing ‹value› exceeds the limit of ‹value›`; güven **LOW** ve gerekçeleri (symbolication, backend_linkage, telemetry_loss, tek örnek) |
+| `argus repro --format json 1` | `argus.repro` v1, `status: recipe`, `test_skeleton.kind: playwright_pseudocode` |
+| `GET …/issues/1/coverage` | `score: low`; `lowered_by`: `artifact_missing` (low), `failed_request_without_backend_handling` (medium), `sdk_spool_eviction` (medium); notlar: `anonymous_session`, `no_artifact_set_id`, `no_commit_data`, `capability_limited` |
+| `argus mcp` (stdio, gerçek JSON-RPC) | 17 araç; `get_coverage { session_id }` ve `get_repro_recipe { issue_id }` aynı belgeleri döndürdü |
+
+Bu koşu sentetik bir oturumla yapıldı: gerçek bir SDK'nın ürettiği oturum, gerçek bir tarayıcı ve tarifi izleyen bir kişi
+ya da ajan yok (bkz. `docs/adr/0014-coverage-and-reproduction.md`, "Not verified").
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 

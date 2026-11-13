@@ -46,7 +46,9 @@ validated, versioned document on the issue. Five rules shape everything else.
 - The model's tools are six of the MCP tools, by the same names: `get_investigation_bundle`, `get_event`,
   `get_session_timeline`, `get_issue_impact`, `get_release_regressions`, `get_fix_verification`.
   (Since ADR 0011 a seventh: `get_causal_graph`, the same read path, with `edge:<id>` references; an edge labelled
-  `correlation_only` is citable but never counts as support. Prompt version 2. Since ADR 0012 an eighth:
+  `correlation_only` is citable but never counts as support. Prompt version 2. Since ADR 0014 (prompt version 4) the bundle carries
+  the coverage model, and a `high` confidence is lowered to `medium` when a supporting reference rests on a coverage
+  dimension that is `missing` (`confidence_capped_missing_coverage`); no tool was added. Since ADR 0012 an eighth:
   `get_suspect_commits`, with `commit:<full sha>` references and without commit authors or owner strings.
   Prompt version 3.)
 - They are **the same functions** the HTTP handlers call. The handlers were split into "authorize" + a core function

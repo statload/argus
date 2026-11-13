@@ -31,7 +31,9 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **What might be the root cause?** Optional, off by default: ranked hypotheses from a model, each with the evidence refs that support and contradict it, what is missing and what to check next — or an explicit `no_hypothesis`. Under a hard monthly budget (see [Triage agent](#triage-agent-optional)) | `GET /issues/{issue}/triage`; summary in the issue detail and the bundle | `get_issue_triage` | `triage::a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve`, `an_exhausted_budget_stops_the_call_and_says_why`, `an_event_that_gives_orders_gets_no_tools_and_no_claims` |
 | **What does a coding agent need to fix it, and did the fix hold?** One versioned handoff document: evidence with per-frame resolution, code locations, test expectations, what is unknown, how the fix is judged. Fix attempts reported back link PR → release → verification. Argus itself changes no code (see [Handoff and fix runner](#handoff-and-fix-runner)) | `GET /issues/{issue}/handoff[?format=markdown]`, `POST/GET /issues/{issue}/fix-attempts`, `PATCH …/fix-attempts/{id}` | `get_issue_handoff` | `handoff::missing_source_maps_make_a_weak_handoff_and_the_artifacts_a_strong_one`, `a_fix_attempt_links_the_pull_request_to_the_release_and_its_verification`, `runner::the_runner_takes_a_real_handoff_to_a_verified_fix` |
 | **Which commit could have caused it, and who owns that code?** From commit data the *build* uploads — Argus reads no repository: the commits between the last good release and the failing one, ranked by how directly each touched the failing stack (`line_overlap` > `function_overlap` > `file_overlap`, with the frame and line range as evidence; never a probability), the CODEOWNERS owners of the failing files, and an explicit reason when the answer is empty or weak (see [Suspect commits](#suspect-commits-and-code-owners)) | `GET /issues/{issue}/suspect-commits`, `GET /releases/{release}/commits`; summary in the bundle and the handoff | `get_suspect_commits` | `commits::the_commit_that_changed_the_failing_line_ranks_first_with_its_evidence_and_owners`, `an_empty_or_weak_answer_says_why`, `incomplete_ranges_rollbacks_and_code_free_regressions_are_stated`, `a_reported_fix_commit_seen_in_a_later_release_is_marked_as_observed` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated` |
+| **How much of the truth was observed?** Eight independent dimensions with a status each (`complete`, `partial`, `missing`, `unknown`, `not_applicable`) and the evidence: symbolication, backend linkage (by the causal graph's rules), telemetry loss (SDK-reported drops by reason, server quota and sampling drops, session sampling), late or recovered delivery, the timeline window, identity, build identity, instrumentation limits. One score — `high`, `medium` or `low` — that is the lowest cap any reported gap imposes by a fixed table, with the gaps that lowered it, most limiting first (see [Coverage and reproduction](#coverage-and-reproduction)) | `GET /issues/{issue}/coverage`, `GET /events/{event_id}/coverage`, `GET /sessions/{session_id}/coverage`; `coverage.model` of the bundle, `coverage.completeness` of the handoff | `get_coverage` | `coverage::symbolication_and_backend_linkage_decide_the_score_and_every_surface_agrees`, `sdk_reported_drops_capabilities_and_server_drops_make_telemetry_loss_partial`, `a_late_delivered_spooled_crash_says_how_it_arrived`, `the_envelope_stays_what_it_was_with_the_model_added` |
+| **How would I try to reproduce it?** A recipe distilled from one failing session — explicitly not a replay: environment, preconditions, ordered steps with the event each came from (polls merged, a request dropped only when provably unrelated), the observed failure, abstract data requirements (never ids or values), steps common to all failing sessions vs incidental, what is not known, a confidence with reasons, and a test skeleton with TODOs. "No usable recipe" with the reason when the timeline is too thin | `GET /issues/{issue}/repro[?session=&format=markdown]`, `GET /sessions/{session_id}/repro`; linked from the handoff | `get_repro_recipe` | `repro::a_browser_session_becomes_an_ordered_recipe_with_resolving_refs`, `steps_common_to_three_failing_sessions_are_told_from_incidental_ones`, `a_thin_timeline_a_server_error_and_a_calm_session_have_no_usable_recipe`, `a_mobile_session_gets_a_checklist_and_another_tenant_gets_nothing` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `coverage::a_server_failure_a_session_without_an_error_and_another_tenant`, `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -125,14 +127,45 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Fifteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Seventeen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
 `get_suspect_commits` (commits that touched the failing path, and owners; from what builds uploaded),
-`get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool). Every response is an envelope
+`get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool),
+`get_coverage` (how much of the truth was observed for an issue, an event or a session: eight dimensions and an
+explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
+
+## Coverage and reproduction
+
+* **Coverage** — `GET …/issues/{issue}/coverage` (also per event and per session), MCP `get_coverage`. How much of the
+  truth was observed, as eight dimensions with a status and the evidence, and one score that is a lookup and a
+  minimum, never a tuned number:
+
+  ```
+  GET /api/v1/projects/{project}/events/{event_id}/coverage
+  → score: medium
+    lowered_by: backend_linkage / failed_request_without_backend_handling (caps at medium)
+                "1 failed client request(s) have no matching backend handling. The browser request POST /api/pay …"
+    notes:      telemetry_loss / no_sdk_health_report · build_identity / no_commit_data
+    dimensions: symbolication complete · backend_linkage missing · telemetry_loss unknown · delivery complete ·
+                timeline_window complete · identity partial · build_identity partial · instrumentation unknown
+  ```
+
+  `low` only when the place of the failure is not known (no event, no resolved in-app frame); `medium` when part of
+  what happened is known to be unobserved; everything else is a note. `high` means no known gap — loss nobody
+  reported cannot be seen. The investigation bundle carries the same model (`coverage.model`), the handoff derives
+  its `strength` from it, and the triage agent's `high` confidence is capped when its evidence rests on a dimension
+  that is `missing`.
+* **Reproduction recipe** — `argus repro <issue>`, `GET …/issues/{issue}/repro`, `GET …/sessions/{id}/repro`, MCP
+  `get_repro_recipe`: the steps one failing session took, distilled from its navigation, lifecycle, domain and
+  network events, each with the event it came from. A recipe, not a replay: no attribute value, id or subject is
+  copied (routes are shapes, data requirements are abstract), and the document says what is not known and never that
+  the steps suffice. Contract: [docs/protocol/repro-v1.md](docs/protocol/repro-v1.md) (+ JSON Schema).
+
+Rules, caps, privacy choices and what was not verified: [ADR 0014](docs/adr/0014-coverage-and-reproduction.md).
 
 ## Handoff and fix runner
 
@@ -315,7 +348,8 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test
 
 * [`docs/rfc/architecture-rfc-v0.3.md`](docs/rfc/architecture-rfc-v0.3.md) — architecture RFC (Turkish)
 * [`docs/protocol/wire-v1.md`](docs/protocol/wire-v1.md), [`docs/protocol/artifacts-v1.md`](docs/protocol/artifacts-v1.md),
-  [`docs/protocol/commits-v1.md`](docs/protocol/commits-v1.md), [`docs/protocol/handoff-v1.md`](docs/protocol/handoff-v1.md) — normative protocols
+  [`docs/protocol/commits-v1.md`](docs/protocol/commits-v1.md), [`docs/protocol/handoff-v1.md`](docs/protocol/handoff-v1.md),
+  [`docs/protocol/repro-v1.md`](docs/protocol/repro-v1.md) — normative protocols
 * [`docs/adr/`](docs/adr) — decisions and deviations
 * [`THIRD_PARTY.md`](THIRD_PARTY.md) — locked dependencies, licenses, pinned symbolication libraries
 
