@@ -697,7 +697,8 @@ async fn sdk_health(
     let data = q::sdk_health(&mut tx, access.project.id, since).await?;
     // What the SERVER dropped (quota, sampling) next to what the SDKs say they dropped.
     let drops = quota_store::drop_summary(&mut tx, access.project.id, minute_floor(since), now).await?;
-    let queue = state.db.queue_stats().await?;
+    // This project's jobs only; the deployment's queue is the operator's (`/metrics`, `argus jobs stats`).
+    let queue = state.db.project_queue_stats(access.project.tenant_id, access.project.id).await?;
     let mut env = Envelope::new(json!({
         "sdk": data,
         "server": { "jobs_queued": queue.queued, "jobs_running": queue.running, "jobs_dead": queue.dead,

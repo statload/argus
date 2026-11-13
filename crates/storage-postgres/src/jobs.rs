@@ -466,6 +466,25 @@ impl Db {
         .await?;
         Ok(QueueStats { queued: r.get("queued"), running: r.get("running"), dead: r.get("dead"), oldest_queued_age_secs: r.get("oldest") })
     }
+
+    /// [`QueueStats`] of one project's jobs. What a project's own credentials may see: the
+    /// deployment-wide numbers would tell every tenant how busy the others are.
+    pub async fn project_queue_stats(&self, tenant_id: Uuid, project_id: Uuid) -> Result<QueueStats> {
+        let r = sqlx::query(
+            r#"
+            SELECT count(*) FILTER (WHERE state = 'queued') AS queued,
+                   count(*) FILTER (WHERE state = 'running') AS running,
+                   count(*) FILTER (WHERE state = 'dead') AS dead,
+                   extract(epoch FROM now() - min(run_at) FILTER (WHERE state = 'queued' AND run_at <= now()))::float8 AS oldest
+            FROM jobs WHERE tenant_id = $1 AND project_id = $2
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(project_id)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(QueueStats { queued: r.get("queued"), running: r.get("running"), dead: r.get("dead"), oldest_queued_age_secs: r.get("oldest") })
+    }
 }
 
 /// Completes a job inside the same transaction as its effects, so "effects committed" and "job
