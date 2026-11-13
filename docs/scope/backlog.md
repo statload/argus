@@ -123,3 +123,27 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 - [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe; issue sayfasında devir belgesi (güç, kod konumları, test beklentisi) ve düzeltme denemeleri (PR → release → doğrulama satırı), `fix` anahtarı oluşturma; issue ve olay sayfasında nedensellik grafiği (kök adayları, sonuç kümesi, güç etiketli kenarlar, boşluklar; `correlation_only` kenarlar görsel olarak ayrı), issue listesinde "şunun sonucu" rozeti
 - [ ] Panel (F8, F9): issue / olay / oturum sayfasında kapsama özeti (puan, puanı düşüren boşluklar sırayla, boyut başına durum rozeti ve kanıt), "eksik veri" uyarısının inceleme ekranının başında görünmesi; issue sayfasında yeniden üretme tarifi (adımlar kanıt bağlantılarıyla, ortak / tesadüfi işareti, güven düzeyi, kopyalanabilir Markdown ve test iskeleti), oturum sayfasından "bu oturumdan tarif" bağlantısı
 - [ ] Panel (F2): issue sayfasında şüpheli commit listesi (güç etiketi + kanıt: frame, hunk, dosya), aralık durumu (tam / eksik ve nedeni), sahipler; release sayfasında build'in yüklediği commit'ler; düzeltme denemesinde `observed` rozeti
+
+## E. Sağlamlaştırma ve kurulum (sahibinin 2026-11-13 listesi) — `p4-saglamlastirma-kapsam.md` G1–G19
+
+Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0'lar (G1, G2 + G19, G3, G4, G5, G6, G7, G11, G17), sonra P0/P1 (G8, G9, G10, G16), sonra P1 (G12, G13, G14, G15, G18). A bölümünün açık maddeleri (npm yayını, SNK web, Sentry'nin kaldırılması) bunlarla birlikte yürür; D (panel) G15 ile birleşir.
+
+- [ ] G1. Mevcut durumun ve destek kapsamının netleştirilmesi: README / STATUS / backlog / paket sürümleri eşit; özellik başına beş kademeli durum; sürüm matrisi; her açık işe kanıt ve ölçüt
+- [ ] G2. Uygulamaya kurulumun kolaylaştırılması (`argus-build init`): algılama, tek akışta kurulum + config + doğrulama, `--dry-run` / diff / idempotent / geri alma, hazır entegrasyonlar, sonunda test hatası ve issue bağlantısı
+- [ ] G19. Keşfet → öner → doğrula: kod keşfi, entegrasyon önerisi (akış anlamı tahmin diye), çalışma zamanı doğrulaması
+- [ ] G3. Paketleme ve SDK yayınları: uyumlu sürümler, gerçek `.tgz` ile temiz proje testleri, exports / tipler / Metro, Trusted Publisher, kısmi yayın kurtarma, aday sürüm, changelog ve uyumluluk tablosu
+- [ ] G4. Sunucu kurulumu, güncelleme ve kurtarma: arm64 + amd64 boş makine, ön kontrol, sabit sürüm, kurulum sonu doğrulama, güncelleme öncesi yedek, kurtarma yolu, gerçek geri yükleme
+- [ ] G5. Entegrasyon teşhisi ("Argus neden hatayı göstermiyor?"): uygulama tarafını kapsayan `doctor`
+- [ ] G6. Expo / React Native crash yakalama: senaryo matrisi fiziksel cihazlarda, tek occurrence, doğru kimlik ve sınıflandırma
+- [ ] G7. Source map, native semboller ve OTA doğruluğu: kontrollü fixture'lar, artifact teşhis raporu, geç artifact'ta yeniden çözme
+- [ ] G11. Sunucu ve worker güvenilirliği: migration kümesi + checksum, iş türü başına eşzamanlılık, dead-letter, kill / restart / DB kesintisi testleri
+- [ ] G17. Güvenlik ve gizlilik doğrulaması: tenant izolasyonu, çıktı temizliği, silme, artifact sınırları, anahtar yenileme kayıtları
+- [ ] G8. Next.js ve tarayıcı desteği: her çalıştırma biçiminde production build'den kaynak satırına otomatik test
+- [ ] G9. tRPC desteği: batch içinde ayrı bağlam, sınıflandırma, çift kayıt önleme
+- [ ] G10. BullMQ, Node ve bağımlılık izleme: arıza enjeksiyonu ile gerçek zincir
+- [ ] G16. Performans, maliyet ve operasyon: `fsync` açık ve dolu tablolarla ölçüm, kapasite raporu, işletme alarmları
+- [ ] G12. Nedensellik, coverage ve veri kalitesi
+- [ ] G13. İş akışları, release ve düzeltme doğrulaması
+- [ ] G14. Ajanlar, handoff ve yeniden üretme
+- [ ] G15. Panel ve günlük kullanım (D bölümüyle birlikte)
+- [ ] G18. Sentry ile gerçek karşılaştırma
