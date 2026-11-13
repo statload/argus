@@ -17,6 +17,38 @@ reset();                                          // logout: new identity epoch,
 await flush(2000);                                // bounded awaited flush
 ```
 
+## Flight recorder
+
+What happened before an error, kept in memory and sent **only** if an error follows (wire-v1 §9.1).
+
+```ts
+breadcrumb('cart.opened', { items: 2 });          // class `breadcrumb`: 100 entries / 64 KiB
+mark('connectivity.offline');                     // class `state`: connectivity, memory, auth state — never who
+init({ recorder: { classes: { network: { maxEntries: 80 } }, console: ['error'] } }); // budgets per class; console is opt-in
+getRecorder();                                    // { entries, bytes, classes: { network: { count, bytes, evicted, maxEntries, maxBytes }, … } }
+```
+
+Six classes (`navigation`, `network`, `operation`, `breadcrumb`, `state`, `console`), each with its own budget in
+entries and bytes: a chatty class evicts only its own oldest entries. An error flushes the recorder in creation
+order and carries `recorder` — per class what was sent and what had been evicted. Recording costs about a
+microsecond: an entry is a bounded copy of what you passed, and `beforeSend` + the scrubber run when it leaves
+memory (flush, a `RecorderStore`, `getRecorderEntries()`), never later than that. `ringSize` is still the total cap.
+
+## Feature flags
+
+```ts
+setFlags({ checkout_v2: 'on', new_nav: true });   // replaces the set; ≤ 64 flags, variants string | boolean | number
+setFlag('pricing', 'variant-b');                  // one flag; null removes it
+watchFlags({ getAll: () => provider.allFlags(), onChange: (cb) => provider.on('change', cb) });
+OpenFeature.addHooks(openFeatureHook(setFlag));   // or: every OpenFeature evaluation
+captureException(err, { flags: { pricing: 'b' } }); // servers: flags of this request only
+```
+
+The set in effect travels on error and crash events, and once per session (`session.start`, one `session.flags`
+after a change) so the server knows how many sessions had each variant — without that it answers
+`exposure_unknown`. Flag keys are configuration names and are not treated as sensitive keys; string variants are
+scrubbed. `GET …/issues/{issue}/flags` says which variants an issue is over-represented in.
+
 ## Platform adapters
 
 A platform package passes these in `init(options)` (all optional; defaults are in-memory / system):
@@ -32,6 +64,7 @@ A platform package passes these in `init(options)` (all optional; defaults are i
 | `sessionStore` | `SessionStore` | sync `load / save` so a session survives a runtime restart |
 | `contextProvider` | `() => AmbientContext` | per-request/job context (AsyncLocalStorage on Node) |
 | `flushLock` | `FlushLock` | single flusher across tabs/processes sharing a spool |
+| `recorder.store` | `RecorderStore` | crash-safe mirror of the flight recorder, keyed by run: `write / list / read / delete` |
 | `fetch`, `gzip` | | un-instrumented fetch and optional gzip for the built-in transport |
 
 Helpers for adapter authors: `MemorySpool`, `FallbackSpool` (degrade to memory on storage

@@ -241,7 +241,9 @@ agent's ninth read tool of the same name (`PROMPT_VERSION` 4).
   queue is used without SQLite or MMKV. The store is written from JavaScript: a crash *before* JavaScript started has
   no recorder (it has nothing to record either). `bytes` is an estimate for entries that were never serialized.
   Android memory pressure is not marked (React Native reports `memoryWarning` on iOS only). Not run on a physical
-  device.
+  device. Flushed entries are ordinary events of their kind: a project's server-side sampling and quotas (wire-v1
+  §12) apply to them, so a project that samples `domain` at 10 % stores the breadcrumbs of 10 % of sessions — the
+  `recorder` account on the error still says what the SDK sent, and the drop counters say what the server shed.
 * **Flags** — a finding is a statement about sessions, in the scopes and days the issue occurred; rollouts that
   correlate with platform, region or account age will show up as findings, correctly worded and still not causes.
   Exposure is counted on the day a session first reported a pair; the comparison is not stratified by day, so a flag

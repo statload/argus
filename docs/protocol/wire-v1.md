@@ -567,6 +567,8 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
   (scrubbed) and taken back by the next document of the same tab and product session. Nothing is written while the
   page is alive: an error flushes the recorder into the durable spool by itself.
 * `logout` (`reset()`) empties the recorder, its store and the flag set.
+* Flushed entries are events of their own kind (`domain`, `network`, `lifecycle`, …): §12 sampling and quotas apply
+  to them as to any event. `recorder` on the error is what the SDK sent, not what the server kept.
 
 ## 10. Scrubbing (applies in SDK before spool, and again in server before durable write)
 

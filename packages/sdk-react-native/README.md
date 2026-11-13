@@ -210,6 +210,28 @@ Whether native code queues crash reports itself depends on `beforeSend`: without
 the core, before JS starts); with the hook they are drained by this SDK as always, so the hook runs on them. If
 the native queue fails at run time the SDK falls back to memory (`storage: "memory_fallback"`).
 
+## Flight recorder across a native crash
+
+`breadcrumb()`, `mark()` and sampled-out telemetry are held in memory and sent only with an error (`@getargus/core`
+README). A native crash takes JavaScript memory with it, so with the native module the recorder — and the flag set
+from `setFlags` — is also mirrored to the device, keyed by the native `process_run_id`:
+
+* in the store the queue already uses: the `mmkv` instance if you pass one, otherwise SQLite (`sqlite`, or
+  `expo-sqlite` in its own file `argus-recorder.db`);
+* scrubbed before it is written, in batches — at most once a second (`recorder.persistIntervalMs`) or per 32
+  entries, at once when the app goes to the background — never per breadcrumb;
+* read by the next launch: the entries are sent ahead of the crash report of that run, and the report carries
+  `flags` and `recorder` (`recovered: true`, per class what was kept and what had been evicted).
+
+Entries recorded within the last batch interval before the process died are lost. A run that ends without a crash
+report leaves nothing behind. `persistRecorder: false` switches the mirror off; `getHealth()` says whether it is on
+(`capabilities.recorder_persist`, `recorder_store`). With the Rust core queue the mirror needs SQLite or MMKV, and
+crash reports then come through JavaScript (as with a `beforeSend` hook) because that is where the context is
+joined. iOS memory warnings are recorded as `memory.warning` state marks.
+
+Verified on the iOS simulator with a real native crash (`scripts/mobile-recorder-crash.sh ios`), not on a
+physical device.
+
 ## Mobile vitals
 
 The mobile counterpart of the browser SDK's Web Vitals, on by default: app start, screen
