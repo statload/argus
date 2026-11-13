@@ -120,6 +120,37 @@ korumalığı tarafından engellendi; hiçbir AWS kaynağı oluşturulmadı. **K
 denenmedi. Dolu bir veritabanında güncelleme süresi ölçülmedi. Yedekten sonraki silmeler felakette (eski veritabanı yoksa)
 bilinemez.
 
+## G11: worker güvenilirliği — hata enjeksiyonu, iş şeritleri, ACK kaybı ve kota (2026-11-14)
+
+`crates/e2e/tests/reliability.rs`, gerçek Postgres 18'e karşı; kill / restart testlerinde **gerçek worker süreci**
+(`argus-fault-worker`: `argus worker` ile aynı `Worker::run` döngüsü) SIGKILL / SIGTERM alıyor. İş, testin bilerek tuttuğu bir
+satır kilidiyle transaction'ın ortasında bekletiliyor (backend'i `pg_stat_activity`'de o kilidi beklerken görünüyor); her bekleme
+bir veritabanı koşulunu süreli yokluyor, tek başına `sleep` yok. Makine: Apple M2, 8 çekirdek, 16 GB, macOS 26.6.2, Postgres 18.3
+loopback (`fsync=off`), debug build. "Önce" = değişmemiş zamanlayıcı (`fa3c4e6`), "sonra" = bu dal. Kararlar: ADR 0019.
+
+| Senaryo | Önce | Sonra |
+|---|---|---|
+| Boşta worker'ın yeni işi alması (ingest ACK → iş bitti, 40 olay, 10 ms yoklama adımı) | p50 394 ms, p95 502 ms, en çok 509 ms (500 ms yoklama) | p50 13 ms, p95 27–40 ms, en çok 33–46 ms (`NOTIFY`; iki koşu) |
+| Aynı türden bir yavaş iş + 30 hızlı olay | **0 / 30**, 5 sn'de (parti bariyeri: diğer 3 yuva boş bekledi) | 30 / 30, 24–100 ms |
+| 12 hata işi takılı (issue satırı kilitli) + 20 normal olay | **0 / 20**, 5 sn'de | 20 / 20, son ingest'ten 12–31 ms sonra |
+| 6 triage koşusu model çağrısında takılı + 10 olay + 3 hata | — (yeni test) | 13 / 13, 34–125 ms; triage aynı anda tek koşu (1 yuva) |
+| Bakım takılı (`user_sessions` tablo kilidi) + 10 olay | **0 / 10**, 5 sn'de (bakım claim'in önünde) | 10 / 10, 13–30 ms |
+| İş ortasında SIGKILL → yeniden başlatma (lease 2 sn, kurtarma 0,2 sn) | tek etki; kurtarma 15 sn'lik sabit aralığa bağlıydı | tek etki, 2,03–2,28 sn |
+| SIGTERM, iş uçuşta, grace yeterli | işi bitirip çıktı | aynı; SIGTERM'den sonra kuyruğa gireni almıyor |
+| SIGTERM, iş grace'ten (0,5 sn) uzun | **5 sn'de çıkmadı** (işi sonsuza dek bekler; SIGKILL'den sonra lease 120 sn kalırdı) | 0,50–0,51 sn'de çıktı; iş hemen `queued`, deneme sayılmadı, başka worker bir kez uyguladı |
+| Heartbeat durdu, lease başka worker'a geçti | geç kalan worker'ın tamamlaması CAS'ta reddedildi, tek etki | aynı |
+| 2 yeniden başlatma + 1 SIGKILL, sürekli ingest (120 olay) | 120 / 120, çift yok | aynı |
+| Veritabanı bağlantı kabul etmiyor, iş uçuşta + ingest | ingest 503; kesinti sonrası 2,1 sn'de tek etki | aynı (0,25–2,17 sn) |
+| Ingest transaction'ının bağlantısı kesildi, kota tam dolu | 503, ama retry **`rejected: quota_exceeded` ×3: olaylar kayboldu** | 503, retry `accepted` ×3, düşüş 0 |
+| ACK kaybı sonrası retry, kota sınırında (limit 3: 2 saklı + 1 yeni) | `duplicate, rejected:quota_exceeded, rejected:quota_exceeded` — saklı olay "düştü" sayıldı, yeni olay gerçekten düştü | `duplicate, duplicate, accepted`; yalnız gerçekten saklanmayan 1 olay düşüş |
+| Hep başarısız iş (poison) | dead-letter'a düştü; yalnız sayı görünüyordu | sebep + `dead_at` + `reruns` API / CLI'da; düzeltilince yeniden çalıştırma tek etki, ikinci istek 409 |
+| Takılan iş | yuvasını sonsuza dek tutardı (heartbeat lease'i uzatır) | şerit süre sınırında bırakılıyor (testte 0,3 sn), deneme `timed out` diye kaydediliyor |
+
+Aralıklar 10 tekrarın en azı–en çoğu (paket `--test-threads 4`, 15 test; **10 koşuda 0 hata**, 150 test çalıştırması). Tüm
+çalışma alanı: `cargo test --workspace` 538 geçti, 0 hata, 6 yoksayılan (ölçümler, gerçek sağlayıcı testi). Kalan sınırlar
+ADR 0019 §8 / §10: sert kapanışta bellekteki sayaçlar, şerit içinde tenant adaleti, çok süreçli kota, bağlantı hatasının
+deneme sayılması.
+
 ## P2: ilk gerçek kurulumun bulduğu ve düzeltilen hatalar
 
 | Bulgu | Düzeltme |

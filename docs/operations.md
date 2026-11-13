@@ -190,6 +190,27 @@ DSNs contain the host name: point the old name at the new machine, or update the
 `sudo /opt/argus/install.sh status` — version and image, schema status, containers, backups, timers, disk.
 `sudo /opt/argus/install.sh verify` — the end-to-end check, any time.
 
+## Job queue, lanes and dead letters
+
+The worker runs jobs in five lanes, each with slots of its own (ADR 0019): `event` (`ARGUS_WORKER_CONCURRENCY`, 4),
+`symbolication` (errors and crashes, `ARGUS_WORKER_SYMBOLICATION_CONCURRENCY`, 2), `alert`
+(`ARGUS_WORKER_ALERT_CONCURRENCY`, 2), `triage` (`ARGUS_WORKER_TRIAGE_CONCURRENCY`, 1) and `background`
+(`ARGUS_WORKER_BACKGROUND_CONCURRENCY`, 2). A lane set to 0 is left to another worker process. The database pool
+(`ARGUS_DB_MAX_CONNECTIONS`, 16) must hold all slots plus three; the worker warns at start when it does not.
+
+```sh
+docker compose exec worker argus jobs stats          # queued / due / running / dead per lane
+docker compose exec worker argus jobs dead           # dead-lettered jobs with the reason of the last attempt
+docker compose exec worker argus jobs rerun 812 813  # queue them again (safe to repeat)
+docker compose exec worker argus jobs rerun --kind deliver_alert
+```
+
+A project admin sees the project's dead jobs at `GET /api/v1/projects/{p}/jobs/dead` and re-runs one with
+`POST /api/v1/projects/{p}/jobs/{id}/rerun`. `/metrics` has `argus_lane_jobs{lane,state}` and
+`argus_lane_oldest_due_age_seconds{lane}`: a lane whose due backlog grows while the others drain is short of slots or
+stuck. On `docker compose stop` the worker finishes jobs in flight for 8 s, then gives the rest back (queued at once);
+after a hard kill their leases expire within 2 min and another worker takes them.
+
 ## Testing all of this
 
 `deploy/test/install-scenario.sh` is the whole sequence on one machine; it runs as two phases (machine A: check,

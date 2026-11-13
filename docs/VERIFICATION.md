@@ -217,6 +217,7 @@ the cell says otherwise.
 | PII scrubbing | `crates/domain`, SDK core | `domain::scrub` tests, `e2e product.rs`, `fixtures/conformance` | P1 (stored data dumped and searched for the literals, F11) | virtual (CORE-DEV: scrubbed in the queue) | no |
 | Subject deletion + late offline upload | storage | `e2e product.rs` (`subject_deletion_removes_data_and_blocks_late_uploads`) | n/a | n/a | no |
 | Release regressions, impact, fix verification | server, worker | `e2e insight.rs` | never | n/a | no |
+| Worker reliability: lanes, immediate pickup, kill / restart / shutdown / lease takeover / database outage, dead letters + re-run, lost-ACK duplicates at the quota boundary (ADR 0019) | `crates/worker`, `crates/storage-postgres/src/jobs.rs`, `crates/server/src/{ingest,quota,jobs}.rs` | `e2e reliability.rs` (`sigkill_mid_job_applies_the_event_exactly_once_after_restart`, `stuck_error_processing_does_not_starve_event_processing`, `a_database_outage_during_processing_and_ingest_loses_and_doubles_nothing`, `lost_ack_duplicates_at_the_quota_boundary_use_no_quota_and_are_not_counted_as_dropped`; real worker processes, SIGKILL / SIGTERM) | BIN only (debug build, local Postgres 18, STATUS "G11") | n/a | no — not deployed; one server process everywhere (quota per process) |
 | Business flows and performance regressions | worker, storage | `e2e flows.rs`, `migrate.rs` | never | n/a | no — STAGING `/flows` returns 5 flows from SNK dev traffic (SNK) |
 | Causal graph | server, worker | `e2e causal.rs` | P1 (browser error → request → server → `proven`) | never on RN (XHR fake only) | no |
 | Suspect commits and code owners | build-tools, server | `e2e commits.rs`, `packages/build-tools/test/commits.test.ts` | two real `next build`s (STATUS "F2") | n/a | no |
@@ -264,8 +265,8 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 | MCP tools | 21 | `#[tool]` in `crates/mcp/src/lib.rs` |
 | Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
 | Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
-| Migrations embedded | 17 | `crates/storage-postgres/migrations` (there is no 0013) |
-| Highest migration | 18 | same; `argus doctor` and `/metrics` compare the applied version with it |
+| Migrations embedded | 18 | `crates/storage-postgres/migrations` (there is no 0013) |
+| Highest migration | 19 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019) |
 <!-- /doc-facts:counts -->
 
 `scripts/doc_facts_check.py` (run by `ci.yml` job `js`) fails when:

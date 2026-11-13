@@ -82,8 +82,9 @@ edge rules and what the causal graph refuses to conclude: [`docs/adr/0011-causal
 | `crates/storage-postgres` | Migrations, tenant-scoped transactions (RLS), all SQL |
 | `crates/symbolication` | KSCrash / Android report parsers; `sourcemap`, `symbolic`, `proguard` adapters |
 | `crates/blobstore` | Private content-addressed artifact store (filesystem adapter) |
+| `crates/analysis` | Causal graph engine and dependency context, shared by the read API and the worker's jobs. No HTTP |
 | `crates/server` | axum: ingest, artifact upload, query API, dashboard login, static dashboard; the triage agent (`src/triage`) |
-| `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention; alert delivery; triage runs |
+| `crates/worker` | Postgres lease queue consumer in five lanes with slots of their own (ADR 0019): symbolicate → group → roll up; retention; alert delivery; triage runs |
 | `crates/mcp` | Read-only MCP tools backed by the query API: stdio (`argus mcp`) and the Streamable HTTP service the server mounts at `/mcp` |
 | `crates/cli` | The `argus` binary |
 | `crates/fix-runner` | `argus-fix-runner`: a separate program the *user* runs in their own checkout (agent in a sandboxed worktree → limits → tests → draft PR). Depends on no other Argus crate |
