@@ -417,14 +417,19 @@ impl Coverage {
 /// known to an issue only through the trace that joins the call to the failing work — the same
 /// evidence an `edge:` is made of — so it rests on backend linkage too: where the failing
 /// requests cannot be followed into the backend, "this query is why the user saw the error" is
-/// not a `high` claim. `event:`, `issue:`, `release:` and `operation:` name stored facts that
-/// exist whatever the coverage is.
+/// not a `high` claim. `flow:` (a business flow, docs/adr/0013) is a claim about rates counted
+/// from operation events, and those are what sampling, quotas and SDK queues shed: it rests on
+/// telemetry loss. That dimension is `partial` at worst (loss is measured, never `missing`), so
+/// a flow claim is listed with it and not capped; the flow answer carries its own `coverage`
+/// labels (exact / estimate / bound). `event:`, `issue:`, `release:` and `operation:` name
+/// stored facts that exist whatever the coverage is.
 pub const REF_DEPENDENCIES: &[(&str, &[&str])] = &[
     ("frame", &[SYMBOLICATION]),
     ("source", &[SYMBOLICATION]),
     ("edge", &[BACKEND_LINKAGE]),
     ("trace", &[BACKEND_LINKAGE]),
     ("dep", &[BACKEND_LINKAGE]),
+    ("flow", &[TELEMETRY_LOSS]),
     ("session", &[TIMELINE_WINDOW]),
     ("commit", &[BUILD_IDENTITY]),
     ("artifact_set", &[BUILD_IDENTITY]),
@@ -1378,6 +1383,7 @@ mod tests {
         }
         assert_eq!(dimensions_for_ref("frame:e1:0.1"), [SYMBOLICATION]);
         assert_eq!(dimensions_for_ref("edge:abc"), [BACKEND_LINKAGE]);
+        assert_eq!(dimensions_for_ref("flow:checkout"), [TELEMETRY_LOSS]);
         assert!(dimensions_for_ref("event:e1").is_empty() && dimensions_for_ref("release:web@1").is_empty() && dimensions_for_ref("").is_empty());
     }
 

@@ -320,6 +320,24 @@ mod tests {
         assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("medium"), json!(["backend_linkage"])));
         assert_eq!(h[0]["flags"], json!(["confidence_capped_missing_coverage"]));
         assert_eq!(crate::coverage::model::dimensions_for_ref(dep), ["backend_linkage"]);
+
+        // A flow rate is counted from operation events: it rests on telemetry loss. Measured loss
+        // is `partial`, which lists the dimension and caps nothing; were it ever `missing`, the
+        // claim would be capped like any other.
+        let with_flow = |loss: &str| {
+            let mut index = RefIndex::default();
+            index.harvest(&json!({ "evidence_refs": ["event:e1", "flow:checkout"], "data": {},
+                                   "coverage": { "model": { "dimensions": { "telemetry_loss": { "status": loss } } } } }));
+            index
+        };
+        let claim = json!({ "hypotheses": [{ "statement": "Checkout fails since the release.", "confidence": "high", "supporting_evidence": ["flow:checkout", "event:e1"] }] });
+        for loss in ["complete", "partial", "unknown"] {
+            let h = validate(&claim, &with_flow(loss)).document["hypotheses"].clone();
+            assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("high"), json!([])), "{loss}");
+        }
+        let h = validate(&claim, &with_flow("missing")).document["hypotheses"].clone();
+        assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("medium"), json!(["telemetry_loss"])));
+        assert_eq!(crate::coverage::model::dimensions_for_ref("flow:checkout"), ["telemetry_loss"]);
     }
 
     #[test]
