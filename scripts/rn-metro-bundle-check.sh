@@ -21,40 +21,5 @@ for platform in ios android; do
     npx expo export --platform "$platform" --no-bytecode --no-minify --dump-sourcemap --output-dir "$OUT/$platform" >"$OUT.$platform.log" 2>&1 \
     || { tail -30 "$OUT.$platform.log"; exit 1; }
 done
-node - "$OUT" <<'JS'
-const fs = require('node:fs'), path = require('node:path');
-const out = process.argv[2];
-const find = (dir, test, acc = []) => {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) find(p, test, acc); else if (test(e.name)) acc.push(p);
-  }
-  return acc;
-};
-let failed = false;
-const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed = true; };
-for (const platform of ['ios', 'android']) {
-  const dir = path.join(out, platform);
-  const bundle = find(dir, (n) => /\.(js|hbc)$/.test(n) && !n.endsWith('.map')).map((p) => fs.readFileSync(p, 'utf8')).join('\n');
-  const sources = find(dir, (n) => n.endsWith('.map')).flatMap((p) => JSON.parse(fs.readFileSync(p, 'utf8')).sources ?? []);
-  const has = (re) => sources.some((s) => re.test(s));
-  // The SDK itself came from the tarball's CJS build (the `react-native` export condition).
-  check(has(/node_modules\/@getargus\/react-native\/dist\/chunk-[^/]+\.cjs$/), `${platform}: SDK resolved to its CJS chunk`);
-  check(!has(/node_modules\/@getargus\/react-native\/dist\/[^/]+\.js$/), `${platform}: no second (ESM) copy of the SDK`);
-  // Each optional package is in the module graph …
-  check(has(/node_modules\/@getargus\/expo\/(src|build)\/index\.[jt]s$/), `${platform}: @getargus/expo bundled (native bridge)`);
-  check(has(/node_modules\/expo-sqlite\/build\/index\.js$/), `${platform}: expo-sqlite bundled (durable queue)`);
-  check(has(/node_modules\/react-native\/Libraries\/AppState\/AppState\.js$/), `${platform}: react-native AppState bundled`);
-  // … and no require of them was left for the runtime to resolve by name (that is what fails on device).
-  const byName = bundle.match(/\b(?:__require|require)\s*\(\s*["'](?:@getargus\/expo|expo-sqlite|react-native)["']\s*\)/g) ?? [];
-  check(byName.length === 0, `${platform}: no by-name require left in the bundle${byName.length ? ` (${[...new Set(byName)].join(', ')})` : ''}`);
-  // The three loaders of src/optional.ts each call Metro's require with a dependency-map slot.
-  for (const fn of ['loadNativeModule', 'loadExpoSqlite', 'loadReactNative']) {
-    const at = bundle.indexOf(`function ${fn}()`);
-    const body = at === -1 ? '' : bundle.slice(at, at + 400);
-    check(/return\s+[\w$]+\(\s*_dependencyMap\[\d+\]/.test(body), `${platform}: ${fn}() requires through the dependency map`);
-  }
-}
-process.exit(failed ? 1 : 0);
-JS
+node "$ROOT/scripts/rn-metro-bundle-assert.mjs" "$OUT"
 echo "metro bundle check passed"
