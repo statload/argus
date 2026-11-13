@@ -409,3 +409,74 @@ async fn flags_of_one_tenant_are_invisible_to_and_unaffected_by_another() {
         assert_eq!((h.count(sql).await, count_as(&h, b.tenant_id, sql).await), (mine, theirs), "{sql}");
     }
 }
+
+/// The investigation bundle keeps its byte budget when every event carries a full flag set and
+/// every error a full recorder account (F7 + F10 sections), and what is cut last are the totals,
+/// the flag verdict and the identifiers.
+#[tokio::test]
+async fn a_bundle_full_of_flags_and_recorder_accounts_still_fits_its_byte_budget() {
+    let h = start().await;
+    let key = h.a.ingest_key.clone();
+    // 64 flags of the longest key and variant: one decides, the others are the same everywhere.
+    let flags = |on: bool| {
+        let mut f: Map<String, Value> =
+            (1..64).map(|i| (format!("filler_{i:02}_{}", "k".repeat(54)), json!(format!("variant-{i:02}-{}", "abcdefgh".repeat(6))))).collect();
+        f.insert("checkout_v2".into(), json!(if on { "on" } else { "off" }));
+        Value::Object(f)
+    };
+    let recorder = json!({ "window_ms": 60000, "scope": "process",
+                           "classes": (0..16).map(|i| (format!("class_{i:02}"), json!({ "count": 50, "bytes": 9000, "evicted": 7 }))).collect::<Map<_, _>>() });
+    let mut events = Vec::new();
+    for i in 0..100 {
+        let session = Uuid::now_v7();
+        let on = i < 40;
+        events.push(session_start(session, &flags(on)));
+        if on && i < 12 {
+            for n in 0..30 {
+                events.push(json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": format!("step.{n}"), "occurred_at": now_iso(),
+                                    "session_id": session, "flags": flags(on),
+                                    "attributes": { "argus_recorder": "breadcrumb", "detail": "y".repeat(500) } }));
+            }
+            let mut e = error("PAY", Some(session), &flags(on));
+            e["recorder"] = recorder.clone();
+            events.push(e);
+        }
+    }
+    // ~9 KB of flags per event: small requests stay under the ingest body limit.
+    for chunk in events.chunks(40) {
+        send(&h, &key, R, chunk.to_vec()).await;
+    }
+    h.drain().await;
+    let issue = issue_id(&h, "PAY").await;
+
+    // The sections are really there in the untrimmed bundle.
+    let full = h.get(&format!("/issues/{issue}/bundle")).await;
+    assert_eq!(full["data"]["flags"]["status"], "associated", "{}", full["data"]["flags"]);
+    assert_eq!(full["data"]["samples"][0]["recorder"]["classes"].as_object().unwrap().len(), 16);
+    let session = full["data"]["samples"][0]["session_id"].as_str().unwrap();
+    let rows = h.get(&format!("/sessions/{session}/timeline")).await;
+    assert_eq!(rows["data"]["events"][1]["flags"].as_object().map(Map::len), Some(64), "every row carries the whole set");
+    // 30 rows of ~9 KB each: already the default 48 KB budget drops their flag copies.
+    assert!(full["data"]["timeline_before_error"].as_array().unwrap().iter().all(|r| r.get("flags").is_none()));
+    let impact = &full["data"]["impact"];
+    assert_eq!((impact["occurrences"].as_i64(), impact["sessions"].as_i64()), (Some(12), Some(12)));
+
+    for budget in [4096, 6144, 12288, 24576] {
+        let small = h.get(&format!("/issues/{issue}/bundle?max_bytes={budget}")).await;
+        let d = &small["data"];
+        let size = serde_json::to_vec(d).unwrap().len();
+        assert!(size <= budget, "{budget}: {size} bytes");
+        assert_eq!(small["truncated"], true, "{budget}");
+        assert!(warned(&small, "Bundle was trimmed to fit max_bytes"), "{budget}");
+        // What survives every cut: the totals, the flag verdict, the issue and the sample's identity.
+        assert_eq!((d["impact"]["occurrences"].as_i64(), d["impact"]["sessions"].as_i64()), (Some(12), Some(12)), "{budget}");
+        assert_eq!(d["impact"]["unattributed"], impact["unattributed"], "{budget}");
+        assert_eq!(d["flags"]["status"], "associated", "{budget}");
+        assert_eq!(d["issue"]["id"].as_str(), Some(issue.as_str()), "{budget}");
+        assert!(d["samples"][0]["event_id"].is_string(), "{budget}");
+        // Coverage counts what was sent, not what the trimmer started from.
+        let sent = |key: &str| d[key].as_array().map(|a| a.len() as u64);
+        assert_eq!(small["coverage"]["timeline_events_included"].as_u64(), sent("timeline_before_error"), "{budget}");
+        assert_eq!(small["coverage"]["samples_included"].as_u64(), sent("samples"), "{budget}");
+    }
+}
