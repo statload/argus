@@ -11,8 +11,13 @@ coding agents a small, bounded, source-citing **investigation bundle** over MCP.
 
 Own SDKs, own wire protocol, own backend. No vendor telemetry SDK, transport or build plugin.
 
-**What is verified and what is not: [`docs/STATUS.md`](docs/STATUS.md).** The server pipeline (P0-A + the server side of
-P1) passes end-to-end tests. The mobile native path is written but has **not** run on a device yet.
+**Supported versions and what is really verified: [`docs/VERIFICATION.md`](docs/VERIFICATION.md)** (one matrix, one
+feature table on five rungs: implemented → CI tests → real framework build → device → production; run records and
+measurements in [`docs/STATUS.md`](docs/STATUS.md)). In short: the server passes its end-to-end tests in CI; web and
+Node capture passed real Next.js 15.5 / tRPC 11 / BullMQ 6 / Chrome runs; mobile capture passed Expo 57 / React Native
+0.86 Release builds on the iOS 26.4 simulator, Android emulators and one physical Android phone — never on a physical
+iPhone. No production application sends to Argus yet. On npm: `@getargus/core` 0.4.0, the other five 0.3.0; `main` is
+0.5.0, unpublished.
 
 ## What Argus answers
 
@@ -401,6 +406,8 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test
 
 ## Documents
 
+* [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — supported versions, verification per feature, SNK integration state
+* [`docs/STATUS.md`](docs/STATUS.md) — run records and measurements (Turkish)
 * [`docs/rfc/architecture-rfc-v0.3.md`](docs/rfc/architecture-rfc-v0.3.md) — architecture RFC (Turkish)
 * [`docs/protocol/wire-v1.md`](docs/protocol/wire-v1.md), [`docs/protocol/artifacts-v1.md`](docs/protocol/artifacts-v1.md),
   [`docs/protocol/commits-v1.md`](docs/protocol/commits-v1.md), [`docs/protocol/handoff-v1.md`](docs/protocol/handoff-v1.md),
@@ -410,14 +417,17 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test
 
 ## Support statement (v1)
 
+Versions: the matrix in [`docs/VERIFICATION.md`](docs/VERIFICATION.md#version-support-matrix). What each platform
+captures:
+
 | Platform / failure | Scope | Stated limit |
 |---|---|---|
-| RN JavaScript / Hermes | Own TS collector | Supported RN/Hermes versions are those in the tested matrix (none device-tested yet) |
+| RN JavaScript / Hermes | Own TS collector | Expo SDK 57 / React Native 0.86 / bundled Hermes only (peer ranges of `@getargus/expo`); iOS on the simulator only, Android on emulators and one phone |
 | iOS native | KSCrash + exact dSYM | No complete stack guarantee for OS kills / OOM |
 | Android Java/Kotlin | Own UncaughtExceptionHandler + R8 retrace | Handler scope, startup and OOM limits apply |
 | Android C/C++ | **Only OS tombstones on Android 12+ (API 31+)**, processed on next launch when available | No NDK signal handler of our own; no "full native coverage" claim |
-| Android 11 (API 30) | Exit reason from ApplicationExitInfo | Not native stack coverage |
-| Browser / Next / Node | Own collectors | Edge runtime: no process/FS capture |
+| Android 11 (API 30) | Exit reason from ApplicationExitInfo | Not native stack coverage; API 30 itself never run |
+| Browser / Next / Node | Own collectors | Edge runtime: no process/FS capture; Edge, Pages Router, Safari and Firefox unit-tested only |
 
 ## License
 

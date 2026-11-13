@@ -1,0 +1,274 @@
+# Verification and support
+
+The one place that says which versions are supported and how far each feature has really been verified.
+`docs/STATUS.md` keeps the run records and measurements this page cites; `docs/scope/backlog.md` keeps the work
+order. Where they disagree with this page, this page was checked against code, CI and git history on 2026-11-13
+(see [Corrections](#corrections-2026-11-13)). `scripts/doc_facts_check.py` (CI) fails when the facts marked
+below drift from the code.
+
+## How to read it
+
+**Supported** means CI or a recorded real run exercised that exact version. **Expected, unverified** means it is
+inside a range the package declares (or nothing excludes it), but nothing here has ever run it. **Unsupported**
+means outside a declared range, or known not to work. Nothing else is implied: "supported" is not a promise for
+versions next to the ones listed.
+
+The five rungs of the feature table:
+
+| Rung | Means | Counts as evidence |
+|---|---|---|
+| 1. Implemented | code exists on `main` | a path |
+| 2. Automated tests | a test runs in CI on every push | a test file in a CI job (`ci.yml`) |
+| 3. Real framework build | a real build of the framework ran it: `next build` / `next start`, an Expo Release build with Hermes, real Chrome | a script + a recorded run |
+| 4. Device | ran on a simulator / emulator (**virtual**) or a **physical** device | a script + a recorded run, naming the device |
+| 5. Production | observed in real traffic of a production application | a record of that traffic |
+
+"Recorded run" means a run written down in `docs/STATUS.md`, an ADR or a commit message, with date and commit.
+The device and real-build scripts are run by hand on a macOS development machine; **none of them runs in CI**.
+No production application sends to Argus yet, so rung 5 is "no" everywhere (staging and development traffic is
+noted, and is not production).
+
+## Evidence keys
+
+| Key | What it is | Last recorded |
+|---|---|---|
+| CI-rust | `ci.yml` job `rust`: ubuntu-24.04 x86_64, `postgres:18` service, Rust 1.99.1; `cargo fmt`, `clippy -D warnings`, `cargo test --workspace --locked` (unit + every `crates/e2e/tests/*.rs` against real Postgres, HTTP server, worker) | run 43481303673 at `ec6f42c`, green: 494 passed, 5 ignored (the ignored ones are measurements and the real-provider test) |
+| CI-js | `ci.yml` job `js`: ubuntu-24.04, Node 24; `pnpm -r build`, `typecheck`, `test` (vitest; `node:test` for `@getargus/expo`) | same run: build-tools 86, dashboard 113, core 130, expo 7, browser 74, node 122 + 8 skipped (the real `pg` / `redis-server` driver tests need `PG_URL` / `redis-server`, which CI does not have), react-native 159 |
+| CI-core | `ci.yml` job `mobile-core`: macos-15; `scripts/mobile-core-build.sh` (XCFramework + 3 Android ABIs), link smoke, size budget, `native-core.js check` | same run, green |
+| CI-image | `image.yml`: Docker image on ubuntu-24.04 (amd64) and ubuntu-24.04-arm (arm64); smoke of the image and of the Compose profile (Postgres 18, migrate, server, worker, bootstrap) | run 43481303755 at `ec6f42c`, green |
+| P1 | `scripts/p1-real-e2e.sh` + `p1-real-e2e-check.py`: `examples/next-trpc` with real `next build` / `next start` (Next 15.5.29, webpack, App Router), tRPC 11.28.0, BullMQ 6.7.5, ioredis 5.11.1, `pg` 8.23.1, Postgres 18, `redis-server`, headless Chrome (macOS; version not recorded), Node 24 | STATUS "F11" (three runs) and "F7 / F10", 2026-11-13, `f94e27d` |
+| BUILD | `@getargus/build-tools` README "Verification": Next upload run for real with webpack, `--turbopack`, `output: 'standalone'` against a local server | before 2026-11-13; commit not recorded |
+| BIN | the real `argus` binary against its own Postgres with hand-built input (`argus send`), no SDK | STATUS "F2", "F8 / F9", 2026-11-13 |
+| IOS-SIM | `scripts/ios-build-example.sh` + `ios-crash-matrix.sh`: `examples/rn-expo`, Release, Hermes, Expo SDK 57 / RN 0.86.3, iOS 26.4 simulator (iPhone 17 Pro) | STATUS "F7 / F10": 7/7 at `bd77b6b` and `f94e27d`, 2026-11-13 |
+| AND-EMU | `scripts/android-build-example.sh` + `android-crash-matrix.sh`: Release + R8, Android 14 / API 34 emulator (arm64-v8a); also Android 10 / API 29 emulator | API 34: STATUS "F7 / F10", 7/7 at `f94e27d`; API 29: commit `b8cad8e`, 2026-11-12 |
+| AND-PHYS | `scripts/android-crash-matrix.sh` on a physical General Mobile G510, Android 12 / API 31 | commit `b8cad8e`, 2026-11-12; one device, one run, no log in the repo |
+| OTA | `scripts/ota-test.sh android\|ios` (real expo-updates, local update server); `scripts/eas-ota-test.sh` (real EAS Update) | STATUS RFC §23 "Aynı release, farklı OTA / rollback"; EAS on the Android emulator only |
+| ACK-DEV | `scripts/android-ack-loss-test.sh` (proxy drops the response after commit) | STATUS RFC §23 "ACK kaybı", Android emulator |
+| CORE-DEV | `scripts/mobile-core-device-check.sh ios\|android` (Rust core on) | backlog B2, ADR 0009: iOS 26.4 simulator, API 34 emulator |
+| REC-DEV | `scripts/mobile-recorder-crash.sh ios\|android` | STATUS "F7 / F10", 2026-11-13 |
+| METRO | `scripts/rn-metro-bundle-check.sh`: packed `@getargus/react-native` under real Metro (`expo export`), both platforms | STATUS "F7 / F10" (branch verification at `f94e27d`) |
+| STAGING | Argus staging: AWS t4g.small, Amazon Linux 2023 arm64, Compose profile (`deploy/aws/*`) | measurement 2026-11-12 (STATUS "Gerçek donanımda ölçüm"); runs `main` at `8f118c8` since 2026-11-13 (reported by the integration session) |
+| SNK | reported by the SNK integration session on 2026-11-13; **not verified from this repository** | see [SNK integration](#snk-integration) |
+
+## Packages: what is on npm and what is on `main`
+
+<!-- doc-facts:packages -->
+| Package | `main` | npm (`latest`, checked 2026-11-13 with `npm view`) |
+|---|---|---|
+| `@getargus/core` | 0.5.0 | 0.4.0 |
+| `@getargus/browser` | 0.5.0 | 0.3.0 |
+| `@getargus/node` | 0.5.0 | 0.3.0 |
+| `@getargus/react-native` | 0.5.0 | 0.3.0 |
+| `@getargus/expo` | 0.5.0 | 0.3.0 |
+| `@getargus/build-tools` | 0.5.0 | 0.3.0 |
+<!-- /doc-facts:packages -->
+
+* `0.5.0` on `main` is **unpublished** and **not frozen**: the version was set in `e77f28b` (2026-11-13 03:01) and
+  17 commits changed SDK sources after it without a version change (`git log e77f28b..HEAD -- packages/*/src`),
+  among them the opaque BullMQ `execution_id` (`c2b0de6`), request-id stamping of errors (`88dc292`) and the
+  dependency spans (`d895b95`). Whatever is published as 0.5.0 contains all of them.
+* Published `@getargus/react-native` 0.3.0 does not load its optional modules under Metro (native bridge, AppState,
+  SQLite queue); the fix is on `main`, guarded by METRO. Apps on 0.3.0 must pass those in by hand.
+* `.github/workflows/publish.yml` (tag `sdk-v*`, npm Trusted Publishing) has **never run**
+  (`gh run list --workflow publish.yml` is empty): 0.3.0 and 0.4.0 were published by hand.
+* `examples/rn-expo/package.json` still names `^0.1.0`; `scripts/ios-setup-example.sh` replaces those with tarballs
+  packed from the checkout, so device runs always use `main`.
+
+## Version support matrix
+
+<!-- doc-facts:pins -->
+| Fact the matrix rests on | Value | Source |
+|---|---|---|
+| Rust toolchain | 1.99.1 | `rust-toolchain.toml`, `ci.yml`, `publish.yml`, `deploy/Dockerfile` |
+| CI Node | 24 | `ci.yml` |
+| CI Postgres | 18 | `ci.yml` service, `deploy/compose.yaml` |
+| Node engines | >=18.17 | `@getargus/node`, `@getargus/build-tools` |
+| Next | 15.5.29 | `examples/next-trpc` |
+| tRPC | 11.28.0 | `examples/next-trpc`, SDK dev dependencies |
+| BullMQ | 6.7.5 | `examples/next-trpc` |
+| React Native | 0.86.3 | `examples/rn-expo` |
+| Expo peer range | >=57.0.0 <58.0.0 | `@getargus/expo` |
+| React Native peer range | >=0.86.0 <0.87.0 | `@getargus/expo` |
+<!-- /doc-facts:pins -->
+
+| Component | Version | Status | Evidence / limit |
+|---|---|---|---|
+| **Server** | | | |
+| PostgreSQL | 18 | Supported | CI-rust, CI-image, STAGING |
+| PostgreSQL | 17 and older | Expected, unverified | nothing declares or tests it |
+| Server OS / arch | Linux x86_64 (Debian bookworm image) | Supported | CI-image (amd64), CI-rust (ubuntu-24.04, from source) |
+| Server OS / arch | Linux arm64 (Debian bookworm image) | Supported | CI-image (arm64 Compose smoke), STAGING (Amazon Linux 2023 host) |
+| Server OS / arch | macOS arm64, from source | Development only | every recorded real run used `argus all` on macOS |
+| Server OS | Windows | Unsupported | never built |
+| Rust (to build the server) | 1.99.1 | Supported | pinned; CI-rust |
+| One-command installer `deploy/install.sh` | — | Unverified | never run on an empty machine (`p2.5-kurulum-kapasite-kapsam.md` A6; G4) |
+| **Node / web SDKs** | | | |
+| Node | 24 | Supported | CI-js; P1 (Node 24.22) |
+| Node | 18.17 – 22 | Expected, unverified | `engines` says `>=18.17`; never run (`publish.yml` would use 22, has never run) |
+| Next.js | 15.5.29, App Router, webpack, `next build` + `next start` | Supported | P1 (SSR, RSC, route handler, server action, React boundary; source lines resolved) |
+| Next.js | 15.5, Turbopack or `output: 'standalone'` | Partly verified | BUILD: upload and artifact set id in the bundle verified; capture and symbolication of a Turbopack frame never run |
+| Next.js | 15.4 | Expected, unverified | upload hook checked to exist in the package, not run (BUILD) |
+| Next.js | below 15.4 | Limited | no upload hook: warning, manual `argus-build upload next` (build-tools README) |
+| Next.js | 16 | Unverified | never run (BUILD) |
+| Next.js | Pages Router, Edge runtime, `next dev` | Unverified | unit tests only (CI-js); README: Edge has no process / FS capture |
+| React (browser SDK) | 19.3.1 | Supported | P1; CI-js (dev dependency `^19`) |
+| React (browser SDK) | 18 | Expected, unverified | peer range `>=18`; never run |
+| Browser | Chrome (headless, macOS) | Supported | P1; version not recorded |
+| Browser | Safari, Firefox, mobile browsers | Unverified | happy-dom unit tests only (CI-js); STATUS "P1" lists them as not covered |
+| tRPC | 11.28.0 | Supported | P1 (HTTP batch included); CI-js |
+| tRPC | other | Unverified | no peer range declared |
+| BullMQ | 6.7.5 | Supported | P1 (attempts, worker); SDK unit tests use structural fakes |
+| BullMQ | other | Unverified | no peer range declared |
+| `pg` | 8.23.1 | Supported | P1; real-driver SDK test runs locally only (skipped in CI-js) |
+| `ioredis` | 5.11.1 | Supported | P1; real-driver SDK test runs locally only (skipped in CI-js) |
+| `postgres` (porsager), `pg-native`, `pg-cursor`, Prisma / Drizzle themselves, Redis Cluster | — | Unsupported | not instrumented or never tried (ADR 0016; backlog F11) |
+| **Mobile SDKs** | | | |
+| Expo SDK | 57 | Supported | IOS-SIM, AND-EMU, AND-PHYS (example pins `~57.0.0`, installed without a lockfile: exact patch not recorded) |
+| Expo SDK | 56 or 58 | Unsupported | outside `@getargus/expo` peer range |
+| React Native | 0.86.3, New Architecture | Supported | IOS-SIM, AND-EMU, AND-PHYS |
+| React Native | other | Unsupported | outside `@getargus/expo` peer range (`@getargus/react-native` itself declares no React Native range) |
+| Hermes | as bundled with RN 0.86.3 | Supported | bytecode offset + composed map resolved to `App.tsx` lines (IOS-SIM, AND-EMU) |
+| JavaScriptCore | — | Unverified | never built |
+| Metro | as bundled with Expo SDK 57 | Supported | METRO (packed tarball, both platforms) |
+| EAS Update | — | Supported on Android | OTA (`eas-ota-test.sh`, Android emulator); iOS through EAS never run |
+| iOS | 26.4 simulator | Supported | IOS-SIM, OTA, CORE-DEV, REC-DEV |
+| iOS | physical iPhone, any version | Unverified | never run (no device; STATUS "P0-B") |
+| iOS | 16.4 – 26.3 | Expected, unverified | podspec minimum 16.4; never run |
+| Android | 14 / API 34 emulator | Supported | AND-EMU, OTA, ACK-DEV, CORE-DEV, REC-DEV |
+| Android | 12 / API 31, physical General Mobile G510 | Supported (one run) | AND-PHYS at `b8cad8e`: crash matrix 7/7; later SDK changes (recorder, flags, Rust core) not run on it |
+| Android | 10 / API 29 emulator | Supported | AND-EMU (`b8cad8e`); no tombstone and no OS exit reason on this version, by design |
+| Android | API 24 – 28, 30, 32, 33, 35+ | Expected, unverified | `minSdk` 24 (Expo SDK 57); never run. README's API 30 row (exit info only) is unverified |
+| Android | other vendors (Samsung, Xiaomi, Huawei …) | Unverified | SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified |
+| Expo Go / web target | — | Unverified | native module should report unavailable; device checklist item never run |
+
+Verified vs unverified in this matrix: 25 rows Supported (one of them "one run"), 1 "Development only", 1 "Partly
+verified", 1 "Limited", 16 Unverified or Expected-unverified, 4 Unsupported.
+
+## Feature status on five rungs
+
+"virtual" = simulator / emulator. Rung 2 names the test file; every one of them runs in CI-rust or CI-js unless
+the cell says otherwise.
+
+| Feature | 1. Implemented | 2. Automated tests (CI) | 3. Real framework build | 4. Device | 5. Production |
+|---|---|---|---|---|---|
+| Ingest, per-event ACK, dedup, quota answers | `crates/server` | `e2e p0a.rs`, `product.rs`, `quota.rs` | P1, IOS-SIM, AND-EMU | virtual + physical (AND-PHYS) | no — STAGING receives SNK dev workers (≈ 8 events / h, STATUS 2026-11-12) |
+| Artifact upload, exact-build match, reprocess when the artifact comes late | `crates/server`, `crates/worker` | `e2e p0a.rs` (`js_event_before_artifact_then_reprocess`) | P1, BUILD | virtual (IOS-SIM, AND-EMU) | no |
+| JS source maps (web, Node) | `crates/symbolication` | `crates/symbolication` tests + `fixtures/` | P1 (webpack); Turbopack frame never | n/a | no |
+| Hermes bytecode + composed map | same | no static fixture (ADR 0003) | IOS-SIM, AND-EMU | virtual + physical (AND-PHYS) | no |
+| iOS native crash (KSCrash + dSYM) | `packages/expo-observability/ios` | server side: `e2e p0a.rs` (`kscrash_report_resolves_with_exact_dsym_including_inlines`, `wrong_or_missing_dsym_never_yields_source_lines`); Swift tests ran once outside the repo, not in CI (expo README) | IOS-SIM | virtual only | no |
+| Android Java / Kotlin crash + R8 retrace | `packages/expo-observability/android` | server side: `e2e p0a.rs` (`android_r8_mapping_resolves_inline_frames`); Kotlin JUnit ran once outside the repo, not in CI | AND-EMU (equal to Google `retrace`) | virtual + physical (AND-PHYS) | no |
+| Android native crash (OS tombstone, API 31+) | same + `crates/symbolication` | `crates/symbolication` tests | AND-EMU | virtual (API 34) + physical (API 31) | no |
+| Exit info / OS kill / force-stop not counted as crash | same | `e2e p0a.rs` (`exit_info_…`) | AND-EMU | virtual + physical | no |
+| Fatal JS error counted once (native wrapper suppressed) | worker | `e2e p0a.rs` (`native_wrapper_of_a_fatal_js_error_…`) | IOS-SIM, AND-EMU | virtual | no |
+| Offline crash → relaunch × 2 → one occurrence | SDK + worker | client: `packages/sdk-react-native/test`; server dedup of resent ids: `e2e p0a.rs` | IOS-SIM (by hand, 2026-11-12) | virtual (iOS) | no |
+| ACK lost after commit → resend → `duplicate` | SDK + server | `e2e p0a.rs` (`ack_loss_retry_creates_one_occurrence`) | ACK-DEV | virtual (Android); iOS never | no |
+| OTA bundles and rollback resolve with their own map | build-tools + worker | nothing OTA-specific in CI | OTA (local server, both platforms; real EAS, Android) | virtual | no |
+| Pre-JS crash / logout keeps the crashed run's identity | expo module | `packages/sdk-react-native/test` (pure logic; torn write only there) | IOS-SIM | virtual (iOS) | no |
+| RN persistent queue: SQLite | `@getargus/react-native` | `packages/sdk-react-native/test` | IOS-SIM, AND-EMU, METRO | virtual | no — SNK runs with `persist: false` (SNK) |
+| RN persistent queue: MMKV | same | unit tests only | never | never (`examples/rn-expo` README) | no |
+| Rust mobile core (opt-in `rustCore: true`) | `crates/mobile-core` | `cargo test` + `fixtures/conformance` (both sides), CI-core build | IOS-SIM, AND-EMU with core on | virtual (CORE-DEV); physical never | no |
+| Mobile vitals (cold start, transition, JS stall) | `@getargus/react-native` | `packages/sdk-react-native/test`, `e2e product.rs` (`mobile_vitals_p75_per_platform_and_route_is_queryable_and_tenant_scoped`) | example Release builds (react-native README "Mobile vitals") | virtual | no |
+| Browser capture: uncaught, rejection, React boundary | `@getargus/browser` | `packages/sdk-browser/test` | P1 (real Chrome, deployed build's own map) | n/a | no |
+| Browser queue (IndexedDB), reload, storage denied, beacon | same | `packages/sdk-browser/test` (happy-dom, fake-indexeddb) | `pagehide` delivery in real Chrome (p2.5 C1); storage denied and beacon fallback never | n/a | no |
+| Runtime browser DSN (`ARGUS_BROWSER_DSN`) | `@getargus/node/next`, `@getargus/browser/next` | CI-js | P1 (build has no DSN, asserted) | n/a | no |
+| Next.js server capture (SSR, RSC, route, action) | `@getargus/node` | `packages/sdk-node/test` | P1 | n/a | no |
+| tRPC (HTTP batch, expected 4xx = warning) | `@getargus/node`, `@getargus/browser` | CI-js | P1 | n/a | no |
+| BullMQ attempts, opaque `execution_id` | `@getargus/node` | CI-js (structural fakes) | P1 | n/a | no — SNK workers use it from dev only (SNK) |
+| Node fatal: exit code kept, drained on next start | `@getargus/node` | CI-js | P1 (exit code 1 asserted) | n/a | no |
+| Web Vitals | `@getargus/browser` | CI-js, `e2e product.rs` (`web_vitals_p75_per_route_is_queryable_and_tenant_scoped`) | P1 (`p1-drive-vitals.mjs`, values equal Chrome's own entries) | n/a | no |
+| Grouping, issues, query API, sessions, traces | server, worker | `e2e product.rs` | P1 | virtual | no — STAGING holds 5 issues (SNK) |
+| Tenant isolation (API + row level security) | storage | `e2e product.rs` (`tenant_isolation_holds_at_api_and_database_level`) and one test per feature (README) | n/a | n/a | no |
+| PII scrubbing | `crates/domain`, SDK core | `domain::scrub` tests, `e2e product.rs`, `fixtures/conformance` | P1 (stored data dumped and searched for the literals, F11) | virtual (CORE-DEV: scrubbed in the queue) | no |
+| Subject deletion + late offline upload | storage | `e2e product.rs` (`subject_deletion_removes_data_and_blocks_late_uploads`) | n/a | n/a | no |
+| Release regressions, impact, fix verification | server, worker | `e2e insight.rs` | never | n/a | no |
+| Business flows and performance regressions | worker, storage | `e2e flows.rs`, `migrate.rs` | never | n/a | no — STAGING `/flows` returns 5 flows from SNK dev traffic (SNK) |
+| Causal graph | server, worker | `e2e causal.rs` | P1 (browser error → request → server → `proven`) | never on RN (XHR fake only) | no |
+| Suspect commits and code owners | build-tools, server | `e2e commits.rs`, `packages/build-tools/test/commits.test.ts` | two real `next build`s (STATUS "F2") | n/a | no |
+| Dependency context (pg, Redis, HTTP) | `@getargus/node/{pg,redis,http}`, server | `e2e dependencies.rs`; real-driver SDK tests local only | P1 (real `statement_timeout`, F11) | n/a | no |
+| Flight recorder | SDKs, server | `e2e recorder.rs`, SDK tests | P1 (Chrome, reload) | virtual (REC-DEV, native crash) | no |
+| Feature flag correlation | SDKs, server | `e2e flags.rs`, `packages/sdk-core/test/flags.test.ts` | P1 (one session: `insufficient_data` only) | virtual (REC-DEV) | no |
+| Coverage score | server | `e2e coverage.rs` | BIN only (synthetic session) | n/a | no |
+| Reproduction recipe | server, CLI | `e2e repro.rs` | BIN only; never followed by a person or an agent | n/a | no |
+| Handoff document | server | `e2e handoff.rs` | never | n/a | no |
+| Fix runner | `crates/fix-runner` | `crates/fix-runner/tests/runner.rs` (CI on Linux; whether the OS-sandbox test used `bwrap` or skipped itself is not visible in the CI log) | real Claude Code twice in a toy repository; `gh` and a real remote never (backlog B3) | n/a | no |
+| Triage agent | `crates/server/src/triage` | `e2e triage.rs` with a fake provider | never against the real provider (no key) | n/a | no |
+| MCP server (read-only) | `crates/mcp` | `crates/mcp` tests | real `argus mcp` over stdio (BIN) | n/a | no |
+| Alerts: webhook, Slack, e-mail | worker | `e2e alert_channels.rs`, `product.rs` (local fake Slack, local SMTP sink) | real Slack and real SMTP never (p2.5 C3) | n/a | no |
+| Scheduled-job monitors | worker, `@getargus/node` | `e2e monitors.rs` | real BullMQ repeatable job never | n/a | no |
+| Quotas and server-side sampling | server | `e2e quota.rs` | n/a | n/a | no — SNK quotas configured on STAGING (backlog A3) |
+| Dashboard | `apps/dashboard` | `apps/dashboard` tests (mock server), `e2e product.rs` (`dashboard_login_cookie_and_csrf`) | n/a | n/a | no — against a live server never recorded |
+| Docker image + Compose profile | `deploy/` | CI-image (amd64 + arm64) | n/a | n/a | STAGING runs it (not production traffic) |
+| Backup and restore drill | `deploy/backup.sh`, `deploy/restore-drill.sh`, `deploy/aws/backup.sh` | none | n/a | n/a | `deploy/aws/backup.sh` runs a drill at setup (`bb0c1b3`), but no drill result is recorded anywhere |
+| `argus-build init` | `packages/build-tools/src/init.ts` | CI-js | real `next build` of the generated files; first event to a real server never (p2.5 A4) | n/a | no |
+
+## SNK integration
+
+SNK (saatinekadar) is the first real user. Everything in this section except the repository references is
+**reported by the integration session (2026-11-13) and was not verified from this repository**.
+
+| Part | State | Delivery to Argus verified? |
+|---|---|---|
+| Workers (Node, BullMQ) | SNK #923 merged, running on SNK **dev** with `ARGUS_DSN` (backlog A4) | yes, from dev: STAGING measured 20 events in 2.5 h (STATUS 2026-11-12) |
+| Web (browser + Next server) | not connected; its PR (#924) waits for the 0.5.0 npm release | no |
+| Mobile | SNK #932 merged to SNK `main` (merge `3cc2205d`); server parts live in SNK production. The app has run only as local Debug builds: iOS Simulator (iPhone 17 Pro, iOS 26.4), Android emulator (API 34), one Samsung Galaxy S21 FE. No store or TestFlight build contains it | **iOS Simulator: yes** — a deliberate unhandled rejection became an issue (platform `ios`, release `com.saatinekadar.app@1.0.0+1`, environment `development`) within about 2 s. **Android: no** — no `android` platform issue has arrived |
+| Mobile SDK wiring | works around the published 0.3.0 Metro defect by passing the native module, AppState and platform directly, with `persist: false`: the persistent queue is **not** in use | — |
+| Admin, agency apps | not started (backlog A5) | no |
+| SNK production | no SNK production process has an Argus DSN (backlog A8) | no |
+| Argus staging | runs `main` at `8f118c8` (deployed 2026-11-13); `/flows` answers with 5 flows, 5 issues in total | — |
+
+## Facts the drift check enforces
+
+<!-- doc-facts:counts -->
+| Fact | Value | Source |
+|---|---|---|
+| MCP tools | 21 | `#[tool]` in `crates/mcp/src/lib.rs` |
+| Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
+| Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
+| Migrations embedded | 16 | `crates/storage-postgres/migrations` (there is no 0013) |
+| Highest migration | 17 | same; `argus doctor` and `/metrics` compare the applied version with it |
+<!-- /doc-facts:counts -->
+
+`scripts/doc_facts_check.py` (run by `ci.yml` job `js`) fails when:
+
+* a value in the three `doc-facts` tables above differs from the code (package versions on `main`, the pins of the
+  matrix, the counts);
+* the README's MCP tool count or tool list, its count of triage lookups, or its "`main` is x.y.z" differs from the
+  code;
+* the Rust toolchain differs between `rust-toolchain.toml`, `ci.yml`, `publish.yml` and `deploy/Dockerfile`;
+* `crates/storage-postgres/src/migrate.rs` does not embed exactly the files in `migrations/`;
+* an end-to-end test cited by name in the README (`<module>::<test>`) or in a row of this page (`e2e <file>.rs` with
+  the test names in the same row) does not exist.
+
+`--npm` additionally compares the npm column with `npm view` (network; not in CI). Not checked, by design: test
+counts (they change with every feature and are recorded per run, with the run id), dated run records in
+`docs/STATUS.md` and the backlog (history), and prose claims such as "verified on a device" (no mechanical source
+of truth: the run scripts are manual).
+
+## Corrections (2026-11-13)
+
+Statements found stale or contradictory while writing this page, and which side was true. Fixed in place unless
+noted.
+
+| Where | Stale statement | What is true (evidence) |
+|---|---|---|
+| README, top | "The mobile native path is written but has **not** run on a device yet" | iOS simulator, Android emulators and one physical Android phone ran the crash matrix (IOS-SIM, AND-EMU, AND-PHYS) |
+| README, support statement | RN/Hermes: "none device-tested yet" | as above; versions in the matrix here |
+| `packages/sdk-react-native/README.md` | "never run on a device, in Metro or on a real Hermes runtime" | Release builds on simulator / emulators / one phone, real Metro (METRO), real Hermes |
+| `packages/expo-observability/README.md` | "not yet verified on a device"; "Nothing here has run on an iOS or Android device, simulator or emulator" | same; the section is kept as the record of the pre-device checks, with a note |
+| `examples/rn-expo/README.md` | "Neither platform has run on a physical device yet" | Android ran on a General Mobile G510 in `b8cad8e`, the commit that added the OTA line to that README |
+| STATUS, stage P2 | workers integration "in a draft PR, Sentry by default" | #923 merged and running on SNK dev (backlog A4); mobile merged (#932, SNK) |
+| STATUS, stage P4 | "mobile Rust core, fix runner: out of scope (needs ADR)" | both implemented: ADR 0009 (opt-in), ADR 0010 |
+| STATUS, stage table | `p0a.rs` "8 tests", `product.rs` "11", `insight.rs` "8" | 9, 13 and 10 test functions (`#[tokio::test]` count); counts removed from the table, totals per CI run here |
+| STATUS, RFC §23 | "Android Java/Kotlin crash: on the emulator (API 34)"; "P0-B device crash … physical device and Android none"; "ACK loss not tried on a device" | Android: API 34 + API 29 emulators and a physical API 31 phone; ACK loss: Android emulator (ACK-DEV) |
+| STATUS, last section | "Docker image and Compose profile written but not built or run" | CI-image builds both architectures and starts the profile on every push; STAGING runs it |
+| STATUS "Backup restore: not run" vs `p2.5` B3 ✅ "drill restores on an empty machine" | **neither is proven**: `deploy/aws/backup.sh` (`bb0c1b3`) runs a drill at setup, so it was probably run on staging, but no result is recorded; G4 asks for it. Both now say so |
+| STATUS "Dal doğrulaması" | `cargo test --workspace` "424 passed, 3 ignored" | true at `f94e27d` (kept, it is a dated record); at `ec6f42c` CI-rust ran 494 passed, 5 ignored |
+| Backlog A1, F7, F11 ("0.5.0 is the release") vs wire-v1 §"Client requests", §"Job attempts", ADR 0011 addendum ("SDKs up to 0.5.0 sent …") | **the version 0.5.0 means two things**: the protocol texts call the code before `c2b0de6` / `88dc292` "0.5.0", but those changes landed after the bump and nothing was published as 0.5.0. The texts now say "published SDKs (0.3.0 / core 0.4.0) and `main` before the change" |
+| Backlog A2, A4 | SNK web "moves to 0.4.0", "#924 waits for A2 (0.4.0)" | A1 says 0.4.0 `react-native` must not be published and all six go out as 0.5.0; SNK web waits for 0.5.0 (SNK) |
+| Backlog A6, first line | "draft PR #927 … never tried on a device; iOS never built" | superseded by its own sub-item: #932 merged, iOS simulator and Android builds ran; delivery proven from iOS only (SNK) |
+| `p2.5` C2 / C3 limits | "Recovery … sends no recovered message"; "a rule cannot be edited" | `notify_recovery` and `PATCH …/alert-rules/{id}` exist (backlog A11, README "Alerts") |
+| `docs/STATUS.md` language | the owner's brief says STATUS is in English | it is in Turkish; kept Turkish. This page is English |
+
+Not established from the repository: the exact Chrome, Expo SDK patch, Xcode and Android Studio versions of the
+recorded runs; the Android version of the SNK test phone; whether the restore drill ever succeeded; whether the CI
+fix-runner sandbox test ran `bwrap`; anything about SNK beyond the commits and PR numbers above.

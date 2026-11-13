@@ -252,6 +252,11 @@ def check_readme(root, facts, errors):
         errors.append(f"{rel}: the triage sentence ('may call … read-only lookups') is gone")
     elif word_to_int(m.group(1)) != facts["triage_tools"]:
         errors.append(f"{rel}: says the triage agent may call {m.group(1)} lookups, tool_specs() has {facts['triage_tools']}")
+    # "`main` is 0.5.0": every package on main carries that version.
+    for v in re.findall(r"`main` is\s+(\d+\.\d+\.\d+)", text):
+        off = sorted(f"{n} {have}" for n, have in facts["packages"].items() if have != v)
+        if off:
+            errors.append(f"{rel}: says `main` is {v}, but {', '.join(off)}")
     check_test_refs_readme(root, text, errors)
 
 
