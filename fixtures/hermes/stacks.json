@@ -1,0 +1,185 @@
+{
+ "_about": "Real Hermes stacks from examples/rn-expo on an Android emulator (API 34), each thrown by an OTA update exported with `argus-build eas-update --no-publish` (2026-11-14). App.tsx got 3 (ota1) / 8 (ota2) leading comment lines, so the same JSON.parse statement sits on line 95 / 100: a frame resolved through the other update's map lands on another line. `frames` are the raw frames as stored (bytecode offset in `column`, the device's expo-updates cache path in `file`); the maps are the Hermes-composed maps of those exports, gzipped.",
+ "updates": {
+  "ota1": {
+   "map": "ota1.hbc.map.gz",
+   "type": "SyntaxError",
+   "message": "JSON Parse error: Unexpected character: o",
+   "frames": [
+    {
+     "file": "[native code]",
+     "function": "parse",
+     "in_app": false
+    },
+    {
+     "column": 1057515,
+     "file": "/data/user/0/dev.argus.example.rn/files/.expo-internal/bd742e3201f8325244a22f8e45a11d99",
+     "function": "?anon_0_runScenario",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "file": "[native code]",
+     "function": "next",
+     "in_app": false
+    },
+    {
+     "column": 6832,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 6731,
+     "file": "InternalBytecode.js",
+     "function": "step",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 3996,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1329,
+     "file": "InternalBytecode.js",
+     "function": "tryCallTwo",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1440,
+     "file": "InternalBytecode.js",
+     "function": "Promise",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 906,
+     "file": "InternalBytecode.js",
+     "function": "spawn",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 854430,
+     "file": "/data/user/0/dev.argus.example.rn/files/.expo-internal/bd742e3201f8325244a22f8e45a11d99",
+     "function": "runScenario",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1296,
+     "file": "InternalBytecode.js",
+     "function": "tryCallOne",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 4984,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    }
+   ],
+   "expected": {
+    "frame_index": 1,
+    "function": "runScenario",
+    "file": "/App.tsx",
+    "line": 95
+   }
+  },
+  "ota2": {
+   "map": "ota2.hbc.map.gz",
+   "type": "SyntaxError",
+   "message": "JSON Parse error: Unexpected character: o",
+   "frames": [
+    {
+     "file": "[native code]",
+     "function": "parse",
+     "in_app": false
+    },
+    {
+     "column": 1057515,
+     "file": "/data/user/0/dev.argus.example.rn/files/.expo-internal/b735d14a67c7f6fcc58da128bdc1fe18",
+     "function": "?anon_0_runScenario",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "file": "[native code]",
+     "function": "next",
+     "in_app": false
+    },
+    {
+     "column": 6832,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 6731,
+     "file": "InternalBytecode.js",
+     "function": "step",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 3996,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1329,
+     "file": "InternalBytecode.js",
+     "function": "tryCallTwo",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1440,
+     "file": "InternalBytecode.js",
+     "function": "Promise",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 906,
+     "file": "InternalBytecode.js",
+     "function": "spawn",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 854430,
+     "file": "/data/user/0/dev.argus.example.rn/files/.expo-internal/b735d14a67c7f6fcc58da128bdc1fe18",
+     "function": "runScenario",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 1296,
+     "file": "InternalBytecode.js",
+     "function": "tryCallOne",
+     "in_app": true,
+     "line": 1
+    },
+    {
+     "column": 4984,
+     "file": "InternalBytecode.js",
+     "in_app": true,
+     "line": 1
+    }
+   ],
+   "expected": {
+    "frame_index": 1,
+    "function": "runScenario",
+    "file": "/App.tsx",
+    "line": 100
+   }
+  }
+ }
+}

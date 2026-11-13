@@ -240,6 +240,15 @@ pub struct SuspectCommits {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct SymbolicationRef {
+    pub project: Option<String>,
+    /// Issue UUID or short numeric id: the report for its newest event. Give exactly one of `issue_id`, `event_id`.
+    pub issue_id: Option<String>,
+    /// Event UUID.
+    pub event_id: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct CoverageRef {
     pub project: Option<String>,
     /// Issue UUID or short numeric id: coverage of its investigation (the sample events a bundle shows).
@@ -458,6 +467,18 @@ impl ArgusMcp {
 
     #[tool(
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Why is (or is not) this event's stack symbolicated? Artifact diagnosis for one event, or an issue's newest event. `data.lookups`: every identity the resolver looks up — `js_map` (artifact_set_id + the file a frame names), `macho_uuid` / `debug_id` (a dSYM UUID or ELF build id of a crashed image), `r8_mapping` (the build's mapping) — with `at_processing` (what the worker found when it processed the event), `now` (what the artifact store holds now: `reason` resolved | not_uploaded | wrong_id | wrong_platform | not_ready | file_not_in_set | no_mapping | corrupt | too_large | timed_out | unsupported | blob_missing | no_artifact_set_id, the matching file in `found`, near misses in `candidates` such as the same binary uploaded for other builds) and `fix`. `data.reprocess` says what the event waits on and whether a re-resolution is queued; an artifact uploaded later re-resolves waiting events. Matching is exact: a candidate of another build is never used."
+    )]
+    async fn get_symbolication_report(&self, Parameters(p): Parameters<SymbolicationRef>) -> String {
+        match (&p.issue_id, &p.event_id) {
+            (Some(issue), None) => self.get(p.project.as_deref(), &format!("/issues/{}/symbolication", enc(issue)), vec![]).await,
+            (None, Some(event)) => self.get(p.project.as_deref(), &format!("/events/{}/symbolication", enc(event)), vec![]).await,
+            _ => json!({ "error": { "code": "invalid_input", "message": "pass exactly one of `issue_id` or `event_id`" } }).to_string(),
+        }
+    }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
         description = "Get a bounded investigation bundle for an issue: symbolicated sample stacks with source context, the user's timeline before the error, the backend trace, artifact readiness, the release bracket, impact (affected users, sessions, critical operations), release verdicts, fix verification, evidence refs and an explicit list of uncertainties. This is evidence, not a diagnosis."
     )]
     async fn get_investigation_bundle(&self, Parameters(p): Parameters<Bundle>) -> String {
@@ -585,7 +606,8 @@ const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application e
 stacks, user session timelines, distributed traces, release comparisons, what each release introduced / regressed / escalated, \
 who an issue affected, whether a fix held, stored triage hypotheses (get_issue_triage; model output, never an established \
 root cause), the causal graph of an issue or event (get_causal_graph: which failure caused which, with the proof and the \
-strength of every link; `correlation_only` is not a cause), build artifact status, the commits between two releases that \
+strength of every link; `correlation_only` is not a cause), build artifact status and why an event's stack is or is not \
+symbolicated (get_symbolication_report: identities looked up, artifacts found, why a candidate was rejected, the fix), the commits between two releases that \
 touched an issue's failing path with the owners of that code (get_suspect_commits: overlap evidence from commit data the \
 builds uploaded, never a diagnosis), the failed or slow dependency calls around an issue's errors (get_dependency_context: \
 PostgreSQL statements as literal-free shapes, Redis commands, outgoing HTTP requests, with how many occurrences share each \
@@ -684,6 +706,7 @@ mod tests {
                 "get_repro_recipe",
                 "get_session_timeline",
                 "get_suspect_commits",
+                "get_symbolication_report",
                 "get_trace",
                 "list_flows",
                 "search_issues"

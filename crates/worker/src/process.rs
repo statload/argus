@@ -70,7 +70,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             let event = Event::deserialize(&row.payload).context("stored payload no longer matches the wire schema")?;
             let normalized = argus_symbolication::normalize(&event);
             let requests = argus_symbolication::plan(&event, &normalized);
-            let resolved = resolve(worker, tenant_id, project_id, &requests).await?;
+            let resolved = resolve(worker, tenant_id, project_id, &requests, event.platform.as_deref()).await?;
             let derived = symbolicate_blocking(worker, event.clone(), normalized, resolved, row.derived_version + 1).await?;
             computed = Some((derived, event));
         }
@@ -483,13 +483,36 @@ async fn to_resolution(worker: &Worker, tenant_id: Uuid, project_id: Uuid, looku
     })
 }
 
-async fn resolve(worker: &Worker, tenant_id: Uuid, project_id: Uuid, requests: &[ArtifactRequest]) -> anyhow::Result<HashMap<ArtifactRequest, Resolution>> {
+/// `Some(reason)` when the set exists for another mobile platform than the event's: its map or
+/// mapping describes a different binary, so using it would print wrong source lines.
+pub(crate) fn platform_mismatch(event_platform: Option<&str>, set_platform: Option<&str>, set: &str) -> Option<String> {
+    let mobile = |p: &str| p == "ios" || p == "android";
+    match (event_platform, set_platform) {
+        (Some(e), Some(s)) if mobile(e) && mobile(s) && e != s => Some(format!("wrong_platform: artifact set {set} is for {s}, the event is from {e}")),
+        _ => None,
+    }
+}
+
+async fn resolve(
+    worker: &Worker,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    requests: &[ArtifactRequest],
+    event_platform: Option<&str>,
+) -> anyhow::Result<HashMap<ArtifactRequest, Resolution>> {
     let mut out = HashMap::with_capacity(requests.len());
     if requests.is_empty() {
         return Ok(out);
     }
     let mut tx = worker.db.tenant_tx(tenant_id).await?;
     for req in requests {
+        if let ArtifactRequest::JsMap { artifact_set_id, .. } | ArtifactRequest::Proguard { artifact_set_id } = req {
+            let set_platform = artifacts::set_platform(&mut tx, project_id, artifact_set_id).await?;
+            if let Some(reason) = platform_mismatch(event_platform, set_platform.as_deref(), artifact_set_id) {
+                out.insert(req.clone(), Resolution::Invalid(reason));
+                continue;
+            }
+        }
         let resolution = match req {
             ArtifactRequest::JsMap { artifact_set_id, file, debug_id } => {
                 let candidates = argus_symbolication::js_file_candidates(file);

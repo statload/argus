@@ -526,7 +526,7 @@ export async function easUpdate(options: EasUpdateOptions, io: HookIo): Promise<
     log(`[argus] published: ${options.platforms.map((p) => `${p} update ${updateIds[p] ?? '(id not in eas output)'}`).join(', ')}`);
   }
   if (missing) {
-    log(`[argus] warning: the update is published but its source maps were NOT uploaded: ${missing}. JS errors of this update will stay minified. ${CREDENTIALS_HELP}`);
+    log(`[argus] warning: the update is ${options.eas === 'none' ? 'exported' : 'published'} but its source maps were NOT uploaded: ${missing}. JS errors of this update will stay minified. ${CREDENTIALS_HELP}`);
     return 0;
   }
   let plans: UploadPlan[];

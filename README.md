@@ -158,9 +158,10 @@ Local (stdio):
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Twenty-one read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twenty-two read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
+`get_symbolication_report` (which build identities an event's frames were looked up by, what was found, why a candidate was rejected, what fixes it),
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
 `get_suspect_commits` (commits that touched the failing path, and owners; from what builds uploaded),
 `get_dependency_context` (failed / slow PostgreSQL, Redis and HTTP calls around an issue's errors; shapes, no values),

@@ -76,6 +76,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::flags::api::router())
         // business flows: health, stuck runs, before/after for an issue and a release
         .merge(crate::flows::api::router())
+        // artifact diagnosis: identities looked up, found, rejected and why, per event / issue
+        .merge(crate::symbolication_report::router())
 }
 
 #[derive(Default)]

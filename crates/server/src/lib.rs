@@ -20,6 +20,7 @@ pub mod quota;
 pub mod ratelimit;
 pub mod repro;
 pub mod session;
+pub mod symbolication_report;
 pub mod traffic;
 pub mod triage;
 

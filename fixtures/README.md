@@ -6,9 +6,11 @@ Golden inputs for the symbolication pipeline. Expectations come from an independ
 |---|---|---|
 | `js/` minified bundle + source map | `js/build.sh` (esbuild) | real stack printed by Node running the minified bundle (`dist/stack.json`) + the original source lines |
 | `native/` arm64 Mach-O DWARF (`fixture.dwarf`) | `native/build.sh` (clang, dsymutil) | Apple `atos -i` output recorded in `native/expected.json` (includes an inlined frame) |
+| `hermes/` two OTA updates of one native build: Hermes-composed maps (gzipped) + the real stacks the Android emulator reported | `argus-build eas-update --no-publish` on `examples/rn-expo` (2026-11-14), 3 / 8 lines prepended to `App.tsx` | the line the `JSON.parse` statement has in each export (95 / 100), checked against the real run (`docs/evidence/g7-mobile-symbols-2026-11-14/android-ota-own-map.txt`); both stacks carry the SAME bytecode offset, so only the map of the right update gives the right line |
 | `android/mapping.txt` R8 mapping with an inlined method | hand-written in R8 mapping format | **not** verified against Google's `retrace` (no JDK/Android toolchain on the authoring machine) — see docs/adr/0003 |
 
-Not covered yet: a Hermes bytecode bundle + composed map (needs `hermesc` and a Hermes VM to produce a real stack).
+Used by `crates/e2e/tests/symbolication.rs` (Hermes, wrong / corrupt / missing artifacts, late dSYM) and `p0a.rs`.
+Not covered yet: an ELF `.so` fixture (the ELF path is proven on the emulator only, AND-EMU and G7-SYMBOLS).
 
 `conformance/` is a different kind of fixture: the contract between the TypeScript SDK and the Rust mobile core,
 generated from the SDK and replayed by both. See `conformance/README.md`.

@@ -262,7 +262,7 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 <!-- doc-facts:counts -->
 | Fact | Value | Source |
 |---|---|---|
-| MCP tools | 21 | `#[tool]` in `crates/mcp/src/lib.rs` |
+| MCP tools | 22 | `#[tool]` in `crates/mcp/src/lib.rs` |
 | Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
 | Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
 | Migrations embedded | 18 | `crates/storage-postgres/migrations` (there is no 0013) |

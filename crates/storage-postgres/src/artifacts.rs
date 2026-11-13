@@ -181,8 +181,44 @@ pub async fn create_set(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, m: &Mani
         .execute(&mut **tx)
         .await?;
     }
+    reuse_verified_native(tx, tenant_id, project_id, set_id).await?;
     let view = get_set(tx, project_id, &m.artifact_set_id).await?.ok_or("artifact set vanished")?;
     Ok(CreateOutcome::Created(view))
+}
+
+/// Native files (dSYM, ELF, R8 mapping) whose exact bytes this project already stored and verified
+/// as the same kind are `uploaded` at once, with the debug ids found in them then, so a build does
+/// not send e.g. an unchanged 140 MB libreactnative.so again. Content-addressed: same sha256, same
+/// kind, same parser verdict. A file declaring a debug id the earlier verification did not find
+/// is not reused (it is verified on its own upload).
+async fn reuse_verified_native(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, set_id: Uuid) -> Result<()> {
+    sqlx::query(
+        "WITH prev AS (
+           SELECT DISTINCT ON (a.sha256, a.kind) a.id, a.sha256, a.kind, a.meta
+           FROM artifacts a JOIN blobs b ON b.project_id = a.project_id AND b.sha256 = a.sha256
+           WHERE a.project_id = $1 AND a.state = 'uploaded' AND a.kind IN ('dsym', 'elf', 'proguard') AND a.set_id <> $2
+           ORDER BY a.sha256, a.kind, a.uploaded_at DESC NULLS LAST
+         ), upd AS (
+           UPDATE artifacts n
+              SET state = 'uploaded', detail = NULL, uploaded_at = now(),
+                  meta = n.meta || (prev.meta - 'declared_debug_ids') || jsonb_build_object('reused_from', prev.id)
+             FROM prev
+            WHERE n.set_id = $2 AND n.state = 'missing' AND n.sha256 = prev.sha256 AND n.kind = prev.kind
+              AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(COALESCE(n.meta -> 'declared_debug_ids', '[]'::jsonb)) x
+                 WHERE NOT EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = prev.id AND d.debug_id = x ->> 'debug_id'))
+           RETURNING n.id, prev.id AS prev_id
+         )
+         INSERT INTO artifact_debug_ids (tenant_id, project_id, artifact_id, debug_id, arch)
+         SELECT $3, $1, upd.id, d.debug_id, d.arch FROM upd JOIN artifact_debug_ids d ON d.artifact_id = upd.prev_id
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(project_id)
+    .bind(set_id)
+    .bind(tenant_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub struct VerifiedDebugId {
@@ -384,6 +420,98 @@ pub async fn lookup_kind_in_set(tx: &mut Tx, project_id: Uuid, artifact_set_id: 
         }
     }
     Ok(first.unwrap_or(Lookup::Missing))
+}
+
+/// Platform of an artifact set, when it exists. The resolver refuses a set of another platform:
+/// an iOS event resolved through an Android build's map would get wrong source lines.
+pub async fn set_platform(tx: &mut Tx, project_id: Uuid, artifact_set_id: &str) -> Result<Option<String>> {
+    Ok(sqlx::query("SELECT platform FROM artifact_sets WHERE project_id = $1 AND artifact_set_id = $2")
+        .bind(project_id)
+        .bind(artifact_set_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|r| r.get("platform")))
+}
+
+/// A native file as the diagnosis report shows it.
+#[derive(Debug, Clone, Serialize)]
+pub struct NativeFileView {
+    pub artifact_set_id: String,
+    pub set_status: String,
+    pub name: String,
+    pub kind: String,
+    pub state: String,
+    pub detail: Option<String>,
+    pub debug_ids: Vec<String>,
+    pub declared_debug_ids: Vec<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+fn native_view(r: &sqlx::postgres::PgRow) -> NativeFileView {
+    let ids: Value = r.get("debug_ids");
+    let declared: Value = r.get("declared");
+    let strings = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    NativeFileView {
+        artifact_set_id: r.get("artifact_set_id"),
+        set_status: r.get("status"),
+        name: r.get("name"),
+        kind: r.get("kind"),
+        state: r.get("state"),
+        detail: r.get("detail"),
+        debug_ids: strings(&ids),
+        declared_debug_ids: strings(&declared),
+        created_at: r.get("created_at"),
+    }
+}
+
+const NATIVE_VIEW: &str = "SELECT s.artifact_set_id, s.status, a.name, a.kind, a.state, a.detail, s.created_at,
+            COALESCE((SELECT jsonb_agg(d.debug_id ORDER BY d.debug_id) FROM artifact_debug_ids d WHERE d.artifact_id = a.id), '[]'::jsonb) AS debug_ids,
+            COALESCE((SELECT jsonb_agg(x ->> 'debug_id') FROM jsonb_array_elements(a.meta -> 'declared_debug_ids') x), '[]'::jsonb) AS declared
+     FROM artifacts a JOIN artifact_sets s ON s.id = a.set_id";
+
+/// Native files that carry or declare exactly this debug id (verified or still being uploaded).
+pub async fn native_files_with_id(tx: &mut Tx, project_id: Uuid, debug_id: &str) -> Result<Vec<NativeFileView>> {
+    let sql = format!(
+        "{NATIVE_VIEW} WHERE a.project_id = $1 AND a.kind IN ('dsym', 'elf')
+           AND (EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = a.id AND d.debug_id = $2)
+                OR a.meta -> 'declared_debug_ids' @> jsonb_build_array(jsonb_build_object('debug_id', $2::text)))
+         ORDER BY s.created_at DESC LIMIT 5"
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(debug_id).fetch_all(&mut **tx).await?;
+    Ok(rows.iter().map(native_view).collect())
+}
+
+/// Native files for the same binary name (`…/App` of a dSYM, `<abi>/libfoo.so`): candidates that
+/// were uploaded, but for another build. Newest first.
+pub async fn native_files_named(tx: &mut Tx, project_id: Uuid, binary: &str) -> Result<Vec<NativeFileView>> {
+    let sql = format!(
+        "{NATIVE_VIEW} WHERE a.project_id = $1 AND a.kind IN ('dsym', 'elf') AND (a.name = $2 OR right(a.name, length($2) + 1) = '/' || $2)
+         ORDER BY s.created_at DESC LIMIT 5"
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(binary).fetch_all(&mut **tx).await?;
+    Ok(rows.iter().map(native_view).collect())
+}
+
+/// The keys an unresolved event waits on (`set:<id>`, `debug:<id>`) and whether a (re)processing
+/// job for it is queued or running.
+pub async fn event_waits(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<(Vec<String>, bool)> {
+    let keys = sqlx::query("SELECT wait_key FROM error_event_waits WHERE project_id = $1 AND event_id = $2 ORDER BY wait_key")
+        .bind(project_id)
+        .bind(event_id)
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(|r| r.get("wait_key"))
+        .collect();
+    let queued: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE project_id = $1 AND kind = 'process_event' AND state IN ('queued', 'running')
+                         AND payload ->> 'event_id' = $2::text)",
+    )
+    .bind(project_id)
+    .bind(event_id.to_string())
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((keys, queued))
 }
 
 /// All artifacts of a project that reference a blob (used for upload dedup + validation reuse).
