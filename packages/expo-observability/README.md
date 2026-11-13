@@ -15,9 +15,11 @@ No Sentry or other vendor telemetry SDK is used, wrapped or chained to. The modu
 
 It is consumed by `@getargus/react-native`; applications normally do not call it directly.
 
-> **Status: written against real upstream sources, not yet verified on a device.** See
-> [Verification status](#verification-status) for exactly what has and has not been executed, and the
-> [device checklist](#device-verification-still-required) that gates P0-B.
+> **Status:** run in `examples/rn-expo` Release builds on the iOS 26.4 simulator, Android API 34 / API 29 emulators
+> and one physical Android phone (General Mobile G510, API 31): the crash matrices, OTA and the Rust-core device check
+> pass (`scripts/ios-crash-matrix.sh`, `android-crash-matrix.sh`, `ota-test.sh`, `mobile-core-device-check.sh`).
+> Never on a physical iPhone. Versions and evidence: [`docs/VERIFICATION.md`](../../docs/VERIFICATION.md). The
+> [Verification status](#verification-status) section below is the record of the checks made before any device run.
 
 ## Requirements
 
@@ -550,7 +552,11 @@ changed between 2.x minors.
 
 ## Verification status
 
-Nothing here has run on an iOS or Android device, simulator or emulator. No `pod install`, Xcode app build or
+> Superseded for device runs (2026-11-13): this section records the checks made **before** the first simulator /
+> emulator / phone runs. Which checklist items have since run, and where: [`docs/VERIFICATION.md`](../../docs/VERIFICATION.md)
+> and `docs/STATUS.md`. The items still open there are open.
+
+At the time of writing, nothing here had run on an iOS or Android device, simulator or emulator. No `pod install`, Xcode app build or
 Gradle build was performed (no Java/Gradle toolchain on the authoring machine).
 
 What **was** executed, all outside the repo with throw-away harnesses:

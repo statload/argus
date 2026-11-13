@@ -5,8 +5,11 @@ JS error and promise-rejection capture with single ownership, an XHR-based netwo
 navigation and AppState lifecycle, and the bridge to native crash capture (`@getargus/expo`).
 No vendor telemetry SDK is used, wrapped or chained to.
 
-> **Status: unit-tested with fakes, never run on a device, in Metro or on a real Hermes
-> runtime.** See [Verification status](#verification-status).
+> **Status:** run in `examples/rn-expo` Release builds (Expo SDK 57, React Native 0.86.3, Hermes) on the iOS 26.4
+> simulator, Android API 34 / API 29 emulators and one physical Android phone (API 31); bundled by real Metro from the
+> packed tarball (`scripts/rn-metro-bundle-check.sh`). Never on a physical iPhone. Published 0.3.0 does not load its
+> optional modules under Metro; the fix is in the next release. Versions and evidence:
+> [`docs/VERIFICATION.md`](../../docs/VERIFICATION.md); details below in [Verification status](#verification-status).
 
 ```ts
 // index.ts — before anything else of the app is imported

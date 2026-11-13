@@ -8,7 +8,8 @@ device.
 > **Status.** iOS: built in Release (Hermes bytecode) and run on the **iOS 26.4 simulator**; the scripted
 > crash matrix passes (`scripts/ios-crash-matrix.sh`, see "Automated run"). Android: built in Release with R8
 > and run on an **API 34 emulator**; `scripts/android-crash-matrix.sh` passes, including a line-for-line
-> comparison with Google's `retrace`. Neither platform has run on a physical device yet.
+> comparison with Google's `retrace`; it also passed on an Android 10 / API 29 emulator and on a physical
+> General Mobile G510 (Android 12 / API 31, commit `b8cad8e`). iOS has not run on a physical device.
 > The app is excluded from the pnpm workspace; `scripts/ios-setup-example.sh` installs it against the
 > SDK packages of this checkout.
 
