@@ -15,9 +15,9 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::model::{self, Call};
+use crate::TIMELINE_RETENTION_DAYS;
 use crate::causal::graph::Graph;
 use crate::causal::rules::Strength;
-use crate::query::TIMELINE_RETENTION_DAYS;
 
 /// Dependency calls stored per occurrence: the causal path first, then failures, then the slowest.
 pub const MAX_CALLS_PER_OCCURRENCE: usize = 20;

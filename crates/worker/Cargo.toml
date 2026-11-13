@@ -11,6 +11,8 @@ argus-domain.workspace = true
 argus-storage-postgres.workspace = true
 argus-symbolication.workspace = true
 argus-blobstore.workspace = true
+argus-analysis.workspace = true
+# Only for triage (TriageRuntime, run_job, request_automatic): docs/adr/0019 §9.
 argus-server.workspace = true
 anyhow.workspace = true
 tokio.workspace = true

@@ -15,5 +15,5 @@
 //!   the summary in the bundle and the handoff. MCP and the triage agent read the same.
 
 pub mod api;
-pub mod examine;
-pub mod model;
+// Moved to `argus-analysis` (the worker runs them too); re-exported under their old paths.
+pub use argus_analysis::dependencies::{examine, model};

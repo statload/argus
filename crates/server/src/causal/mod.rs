@@ -12,7 +12,5 @@
 //!   usually a consequence of issue B" is a lookup, not a scan.
 
 pub mod api;
-pub mod graph;
-pub mod link;
-pub mod load;
-pub mod rules;
+// Moved to `argus-analysis` (the worker runs them too); re-exported under their old paths.
+pub use argus_analysis::causal::{graph, link, load, rules};

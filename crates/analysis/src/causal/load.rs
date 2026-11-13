@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::graph::Partial;
 use super::rules::{self, Ev, SpanRole};
-use crate::query::TIMELINE_RETENTION_DAYS;
+use crate::TIMELINE_RETENTION_DAYS;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Budget {

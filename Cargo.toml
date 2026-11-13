@@ -6,6 +6,7 @@ members = [
   "crates/storage-postgres",
   "crates/blobstore",
   "crates/symbolication",
+  "crates/analysis",
   "crates/server",
   "crates/worker",
   "crates/mcp",
@@ -26,6 +27,7 @@ argus-domain = { path = "crates/domain" }
 argus-storage-postgres = { path = "crates/storage-postgres" }
 argus-symbolication = { path = "crates/symbolication" }
 argus-blobstore = { path = "crates/blobstore" }
+argus-analysis = { path = "crates/analysis" }
 argus-server = { path = "crates/server" }
 argus-worker = { path = "crates/worker" }
 argus-mcp = { path = "crates/mcp" }

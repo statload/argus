@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 argus-domain.workspace = true
 argus-storage-postgres.workspace = true
+argus-analysis.workspace = true
 argus-symbolication.workspace = true
 argus-blobstore.workspace = true
 anyhow.workspace = true

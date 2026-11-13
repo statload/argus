@@ -101,6 +101,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "argus-analysis"
+version = "0.1.0"
+dependencies = [
+ "argus-storage-postgres",
+ "chrono",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "argus-blobstore"
 version = "0.1.0"
 dependencies = [
@@ -222,6 +236,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "argon2",
+ "argus-analysis",
  "argus-blobstore",
  "argus-domain",
  "argus-mcp",
@@ -282,6 +297,7 @@ name = "argus-worker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "argus-analysis",
  "argus-blobstore",
  "argus-domain",
  "argus-server",

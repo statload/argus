@@ -137,7 +137,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     if p.kind == "health" {
         check_in(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
         // The SDKs' per-minute call statistics: the baseline of the dependency context (docs/adr/0016).
-        argus_server::dependencies::examine::fold_stats(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
+        argus_analysis::dependencies::examine::fold_stats(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
     // Flag evaluations travel on errors (the set in effect) and session events (exposure). After
     // grouping and the session rollup: both rows this attaches to exist by now.
@@ -260,7 +260,7 @@ async fn link_causal(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let p: LinkCausal = serde_json::from_value(job.payload.clone()).context("link_causal payload")?;
     let project_id = job.project_id.ok_or_else(|| anyhow!("link_causal job without project"))?;
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
-    let outcome = argus_server::causal::link::examine(&mut tx, job.tenant_id, project_id, p.event_id).await?;
+    let outcome = argus_analysis::causal::link::examine(&mut tx, job.tenant_id, project_id, p.event_id).await?;
     if outcome.causes + outcome.effects > 0 {
         tracing::debug!(event = %p.event_id, causes = outcome.causes, effects = outcome.effects, lookups = outcome.lookups, "causal links stored");
     }
