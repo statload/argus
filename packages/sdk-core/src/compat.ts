@@ -53,7 +53,6 @@ export type CompatInitOptions<O extends ArgusOptions> = O & {
   /** Accepted and ignored: Argus has no transaction sampling. */
   tracesSampleRate?: number;
   integrations?: unknown;
-  debug?: boolean;
 };
 
 export interface CompatApi<O extends ArgusOptions> {
@@ -172,8 +171,9 @@ export function createCompat<O extends ArgusOptions>(deps: { init: (options: O) 
 
   return {
     init(options) {
-      const { sendDefaultPii: _pii, tracesSampleRate: _rate, integrations: _integrations, debug: _debug, ...rest } = options;
-      void _pii, void _rate, void _integrations, void _debug;
+      // `debug` is Argus's own option too (delivery failures as one log line each): passed on.
+      const { sendDefaultPii: _pii, tracesSampleRate: _rate, integrations: _integrations, ...rest } = options;
+      void _pii, void _rate, void _integrations;
       return deps.init(rest as unknown as O);
     },
     captureException: (error, context) => deps.getClient()?.captureException(error, captureOptions(resolve(context))) ?? '',

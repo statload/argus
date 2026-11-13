@@ -406,7 +406,7 @@ export class DeliveryEngine {
 
     if (outcome.type === 'unconfirmed') return false; // beacon: not an ACK, keep everything
     if (outcome.type === 'network_error') {
-      this.backoff(outcome.timeout ? 'timeout' : 'network');
+      this.backoff(outcome.timeout ? 'timeout' : 'network', undefined, outcome.timeout ? 'timeout' : outcome.message);
       return false;
     }
 
@@ -481,7 +481,7 @@ export class DeliveryEngine {
       const open = Math.min(this.d.config.circuitCapMs, this.d.config.circuitBaseMs * 2 ** (this.authFailures - 1));
       this.circuitUntil = clock.monotonic() + open;
       health.circuitOpen = true;
-      health.failure('auth');
+      health.failure('auth', `http_${status}`);
       return false;
     }
     // 429 / 503 and any other unexpected status: retry later with the same event ids.
@@ -498,7 +498,7 @@ export class DeliveryEngine {
     }
   }
 
-  private backoff(code: string, retryAfterMs?: number): void {
+  private backoff(code: string, retryAfterMs?: number, detail?: string): void {
     this.failures++;
     const cfg = this.d.config;
     const ceiling = Math.min(cfg.retryCapMs, cfg.retryBaseMs * 2 ** Math.min(this.failures - 1, 30));
@@ -508,6 +508,6 @@ export class DeliveryEngine {
       retryAfterMs !== undefined ? Math.min(retryAfterMs, cfg.circuitCapMs) : Math.max(MIN_RETRY_MS, this.d.random() * ceiling);
     this.backoffUntil = this.d.clock.monotonic() + delay;
     this.failedThisCycle = true;
-    this.d.health.failure(code);
+    this.d.health.failure(code, detail ?? code);
   }
 }

@@ -13,6 +13,13 @@ export interface HealthSnapshot {
   last_success_at?: string;
   /** Short machine code of the last delivery failure, e.g. `network`, `http_503`, `auth`. */
   last_failure?: string;
+  /**
+   * What exactly failed last, still a code (never a URL or a message): `http_401`, `http_403`,
+   * `http_429`, `http_503`, `dns:ENOTFOUND`, `tls:CERT_HAS_EXPIRED`, `refused:ECONNREFUSED`,
+   * `fetch_failed` (a browser hides the reason: CORS, an ad blocker, offline, DNS or TLS), `csp`.
+   */
+  last_failure_detail?: string;
+  last_failure_at?: string;
   consecutive_failures: number;
   circuit: 'closed' | 'open';
   /** Spool implementation in use: `memory`, `indexeddb`, `file`, `memory_fallback`, … */
@@ -31,12 +38,18 @@ export class HealthState {
   delivered = 0;
   lastSuccessAt: number | undefined;
   lastFailure: string | undefined;
+  lastFailureDetail: string | undefined;
+  lastFailureAt: number | undefined;
   consecutiveFailures = 0;
   circuitOpen = false;
   sdkErrors = 0;
   /** Bumped on every counter change so periodic health emission can skip unchanged snapshots. */
   revision = 0;
   readonly capabilities: Record<string, CapabilityValue> = {};
+  /** Wall clock for `lastFailureAt`; the client sets its own. */
+  now: () => number = () => Date.now();
+  /** Debug mode: told about every failure whose detail differs from the previous one. */
+  onFailure: ((code: string, detail: string) => void) | undefined;
 
   drop(reason: string, n = 1): void {
     if (n <= 0) return;
@@ -49,10 +62,14 @@ export class HealthState {
     this.revision++;
   }
 
-  failure(code: string): void {
+  failure(code: string, detail: string = code): void {
+    const changed = detail !== this.lastFailureDetail;
     this.lastFailure = code;
+    this.lastFailureDetail = detail;
+    this.lastFailureAt = this.now();
     this.consecutiveFailures++;
     this.revision++;
+    if (changed) this.onFailure?.(code, detail);
   }
 
   success(nowMs: number, delivered: number): void {
@@ -87,5 +104,7 @@ export function healthAttributes(h: HealthSnapshot): { [key: string]: JsonValue 
     capabilities: { ...h.capabilities },
   };
   if (h.last_failure) attrs.last_failure = h.last_failure;
+  if (h.last_failure_detail) attrs.last_failure_detail = h.last_failure_detail;
+  if (h.last_failure_at) attrs.last_failure_at = h.last_failure_at;
   return attrs;
 }

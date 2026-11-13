@@ -26,6 +26,25 @@ export function parseRetryAfter(value: string | null | undefined, nowMs: number)
   return Number.isNaN(t) ? undefined : Math.max(0, t - nowMs);
 }
 
+/**
+ * A failed `fetch` as a short code: Node's fetch (undici) names the reason in `cause.code`
+ * (`dns:ENOTFOUND`, `tls:CERT_HAS_EXPIRED`, `refused:ECONNREFUSED` …); a browser hides it
+ * (`fetch_failed`: CORS, an ad blocker, offline, DNS or TLS look the same to the page).
+ */
+export function networkErrorCode(e: unknown): string {
+  const err = e as { name?: unknown; code?: unknown; cause?: { code?: unknown } } | undefined;
+  const raw = err?.cause?.code ?? err?.code;
+  const code = typeof raw === 'string' ? raw.replace(/[^A-Za-z0-9_]/g, '').slice(0, 40) : '';
+  if (code) {
+    if (/^(ENOTFOUND|EAI_AGAIN|EAI_NONAME|EAI_FAIL)$/.test(code)) return `dns:${code}`;
+    if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code)) return `tls:${code}`;
+    if (code === 'ECONNREFUSED') return `refused:${code}`;
+    if (/TIMEOUT|ETIMEDOUT/.test(code)) return `timeout:${code}`;
+    return `network:${code}`;
+  }
+  return err?.name === 'AbortError' ? 'aborted' : 'fetch_failed';
+}
+
 /** Validates the shape of a 200 body; anything else is treated as an unknown delivery state. */
 export function parseBatchResponse(json: unknown): BatchResponse | undefined {
   if (!json || typeof json !== 'object') return undefined;
@@ -140,7 +159,7 @@ export function createFetchTransport(opts: FetchTransportOptions): Transport {
         }
         return parsed ? { type: 'response', status: 200, response: parsed } : { type: 'response', status: 200 };
       } catch (e) {
-        return { type: 'network_error', timeout: timedOut, message: e instanceof Error ? e.name : 'error' };
+        return { type: 'network_error', timeout: timedOut, message: networkErrorCode(e) };
       } finally {
         g.clearTimeout(timer);
       }

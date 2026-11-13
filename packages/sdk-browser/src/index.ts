@@ -196,6 +196,7 @@ export function init(options: BrowserOptions): ArgusClient {
   const coreClient = (): ArgusClient | undefined => client;
   if (!client.enabled) return client;
 
+  const doc = document;
   const collect = options.collect ?? {};
   const cap = (name: string, value: boolean | string): void => client.setCapability(name, value);
   cap('durable_spool', options.persist !== false && !options.spool ? !storageError : options.spool !== undefined);
@@ -249,6 +250,18 @@ export function init(options: BrowserOptions): ArgusClient {
     client.captureConsole(win.console as unknown as { error?: (...a: unknown[]) => void; warn?: (...a: unknown[]) => void }, consoleLevels === true || !consoleLevels ? ['error', 'warn'] : consoleLevels),
   );
   safely('recorder_tail', options.recorderTail !== false, () => installRecorderTail(client, win));
+  // A Content-Security-Policy without the Argus origin in connect-src fails every send with an
+  // error the page cannot tell from CORS or offline; the violation event names it (G5).
+  const ingest = /^\w+:\/\/[^/]+/.exec(client.ingestUrl ?? '')?.[0];
+  if (ingest) {
+    const onViolation = (e: SecurityPolicyViolationEvent): void => {
+      if (typeof e.blockedURI !== 'string' || !e.blockedURI.startsWith(ingest)) return;
+      client.setCapability('csp_blocked', String(e.effectiveDirective || e.violatedDirective || 'connect-src').slice(0, 40));
+      client.health.failure('network', 'csp');
+    };
+    doc.addEventListener('securitypolicyviolation', onViolation);
+    teardown.push(() => doc.removeEventListener('securitypolicyviolation', onViolation));
+  }
   // After navigation/lifecycle: their first events have created the session the sampling hashes.
   const vitals = options.webVitals ?? true;
   safely('web_vitals', vitals !== false && webVitalsSupported(win), () => installWebVitalsCollector(client, vitals === true ? {} : (vitals as WebVitalsOptions), win));
@@ -297,6 +310,7 @@ export {
   startOperation,
   flush,
   getHealth,
+  getDiagnostics,
   getClient,
   emit,
   linkErrorToResponse,
@@ -309,6 +323,8 @@ export type {
   TrackOptions,
   OperationHandle,
   HealthSnapshot,
+  SdkDiagnostics,
+  DiagnosticProblem,
   RecorderOptions,
   RecorderSnapshot,
   RecorderSummary,

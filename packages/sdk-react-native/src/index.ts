@@ -7,8 +7,11 @@ import {
   FallbackSpool,
   LIMITS,
   MemorySpool,
+  diagnose,
+  diagnosticInput,
   getClient,
   init as coreInit,
+  type SdkDiagnostics,
   type ArgusClient,
   type ArgusEvent,
   type ArgusOptions,
@@ -536,6 +539,25 @@ export async function getHealth(): Promise<HealthSnapshot | undefined> {
   return client.getHealth();
 }
 
+/**
+ * The SDK's own diagnosis (see `@getargus/core` getDiagnostics), after refreshing the native
+ * module's health: whether the native module is in the binary, whether native crash capture
+ * is installed, which queue is used and whether it is durable, plus the identity native code
+ * resolved (artifact set, platform). No network, no event content.
+ */
+export async function getDiagnostics(): Promise<SdkDiagnostics> {
+  const c = current;
+  const client = c?.client ?? getClient();
+  await c?.bridge?.refreshHealth();
+  const input = await diagnosticInput(client);
+  const b = c?.bridge;
+  if (b) {
+    if (!input.artifact_set_id && b.artifactSet.artifactSetId) input.artifact_set_id = b.artifactSet.artifactSetId;
+    if (!input.platform && (b.platform === 'ios' || b.platform === 'android')) input.platform = b.platform;
+  }
+  return diagnose(input);
+}
+
 export { SqliteSpool, expoSqliteDriver } from './sqlite-spool';
 export { SqliteRecorderStore, MmkvRecorderStore, LazyRecorderStore, DEFAULT_RECORDER_DATABASE_NAME, DEFAULT_MMKV_RECORDER_PREFIX } from './recorder-store';
 export { MmkvSpool, isMmkvLike, DEFAULT_MMKV_PREFIX } from './mmkv-spool';
@@ -611,6 +633,8 @@ export type {
   TrackOptions,
   OperationHandle,
   HealthSnapshot,
+  SdkDiagnostics,
+  DiagnosticProblem,
   RecorderOptions,
   RecorderSnapshot,
   RecorderStore,

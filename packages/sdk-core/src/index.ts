@@ -18,12 +18,25 @@ import type { RecorderSnapshot } from './recorder';
 import type { FlagVariant, Flags } from './wire';
 import { globalSingleton } from './util';
 
-const slot = (): { client: ArgusClient | undefined } =>
-  globalSingleton('client', () => ({ client: undefined as ArgusClient | undefined }));
+/**
+ * The process-wide slot, shared by every copy of this package in the runtime (a global symbol):
+ * the client, how often `init` ran, and which copies of the package called it.
+ */
+interface Slot {
+  client: ArgusClient | undefined;
+  inits?: number;
+  copies?: object[];
+}
+const slot = (): Slot => globalSingleton('client', () => ({ client: undefined as ArgusClient | undefined }));
+/** This copy of the package: two bundles (or two versions) in one runtime are two copies. */
+const COPY = {};
 
 /** Creates the process-wide client (replacing and closing a previous one). Never throws. */
 export function init(options: ArgusOptions): ArgusClient {
   const s = slot();
+  s.inits = (s.inits ?? 0) + 1;
+  const copies = (s.copies ??= []);
+  if (!copies.includes(COPY)) copies.push(COPY);
   try {
     s.client?.close();
   } catch {
@@ -37,6 +50,9 @@ export function init(options: ArgusOptions): ArgusClient {
     client = new ArgusClient({ enabled: false });
   }
   s.client = client;
+  // Only when it says something: a second init replaced the first (and its options).
+  if (s.inits > 1) client.setCapability('init_count', s.inits);
+  if (copies.length > 1) client.setCapability('sdk_copies', copies.length);
   return client;
 }
 
@@ -141,6 +157,9 @@ export function getHealth(): Promise<HealthSnapshot | undefined> {
   return c ? c.getHealth() : Promise.resolve(undefined);
 }
 
+export { getDiagnostics, diagnose, diagnosticInput, maskDsn, keyKind, DIAGNOSTICS_SCHEMA } from './diagnostics';
+export type { SdkDiagnostics, DiagnosticInput, DiagnosticProblem } from './diagnostics';
+
 export { ArgusClient, CORE_SDK_VERSION, SESSION_FLAGS_EVENT } from './client';
 export {
   FlightRecorder,
@@ -214,7 +233,7 @@ export {
   hostOf,
 } from './trace';
 export type { TraceContext, PropagationTarget } from './trace';
-export { createFetchTransport, parseDsn, eventsEndpoint, parseRetryAfter, parseBatchResponse } from './transport';
+export { createFetchTransport, parseDsn, eventsEndpoint, parseRetryAfter, parseBatchResponse, networkErrorCode } from './transport';
 export type { Dsn, FetchLike, FetchResponseLike, FetchTransportOptions } from './transport';
 export { utf8Length, truncateUtf8, hashToUnit, globalSingleton } from './util';
 export type { Unsubscribe } from './util';

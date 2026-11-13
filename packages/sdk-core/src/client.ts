@@ -69,6 +69,8 @@ export const SESSION_FLAGS_EVENT = 'session.flags';
 const FLAG_EXPOSURE_DEBOUNCE_MS = 1000;
 /** A provider that changes flags all the time must not turn into traffic. */
 const MAX_FLAG_EXPOSURES_PER_SESSION = 20;
+/** An error takes a health report along at most this often (so a short session is not silent). */
+const HEALTH_WITH_ERROR_MS = 60_000;
 
 export interface ArgusOptions {
   /** `https://<ingest key>@<host>[:port]`. Alternatively pass `endpoint` + `ingestKey`, or a custom `transport`. */
@@ -125,8 +127,17 @@ export interface ArgusOptions {
   stack?: StackParseOptions;
   /** First-party origins that receive `traceparent`. Default none. */
   tracePropagationTargets?: PropagationTarget[];
-  /** Periodic `sdk.health` emission when counters changed. 0 disables. Default 5 min. */
+  /**
+   * Periodic `sdk.health` emission when counters changed. 0 disables (also the report that goes
+   * with the first error of a session). Default 5 min.
+   */
   healthIntervalMs?: number;
+  /**
+   * Debug mode: logs (console.warn, or this function) why the SDK is disabled and every delivery
+   * failure whose reason changed, as one short line with a code. Never logs events, keys or URLs.
+   * `getDiagnostics()` gives the cause and the fix for each.
+   */
+  debug?: boolean | ((message: string) => void);
   delivery?: Partial<DeliveryConfig>;
 
   // --- platform adapters -------------------------------------------------
@@ -272,6 +283,11 @@ export class ArgusClient {
   /** Ingest URL; collectors must never instrument requests to it. */
   readonly ingestUrl: string | undefined;
   readonly options: Readonly<ArgusOptions>;
+  /**
+   * Why `enabled` is false: `disabled` (enabled: false), `no_dsn` (neither dsn nor endpoint +
+   * ingestKey nor a transport), `invalid_dsn`, `no_fetch` (no fetch in this runtime).
+   */
+  readonly disabledReason: 'disabled' | 'no_dsn' | 'invalid_dsn' | 'no_fetch' | undefined;
 
   private readonly timers: Timers;
   private readonly spool: Spool;
@@ -299,6 +315,7 @@ export class ArgusClient {
   private sessionSavedAt = 0;
   private healthTimer: unknown;
   private healthRevision = -1;
+  private healthWithErrorAt = -Infinity;
   private closed = false;
 
   constructor(options: ArgusOptions) {
@@ -306,6 +323,7 @@ export class ArgusClient {
     this.clock = options.clock ?? createSystemClock();
     this.timers = options.timers ?? createSystemTimers();
     this.ids = options.ids ?? createIdGenerator({ now: () => this.clock.now() });
+    this.health.now = () => this.clock.now();
     this.runtimeId = this.ids.uuid();
     this.spool = options.spool ?? new MemorySpool();
     this.sessionStore = options.sessionStore;
@@ -321,6 +339,7 @@ export class ArgusClient {
 
     let transport = options.transport;
     let ingestUrl: string | undefined;
+    let reason: ArgusClient['disabledReason'];
     if (!transport) {
       let base = options.endpoint;
       let key = options.ingestKey;
@@ -331,9 +350,11 @@ export class ArgusClient {
           key = dsn.key;
         } catch {
           this.health.sdkError();
+          reason = 'invalid_dsn';
         }
       }
       const fetchImpl = options.fetch ?? (globalThis as { fetch?: FetchLike }).fetch;
+      reason ??= !base || !key ? 'no_dsn' : typeof fetchImpl !== 'function' ? 'no_fetch' : undefined;
       if (base && key && typeof fetchImpl === 'function') {
         ingestUrl = eventsEndpoint(base);
         const bound = options.fetch ?? fetchImpl.bind(globalThis);
@@ -351,6 +372,13 @@ export class ArgusClient {
     }
     this.ingestUrl = ingestUrl;
     this.enabled = options.enabled !== false && transport !== undefined;
+    this.disabledReason = this.enabled ? undefined : options.enabled === false ? 'disabled' : (reason ?? 'no_dsn');
+    const debug = options.debug;
+    if (debug) {
+      const log = typeof debug === 'function' ? debug : (m: string) => (globalThis as { console?: { warn?(m: string): void } }).console?.warn?.(m);
+      if (this.disabledReason) log(`[argus] SDK disabled: ${this.disabledReason}`);
+      this.health.onFailure = (code, detail) => log(`[argus] delivery failed: ${detail}${detail === code ? '' : ` (${code})`}; getDiagnostics() names the cause`);
+    }
 
     if (this.enabled && transport) {
       const deps = {
@@ -634,8 +662,18 @@ export class ArgusClient {
   private route(ev: ArgusEvent): void {
     const engine = this.engine;
     if (!engine) return;
-    if (ev.kind === 'error' || ev.kind === 'crash') this.flushRecorder(ev, engine);
+    const error = ev.kind === 'error' || ev.kind === 'crash';
+    if (error) this.flushRecorder(ev, engine);
     engine.enqueue(ev);
+    // An error session that never reports is "unknown" to the server (ADR 0014): the first error
+    // of a while takes the SDK's own account along.
+    if (error && (this.options.healthIntervalMs ?? 1) > 0) {
+      const now = this.clock.monotonic();
+      if (now - this.healthWithErrorAt >= HEALTH_WITH_ERROR_MS) {
+        this.healthWithErrorAt = now;
+        void this.emitHealth();
+      }
+    }
   }
 
   /**
@@ -1207,6 +1245,8 @@ export class ArgusClient {
     };
     if (h.lastSuccessAt !== undefined) snap.last_success_at = new Date(h.lastSuccessAt).toISOString();
     if (h.lastFailure) snap.last_failure = h.lastFailure;
+    if (h.lastFailureDetail) snap.last_failure_detail = h.lastFailureDetail;
+    if (h.lastFailureAt !== undefined) snap.last_failure_at = new Date(h.lastFailureAt).toISOString();
     return snap;
   }
 
@@ -1216,7 +1256,9 @@ export class ArgusClient {
     try {
       const snap = await this.getHealth();
       this.healthRevision = this.health.revision;
-      this.emit({ kind: 'health', name: 'sdk.health', level: 'info', attributes: healthAttributes(snap) });
+      const sdk = this.options.sdk ?? { name: 'argus-core', version: CORE_SDK_VERSION };
+      // Which SDK reported: batches name it, stored events do not (G5 "did anything arrive from this SDK").
+      this.emit({ kind: 'health', name: 'sdk.health', level: 'info', attributes: { ...healthAttributes(snap), sdk: `${sdk.name}@${sdk.version}`.slice(0, 80) } });
     } catch {
       this.health.sdkError();
     }
