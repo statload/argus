@@ -173,7 +173,32 @@
         "status": { "enum": ["derived", "not_derivable"] },
         "statement": { "type": ["string", "null"] },
         "basis": { "type": "string" },
-        "evidence_ref": { "type": ["string", "null"] }
+        "evidence_ref": { "type": ["string", "null"] },
+        "source": { "enum": ["same_session", "flow_statistics", null] },
+        "statistics": {
+          "type": "object",
+          "required": ["flow", "environment", "platform", "days", "runs", "sessions"],
+          "properties": {
+            "flow": { "type": "string" },
+            "environment": { "type": "string" },
+            "platform": { "type": "string" },
+            "days": { "type": "integer" },
+            "from": { "type": "string" },
+            "runs": {
+              "type": "object",
+              "required": ["settled", "completed", "failed", "cancelled", "abandoned"],
+              "properties": {
+                "settled": { "type": "integer" }, "completed": { "type": "integer" }, "failed": { "type": "integer" },
+                "cancelled": { "type": "integer" }, "abandoned": { "type": "integer" }
+              }
+            },
+            "sessions": {
+              "type": "object",
+              "required": ["settled", "completed"],
+              "properties": { "settled": { "type": "integer" }, "completed": { "type": "integer" } }
+            }
+          }
+        }
       }
     },
     "data_requirements": { "type": "array", "items": { "type": "string" } },

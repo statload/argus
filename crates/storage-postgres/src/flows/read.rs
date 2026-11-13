@@ -481,6 +481,20 @@ pub async fn issue_flows(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, since: D
     })
 }
 
+/// The flow an operation was counted under and the environment of its run, by operation id: a
+/// reproduction recipe states what the operation is expected to do from how that flow usually
+/// ends (docs/protocol/repro-v1.md).
+pub async fn run_flow(tx: &mut Tx, project_id: Uuid, operation_id: Uuid, platform: &str) -> Result<Option<(String, String)>> {
+    let row =
+        sqlx::query("SELECT flow, environment FROM flow_runs WHERE project_id = $1 AND operation_id = $2 AND platform = $3 AND counted AND flow IS NOT NULL")
+            .bind(project_id)
+            .bind(operation_id)
+            .bind(platform)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(row.map(|r| (r.get("flow"), r.get("environment"))))
+}
+
 /// When the issue was first seen (server clock) and in which releases it was reported first and last.
 pub async fn issue_anchor(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> Result<Option<(DateTime<Utc>, Option<String>)>> {
     let row = sqlx::query("SELECT first_seen_at, first_release FROM issues WHERE project_id = $1 AND id = $2")

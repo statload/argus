@@ -98,7 +98,7 @@ fn document(
     issue: Option<(&str, Value)>,
     selected_by: &str,
     others: &[(String, BTreeSet<String>)],
-    dependency_calls: &[Value],
+    stored: &Stored,
     unusable: Option<String>,
 ) -> Value {
     let session = a.session_id.map(|s| s.to_string());
@@ -117,10 +117,21 @@ fn document(
         artifact: a.artifact.as_ref(),
         identified,
         others,
-        dependency_calls,
+        dependency_calls: &stored.dependency_calls,
+        flow_statistics: stored.flow_statistics.as_ref(),
         unusable,
         generated_at: Utc::now(),
     })
+}
+
+/// What the worker stored about the failing event beyond its timeline.
+struct Stored {
+    dependency_calls: Vec<Value>,
+    flow_statistics: Option<Value>,
+}
+
+async fn stored(tx: &mut Tx, project: &Project, a: &Assessment) -> ApiResult<Stored> {
+    Ok(Stored { dependency_calls: dependency_calls(tx, project, a).await?, flow_statistics: flow_statistics(tx, project, a).await? })
 }
 
 /// The dependency calls the worker stored for the failing event (docs/adr/0016): a statement
@@ -129,6 +140,37 @@ async fn dependency_calls(tx: &mut Tx, project: &Project, a: &Assessment) -> Api
     let Some(event) = a.primary.as_ref().and_then(|p| p["event_id"].as_str()).and_then(|s| Uuid::parse_str(s).ok()) else { return Ok(Vec::new()) };
     let stored = argus_storage_postgres::dependencies::event_calls(tx, project.id, event).await?;
     Ok(stored.and_then(|s| s["calls"].as_array().cloned()).unwrap_or_default())
+}
+
+/// Days of flow buckets behind `expected` when the session has no earlier completion. Whole
+/// days: older hours are stored per day (`flows::upkeep::compact`).
+const FLOW_STATISTICS_DAYS: i64 = 7;
+
+/// How the failing operation's flow ended in the failing event's environment and platform over
+/// the last [`FLOW_STATISTICS_DAYS`] days, every release (docs/adr/0013): the recipe's `expected`
+/// rests on it when the session did not complete the operation earlier.
+async fn flow_statistics(tx: &mut Tx, project: &Project, a: &Assessment) -> ApiResult<Option<Value>> {
+    use argus_storage_postgres::flows::{read, upkeep};
+    let Some(f) = a.primary.as_ref() else { return Ok(None) };
+    let Some(operation) = f["operation_id"].as_str().and_then(|s| Uuid::parse_str(s).ok()) else { return Ok(None) };
+    let platform = f["platform"].as_str().unwrap_or_default();
+    let Some((flow, environment)) = read::run_flow(tx, project.id, operation, platform).await? else { return Ok(None) };
+    let now = Utc::now();
+    let filter = read::Filter {
+        environment: Some(&environment),
+        platform: Some(platform),
+        release: None,
+        from: upkeep::day_floor(now) - Duration::days(FLOW_STATISTICS_DAYS),
+        to: now + Duration::hours(1),
+    };
+    let stats = read::stats(tx, project.id, &filter, Some(&flow), read::GroupBy::Flow).await?;
+    let Some(s) = stats.get(&flow) else { return Ok(None) };
+    let settled = s.completed + s.failed + s.cancelled + s.abandoned;
+    Ok(Some(json!({
+        "flow": flow, "environment": environment, "platform": platform, "days": FLOW_STATISTICS_DAYS, "from": filter.from,
+        "runs": { "settled": settled, "completed": s.completed, "failed": s.failed, "cancelled": s.cancelled, "abandoned": s.abandoned },
+        "sessions": { "settled": s.sessions[1], "completed": s.sessions[2] },
+    })))
 }
 
 fn request(scope: Value, focus: Vec<Value>, session: Option<Uuid>) -> Request {
@@ -162,8 +204,8 @@ pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Va
         };
         let scope = json!({ "kind": "event", "event_id": ids.first() });
         let a = load::assess(tx, project, request(scope, focus, None)).await?;
-        let calls = dependency_calls(tx, project, &a).await?;
-        return Ok(document(project, &a, issue_ref(), "no_failing_session_available", &[], &calls, Some(reason.to_string())));
+        let stored = stored(tx, project, &a).await?;
+        return Ok(document(project, &a, issue_ref(), "no_failing_session_available", &[], &stored, Some(reason.to_string())));
     }
 
     // What each candidate session did before its failure, as step keys.
@@ -181,8 +223,8 @@ pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Va
     let scope = json!({ "kind": "session", "session_id": session_id, "failure_event": event_id });
     let a = load::assess(tx, project, request(scope, focus, Some(session_id))).await?;
     let selected_by = if session.is_some() { "requested_session" } else { "richest_of_newest_failing_sessions" };
-    let calls = dependency_calls(tx, project, &a).await?;
-    Ok(document(project, &a, issue_ref(), selected_by, &others, &calls, None))
+    let stored = stored(tx, project, &a).await?;
+    Ok(document(project, &a, issue_ref(), selected_by, &others, &stored, None))
 }
 
 pub(crate) fn issue_path(project_slug: &str, issue_id: Uuid) -> String {
@@ -216,8 +258,8 @@ pub(crate) async fn session_envelope(ctx: &ReadCtx<'_>, session_id: &str) -> Api
     if a.primary.is_none() && a.tail.is_empty() && q::get_session(&mut tx, ctx.project.id, id).await?.is_none() {
         return Err(ApiError::not_found("session"));
     }
-    let calls = dependency_calls(&mut tx, ctx.project, &a).await?;
-    let mut env = envelope(document(ctx.project, &a, None, "session", &[], &calls, unusable));
+    let stored = stored(&mut tx, ctx.project, &a).await?;
+    let mut env = envelope(document(ctx.project, &a, None, "session", &[], &stored, unusable));
     env.warnings.extend(ctx.flush_warning.clone());
     Ok(env)
 }

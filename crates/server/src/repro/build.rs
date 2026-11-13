@@ -72,6 +72,10 @@ pub(crate) struct Inputs<'a> {
     /// Failed dependency calls the worker found on the causal path of the failing event
     /// (`storage::dependencies::event_calls`, relation `causal_path`; docs/adr/0016).
     pub dependency_calls: &'a [Value],
+    /// How the failing operation's flow ended in the failing event's environment and platform
+    /// over the last days (`api::flow_statistics`): `{ flow, environment, platform, days, runs:
+    /// { settled, completed, … }, sessions: { settled, completed } }`.
+    pub flow_statistics: Option<&'a Value>,
     /// Why there can be no recipe at all, when the loader already knows.
     pub unusable: Option<String>,
     pub generated_at: DateTime<Utc>,
@@ -201,23 +205,53 @@ fn dependency_calls(rows: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-fn expected(d: &Distilled) -> Value {
-    match (&d.failure_operation, &d.completed_before) {
-        (Some(op), Some(evidence)) => json!({
-            "status": "derived",
+/// Fewest completed runs of a flow, and the share of its settled runs, that let flow statistics
+/// state what the operation is expected to do: below that, "it usually completes" is a guess.
+pub(crate) const EXPECTED_MIN_COMPLETED_RUNS: i64 = 20;
+pub(crate) const EXPECTED_MIN_COMPLETED_SHARE: f64 = 0.5;
+
+/// What the failing operation is expected to do. An earlier completion in the same session is
+/// the strongest evidence (same user, same data); else how the operation's flow usually ends
+/// (docs/adr/0013), when it completed often enough to say so.
+fn expected(d: &Distilled, stats: Option<&Value>) -> Value {
+    let Some(op) = &d.failure_operation else {
+        return not_derivable("Argus observed the failure, not the specification: the expected result has to come from the code and its tests.".into());
+    };
+    if let Some(evidence) = &d.completed_before {
+        return json!({
+            "status": "derived", "source": "same_session",
             "statement": format!("The operation `{op}` completes: it did so earlier in this same session."),
             "basis": "An earlier run of the same operation in this session ended with a completed result.", "evidence_ref": evidence,
-        }),
-        (op, _) => json!({
-            "status": "not_derivable",
-            "statement": null,
-            "basis": match op {
-                Some(op) => format!("The operation `{op}` did not complete earlier in this session, and Argus computes no completion statistics per operation yet: the expected result has to come from the code and its tests."),
-                None => "Argus observed the failure, not the specification: the expected result has to come from the code and its tests.".to_string(),
-            },
-            "evidence_ref": null,
-        }),
+        });
     }
+    // Statistics of another flow (the run was counted under a different name) say nothing here.
+    let Some(s) = stats.filter(|s| s["flow"].as_str() == Some(op.as_str())) else {
+        return not_derivable(format!(
+            "The operation `{op}` did not complete earlier in this session, and no runs of it are counted as a flow: the expected result has to come from the code and its tests."
+        ));
+    };
+    let (completed, settled) = (s["runs"]["completed"].as_i64().unwrap_or(0), s["runs"]["settled"].as_i64().unwrap_or(0));
+    let scope = format!("{} / {}", s["environment"].as_str().unwrap_or(""), s["platform"].as_str().unwrap_or(""));
+    let days = s["days"].as_i64().unwrap_or(0);
+    if completed < EXPECTED_MIN_COMPLETED_RUNS || (completed as f64) < EXPECTED_MIN_COMPLETED_SHARE * settled as f64 {
+        let mut doc = not_derivable(format!(
+            "The operation `{op}` did not complete earlier in this session, and its flow completed {completed} of {settled} settled runs in {scope} over the last {days} days — fewer than {EXPECTED_MIN_COMPLETED_RUNS} or under half: that is no basis for an expected result."
+        ));
+        doc["source"] = json!("flow_statistics");
+        doc["statistics"] = s.clone();
+        return doc;
+    }
+    json!({
+        "status": "derived", "source": "flow_statistics",
+        "statement": format!("The operation `{op}` completes: {completed} of {settled} settled runs of the flow in {scope} completed over the last {days} days."),
+        "basis": "Counted from operation events, which sampling, quotas and SDK queues can thin (the share is the claim, not the count); runs of every release, the failing one included. It says what the operation usually does, not what this user's data allows.",
+        "evidence_ref": format!("flow:{op}"),
+        "statistics": s,
+    })
+}
+
+fn not_derivable(basis: String) -> Value {
+    json!({ "status": "not_derivable", "source": null, "statement": null, "basis": basis, "evidence_ref": null })
 }
 
 /// The lowest level wins; every cap says why.
@@ -402,7 +436,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
     refs.extend(i.issue.as_ref().map(|(id, _)| format!("issue:{id}")));
     refs.extend(d.failed_request.as_ref().and_then(|r| r["evidence_ref"].as_str()).map(str::to_string));
     refs.extend(failure["dependency_calls"].as_array().into_iter().flatten().filter_map(|c| c["ref"].as_str().map(str::to_string)));
-    refs.extend(d.completed_before.clone());
+    let expectation = expected(&d, i.flow_statistics);
+    refs.extend(expectation["evidence_ref"].as_str().map(str::to_string));
     refs.extend(f["artifact_set_id"].as_str().map(|s| format!("artifact_set:{s}")));
     refs.sort();
     refs.dedup();
@@ -431,7 +466,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         "preconditions": preconditions,
         "steps": if unusable.is_some() { Vec::new() } else { steps },
         "failure": failure,
-        "expected": expected(&d),
+        "expected": expectation,
         "data_requirements": data,
         "variation": variation,
         "denoising": {
@@ -511,6 +546,7 @@ mod tests {
             identified: Some(true),
             others,
             dependency_calls: &[],
+            flow_statistics: None,
             unusable: None,
             generated_at: "2026-11-13T12:00:00Z".parse().unwrap(),
         }
@@ -717,5 +753,51 @@ mod tests {
         let text = skeleton["text"].as_str().unwrap();
         assert!(text.contains("- [ ] 1. The app starts cold") && text.contains("- [ ] 5. The app returns to the foreground"), "{text}");
         assert!(!doc["data_requirements"].to_string().contains("test account"));
+    }
+
+    #[test]
+    fn without_an_earlier_completion_the_flow_statistics_state_the_expectation_when_they_can() {
+        let mut f = failure();
+        f["platform"] = json!("ios");
+        f["operation_id"] = json!("op-1");
+        let tail = vec![
+            json!({ "event_id": "e1", "kind": "navigation", "name": "navigation", "attributes": { "to": "ListingDetail" } }),
+            json!({ "event_id": "e2", "kind": "domain", "name": "offer.submit.started", "operation_id": "op-1" }),
+        ];
+        let links = HashMap::new();
+        let stats = |flow: &str, completed: i64, settled: i64| {
+            json!({ "flow": flow, "environment": "production", "platform": "ios", "days": 7,
+                    "runs": { "settled": settled, "completed": completed, "failed": settled - completed, "cancelled": 0, "abandoned": 0 },
+                    "sessions": { "settled": settled, "completed": completed } })
+        };
+        let with = |s: Option<&Value>| build(&Inputs { flow_statistics: s, ..inputs(&f, &tail, &links, &[]) });
+
+        let usual = stats("offer.submit", 940, 1000);
+        let doc = with(Some(&usual));
+        let e = &doc["expected"];
+        assert_eq!(
+            (e["status"].as_str(), e["source"].as_str(), e["evidence_ref"].as_str()),
+            (Some("derived"), Some("flow_statistics"), Some("flow:offer.submit"))
+        );
+        assert!(e["statement"].as_str().unwrap().contains("940 of 1000 settled runs of the flow in production / ios"), "{e}");
+        assert_eq!(e["statistics"], usual);
+        assert!(doc["evidence_refs"].as_array().unwrap().iter().any(|r| r == "flow:offer.submit"));
+
+        // Too few completions, or a flow that mostly fails, is no expectation; neither is another flow.
+        for (s, says) in [(stats("offer.submit", 19, 20), "19 of 20"), (stats("offer.submit", 400, 1000), "400 of 1000")] {
+            let e = with(Some(&s))["expected"].clone();
+            assert_eq!((e["status"].as_str(), e["source"].as_str(), e["evidence_ref"].clone()), (Some("not_derivable"), Some("flow_statistics"), Value::Null));
+            assert!(e["basis"].as_str().unwrap().contains(says), "{e}");
+        }
+        let other = stats("checkout", 940, 1000);
+        let e = with(Some(&other))["expected"].clone();
+        assert_eq!((e["status"].as_str(), e["source"].clone()), (Some("not_derivable"), Value::Null));
+        assert_eq!(with(None)["expected"], e);
+        // An earlier completion in the session wins over the statistics.
+        let mut earlier = tail.clone();
+        earlier.insert(1, json!({ "event_id": "e0", "kind": "domain", "name": "offer.submit.started", "operation_id": "op-0" }));
+        earlier.insert(2, json!({ "event_id": "e01", "kind": "domain", "name": "offer.submit.completed", "operation_id": "op-0" }));
+        let doc = build(&Inputs { flow_statistics: Some(&usual), ..inputs(&f, &earlier, &links, &[]) });
+        assert_eq!((doc["expected"]["source"].as_str(), doc["expected"]["evidence_ref"].as_str()), (Some("same_session"), Some("event:e01")));
     }
 }

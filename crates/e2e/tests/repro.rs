@@ -401,6 +401,42 @@ async fn steps_common_to_three_failing_sessions_are_told_from_incidental_ones() 
 }
 
 #[tokio::test]
+async fn without_an_earlier_completion_the_expected_result_comes_from_the_flow_statistics() {
+    let h = start().await;
+    // Other users ran the same operation: 30 completed, 4 failed (the SDK's own events).
+    let mut others = Vec::new();
+    for i in 0..34 {
+        let (session, op) = (Uuid::now_v7(), Uuid::now_v7());
+        let result = if i < 30 { ("completed", "ok") } else { ("failed", "error") };
+        others.push(json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": "offer.submit.started", "occurred_at": at(60), "session_id": session,
+                            "operation_id": op, "attributes": { "operation_event": "start" } }));
+        others.push(json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": format!("offer.submit.{}", result.0), "occurred_at": at(59),
+                            "session_id": session, "operation_id": op, "duration_ms": 800, "outcome": result.1, "attributes": { "operation_event": "result" } }));
+    }
+    h.ingest(others, web()).await;
+    offer_session(&h, false, 0).await;
+    h.drain().await;
+    let issue = issue_of(&h, "OfferLimitError").await;
+    let envelope = h.get(&format!("/issues/{issue}/repro")).await;
+    let doc = &envelope["data"];
+    assert_valid(doc);
+    let e = &doc["expected"];
+    assert_eq!((e["status"].as_str(), e["source"].as_str(), e["evidence_ref"].as_str()), (Some("derived"), Some("flow_statistics"), Some("flow:offer.submit")));
+    // The failing session's own run is one of the settled runs.
+    assert_eq!(
+        (e["statistics"]["runs"]["completed"].as_i64(), e["statistics"]["runs"]["settled"].as_i64(), e["statistics"]["environment"].as_str()),
+        (Some(30), Some(35), Some("production"))
+    );
+    assert!(e["statement"].as_str().unwrap().contains("30 of 35 settled runs of the flow in production / web"), "{e}");
+    assert!(envelope["evidence_refs"].as_array().unwrap().iter().any(|r| r == "flow:offer.submit"));
+    // The markdown says it too.
+    let res = h.http.get(h.url(&format!("/api/v1/projects/app/issues/{issue}/repro?format=markdown"))).bearer_auth(&h.a.read_key).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    let md = res.text().await.unwrap();
+    assert!(md.contains("## Expected behaviour — derived") && md.contains("30 of 35 settled runs"), "{md}");
+}
+
+#[tokio::test]
 async fn a_thin_timeline_a_server_error_and_a_calm_session_have_no_usable_recipe() {
     let h = start().await;
     // A browser session of which only the session start and the error arrived.
