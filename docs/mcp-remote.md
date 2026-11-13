@@ -1,13 +1,16 @@
 # Remote MCP: connect Claude to your Argus
 
 Argus serves its read-only MCP tools at `https://<your-argus>/mcp` (Streamable HTTP). Each connection reads exactly
-one project and can change nothing; every tool call is in the audit log. Design and sources: `docs/adr/0017`.
+one project and can change nothing; every tool call is in the audit log. Design and sources: `docs/adr/0018`.
 
 ## Turn it on (server)
 
-1. `.env` next to `deploy/compose.yaml`: `ARGUS_MCP_REMOTE=true`. `ARGUS_PUBLIC_URL` is already
-   `https://${ARGUS_DOMAIN}` in compose (outside compose, set it yourself: https, no path).
-2. `docker compose up -d` (the `migrate` service applies migration 0018 first).
+1. Installed with the release installer (`docs/operations.md`): install with `ARGUS_MCP_REMOTE=true`, or set it in
+   `/opt/argus/.env` and run `sudo /opt/argus/install.sh install` again; its verification then checks the two
+   answers of step 3 through the public URL. Without the installer: `.env` next to `deploy/compose.yaml`,
+   `ARGUS_MCP_REMOTE=true`. `ARGUS_PUBLIC_URL` is already `https://${ARGUS_DOMAIN}` in compose (outside compose, set
+   it yourself: https, no path).
+2. Without the installer: `docker compose up -d` (the `migrate` service applies migration 0018 first).
 3. Check: `curl -s https://<your-argus>/.well-known/oauth-protected-resource/mcp` shows
    `"resource": "https://<your-argus>/mcp"`. `curl -si -X POST https://<your-argus>/mcp` answers `401` with
    `WWW-Authenticate: Bearer resource_metadata="…"`.

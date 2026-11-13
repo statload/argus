@@ -64,7 +64,7 @@ It all happens in `argus-selftest`, never in your project. Output ends with `sel
 
 | File in `/opt/argus` | |
 |---|---|
-| `.env` | secrets (database passwords, `ARGUS_ADMIN_PASSWORD`), domain, `ARGUS_IMAGE`, `ARGUS_VERSION` |
+| `.env` | secrets (database passwords, `ARGUS_ADMIN_PASSWORD`), domain, `ARGUS_IMAGE`, `ARGUS_VERSION`, `ARGUS_MCP_REMOTE` |
 | `bootstrap.json` | DSN and the project's ingest / upload / read / admin keys (shown nowhere else) |
 | `selftest.json` | keys of the `argus-selftest` project |
 | `compose.yaml`, `Caddyfile`, `release.env`, `install.sh`, `backup.sh`, `restore-drill.sh` | the installed release |
@@ -76,6 +76,16 @@ containers, secrets and keys`). A missing piece (a stopped container, a missing 
 
 `ARGUS_TLS=internal` installs with Caddy's internal CA instead of a public certificate, for hosts the public CA cannot
 reach (private networks, CI). Applications must then trust `/opt/argus/caddy-root.crt`.
+
+**Remote MCP** (claude.ai custom connectors, Claude Code over HTTP; `docs/mcp-remote.md`, ADR 0018) is off by
+default. Install with `ARGUS_MCP_REMOTE=true`, or set `ARGUS_MCP_REMOTE=true` in `/opt/argus/.env` later and run
+`sudo /opt/argus/install.sh install` again (the server is recreated with the new setting; nothing else changes). Only
+`true` or `false` is accepted. With it on, the verification also checks through the public URL that
+`/.well-known/oauth-protected-resource/mcp` names `https://<domain>/mcp` and that `/mcp` answers an unauthenticated
+request with `401`. It needs a public certificate (claude.ai connects from the internet); every connection is
+approved by a dashboard user for one project, read-only. The compose file also sets `ARGUS_TRUST_FORWARDED_FOR=true`
+for the server: Caddy is its only way in and sets `X-Forwarded-For`, so sign-in and registration limits count per
+client address instead of for everybody at once. Do not set it on a server that is reachable without the proxy.
 
 ## Upgrade
 

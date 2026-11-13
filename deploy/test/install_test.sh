@@ -107,5 +107,17 @@ case "$( (load_release "$B") 2>&1)" in *"fails its checksums"* | *"do not mix fi
 rm -f "$B/SHA256SUMS"
 case "$( (load_release "$B") 2>&1)" in *"belongs to release '9.8.6', release.env to '9.8.7'"*) check "stamp mismatch named" ok ok ;; *) check "stamp mismatch named" ok "$( (load_release "$B") 2>&1)" ;; esac
 
+# --- remote MCP switch -------------------------------------------------------------------------
+check "mcp true" yes "$(yes_no eval '(check_mcp_remote true) 2>/dev/null')"
+check "mcp false" yes "$(yes_no eval '(check_mcp_remote false) 2>/dev/null')"
+check "mcp unset" yes "$(yes_no eval '(check_mcp_remote "") 2>/dev/null')"
+check "mcp not a boolean" no "$(yes_no eval '(check_mcp_remote yes) 2>/dev/null')"
+DIR="$WORK/mcp-env"; mkdir -p "$DIR"
+( umask 077; ARGUS_MCP_REMOTE=true write_env example.com )
+check "install writes the MCP switch" true "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
+( umask 077; unset ARGUS_MCP_REMOTE; write_env example.com )
+check "default MCP switch is off" false "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
+check "MCP off: no MCP check" yes "$(yes_no verify_mcp_remote example.com)"
+
 printf '%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" = 0 ]

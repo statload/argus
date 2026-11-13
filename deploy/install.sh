@@ -291,7 +291,31 @@ ARGUS_PROJECT=${ARGUS_PROJECT:-app}
 ARGUS_ADMIN_EMAIL=${ARGUS_ADMIN_EMAIL:-admin@$1}
 ARGUS_ADMIN_PASSWORD=$(secret)
 ARGUS_WORKER_CONCURRENCY=2
+ARGUS_MCP_REMOTE=${ARGUS_MCP_REMOTE:-false}
 ENV
+}
+
+# The remote MCP switch (docs/mcp-remote.md) is a boolean for the server: anything else would
+# stop it from starting.
+check_mcp_remote() {
+  case "${1:-false}" in
+    true | false) ;;
+    *) die "ARGUS_MCP_REMOTE must be true or false (got '$1')" ;;
+  esac
+}
+
+# With remote MCP on: the discovery document names this domain's /mcp, and /mcp answers an
+# unauthenticated request with the 401 a client starts sign-in from.
+verify_mcp_remote() {
+  local domain="$1" prm status
+  [ "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)" = true ] || return 0
+  prm="$(curl -fsS --max-time 10 "${CURL_CA[@]}" "https://$domain/.well-known/oauth-protected-resource/mcp")" ||
+    die "ARGUS_MCP_REMOTE=true, but https://$domain/.well-known/oauth-protected-resource/mcp does not answer"
+  case "$prm" in *"\"resource\":\"https://$domain/mcp\""*) ;; *) die "the MCP discovery document does not name https://$domain/mcp: $prm" ;; esac
+  status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${CURL_CA[@]}" -X POST -H 'content-type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "https://$domain/mcp")" || true
+  [ "$status" = 401 ] || die "https://$domain/mcp answered $status to an unauthenticated request (expected 401)"
+  ok "remote MCP: https://$domain/mcp asks for sign-in, discovery names it"
 }
 
 # put SRC DEST MODE: replace DEST by a new file (rename, never rewrite in place: DEST may be the
@@ -368,6 +392,7 @@ cmd_verify() {
   fi
   wait_https "$domain" || die "https://$domain/health does not answer with a valid certificate"
   ok "TLS certificate for $domain accepted by $trust (curl)"
+  verify_mcp_remote "$domain"
   if ! supports_selftest; then
     warn "version $(env_get "$DIR/.env" ARGUS_VERSION) has no selftest; checked TLS + health only"
     dc run --rm --no-deps -T bootstrap doctor
@@ -391,6 +416,7 @@ cmd_install() {
       cmd_upgrade
       return
     fi
+    check_mcp_remote "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
     preflight "$domain" installed || die "pre-install checks failed"
     say "== release $REL_VERSION is already installed: checking it is complete"
     obtain_image "$HERE"
@@ -407,6 +433,7 @@ cmd_install() {
   fi
 
   domain="${ARGUS_DOMAIN:-}"
+  check_mcp_remote "${ARGUS_MCP_REMOTE:-false}"
   preflight "$domain" fresh || die "pre-install checks failed; nothing was changed"
   say "== installing Argus $REL_VERSION for https://$domain"
   install -d -m 700 "$DIR"
@@ -444,6 +471,7 @@ cmd_upgrade() {
   from_version="$(env_get "$DIR/.env" ARGUS_VERSION)"
   from_image="$(env_get "$DIR/.env" ARGUS_IMAGE)"
   [ "$from_version" = "$REL_VERSION" ] && { say "release $REL_VERSION is already installed"; cmd_install; return; }
+  check_mcp_remote "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
   preflight "$domain" installed || die "pre-install checks failed; nothing was changed"
   obtain_image "$HERE"
 
