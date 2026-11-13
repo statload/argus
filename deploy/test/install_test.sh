@@ -99,7 +99,7 @@ bundle_other_sha() { VERSION=1 GIT_SHA=other IMAGE_ARM64="$WORK/img.tar.gz" OUT=
 check "wrong revision refused" no "$(yes_no bundle_other_sha)"
 
 # load_release (no Docker needed): accepts the bundle, refuses a compose file from another release.
-DIR="$WORK/installed"
+export DIR="$WORK/installed" # read by load_release
 check "load_release ok" "ghcr.io/saati-ne-kadar/argus:9.8.7" "$( (load_release "$B" && echo "$REL_IMAGE") 2>&1 | tail -1)"
 sed -i.bak '1s/.*/# argus-release: 9.8.6/' "$B/compose.yaml" && rm -f "$B/compose.yaml.bak"
 case "$( (load_release "$B") 2>&1)" in *"fails its checksums"* | *"do not mix files"*) check "mixed release refused" ok ok ;; *) check "mixed release refused" ok "accepted" ;; esac

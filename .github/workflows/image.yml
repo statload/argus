@@ -14,6 +14,10 @@ on:
         description: "Also run install-test.yml against this build, upgrading from the images of this run id (empty: no install test)"
         required: false
         default: ""
+      install_test_next_run:
+        description: "With install_test_prev_run: test the images of this earlier run instead of building (empty: build)"
+        required: false
+        default: ""
 
 concurrency:
   group: image-${{ github.ref }}
@@ -25,6 +29,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.install_test_next_run == ''
     # One native runner per architecture: emulating a Rust release build under QEMU takes hours.
     # Each leg pushes `<tag>-<arch>`; the `manifest` job joins them under the plain tag.
     strategy:
@@ -158,7 +163,7 @@ jobs:
       # The gate is the ci workflow's installer job; here it is information only.
       - name: shellcheck
         continue-on-error: true
-        run: shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
+        run: shellcheck --severity=warning deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
       - name: Assemble
         env:
           DIGEST: ${{ needs.manifest.outputs.digest }}
@@ -186,10 +191,11 @@ jobs:
   # Only when asked for (workflow_dispatch input): never on a push.
   install-test:
     needs: bundle
-    if: github.event_name == 'workflow_dispatch' && inputs.install_test_prev_run != ''
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.install_test_prev_run != '' && (needs.bundle.result == 'success' || inputs.install_test_next_run != '') }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/install-test.yml
     with:
       prev_run: ${{ inputs.install_test_prev_run }}
+      next_run: ${{ inputs.install_test_next_run }}

@@ -37,7 +37,7 @@ docker compose exec -T postgres pg_dump -U argus_owner -d argus --snapshot="$SNA
 printf '%s\n' "SELECT string_agg(name || '=' || n, ' ' ORDER BY name) FROM ($COUNTS_SQL) x;" >&"${PG[1]}"
 read -r -t 120 COUNTS <&"${PG[0]}" || { echo "could not read the row counts"; exit 1; }
 printf '%s\n' "COMMIT;" >&"${PG[1]}"
-exec {PG[1]}>&-
+eval "exec ${PG[1]}>&-"
 wait "$PG_PID" || true
 
 # Blobs are content-addressed and immutable: an archive taken after the dump holds every blob the

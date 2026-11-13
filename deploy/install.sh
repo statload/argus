@@ -54,12 +54,12 @@ version_ge() {
   return 0
 }
 
-# Machine architecture in Docker's naming.
+# Machine architecture (uname -m) in Docker's naming.
 docker_arch() {
-  case "${1:-$(uname -m)}" in
+  case "$1" in
     x86_64 | amd64) echo amd64 ;;
     aarch64 | arm64) echo arm64 ;;
-    *) echo "unsupported:${1:-$(uname -m)}" ;;
+    *) echo "unsupported:$1" ;;
   esac
 }
 
@@ -119,7 +119,7 @@ load_release() {
   REL_REPO="$(env_get "$src/release.env" ARGUS_IMAGE_REPO)"
   REL_DIGEST="$(env_get "$src/release.env" ARGUS_IMAGE_DIGEST)"
   REL_GIT_SHA="$(env_get "$src/release.env" ARGUS_GIT_SHA)"
-  ARCH="$(docker_arch)"
+  ARCH="$(docker_arch "$(uname -m)")"
   REL_LAYERS="$(env_get "$src/release.env" "ARGUS_IMAGE_LAYERS_$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')")"
   [ -n "$REL_VERSION" ] && [ -n "$REL_REPO" ] || die "$src/release.env is incomplete"
   local stamp
@@ -203,11 +203,11 @@ preflight() {
   local domain="$1" mode="$2" # mode: fresh | installed
   CHECK_FAILED=0
   say "== pre-install checks"
-  [ "$(uname -s)" = Linux ] && ok "Linux $(uname -r)" || fail "Linux is required (this is $(uname -s))"
+  if [ "$(uname -s)" = Linux ]; then ok "Linux $(uname -r)"; else fail "Linux is required (this is $(uname -s))"; fi
   case "$ARCH" in unsupported:*) fail "architecture ${ARCH#unsupported:} (amd64 and arm64 are supported)" ;; *) ok "architecture $ARCH" ;; esac
-  [ "$(id -u)" = 0 ] && ok "running as root" || fail "run as root (sudo): the installer writes $DIR and systemd units"
+  if [ "$(id -u)" = 0 ]; then ok "running as root"; else fail "run as root (sudo): the installer writes $DIR and systemd units"; fi
 
-  command -v curl >/dev/null && ok "curl $(curl --version | head -1 | cut -d' ' -f2)" || fail "curl is missing (apt install curl; --install-docker installs it)"
+  if command -v curl >/dev/null; then ok "curl $(curl --version | head -1 | cut -d' ' -f2)"; else fail "curl is missing (apt install curl; --install-docker installs it)"; fi
   if command -v docker >/dev/null; then
     local dv cv
     if dv="$(docker version -f '{{.Server.Version}}' 2>/dev/null)"; then
@@ -605,8 +605,8 @@ cmd_restore() {
   sed -n 's/^count_/   backup   : /p' "$src/MANIFEST"
   local missing
   missing="$(missing_blobs)"
-  [ "$missing" = 0 ] && ok "every uploaded artifact has its blob" || fail "$missing artifact blob(s) missing"
-  [ "$(restore_counts)" = "$(sed -n 's/^count_//p' "$src/MANIFEST")" ] && ok "row counts equal the backup's" || fail "row counts differ from the backup's (a backup taken while the server ran may lag by the last seconds)"
+  if [ "$missing" = 0 ]; then ok "every uploaded artifact has its blob"; else fail "$missing artifact blob(s) missing"; fi
+  if [ "$(restore_counts)" = "$(sed -n 's/^count_//p' "$src/MANIFEST")" ]; then ok "row counts equal the backup's"; else fail "row counts differ from the backup's"; fi
   cmd_verify
   [ "$CHECK_FAILED" = 0 ] || exit 1
 }
