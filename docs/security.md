@@ -1,5 +1,102 @@
 # Security and privacy guarantees
 
+What a self-hosted Argus guarantees about tenant and project isolation, scrubbing, deletion, credentials and hostile
+input, each with the test that fails when it stops being true. Verified 2026-11-14 (G17). Where a guarantee is
+missing it says so under [Known gaps](#known-gaps). Attackers considered: someone with only the public URL; someone
+with a public ingest key taken from an app bundle; someone with a legitimate key or dashboard login of another
+tenant, or of another project of the same tenant.
+
+## Isolation
+
+| Guarantee | Test |
+|---|---|
+| Every route below × read / admin / fix / upload / ingest keys, OAuth MCP tokens and a dashboard owner of another tenant (same project slug) and of another project of the same tenant: the victim's project (by slug and id) answers exactly like a missing one, and the victim's real ids in the attacker's own project answer exactly like random ids; no victim id or text appears in any answer | `e2e security_isolation.rs::isolation_holds_on_every_route_tool_job_and_table` |
+| The same with the schema owned by a plain role (no superuser, no BYPASSRLS: managed Postgres), where FORCE row level security binds the owner too | `…::isolation_holds_when_the_schema_owner_is_not_a_superuser` |
+| A new route, MCP tool or table without a verdict fails CI: routes are scanned from `crates/server/src` and must equal the inventory; tools are enumerated from the server; tables, policies, definer functions and the runtime role's grants are read from the catalog | `…::every_route_in_the_source_is_in_the_inventory`, `…::every_mcp_tool_is_probed`, catalog part of the scenario |
+| Every MCP tool (22), with every argument form, as another tenant's / project's read key and OAuth token, with and without `project` naming the victim | scenario §1 |
+| Through the worker: events of other projects reusing the victim's event, session, trace and operation ids, subject, release names, flow name, fingerprint, artifact set id and commits, plus a subject deletion there, leave every answer the victim gets unchanged; another project's tombstone does not block the victim's ingest; another project's triage prompt never carries the victim's text | scenario §3 |
+| Verified native bytes (dSYM / ELF / R8) stored by one project are never reused by another project or tenant that declares their hash | scenario §0 |
+| Every tenant table has exactly the policy `tenant_id = argus_tenant()` for reads and writes and FORCE RLS, except `api_keys`, `mcp_grants`, `mcp_access_tokens` (ENABLE only, read by definer lookups); bound to another tenant or to none, the runtime role sees none of the victim's rows in any of them; event partitions are not granted; definer functions pin `search_path` and are not executable by PUBLIC | catalog part of the scenario |
+| SDK health shows the project's own job queue, not the deployment's | scenario §3 (failed before `04f74ed`) |
+
+## Credentials and administrative actions
+
+| Guarantee | Test |
+|---|---|
+| Each key kind reaches exactly its gates on its own project (ingest: events only; upload: artifacts and commits; read: reads; fix: reads + fix attempts; admin: all); no credential → 401 | `e2e security_keys.rs::each_key_kind_reaches_only_its_own_gates` |
+| Revoking a read / admin / fix / upload key, or expiring it, takes effect on the next request in a server that already used it; an ingest key within 30 s (cached on the hot path) | `…::revocation_expiry_and_rotation_take_effect_on_the_next_request` |
+| Rotation keeps the old key valid for the grace period only, never extends it; another tenant's key cannot be revoked or rotated | same |
+| Removing a user from a tenant ends their dashboard access and every MCP connection they approved on the next request; `revoke-sessions` signs a user out everywhere | `…::removing_a_user_ends_their_dashboard_and_mcp_access_at_once` |
+| Key and user lifecycle, artifact set registration / finalize and commit uploads write an audit row with actor, time and target, never a token | `security_keys.rs` (all), ADR 0021; earlier: rule, monitor, settings, deletion, fix attempt, triage, dead-letter re-run and MCP rows |
+| Keys are stored as SHA-256 of 244 random bits, looked up by hash; sessions likewise; passwords argon2id | `crates/storage-postgres/src/auth.rs`, `crates/server/src/session.rs` |
+
+CLI: `argus key --expires-days`, `argus keys list | revoke | rotate --grace-hours`, `argus users remove |
+revoke-sessions`, `argus audit`.
+
+## Scrubbing
+
+| Guarantee | Test |
+|---|---|
+| One corpus (Luhn cards in three forms, e-mail, TR phones, TCKN with checksum, JWT, Bearer, URL query tokens and userinfo) sent through every ingest position of every event kind never reaches any output that wire-v1 §10 promises to scrub: every API route, every MCP tool, the bundle at several budgets, handoff and repro (JSON and Markdown), triage prompts and stored results, webhook and e-mail alerts, every table, server and worker logs; protocol identifiers in the §10 list survive | `e2e security_scrub.rs::the_corpus_never_reaches_an_output_that_promises_to_scrub_it` |
+| Fields wire-v1 does not define are dropped at ingest at every level of the event (they were stored unscrubbed before) | `domain validate::tests::fields_wire_v1_does_not_define_are_not_stored` |
+| Model-facing outputs label captured text as untrusted | same scrub test |
+
+What §10 does **not** promise and therefore reaches every output: IBAN values, non-Turkish phone numbers, API key
+shapes (`sk_live_…`, `AKIA…`, `ghp_…`, `xoxb-…`), `password=` inside free text, IP addresses, coordinates, names;
+URLs inside raw stacks and crash report payloads (code locations); exception `type`, frame `function` / `module`,
+event `name`, `error_code`, `fingerprint`, commit subjects (never scrubbed positions; `type` and `function` also reach
+alerts).
+
+## Deletion
+
+| Guarantee | Test |
+|---|---|
+| After a subject deletion no table holds the subject id, its sessions or any of its event ids, except the ledger (`subject_tombstones`, `deletion_requests`), `event_dedup` / `processing_ledger` (opaque event ids, 8 days) and anonymous aggregates (`flag_exposure`, ADR 0015) | `e2e security_deletion.rs` (six tests) |
+| Late offline uploads, crash reports from before the deletion and retried batches of the subject are refused (`subject_deleted`); the tombstone (30 days) outlives the event age limit + skew and the dedup window | same |
+| An ingest in flight during the request, and events still being processed by the worker, cannot leave data behind (per-subject advisory lock; error rows deleted first) | same (failed before `1fba29e`) |
+| Restoring a backup taken before the deletion and replaying the installer's deletion SQL leaves only the ledger | same |
+
+## Hostile input and limits (defaults, per project and server process)
+
+| Limit | Value | Test |
+|---|---|---|
+| Request body on the wire / after gzip | 1 MiB / 5 MiB (a 6 MiB gzip bomb of < 64 KiB is refused) | `e2e security_abuse.rs::request_size_decompression_and_batch_limits_hold` |
+| Events per batch / per event / per crash event | 200 / 32 KiB / 512 KiB | same, `product.rs::hostile_and_malformed_input_is_bounded_per_event` |
+| Ingest rate | 2000 events burst, then 200 / s → 429 with Retry-After | `security_abuse.rs::the_per_project_rate_limit_answers_429_after_the_burst` |
+| Backpressure | 503 while more than 500 000 jobs are queued | `crates/server/src/ratelimit.rs` |
+| Flows per project | 200 | `e2e flows.rs` |
+| Artifact file / manifest / files per set | 512 MiB (after decompression) / 2 MiB / 2000; parsed in a separate `argus check-artifact` process, 120 s wall clock | `crates/domain/src/limits.rs`, `crates/server/src/artifacts.rs`; no test proves the size cap or the timeout (gap) |
+| Triage spending | the project's monthly budget, reserved before every model call | `e2e triage.rs` |
+| Webhook targets | https only; every resolved address public (loopback, private, link-local, metadata, CGNAT, NAT64, 6to4 / Teredo forms, IPv4-compatible / mapped IPv6, site-local, decimal / octal / hex IPv4 encodings); the connection is pinned to the checked address, no redirects, no proxy from the environment | `worker alert::tests` |
+
+## Known gaps
+
+* **Alert amplification from a public key (medium, open: needs a product decision).** Every distinct fingerprint is a
+  new issue and every new issue one delivery per matching `new_issue` rule: 300 events → 300 issues → 300 webhook
+  posts / e-mails (`security_abuse.rs::distinct_fingerprints_from_a_public_key_multiply_issues_and_alerts`). There
+  is no cap on issues, releases, dependency fingerprints or flag keys per project either; storage growth is bounded
+  only by the rate limit (≈ 200 × 32 KiB/s ≈ 550 GB/day per project and process at the default) and retention.
+* **Issue-level text survives a subject deletion (medium, open: needs a decision).** `issues.title` / `culprit`,
+  `issue_fingerprints.components` and `alert_deliveries.payload` are built from the first event's scrubbed message
+  and have no retention.
+* **Artifact parsing has a time limit but no memory limit and no concurrency cap**; there is no per-tenant storage
+  quota for artifacts (an upload key can fill the disk); the worker parses stored artifacts in-process under the
+  symbolication lane's time limit only.
+* A deletion made after the last backup cannot be re-applied if the database is lost (no off-machine ledger).
+* New events of a deleted session that carry no `subject_id` are accepted as anonymous activity.
+* `argus jobs rerun` (CLI) and sign-in attempts are not in the audit log.
+* Supply side: see [Supply side](#supply-side).
+
+## Supply side
+
+Checked 2026-11-14: npm tarballs scanned for forbidden files, credential shapes and personal-data shapes with a
+reviewed allowlist (`scripts/sdk-release/content-scan.mjs`, negative test `content-scan.test.mjs`); base images
+pinned by multi-arch digest; Argus containers run as uid 10001 with all capabilities dropped and
+`no-new-privileges`; every third-party GitHub Action pinned by commit SHA. `cargo audit` 0.23.0: zip 7.4.0 advisories
+via symbolic-debuginfo (extract functions, not reachable), libsqlite3-sys (not compiled). `pnpm audit`: 18 advisories,
+all in dev / test / example tooling, none in a published package's runtime dependencies or the image. Open: the
+caddy and postgres containers keep default capabilities.
+
 ## Inventory: routes
 
 <!-- inventory:routes -->
