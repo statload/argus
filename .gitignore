@@ -28,3 +28,7 @@ packages/expo-observability/native-core/
 
 # Agent worktrees are local scratch checkouts.
 .claude/worktrees/
+
+# Python bytecode caches
+__pycache__/
+*.pyc

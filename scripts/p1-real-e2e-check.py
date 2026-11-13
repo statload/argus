@@ -46,6 +46,10 @@ EXPECT = [
          file="app/client-lib.ts", line=line_of("app/client-lib.ts", "background sync failed"), function="rejectInBrowser"),
     dict(name="React render (error.tsx boundary)", title="render exploded", platform="web", mechanism="error_boundary", count=1,
          file="app/page.tsx", line=line_of("app/page.tsx", "render exploded"), function="RenderBomb"),
+    dict(name="browser error after recorded activity", title="payment sheet failed to open", platform="web", mechanism="onerror", count=1,
+         file="app/client-lib.ts", line=line_of("app/client-lib.ts", "payment sheet failed to open"), function="failPaymentSheet", key="recorder"),
+    dict(name="browser error after a reload", title="stale basket after reload", platform="web", mechanism="onerror", count=1,
+         file="app/client-lib.ts", line=line_of("app/client-lib.ts", "stale basket after reload"), function="failAfterReload", key="reload"),
     dict(name="Next server component render", title="could not be loaded from the database", platform="node", mechanism="next_request", count=2,
          file="server/listing.ts", line=line_of("server/listing.ts", "could not be loaded"), function="loadListing",
          attrs={"route": "/rsc-boom", "route_type": "render"}, digest=True),
@@ -150,6 +154,81 @@ w = max(len(r[0]) for r in rows)
 for r in rows:
     print(f"  {r[0]:<{w}}  {r[1]:<8} {r[2] or '':<19} {r[3]}")
 print(f"\n{len(issues)} issues recorded, {len(EXPECT)} capture paths checked")
+
+# ------------------------------------------------------------------ flight recorder (real Chrome)
+# The page recorded a state mark, 132 breadcrumbs (budget: 100) and two flags, then threw. None of
+# that was sent before the error; the error's timeline must hold the entries, in order, scrubbed,
+# and the error must say what the recorder held and what it had already evicted.
+
+
+def timeline_of(session_id):
+    events, cursor = [], None
+    for _ in range(20):
+        page = get(f"/sessions/{session_id}/timeline?limit=200" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""))
+        events += page["data"]["events"]
+        cursor = page.get("next_cursor")
+        if not cursor:
+            break
+    return events
+
+
+import urllib.parse  # noqa: E402
+
+
+def when(s):
+    return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+if "recorder" in found:
+    label = "flight recorder"
+    issue, raw = found["recorder"]
+    rec = raw.get("recorder") or {}
+    classes = rec.get("classes") or {}
+    crumbs = classes.get("breadcrumb") or {}
+    check(rec.get("scope") == "process", label, f"scope {rec.get('scope')!r}")
+    check(crumbs.get("count") == 100 and crumbs.get("evicted") == 32, label, f"132 breadcrumbs against a budget of 100: expected count 100 / evicted 32, got {crumbs}")
+    check(crumbs.get("bytes", 0) > 0, label, f"no byte account: {crumbs}")
+    check((classes.get("state") or {}).get("count", 0) >= 1 and (classes.get("state") or {}).get("evicted") == 0, label, f"state marks {classes.get('state')}")
+    check(isinstance(rec.get("window_ms"), int) and 0 <= rec["window_ms"] < 60_000, label, f"window_ms {rec.get('window_ms')}")
+    check(raw.get("flags") == {"checkout_v2": "on", "new_nav": True}, label, f"flags on the error: {raw.get('flags')}")
+    events = timeline_of(raw["session_id"])
+    held = [e for e in events if (e.get("attributes") or {}).get("argus_recorder")]
+    before = [e for e in held if when(e["occurred_at"]) <= when(raw["occurred_at"]) and e["sequence"] < raw["sequence"]]
+    mine = [e for e in before if e["name"].startswith("cart.") or e["name"] == "auth.signed_in"]
+    names = [e["name"] for e in mine]
+    check(names.count("cart.scroll") == 99 and names[-1] == "cart.pay.tapped" and "cart.opened" not in names, label,
+          f"the newest 100 breadcrumbs must be there and the oldest 32 not: {len(names)} entries, first {names[:3]}, last {names[-2:]}")
+    check(any(e["name"] == "auth.signed_in" and e["kind"] == "lifecycle" and e["attributes"]["argus_recorder"] == "state" for e in mine), label,
+          "the state mark is not in the timeline: a chatty class must not evict it")
+    seqs = [e["sequence"] for e in mine]
+    check(seqs == sorted(seqs), label, "recorder entries are not in creation order")
+    tapped = next((e for e in mine if e["name"] == "cart.pay.tapped"), {})
+    check((tapped.get("attributes") or {}).get("contact") == "[email]", label, f"entry not scrubbed: {tapped.get('attributes')}")
+    check("buyer@example.com" not in json.dumps(events), label, "an e-mail address recorded in a breadcrumb reached the server")
+    row = next((e for e in events if e["event_id"] == raw["event_id"]), {})
+    check((row.get("recorder") or {}).get("classes") == classes, label, "the error's timeline row does not carry the recorder account")
+    # Flags: declared by the session (`session.flags`), reported with the error. One session is
+    # not enough to claim anything, and the answer says so.
+    fl = get(f"/issues/{issue['id']}/flags")
+    check(fl["data"]["status"] == "insufficient_data" and fl["data"]["affected"]["sessions_with_declared_flags"] == 1 and fl["data"]["findings"] == [], label,
+          f"flag correlation: {fl['data']['status']} {fl['data']['affected']}")
+    check(any(e["kind"] == "session" and e["name"] == "session.flags" and e.get("flags") == {"checkout_v2": "on", "new_nav": True} for e in events), label,
+          "no session.flags exposure event after setFlags")
+    print(f"\nflight recorder: {len(mine)} held entries in the error's timeline; account {json.dumps(classes, sort_keys=True)}, window {rec.get('window_ms')} ms; flags {raw.get('flags')}")
+
+if "reload" in found:
+    label = "flight recorder across a reload"
+    issue, raw = found["reload"]
+    classes = (raw.get("recorder") or {}).get("classes") or {}
+    events = timeline_of(raw["session_id"])
+    carried = [e for e in events if e.get("name") in ("basket.item.added", "basket.item.removed", "auth.token_refreshed") and (e.get("attributes") or {}).get("argus_recorder")]
+    check([e["name"] for e in carried] == ["auth.token_refreshed", "basket.item.added", "basket.item.removed"], label,
+          f"entries recorded before the reload are not in the timeline of the error after it: {[e['name'] for e in carried]}")
+    check(all(when(e["occurred_at"]) < when(raw["occurred_at"]) for e in carried), label, "carried entries are not stamped with their own time")
+    check((classes.get("breadcrumb") or {}).get("count", 0) >= 2 and (classes.get("state") or {}).get("count", 0) >= 1, label, f"account after reload: {classes}")
+    # The document that threw is not the one that recorded them.
+    check(len({e.get("runtime_id") for e in carried} | {raw.get("runtime_id")}) == 2, label, "entries and error come from the same document: nothing was carried over")
+    print(f"flight recorder across a reload: {[e['name'] for e in carried]} carried into the next document's error; account {json.dumps(classes, sort_keys=True)}")
 
 # ------------------------------------------------------------------ causal chain (real Chrome)
 # The page calls a failing tRPC mutation and lets the rejection go unhandled; it passes no ids to

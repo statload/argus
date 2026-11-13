@@ -9,7 +9,8 @@
  * So the newest entries are written to `sessionStorage` once, on `pagehide`, and read back by the
  * next document of the same tab and product session. Deliberately not more than that:
  *  - bounded: the newest 50 entries / 32 KiB — one synchronous write when the page goes away
- *    (0.3 ms in Chrome for a full tail, measured by `scripts/p1-drive-browser.mjs`);
+ *    (0.5 ms in Chrome for a full tail of 50 entries / 29.5 KB, scrubbing included; measured in
+ *    the real run by `scripts/p1-drive-browser.mjs`);
  *  - scrubbed before it is written, like everything that leaves memory;
  *  - `sessionStorage`, not IndexedDB: synchronous (an async write may never finish in `pagehide`),
  *    per tab, and gone when the tab closes — a tail must not reach another tab or a later visit;
