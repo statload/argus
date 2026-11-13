@@ -11,6 +11,7 @@ import {
   mark,
   ready,
   reset,
+  setConsent,
   setFlags,
   startOperation,
   track,
@@ -147,6 +148,45 @@ function Home() {
         await reset();
         await identify('user-2');
         break;
+      case 'logout_crash':
+        // Crash right after logout: the report belongs to nobody — not to user-1 who just left,
+        // and not to whoever logs in on the next launch (`identify_next`).
+        await identify('user-1');
+        await reset();
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
+      case 'identify_next':
+        await identify('user-3');
+        break;
+      case 'consent_withdraw_crash':
+        // The user withdraws consent, then the app crashes. Even if the next launch has consent
+        // again, this report must never be sent.
+        await setConsent('withheld');
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
+      case 'oom':
+        CrashLab?.crashOom?.();
+        return;
+      case 'anr':
+        // Main thread blocked far beyond the 5 s input-dispatch limit; the driver sends taps.
+        CrashLab?.blockMainThread?.(30000);
+        return;
+      case 'exit_clean':
+        await flush(5000);
+        CrashLab?.exitClean?.();
+        return;
+      case 'native_then_corrupt':
+        // The next launch overwrites the stored report before anything reads it, then this run dies.
+        CrashLab?.armCorruptReports?.();
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
+      case 'corrupt_queue': {
+        // Overwrite the queue this SDK actually uses (health says which) and end the process.
+        const storage = (await getHealth())?.storage;
+        const target = storage === 'native_core' ? 'core' : storage === 'mmkv' ? 'mmkv' : 'sqlite';
+        CrashLab?.corruptQueueAndExit?.(target);
+        return;
+      }
       case 'flood':
         // Queue under pressure (run it offline, with a small EXPO_PUBLIC_ARGUS_MAX_SPOOL_BYTES):
         // far more low-priority telemetry than the queue holds, and two errors in the middle of

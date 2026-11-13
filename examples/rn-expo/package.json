@@ -27,7 +27,9 @@
     "expo-sqlite": "~57.0.0",
     "expo-updates": "~57.0.0",
     "react": "19.2.3",
-    "react-native": "0.86.3"
+    "react-native": "0.86.3",
+    "react-native-mmkv": "4.3.2",
+    "react-native-nitro-modules": "0.37.2"
   },
   "devDependencies": {
     "@getargus/build-tools": "^0.1.0",

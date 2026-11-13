@@ -24,7 +24,7 @@ crate'lerin feature listesi ve LICENSE hash'leri) yeniden üretir. Bu metadata d
 |---|---|---|
 | JS minified + map | Node'un minified bundle için bastığı gerçek stack | geçiyor |
 | Native arm64 Mach-O + DWARF, inline dahil | Apple `atos -i` çıktısı | geçiyor; ayrıca gerçek KSCrash 2.6.1 raporu + uygulama dSYM'i iOS simülatöründe geçiyor |
-| R8 mapping, inline dahil | elle yazılmış mapping (birim/e2e) + **gerçek R8 8.12 build'i, Google `retrace` çıktısıyla birebir** (`scripts/android-crash-matrix-check.py`) | geçiyor |
+| R8 mapping, inline dahil | elle yazılmış mapping (birim/e2e) + **gerçek R8 8.12 build'i, Google `retrace` çıktısıyla birebir** (`scripts/crash-matrix/run.py`, Android `native` hücresi) | geçiyor |
 | Hermes bytecode + composed map | gerçek Expo 57 / RN 0.86 Release build'i (iOS simülatör) | geçiyor (`scripts/ios-crash-matrix.sh`); repoda statik fixture yok, doğrulama build alınarak yapılıyor |
 
 ## Yükseltme prosedürü
