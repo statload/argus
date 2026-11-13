@@ -5,6 +5,8 @@
 //! Requires a reachable Postgres: `scripts/dev-pg.sh start` (or set `ARGUS_TEST_PG` to an
 //! admin URL of a throwaway cluster).
 
+pub mod schema;
+
 use argus_blobstore::BlobStore;
 use argus_storage_postgres::auth::KeyKind;
 use argus_storage_postgres::sqlx::{self, Connection, PgConnection, Row};
