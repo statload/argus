@@ -323,10 +323,38 @@ fn looks_like_path(s: &str) -> bool {
 
 /* ------------------------------------------------------------------- walks */
 
+/// A top-level attribute key whose string value is a protocol identifier while it matches the grammar.
+type IdentifierKey = (&'static str, fn(&str) -> bool);
+
+fn slug_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    let rest = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-');
+    (1..=100).contains(&b.len()) && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit()) && b.iter().all(rest)
+}
+
+fn check_in_id_ok(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
+
+const CHECK_IN_IDENTIFIERS: &[IdentifierKey] = &[("monitor", slug_ok), ("check_in_id", check_in_id_ok)];
+
+/// Protocol identifiers inside `attributes` (wire-v1 §10; `IDENTIFIER_ATTRIBUTES` in
+/// packages/sdk-core/src/scrub.ts, `identifier_attributes` in crates/domain/src/scrub.rs): the
+/// server validates these values as identifiers, so rewriting one loses the event. The list is
+/// closed and positional — event kind + name + top-level key — never a pattern on key names.
+fn identifier_attributes(kind: Option<&Value>, name: Option<&Value>) -> &'static [IdentifierKey] {
+    match (kind.and_then(Value::as_str), name.and_then(Value::as_str)) {
+        (Some("health"), Some("argus.monitor.checkin")) => CHECK_IN_IDENTIFIERS,
+        _ => &[],
+    }
+}
+
 struct Walk<'a> {
     extra: &'a [String],
     /// true → attribute limits + URL rules; false → report payload (code text).
     bounded: bool,
+    /// Identifier keys of the top-level object (depth 1) only.
+    ids: &'static [IdentifierKey],
 }
 
 fn scrub_leaf_string(s: &str, w: &Walk) -> String {
@@ -380,7 +408,13 @@ fn scrub_object(obj: &Object, depth: usize, w: &Walk) -> Object {
                 continue;
             }
         }
-        let value = if is_sensitive_key(key, w.extra) { if raw.is_null() { Value::Null } else { REDACTED.into() } } else { scrub_any(raw, depth, w) };
+        let value = if is_sensitive_key(key, w.extra) {
+            if raw.is_null() { Value::Null } else { REDACTED.into() }
+        } else if depth == 1 && w.ids.iter().any(|(k, ok)| *k == key && raw.as_str().is_some_and(ok)) {
+            raw.clone()
+        } else {
+            scrub_any(raw, depth, w)
+        };
         count += 1;
         // In JS `out['__proto__'] = v` assigns the prototype, not a property: the key is counted
         // and then absent from the result. The same here, so both sides emit the same bytes.
@@ -393,8 +427,13 @@ fn scrub_object(obj: &Object, depth: usize, w: &Walk) -> Object {
 
 /// Recursive attribute scrubbing + structural bounds. Anything but an object gives `{}`.
 pub fn scrub_attributes(attrs: &Value, opts: &ScrubOptions) -> Object {
+    scrub_attributes_of(attrs, opts, &[])
+}
+
+/// [`scrub_attributes`] for the attributes of one event: its identifier positions are kept.
+fn scrub_attributes_of(attrs: &Value, opts: &ScrubOptions, ids: &'static [IdentifierKey]) -> Object {
     match attrs {
-        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: true }),
+        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: true, ids }),
         _ => Object::new(),
     }
 }
@@ -402,7 +441,7 @@ pub fn scrub_attributes(attrs: &Value, opts: &ScrubOptions) -> Object {
 /// Report payloads: sensitive keys + code-text rules on string leaves.
 pub fn scrub_report_payload(payload: &Value, opts: &ScrubOptions) -> Object {
     match payload {
-        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: false }),
+        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: false, ids: &[] }),
         _ => Object::new(),
     }
 }
@@ -545,8 +584,9 @@ pub fn scrub_event(event: Value, opts: &ScrubOptions) -> Result<Value, InvalidEv
         let is_domain = e.get("kind").and_then(Value::as_str) == Some("domain");
         let name = e.get("name").and_then(Value::as_str).unwrap_or("");
         let allow = if is_domain && matches!(attrs, Value::Object(_) | Value::Array(_)) { opts.allowlist_for(name) } else { None };
+        let ids = identifier_attributes(e.get("kind"), e.get("name"));
         let scrubbed = match allow {
-            None => scrub_attributes(attrs, opts),
+            None => scrub_attributes_of(attrs, opts, ids),
             Some(allow) => {
                 let mut filtered = Object::new();
                 for k in allow {
@@ -556,7 +596,7 @@ pub fn scrub_event(event: Value, opts: &ScrubOptions) -> Result<Value, InvalidEv
                         filtered.set(k.as_str(), v);
                     }
                 }
-                scrub_attributes(&Value::Object(filtered), opts)
+                scrub_attributes_of(&Value::Object(filtered), opts, ids)
             }
         };
         if scrubbed.is_empty() {

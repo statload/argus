@@ -556,6 +556,35 @@ function scrubCases(): Case[] {
   ] as Json[]) {
     events.push({ event: { ...base, ...(extra as object) } });
   }
+  // Protocol identifiers at their listed position (wire-v1 §10): a monitor check-in's `monitor`
+  // and `check_in_id` survive while they match the grammar; the same keys anywhere else, one
+  // level down, outside the grammar, or declared sensitive are scrubbed as ever.
+  const checkIn = { event_id: uuid(2), kind: 'health', name: 'argus.monitor.checkin', occurred_at: '2026-11-12T10:00:00.000Z' };
+  const digitIds = ['1763028000000', '10000000146', '05321234567', '4111111111111111', '4111-1111-1111-1111'];
+  for (const id of digitIds) {
+    events.push({ event: { ...checkIn, attributes: { monitor: id, status: 'ok', check_in_id: id, note: id, nested: { check_in_id: id, monitor: id }, list: [id] } } });
+    events.push({ event: { ...checkIn, attributes: { check_in_id: id } }, options: { extraSensitiveKeys: ['check_in'] } });
+    for (const other of [{ kind: 'domain' }, { name: 'sdk.health' }, { name: 'argus.monitor.checkin ' }, { name: null }, { kind: 'error' }, { kind: 5 }] as Json[]) {
+      const event: { [k: string]: Json } = { ...checkIn, ...(other as object), attributes: { monitor: id, check_in_id: id } };
+      if (event.name === null) delete event.name;
+      events.push({ event });
+    }
+  }
+  for (const attributes of [
+    { check_in_id: 'run 4111 1111 1111 1111', monitor: 'ali@example.com' },
+    { check_in_id: '', monitor: '' },
+    { check_in_id: '1'.repeat(64), monitor: '4'.repeat(100) },
+    { check_in_id: '1'.repeat(65), monitor: '4'.repeat(101) },
+    { check_in_id: '4111111111111111\n', monitor: '4111111111111111\n' },
+    { check_in_id: 'ünique-4111111111111111', monitor: 'Upper-4111111111111111' },
+    { check_in_id: '_-4111111111111111', monitor: '-4111111111111111' },
+    { check_in_id: 4111111111111111, monitor: ['4111111111111111'] },
+    { check_in_id: null, monitor: { check_in_id: '4111111111111111' } },
+    { check_in_id: '/runs/4111111111111111', monitor: 'a.b_c-4111111111111111' },
+    { Check_In_Id: '4111111111111111', MONITOR: '4111111111111111' },
+  ] as Json[]) {
+    events.push({ event: { ...checkIn, attributes } });
+  }
   for (const { event, options } of events) {
     const input = jsonClone(event);
     const c: Case = { fn: 'scrubEvent', event: input };
