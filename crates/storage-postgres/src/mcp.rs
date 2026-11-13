@@ -82,17 +82,31 @@ pub struct GrantRow {
 const UNUSED_CLIENT_HOURS: i64 = 24;
 
 impl Db {
-    /// Registers a client. Returns false when `max_clients` are already registered (after the
-    /// never-used ones older than a day were dropped).
+    /// Registers a client. When `max_clients` are registered, the oldest never-used one makes
+    /// room (registration is anonymous: a flood of registrations must not lock real clients
+    /// out, and a client that completed a sign-in is never dropped for it). Returns false only
+    /// when every registered client has been used.
     pub async fn register_oauth_client(&self, client_id: &str, client_name: &str, redirect_uris: &[String], max_clients: i64) -> Result<bool> {
         let mut tx = self.pool().begin().await?;
+        // Concurrent registrations count and evict one at a time.
+        sqlx::query("LOCK TABLE oauth_clients IN SHARE ROW EXCLUSIVE MODE").execute(&mut *tx).await?;
         sqlx::query("DELETE FROM oauth_clients WHERE last_used_at IS NULL AND created_at < now() - make_interval(hours => $1::int)")
             .bind(UNUSED_CLIENT_HOURS as i32)
             .execute(&mut *tx)
             .await?;
         let count: i64 = sqlx::query("SELECT count(*) AS n FROM oauth_clients").fetch_one(&mut *tx).await?.get("n");
         if count >= max_clients {
-            return Ok(false);
+            let evicted = sqlx::query(
+                "DELETE FROM oauth_clients WHERE client_id IN
+                   (SELECT client_id FROM oauth_clients WHERE last_used_at IS NULL ORDER BY created_at LIMIT $1)",
+            )
+            .bind(count - max_clients + 1)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if (evicted as i64) < count - max_clients + 1 {
+                return Ok(false);
+            }
         }
         sqlx::query("INSERT INTO oauth_clients (client_id, client_name, redirect_uris) VALUES ($1, $2, $3)")
             .bind(client_id)
@@ -230,7 +244,11 @@ impl Db {
             .execute(&mut *tx)
             .await?
             .rows_affected();
-        sqlx::query("DELETE FROM mcp_access_tokens WHERE grant_id = $1").bind(grant_id).execute(&mut *tx).await?;
+        // Only the tokens of the grant just revoked: an id of another project's grant (same
+        // tenant, so visible under the policy) must change nothing.
+        if n > 0 {
+            sqlx::query("DELETE FROM mcp_access_tokens WHERE grant_id = $1").bind(grant_id).execute(&mut *tx).await?;
+        }
         tx.commit().await?;
         Ok(n > 0)
     }

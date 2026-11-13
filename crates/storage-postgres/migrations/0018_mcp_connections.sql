@@ -14,7 +14,10 @@
 --   mcp_access_tokens : short-lived bearer tokens (hash only), each tied to a grant.
 --
 -- Tokens are looked up by hash before the tenant is known, so lookups go through SECURITY DEFINER
--- functions (as API keys do) and the tables keep FORCE row level security for everything else.
+-- functions, as API keys do. For the same reason the two tenant tables are ENABLE (not FORCE) row
+-- level security, like api_keys: FORCE would bind the owner too, so the definer functions would
+-- see no rows wherever the migration role is not a superuser (managed Postgres such as RDS). The
+-- runtime role argus_app is never owner, so every query it makes is bound by the policies.
 
 CREATE TABLE oauth_clients (
   client_id      text PRIMARY KEY,
@@ -58,10 +61,8 @@ CREATE INDEX mcp_access_tokens_grant ON mcp_access_tokens (grant_id);
 CREATE INDEX mcp_access_tokens_expiry ON mcp_access_tokens (expires_at);
 
 ALTER TABLE mcp_grants ENABLE ROW LEVEL SECURITY;
-ALTER TABLE mcp_grants FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON mcp_grants USING (tenant_id = (SELECT argus_tenant())) WITH CHECK (tenant_id = (SELECT argus_tenant()));
 ALTER TABLE mcp_access_tokens ENABLE ROW LEVEL SECURITY;
-ALTER TABLE mcp_access_tokens FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON mcp_access_tokens USING (tenant_id = (SELECT argus_tenant())) WITH CHECK (tenant_id = (SELECT argus_tenant()));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_clients, mcp_grants, mcp_access_tokens TO argus_app;
