@@ -10,29 +10,30 @@
     "url": "git+https://github.com/Saati-Ne-Kadar/argus.git",
     "directory": "packages/expo-observability"
   },
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "react-native": "src/index.ts",
+  "main": "build/index.js",
+  "types": "build/index.d.ts",
+  "react-native": "build/index.js",
   "publishConfig": {
     "access": "public"
   },
   "sideEffects": false,
   "files": [
-    "src",
     "build",
     "plugin",
+    "!plugin/__tests__",
     "app.plugin.js",
     "expo-module.config.json",
     "ArgusObservability.podspec",
     "ios",
+    "!ios/Tests",
     "android/build.gradle",
-    "android/src",
+    "android/src/main",
     "native-core",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"require('fs').rmSync('build', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test plugin/__tests__/plugin.test.js",
     "prepack": "node scripts/native-core.js check"

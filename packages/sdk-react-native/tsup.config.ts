@@ -5,7 +5,7 @@ export default defineConfig({
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
-  sourcemap: true,
+  sourcemap: false,
   target: 'es2020',
   platform: 'neutral',
   // index and compat share module state (listener teardown): one chunk, not two copies.

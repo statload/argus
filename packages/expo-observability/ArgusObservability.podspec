@@ -32,12 +32,11 @@ Pod::Spec.new do |s|
   # it — `rustCore: true` in the config plugin, which writes `argus.rustCore` into
   # Podfile.properties.json — links the prebuilt static library. Everybody else adds zero bytes:
   # the Swift code that calls the core is behind `#if canImport(ArgusCoreFFI)`.
-  podfile_properties =
-    begin
-      JSON.parse(File.read(File.join(Pod::Config.instance.installation_root.to_s, 'Podfile.properties.json')))
-    rescue StandardError
-      {}
-    end
+  # Checked with File.exist?, not read-and-rescue: CocoaPods 1.16.2 reports an exception raised
+  # while a podspec is evaluated even when the podspec rescues it (seen with `pod ipc spec` where
+  # the file is absent, e.g. a project without expo prebuild).
+  podfile_properties_file = File.join(Pod::Config.instance.installation_root.to_s, 'Podfile.properties.json')
+  podfile_properties = File.exist?(podfile_properties_file) ? JSON.parse(File.read(podfile_properties_file)) : {}
   if ENV['ARGUS_RUST_CORE'] == '1' || podfile_properties['argus.rustCore'] == 'true'
     core = 'native-core/ios/ArgusCore.xcframework'
     unless File.exist?(File.join(__dir__, core, 'Info.plist'))

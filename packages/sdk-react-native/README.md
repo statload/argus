@@ -28,8 +28,9 @@ init({
 Optional runtime packages, loaded only if installed (each can also be injected through options):
 `@getargus/expo` (native crashes), `expo-sqlite` (durable queue; or pass your MMKV instance, see
 [Choosing a queue](#choosing-a-queue)), `react-native` (`AppState`,
-`Platform`). `react` is needed for `ArgusErrorBoundary`. They are not declared as peer
-dependencies yet — add them to the app.
+`Platform`). They are declared as optional peer dependencies (`@getargus/expo` at exactly this
+package's version), so pnpm and Yarn link them when the app has them. `react` is a required peer: the
+entry imports it for `ArgusErrorBoundary`.
 
 ## API
 
@@ -339,7 +340,7 @@ Metro and the packed tarball: `scripts/rn-metro-bundle-check.sh` installs the ex
 checkout's tarballs, bundles it for iOS and Android with `expo export` and asserts that Metro
 picked the CJS build through the `react-native` export condition and resolved the guarded
 `require`s of `@getargus/expo`, `expo-sqlite` and `react-native` (the example passes none of them
-to `init`). Versions 0.3.0 and 0.4.0 failed exactly this: their optional `require`s sat behind a
+to `init`). Published 0.3.0 (and an unpublished 0.4.0 build) failed exactly this: their optional `require`s sat behind a
 bundler shim (`__require`), so the SDK ran without native bridge, AppState and SQLite — or ended
 the app with `Requiring unknown module "expo-sqlite"`. `test/build.test.ts` guards the built files.
 
