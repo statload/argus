@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createIdGenerator,
   isSensitiveKey,
   normalizeUrl,
   REDACTED,
@@ -83,6 +84,82 @@ describe('scrubber (wire-v1 §10)', () => {
     expect(v.list[1]).toBe('Bearer [redacted]');
     expect(v.count).toBe(3);
     expect(v.deep.a.b.c.d).toBe('[truncated]');
+  });
+
+  // Mirrors `protocol_identifiers_survive_at_their_position_and_nowhere_else` in crates/domain/src/scrub.rs.
+  it('protocol identifiers survive at their position and nowhere else', () => {
+    const event = (kind: string, name: string | undefined, attributes: Record<string, unknown>): ArgusEvent =>
+      scrubEvent({ event_id: '0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f', kind, ...(name ? { name } : {}), occurred_at: '2026-11-12T10:00:00.000Z', attributes } as ArgusEvent);
+    // A run id that is a 13-digit timestamp passing the card checksum, a valid identity number,
+    // a phone number; and a slug made of digits.
+    for (const id of ['1763028000000', '10000000146', '05321234567', '4111111111111111']) {
+      expect(scrubText(id), `${id} is rewritten as free text, or this test proves nothing`).not.toBe(id);
+      const out = event('health', 'argus.monitor.checkin', { monitor: id, status: 'ok', check_in_id: id, note: id, nested: { check_in_id: id } }).attributes as any;
+      expect([out.check_in_id, out.monitor]).toEqual([id, id]);
+      // Free text next to it, and the same key one level down, are scrubbed as ever.
+      expect(out.note).not.toBe(id);
+      expect(out.nested.check_in_id).not.toBe(id);
+      // The same key on any other event is an application attribute.
+      for (const [kind, name] of [['domain', 'argus.monitor.checkin'], ['health', 'sdk.health'], ['health', undefined], ['domain', 'order.placed']] as const) {
+        expect((event(kind, name, { check_in_id: id }).attributes as any).check_in_id).not.toBe(id);
+      }
+      expect((scrubAttributes({ check_in_id: id }) as any).check_in_id).not.toBe(id);
+    }
+    // A value outside the identifier grammar is not an identifier: scrubbed.
+    const out = event('health', 'argus.monitor.checkin', { check_in_id: 'run 4111 1111 1111 1111', monitor: 'ali@example.com' }).attributes as any;
+    expect([out.check_in_id, out.monitor]).toEqual(['run [card]', '[email]']);
+    // The application can still declare the key sensitive.
+    expect((scrubEvent({ event_id: 'x', kind: 'health', name: 'argus.monitor.checkin', occurred_at: '', attributes: { check_in_id: '1763028000000' } } as ArgusEvent, { extraSensitiveKeys: ['check_in'] }).attributes as any).check_in_id).toBe(REDACTED);
+  });
+
+  // Mirrors `identifiers_generated_the_way_the_sdks_do_are_never_rewritten` in crates/domain/src/scrub.rs;
+  // packages/sdk-node/test/identifiers.test.ts runs the SDK code paths that produce them.
+  it('generated identifiers are never rewritten', () => {
+    // Worst case for the digit rules: every random byte yields decimal hex digits only.
+    let seed = 0x1234abcd;
+    const next = (): number => {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      return seed >>> 0;
+    };
+    const decimalNibbles = (b: Uint8Array): void => {
+      for (let i = 0; i < b.length; i++) b[i] = ((next() % 10) << 4) | (next() % 10);
+    };
+    const untouched = (id: string): void => {
+      const attrs = { capture_id: id, execution_id: id, digest: id, list: [id], inner: { id } };
+      expect(scrubAttributes(attrs), id).toEqual(attrs);
+      expect(scrubCodeText(id), id).toBe(id);
+      expect(scrubText(id), id).toBe(id);
+    };
+    let now = 1_600_000_000_000;
+    const adversarial = createIdGenerator({ now: () => (now += 1 + (next() % 5_000_000)), randomFill: decimalNibbles });
+    const random = createIdGenerator({ now: () => now, randomFill: (b) => b.forEach((_, i) => (b[i] = next() & 0xff)) });
+    let legacyRewritten = 0;
+    let allDecimalUuids = 0;
+    for (let i = 0; i < 4000; i++) {
+      for (const ids of [adversarial, random]) {
+        const uuid = ids.uuid(); // event, session, runtime, operation, capture, batch ids
+        if (/^[0-9-]+$/.test(uuid)) allDecimalUuids++;
+        untouched(uuid);
+        untouched(ids.traceId()); // 32 hex: longer than any digit rule reaches, even all-decimal
+      }
+      untouched(`ex1${Array.from({ length: 32 }, () => 'abcdefghijklmnop'[next() % 16]).join('')}`); // BullMQ execution id
+      untouched(String(next())); // Next.js digest: a 32-bit hash in decimal
+      // What SDKs up to 0.5.0 sent as the execution id, for contrast: <job id>@<timestamp ms>.
+      const old = `${next() % 100_000}@${1_600_000_000_000 + (next() % 400_000) * 1_000_000 + (next() % 1_000_000)}`;
+      if (scrubText(old) !== old) legacyRewritten++;
+    }
+    // The UUID timestamp half is real time, so "all decimal" needs luck there too: some, not all.
+    expect(allDecimalUuids).toBeGreaterThan(0);
+    // About one in ten: the defect the opaque format removes, visible in the same generator.
+    expect(legacyRewritten).toBeGreaterThan(200);
+    expect(legacyRewritten).toBeLessThan(600);
+    // A span id is 16 hex chars and is only ever sent in its own validated field, which is never
+    // pattern-scrubbed. As free text an all-decimal one IS card-like: SDKs never write one into text.
+    expect(scrubText('4111111111111111')).toBe('[card]');
+    const withIds = scrubEvent({ event_id: '0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f', kind: 'error', occurred_at: '', trace_id: '41111111111111114111111111111111', span_id: '4111111111111111', parent_span_id: '4111111111111111', request_id: '1763028000000', subject_id: '10000000146', artifact_set_id: '1763028000000', release: '4111111111111111' } as ArgusEvent);
+    expect(withIds).toMatchObject({ trace_id: '41111111111111114111111111111111', span_id: '4111111111111111', parent_span_id: '4111111111111111', request_id: '1763028000000', subject_id: '10000000146', artifact_set_id: '1763028000000', release: '4111111111111111' });
   });
 
   it('code text keeps URLs but scrubs the rest', () => {

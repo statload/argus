@@ -226,14 +226,15 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
         Some(Value::Null) | None => {}
         Some(_) => return Err(reject(eid, "invalid_schema", "fingerprint must be an array of strings")),
     }
+    let identifiers = scrub::identifier_attributes(kind.as_str(), obj.get("name").and_then(Value::as_str));
     match obj.get_mut("attributes") {
-        Some(Value::Object(attrs)) => scrub::scrub_attributes(attrs, &mut stats),
+        Some(Value::Object(attrs)) => scrub::scrub_attributes_with(attrs, identifiers, &mut stats),
         Some(Value::Null) | None => {}
         Some(_) => return Err(reject(eid, "invalid_schema", "attributes must be an object")),
     }
     for key in ["device", "app"] {
         match obj.get_mut(key) {
-            Some(Value::Object(m)) => scrub::scrub_attributes(m, &mut stats),
+            Some(Value::Object(m)) => scrub::scrub_attributes_with(m, if key == "app" { scrub::APP_IDENTIFIERS } else { &[] }, &mut stats),
             Some(Value::Null) | None => {}
             Some(_) => return Err(reject(eid, "invalid_schema", format!("{key} must be an object"))),
         }
@@ -418,6 +419,24 @@ mod tests {
             assert_eq!(r.reason, "invalid_schema");
             assert!(r.detail.starts_with("monitor check-in: "), "{}", r.detail);
         }
+        // A run id chosen by the job: a millisecond timestamp, which passes the card checksum one
+        // time in ten. It is an identifier here (wire-v1 §10): scrubbed to `[card]` it would fail
+        // the check-in grammar, the event would be rejected and the run reported as missed.
+        let p =
+            prepare_event(check_in(json!({"monitor": "nightly-report", "status": "ok", "check_in_id": "1763028000000", "note": "1763028000000"})), None, now())
+                .unwrap();
+        assert_eq!(crate::monitor::CheckIn::from_event(&p.event).unwrap().unwrap().check_in_id.as_deref(), Some("1763028000000"));
+        assert_eq!(p.payload["attributes"]["note"], "[card]");
+        // The same attribute on an ordinary event is application text.
+        let mut e = check_in(json!({"check_in_id": "1763028000000"}));
+        e["name"] = json!("sdk.health");
+        assert_eq!(prepare_event(e, None, now()).unwrap().payload["attributes"]["check_in_id"], "[card]");
+        // `app` build identifiers survive (server-side scrub of `app` / `device`), free text in it does not.
+        let mut e = check_in(json!({"monitor": "a", "status": "ok"}));
+        e["app"] = json!({"version": "1.2.0", "build": "20261113120004", "channel": "20261113120004"});
+        let p = prepare_event(e, None, now()).unwrap();
+        assert_eq!(p.payload["app"], json!({"version": "1.2.0", "build": "20261113120004", "channel": "[card]"}));
+
         // Other health events are untouched by the check-in rules.
         let mut e = check_in(json!({"queue_depth": 3}));
         e["name"] = json!("sdk.health");

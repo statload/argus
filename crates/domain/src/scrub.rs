@@ -242,9 +242,51 @@ fn looks_like_path(s: &str) -> bool {
     s.starts_with('/') && !s.contains(char::is_whitespace)
 }
 
+/// A top-level key whose string value is a protocol identifier while it matches the grammar.
+pub type IdentifierKey = (&'static str, fn(&str) -> bool);
+
+fn slug_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    let rest = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-');
+    (1..=100).contains(&b.len()) && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit()) && b.iter().all(rest)
+}
+
+fn check_in_id_ok(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
+
+fn build_id_ok(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'+' | b'-'))
+}
+
+const CHECK_IN_IDENTIFIERS: &[IdentifierKey] = &[("monitor", slug_ok), ("check_in_id", check_in_id_ok)];
+
+/// Version and build identifiers of `app`. A build number is often a timestamp
+/// (`20261113120000`), and one in ten of those passes the card checksum. Server only: the SDKs
+/// take `app` from the platform and do not scrub it.
+pub const APP_IDENTIFIERS: &[IdentifierKey] = &[("version", build_id_ok), ("build", build_id_ok), ("runtime_version", build_id_ok), ("update_id", build_id_ok)];
+
+/// Protocol identifiers inside `attributes` (wire-v1 §10): the server validates these values as
+/// identifiers and pairs events by them, so rewriting one (`[card]` for a run id that is a
+/// 13-digit timestamp) loses the event. The list is closed and positional — event kind + name +
+/// top-level key — never a pattern on key names: an application chooses its own attribute keys,
+/// and a key it happens to call `check_in_id` on a domain event is still free text. A value
+/// that does not match the identifier grammar is scrubbed like any other string.
+pub fn identifier_attributes(kind: &str, name: Option<&str>) -> &'static [IdentifierKey] {
+    match (kind, name) {
+        ("health", Some("argus.monitor.checkin")) => CHECK_IN_IDENTIFIERS,
+        _ => &[],
+    }
+}
+
 /// Recursive attribute scrubbing with structural bounds.
 pub fn scrub_attributes(map: &mut Map<String, Value>, stats: &mut ScrubStats) {
-    scrub_map(map, Mode::Full, 2, stats);
+    scrub_attributes_with(map, &[], stats);
+}
+
+/// [`scrub_attributes`], leaving the top-level `identifiers` of this position untouched.
+pub fn scrub_attributes_with(map: &mut Map<String, Value>, identifiers: &[IdentifierKey], stats: &mut ScrubStats) {
+    scrub_map(map, Mode::Full, 2, identifiers, stats);
 }
 
 /// Report payloads: sensitive keys + code-text rules, same structural depth cap as the request.
@@ -252,7 +294,8 @@ pub fn scrub_report_payload(value: &mut Value, stats: &mut ScrubStats) {
     scrub_value(value, Mode::NoUrl, 1, stats, false);
 }
 
-fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, stats: &mut ScrubStats) {
+/// `identifiers` belong to this map only: nested maps are always walked with none.
+fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, identifiers: &[IdentifierKey], stats: &mut ScrubStats) {
     let bounded = mode == Mode::Full;
     if bounded && map.len() > limits::MAX_ATTR_KEYS {
         let drop: Vec<String> = map.keys().skip(limits::MAX_ATTR_KEYS).cloned().collect();
@@ -274,6 +317,9 @@ fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, stats: &mut
                 *value = Value::String(REDACTED.into());
                 stats.redactions += 1;
             }
+            continue;
+        }
+        if identifiers.iter().any(|(k, ok)| k == key && value.as_str().is_some_and(ok)) {
             continue;
         }
         scrub_value(value, mode, depth, stats, bounded);
@@ -317,7 +363,7 @@ fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubSta
                 stats.truncations += 1;
                 return;
             }
-            scrub_map(map, mode, depth + 1, stats);
+            scrub_map(map, mode, depth + 1, &[], stats);
         }
         _ => {}
     }
@@ -414,6 +460,97 @@ mod tests {
         assert_eq!(v["count"], 3);
         assert_eq!(v["deep"]["a"]["b"]["c"]["d"], "[truncated]");
         assert!(stats.redactions >= 5);
+    }
+
+    fn attrs(v: Value, identifiers: &[IdentifierKey]) -> Value {
+        let mut v = v;
+        scrub_attributes_with(v.as_object_mut().unwrap(), identifiers, &mut ScrubStats::default());
+        v
+    }
+
+    // Mirrors "protocol identifiers" in packages/sdk-core/test/scrub.test.ts.
+    #[test]
+    fn protocol_identifiers_survive_at_their_position_and_nowhere_else() {
+        let check_in = identifier_attributes("health", Some("argus.monitor.checkin"));
+        // A run id that is a 13-digit timestamp passing the card checksum, one that is a valid
+        // identity number, one that reads as a phone number; a slug made of digits.
+        for id in ["1763028000000", "10000000146", "05321234567", "4111111111111111"] {
+            assert_ne!(text(id), id, "{id} is rewritten as free text, or this test proves nothing");
+            let out = attrs(json!({ "monitor": id, "status": "ok", "check_in_id": id, "note": id, "nested": { "check_in_id": id } }), check_in);
+            assert_eq!((&out["check_in_id"], &out["monitor"]), (&json!(id), &json!(id)));
+            // Free text next to it, and the same key one level down, are scrubbed as ever.
+            assert_ne!(out["note"], json!(id));
+            assert_ne!(out["nested"]["check_in_id"], json!(id));
+            // The same key on any other event is an application attribute.
+            for (kind, name) in [("domain", Some("argus.monitor.checkin")), ("health", Some("sdk.health")), ("health", None), ("error", None)] {
+                assert!(identifier_attributes(kind, name).is_empty());
+                assert_ne!(attrs(json!({ "check_in_id": id }), identifier_attributes(kind, name))["check_in_id"], json!(id));
+            }
+        }
+        // A value outside the identifier grammar is not an identifier: scrubbed.
+        let out = attrs(json!({ "check_in_id": "run 4111 1111 1111 1111", "monitor": "ali@example.com" }), check_in);
+        assert_eq!((&out["check_in_id"], &out["monitor"]), (&json!("run [card]"), &json!("[email]")));
+        let long = "1".repeat(65);
+        assert_eq!(attrs(json!({ "check_in_id": long }), check_in)["check_in_id"].as_str().map(str::len), Some(65), "65 ones are not a card either way");
+        // `app`: version and build identifiers only.
+        let app = attrs(json!({ "version": "1.2.0", "build": "20261113120004", "update_id": "20261113120004", "note": "20261113120004" }), APP_IDENTIFIERS);
+        assert_eq!((&app["build"], &app["update_id"], &app["note"]), (&json!("20261113120004"), &json!("20261113120004"), &json!("[card]")));
+        assert_eq!(attrs(json!({ "build": "call 0532 123 45 67" }), APP_IDENTIFIERS)["build"], "call [phone]");
+    }
+
+    /// xorshift64*: the generated ids must be the same on every run.
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+        fn string(&mut self, len: usize, alphabet: &[u8]) -> String {
+            (0..len).map(|_| alphabet[self.below(alphabet.len() as u64) as usize] as char).collect()
+        }
+    }
+
+    // Mirrors "generated identifiers" in packages/sdk-core/test/scrub.test.ts and
+    // packages/sdk-node/test/identifiers.test.ts (which runs the real SDK code paths).
+    #[test]
+    fn identifiers_generated_the_way_the_sdks_do_are_never_rewritten() {
+        let mut rng = Rng(0x00C0_FFEE_D00D_F00D);
+        let untouched = |id: &str| {
+            let mut stats = ScrubStats::default();
+            let mut v = json!({ "capture_id": id, "execution_id": id, "digest": id, "list": [id], "inner": { "id": id } });
+            scrub_attributes(v.as_object_mut().unwrap(), &mut stats);
+            assert_eq!(v, json!({ "capture_id": id, "execution_id": id, "digest": id, "list": [id], "inner": { "id": id } }), "{id}");
+            assert_eq!((scrub_code_text(id, &mut stats), stats.redactions), (id.to_string(), 0), "{id}");
+        };
+        let mut legacy_rewritten = 0;
+        for _ in 0..4_000 {
+            // UUIDs (event, session, runtime, process run, operation, capture, check-in ids). The
+            // worst case for the digit rules is a UUID whose hex digits are all decimal.
+            let digits_only = rng.below(2) == 0;
+            let hex = |rng: &mut Rng, n: usize| rng.string(n, if digits_only { b"0123456789" } else { b"0123456789abcdef" });
+            untouched(&format!("{}-{}-7{}-8{}-{}", hex(&mut rng, 8), hex(&mut rng, 4), hex(&mut rng, 3), hex(&mut rng, 3), hex(&mut rng, 12)));
+            // BullMQ execution id (also the check-in id of a monitored repeatable job).
+            untouched(&format!("ex1{}", rng.string(32, b"abcdefghijklmnop")));
+            // A trace id is 32 hex chars: even all-decimal it is longer than any digit rule reaches.
+            untouched(&rng.string(32, b"0123456789"));
+            // Next.js digest: a 32-bit hash in decimal.
+            untouched(&(rng.next() as u32).to_string());
+            // What SDKs up to 0.5.0 sent as the execution id, for contrast: <job id>@<timestamp ms>.
+            let old = format!("{}@{}", rng.below(100_000), 1_600_000_000_000 + rng.below(400_000_000_000));
+            if text(&old) != old {
+                legacy_rewritten += 1;
+            }
+        }
+        // About one in ten: the defect the opaque format removes, visible in the same generator.
+        assert!((200..=600).contains(&legacy_rewritten), "{legacy_rewritten} of 4000 legacy execution ids were rewritten");
+        // A span id is 16 hex chars and is only ever sent in its own validated field. As free text
+        // an all-decimal one IS a card-like number: the reason SDKs never write one into text.
+        assert_eq!(text("4111111111111111"), "[card]");
     }
 
     #[test]

@@ -186,6 +186,23 @@ function looksLikePath(s: string): boolean {
   return s.startsWith('/') && !/\s/.test(s);
 }
 
+/**
+ * Protocol identifiers inside `attributes` (wire-v1 §10): the server validates these values as
+ * identifiers and pairs events by them, so rewriting one (`[card]` for a run id that is a
+ * 13-digit timestamp) loses the event. The list is closed and positional — event kind + name +
+ * top-level key — never a pattern on key names: an application chooses its own attribute keys,
+ * and a key it happens to call `check_in_id` on a domain event is still free text. A value
+ * that does not match the identifier grammar is scrubbed like any other string.
+ */
+const IDENTIFIER_ATTRIBUTES: readonly { kind: string; name: string; keys: Readonly<Record<string, RegExp>> }[] = [
+  { kind: 'health', name: 'argus.monitor.checkin', keys: { monitor: /^[a-z0-9][a-z0-9._-]{0,99}$/, check_in_id: /^[A-Za-z0-9_-]{1,64}$/ } },
+];
+
+function identifierAttributes(kind: unknown, name: unknown): Readonly<Record<string, RegExp>> | undefined {
+  for (const p of IDENTIFIER_ATTRIBUTES) if (p.kind === kind && p.name === name) return p.keys;
+  return undefined;
+}
+
 export interface ScrubOptions {
   /** Extra case-insensitive substrings that mark a key as sensitive. */
   extraSensitiveKeys?: readonly string[];
@@ -202,6 +219,8 @@ interface Walk {
   /** bounded=true → attribute limits + URL rules; false → report payload (code text). */
   bounded: boolean;
   seen: Set<object>;
+  /** Identifier keys of the top-level object (depth 1) only. */
+  ids?: Readonly<Record<string, RegExp>> | undefined;
 }
 
 function scrubLeafString(s: string, w: Walk): string {
@@ -276,6 +295,11 @@ function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk): { [k
       count++;
       continue;
     }
+    if (depth === 1 && w.ids && typeof raw === 'string' && Object.prototype.hasOwnProperty.call(w.ids, key) && w.ids[key]!.test(raw)) {
+      out[key] = raw;
+      count++;
+      continue;
+    }
     const v = scrubAny(raw, depth, w);
     if (v !== undefined) {
       out[key] = v;
@@ -286,12 +310,13 @@ function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk): { [k
 }
 
 /** Recursive attribute scrubbing + structural bounds. Accepts arbitrary input, returns plain JSON. */
-export function scrubAttributes(attrs: unknown, opts: ScrubOptions = {}): Attributes {
+export function scrubAttributes(attrs: unknown, opts: ScrubOptions = {}, event?: { kind?: unknown; name?: unknown }): Attributes {
   if (attrs === null || typeof attrs !== 'object' || Array.isArray(attrs)) return {};
   return scrubObject(attrs as Record<string, unknown>, 1, {
     extra: opts.extraSensitiveKeys,
     bounded: true,
     seen: new Set(),
+    ids: event ? identifierAttributes(event.kind, event.name) : undefined,
   });
 }
 
@@ -372,7 +397,7 @@ export function scrubEvent(event: ArgusEvent, opts: ScrubOptions = {}): ArgusEve
         attrs = filtered;
       }
     }
-    const scrubbed = scrubAttributes(attrs, opts);
+    const scrubbed = scrubAttributes(attrs, opts, e);
     if (Object.keys(scrubbed).length > 0) e.attributes = scrubbed;
     else delete e.attributes;
   }
