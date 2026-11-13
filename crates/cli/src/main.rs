@@ -1,4 +1,6 @@
 //! `argus` — one binary: server, worker, migrations, bootstrap, artifact upload, doctor, MCP.
+//! The fix runner is deliberately NOT in here: it is its own program (`argus-fix-runner`,
+//! docs/adr/0010), so the binary that serves data never contains code that drives a repository.
 
 mod client;
 mod upload;
@@ -241,7 +243,7 @@ enum Command {
         tenant: String,
         #[arg(long)]
         project: String,
-        /// ingest | upload | read | admin
+        /// ingest | upload | read | admin | fix (read + report fix attempts; for a fix runner)
         #[arg(long)]
         kind: String,
         #[arg(long, default_value = "")]
@@ -274,6 +276,33 @@ enum Command {
         #[arg(long, env = "ARGUS_PROJECT")]
         project: String,
         event_id: String,
+    },
+    /// Print the handoff document of an issue: the contract a coding agent works from
+    /// (docs/protocol/handoff-v1.md). Argus itself changes no code.
+    Handoff {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: String,
+        /// json (the document) or markdown
+        #[arg(long, default_value = "json")]
+        format: String,
+        /// Issue UUID or short numeric id.
+        issue: String,
+    },
+    /// Report a fix attempt for an issue, or move it on (merged, release named, abandoned).
+    /// Needs a `fix` or admin key.
+    FixAttempt {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: String,
+        #[command(subcommand)]
+        command: FixAttemptCommand,
     },
     /// Post a wire-v1 batch JSON file to the ingest endpoint (fixtures, smoke tests).
     Send {
@@ -311,6 +340,47 @@ enum Command {
         #[arg(long, env = "ARGUS_PROJECT")]
         project: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum FixAttemptCommand {
+    /// List the attempts of an issue with their stage.
+    List { issue: String },
+    /// Register a pull request and/or commit as an attempt to fix the issue.
+    Register {
+        issue: String,
+        #[arg(long)]
+        pr_url: Option<String>,
+        #[arg(long)]
+        commit_sha: Option<String>,
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        agent: Option<String>,
+        #[arg(long)]
+        summary: Option<String>,
+    },
+    /// Record that the attempt was merged, which release carries it, or that it was abandoned.
+    /// Naming the release marks the issue resolved in it and starts fix verification.
+    Update {
+        issue: String,
+        attempt: String,
+        /// merged | abandoned
+        #[arg(long)]
+        state: Option<String>,
+        #[arg(long)]
+        merge_commit_sha: Option<String>,
+        /// The release that carries the fix, exactly as the SDK reports it.
+        #[arg(long)]
+        release: Option<String>,
+        #[arg(long)]
+        pr_url: Option<String>,
+    },
+}
+
+/// Only the fields that were given: the API refuses a body that changes nothing.
+fn given(fields: &[(&str, &Option<String>)]) -> serde_json::Value {
+    serde_json::Value::Object(fields.iter().filter_map(|(k, v)| v.as_ref().map(|v| (k.to_string(), serde_json::Value::String(v.clone())))).collect())
 }
 
 fn init_logging() {
@@ -499,7 +569,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Key { db, tenant, project, kind, name } => {
             let db = open(&db).await?;
-            let kind = KeyKind::parse(&kind).context("kind must be ingest|upload|read|admin")?;
+            let kind = KeyKind::parse(&kind).context("kind must be ingest|upload|read|admin|fix")?;
             let tenant_id = db.find_tenant_by_name(&tenant).await?.context("tenant not found")?;
             let proj = db.find_project(tenant_id, &project).await?.context("project not found")?;
             println!("{}", db.create_api_key(tenant_id, Some(proj.id), kind, &name).await?);
@@ -516,6 +586,30 @@ async fn main() -> anyhow::Result<()> {
         Command::Artifacts { command } => upload::run(command).await?,
         Command::Event { api, api_key, project, event_id } => {
             let v = client::get_json(&api.url, &api_key, &format!("/api/v1/projects/{project}/events/{event_id}"), &[]).await?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Command::Handoff { api, api_key, project, format, issue } => {
+            let path = format!("/api/v1/projects/{project}/issues/{issue}/handoff");
+            match format.as_str() {
+                // The document itself, without the envelope: what an agent is handed.
+                "json" => println!("{}", serde_json::to_string_pretty(&client::get_json(&api.url, &api_key, &path, &[]).await?["data"])?),
+                "markdown" => print!("{}", client::get_text(&api.url, &api_key, &path, &[("format", "markdown".to_string())]).await?),
+                _ => bail!("--format must be json or markdown"),
+            }
+        }
+        Command::FixAttempt { api, api_key, project, command } => {
+            let base = |issue: &str| format!("/api/v1/projects/{project}/issues/{issue}/fix-attempts");
+            let v = match command {
+                FixAttemptCommand::List { issue } => client::get_json(&api.url, &api_key, &base(&issue), &[]).await?,
+                FixAttemptCommand::Register { issue, pr_url, commit_sha, branch, agent, summary } => {
+                    let body = given(&[("pr_url", &pr_url), ("commit_sha", &commit_sha), ("branch", &branch), ("agent", &agent), ("summary", &summary)]);
+                    client::send_json(reqwest::Method::POST, &api.url, &api_key, &base(&issue), &body).await?
+                }
+                FixAttemptCommand::Update { issue, attempt, state, merge_commit_sha, release, pr_url } => {
+                    let body = given(&[("state", &state), ("merge_commit_sha", &merge_commit_sha), ("release", &release), ("pr_url", &pr_url)]);
+                    client::send_json(reqwest::Method::PATCH, &api.url, &api_key, &format!("{}/{attempt}", base(&issue)), &body).await?
+                }
+            };
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
         Command::Send { api, ingest_key, file } => {

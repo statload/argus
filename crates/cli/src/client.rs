@@ -41,3 +41,18 @@ pub async fn post_bytes(base: &str, key: &str, path: &str, body: Vec<u8>, conten
         .with_context(|| format!("cannot reach {base}"))?;
     into_json(res).await
 }
+
+/// GET that returns the body as text (the Markdown rendering of a handoff).
+pub async fn get_text(base: &str, key: &str, path: &str, query: &[(&str, String)]) -> anyhow::Result<String> {
+    let res = http()?.get(join(base, path)).bearer_auth(key).query(query).send().await.with_context(|| format!("cannot reach {base}"))?;
+    if !res.status().is_success() {
+        into_json(res).await?;
+        bail!("unexpected response");
+    }
+    res.text().await.context("reading response")
+}
+
+pub async fn send_json(method: reqwest::Method, base: &str, key: &str, path: &str, body: &Value) -> anyhow::Result<Value> {
+    let res = http()?.request(method, join(base, path)).bearer_auth(key).json(body).send().await.with_context(|| format!("cannot reach {base}"))?;
+    into_json(res).await
+}
