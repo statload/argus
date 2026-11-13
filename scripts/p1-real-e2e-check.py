@@ -377,8 +377,15 @@ if check("reserve_server" in found, DEP, "the issue of offer.reserve is missing"
     check(shapes == sorted(["CREATE …", "INSERT INTO p1_offers (listing, status) VALUES (?)",
                             "SELECT id, status FROM p1_offers WHERE listing = ? AND status = ? ORDER BY id LIMIT ?", SHAPE]), DEP, f"stored statement shapes: {shapes}")
     check(all(set(s["attributes"]) <= {"db.system", "db.operation", "db.statement_shape", "db.statement_fingerprint", "db.tables", "db.rows", "db.in_transaction",
-                                         "db.pool_wait_ms", "slow_threshold_ms", "error.type", "db.constraint", "procedure_path", "procedure_type"} for s in pg_spans), DEP,
+                                         "db.pool_wait_ms", "slow_threshold_ms", "error.type", "db.constraint", "procedure_path", "procedure_type",
+                                         # the SDK's own tag on what it held in the flight recorder until the error (wire-v1 §3.1)
+                                         "argus_recorder"} for s in pg_spans), DEP,
           f"a query span carries an attribute outside the protocol: {[sorted(s['attributes']) for s in pg_spans]}")
+    # The three successful statements waited in the recorder's `dependency` class and travelled with
+    # the error; the failed one was sent on its own and carries no recorder tag.
+    held = sorted(s["attributes"]["db.statement_shape"] for s in pg_spans if s["attributes"].get("argus_recorder") == "dependency")
+    check(len(held) == 3 and SHAPE not in held and all(s["attributes"].get("argus_recorder") in (None, "dependency") for s in pg_spans), DEP,
+          f"successful statements must be held in the recorder class `dependency`, the failed one sent directly: held {held}")
     check(any(line.startswith("call ") and SHAPE in line for line in lines) and any(line.startswith("found ") and "57014 query_canceled" in line for line in lines), DEP,
           "the dependency tables do not hold the failed statement")
     # One place may show the inline literal, and it is not captured data: the source lines around a
