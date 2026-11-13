@@ -12,7 +12,7 @@ describe('network collector: XHR is the single owner', () => {
   it('a fetch implemented on XHR yields exactly ONE record, tagged as fetch-originated', async () => {
     const n = fakeNetworkHost();
     const { events } = start({ runtime: { networkHost: n.host }, tracePropagationTargets: ['https://api.example.com'] });
-    const p = (n.host.fetch as Fetch)('https://api.example.com/offers/123/submit?token=abc', { method: 'post', headers: { 'Content-Type': 'application/json' }, body: '{"secret":1}' });
+    const p = (n.host.fetch as Fetch)('https://api.example.com/offers/123/submit?token=zq9-never-recorded', { method: 'post', headers: { 'Content-Type': 'application/json' }, body: '{"secret":1}' });
     expect(n.sent).toHaveLength(1);
     n.sent[0]!.respond(201, { 'X-Request-Id': 'req-9' });
     expect((await p).status).toBe(201);
@@ -23,7 +23,8 @@ describe('network collector: XHR is the single owner', () => {
     expect(records[0]!.request_id).toBe('req-9');
     // traceparent went out on the wire once and matches the recorded ids.
     expect(n.sent[0]!.requestHeaders.traceparent).toBe(`00-${records[0]!.trace_id}-${records[0]!.span_id}-01`);
-    expect(JSON.stringify(records[0])).not.toMatch(/token|secret|abc/);
+    // The marker cannot occur in a hex trace/span id or a UUID ("abc" could, and once did).
+    expect(JSON.stringify(records[0])).not.toMatch(/token|secret|zq9-never-recorded/);
     expect((await getHealth())!.capabilities.network).toBe('xhr');
   });
 
