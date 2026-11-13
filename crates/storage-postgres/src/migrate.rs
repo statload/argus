@@ -46,12 +46,30 @@ fn checksum(sql: &str) -> String {
 pub async fn run(owner_url: &str) -> Result<Vec<String>> {
     let mut conn = PgConnection::connect(owner_url).await?;
     sqlx::query("SELECT pg_advisory_lock($1)").bind(LOCK_KEY).execute(&mut conn).await?;
-    let result = run_locked(&mut conn).await;
+    let result = run_locked(&mut conn, |_| true).await;
     let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut conn).await;
     result
 }
 
-async fn run_locked(conn: &mut PgConnection) -> Result<Vec<String>> {
+/// Applies only the pending migrations whose version `wanted` accepts, in order. For upgrade
+/// tests: a database that missed a version a branch numbered below the ones already applied
+/// (e.g. 0014 landing after 0015–0017) must take it on the next `run`.
+pub async fn run_only(owner_url: &str, wanted: impl Fn(i32) -> bool) -> Result<Vec<String>> {
+    let mut conn = PgConnection::connect(owner_url).await?;
+    sqlx::query("SELECT pg_advisory_lock($1)").bind(LOCK_KEY).execute(&mut conn).await?;
+    let result = run_locked(&mut conn, wanted).await;
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_KEY).execute(&mut conn).await;
+    result
+}
+
+/// Every embedded version, in order.
+pub fn versions() -> Vec<i32> {
+    MIGRATIONS.iter().map(|m| m.version).collect()
+}
+
+/// Versions are looked up one by one, never compared with the highest applied: a migration
+/// numbered below an applied one is still applied.
+async fn run_locked(conn: &mut PgConnection, wanted: impl Fn(i32) -> bool) -> Result<Vec<String>> {
     sqlx::raw_sql(
         "CREATE TABLE IF NOT EXISTS _argus_migrations (
            version int PRIMARY KEY, name text NOT NULL, checksum text NOT NULL,
@@ -69,6 +87,9 @@ async fn run_locked(conn: &mut PgConnection) -> Result<Vec<String>> {
             if *sum != checksum(m.sql) {
                 return Err(StorageError::Migration(format!("migration {} ({}) was modified after being applied", m.version, m.name)));
             }
+            continue;
+        }
+        if !wanted(m.version) {
             continue;
         }
         let mut tx = conn.begin().await?;
