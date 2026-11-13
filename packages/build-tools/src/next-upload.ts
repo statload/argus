@@ -5,6 +5,7 @@
  */
 import { rmSync } from 'node:fs';
 import { browserSourceMaps, planNext, type NextPlanOptions } from './collect';
+import { CommitsNotSupportedError, NotAGitRepositoryError, uploadCommits, type CommitIdentity, type UploadCommitsOptions, type UploadCommitsResult } from './commits';
 import { runUploads, type RunOptions } from './upload';
 
 export interface NextUploadOptions {
@@ -17,6 +18,13 @@ export interface NextUploadOptions {
   /** `warn`: log and let the build continue. `fail`: reject, which fails the build. */
   onUploadError: 'warn' | 'fail';
   deleteBrowserMaps: boolean;
+  /** The release of this build, for the manifests and the commit upload. Default `ARGUS_RELEASE`. */
+  release?: string | undefined;
+  /**
+   * Commit metadata of the build's range, uploaded after the source maps (`false`: never).
+   * Needs a release name.
+   */
+  commits?: { identity?: CommitIdentity | undefined; pathPrefix?: string | undefined } | false;
   env?: Record<string, string | undefined>;
   log?: (line: string) => void;
   fetch?: RunOptions['fetch'];
@@ -28,6 +36,9 @@ export interface NextUploadResult {
   uploaded: string[];
   deletedMaps: number;
   error?: string;
+  /** What the commit upload did; absent when it was off, skipped or failed. */
+  commits?: UploadCommitsResult;
+  commitsError?: string;
 }
 
 /** Never rejects with `onUploadError: 'warn'`: a monitoring outage must not block a deploy. */
@@ -35,6 +46,7 @@ export async function uploadNextBuild(options: NextUploadOptions): Promise<NextU
   const env = options.env ?? process.env;
   const log = options.log ?? ((line: string) => console.log(line));
   const uploaded: string[] = [];
+  const release = options.release ?? env.ARGUS_RELEASE;
   let error: string | undefined;
   try {
     const missing = ['ARGUS_URL', 'ARGUS_UPLOAD_KEY'].filter((k) => !env[k]);
@@ -43,7 +55,7 @@ export async function uploadNextBuild(options: NextUploadOptions): Promise<NextU
     const plan: NextPlanOptions = { projectDir: options.projectDir, distDir: options.distDir, artifactSetId: options.artifactSetId };
     if (options.serverArtifactSetId) plan.serverArtifactSetId = options.serverArtifactSetId;
     if (options.urlPrefix !== undefined) plan.urlPrefix = options.urlPrefix;
-    if (env.ARGUS_RELEASE) plan.release = env.ARGUS_RELEASE;
+    if (release) plan.release = release;
     if (env.ARGUS_GIT_SHA) plan.gitSha = env.ARGUS_GIT_SHA;
     const run: RunOptions = {
       env,
@@ -68,6 +80,38 @@ export async function uploadNextBuild(options: NextUploadOptions): Promise<NextU
     }
     log(`[argus] warning: source map upload failed, the build continues (onUploadError: 'fail' stops it): ${error}`);
   }
+  // Commits are uploaded once the artifacts are in: a server that just refused or missed those
+  // is not asked again. Same failure policy; outside a git checkout there is nothing to send.
+  let commits: UploadCommitsResult | undefined;
+  let commitsError: string | undefined;
+  if (!error && options.commits !== false) {
+    const wanted = options.commits ?? {};
+    try {
+      if (!release) {
+        log('[argus] commit metadata was not uploaded: no release name (set ARGUS_RELEASE to the release your SDK reports); suspect commits are answered per release');
+      } else {
+        const identity = wanted.identity ?? env.ARGUS_COMMIT_IDENTITY;
+        if (identity !== undefined && identity !== 'none' && identity !== 'name' && identity !== 'name+email') throw new Error(`unknown commit identity "${identity}" (none, name or name+email)`);
+        const upload: UploadCommitsOptions = { url: env.ARGUS_URL ?? '', uploadKey: env.ARGUS_UPLOAD_KEY ?? '', release, cwd: options.projectDir, platform: 'web', log };
+        if (identity) upload.identity = identity;
+        if (wanted.pathPrefix !== undefined) upload.pathPrefix = wanted.pathPrefix;
+        if (env.ARGUS_ENVIRONMENT) upload.environment = env.ARGUS_ENVIRONMENT;
+        if (options.fetch) upload.fetch = options.fetch;
+        commits = await uploadCommits(upload);
+      }
+    } catch (e) {
+      const message = (e instanceof Error ? e.message : String(e)).replace(/^Argus: /, '');
+      // Nothing to send, or nowhere to send it: not a failure of this build.
+      if (e instanceof NotAGitRepositoryError || e instanceof CommitsNotSupportedError) {
+        log(`[argus] commit metadata was not uploaded: ${message}`);
+      } else {
+        commitsError = message;
+        if (options.onUploadError === 'fail') throw new Error(`Argus: commit upload failed: ${message}`);
+        log(`[argus] warning: commit upload failed, the build continues (onUploadError: 'fail' stops it): ${message}`);
+      }
+    }
+  }
+
   // Also after a failed upload that only warned: that build goes on to be deployed, and maps
   // that exist only because of withArgus must not be served with it.
   let deletedMaps = 0;
@@ -79,5 +123,7 @@ export async function uploadNextBuild(options: NextUploadOptions): Promise<NextU
   }
   const result: NextUploadResult = { ok: !error, uploaded, deletedMaps };
   if (error) result.error = error;
+  if (commits) result.commits = commits;
+  if (commitsError) result.commitsError = commitsError;
   return result;
 }

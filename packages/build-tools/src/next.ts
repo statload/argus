@@ -12,6 +12,7 @@
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import type { CommitIdentity } from './commits';
 import { NEXT_PUBLIC_ENV, NEXT_SERVER_ENV, assertArtifactSetId, newArtifactSetId, resolveArtifactSetId } from './ids';
 import { uploadNextBuild } from './next-upload';
 
@@ -56,6 +57,23 @@ export interface NextArgusOptions {
   upload?: boolean | 'auto';
   /** A failed upload warns and the build continues (`'warn'`, default) or fails the build (`'fail'`). */
   onUploadError?: 'warn' | 'fail';
+  /**
+   * Upload commit metadata with the source maps, for suspect commits and code owners: the
+   * commits since the previous build (ids, parents, author display name, time, subject, changed
+   * paths and line ranges — never file contents) and the CODEOWNERS rules. Default: true for a
+   * build that uploads. Needs a release name (`release`, else `ARGUS_RELEASE`) and a git checkout;
+   * without either nothing is sent and one line says why.
+   */
+  uploadCommits?: boolean;
+  /** The release exactly as your SDK reports it, written to the artifact sets and used for the commit upload (commit data is stored per release). Default `ARGUS_RELEASE`. */
+  release?: string;
+  /**
+   * What is sent about commit authors (personal data of your contributors): `'name'` (default,
+   * the display name), `'none'`, or `'name+email'`. Env `ARGUS_COMMIT_IDENTITY` when unset.
+   */
+  commitIdentity?: CommitIdentity;
+  /** Directory of the app inside the repository (`apps/web`). Default: where the project directory is in the repository. */
+  commitPathPrefix?: string;
   /**
    * Remove `.next/static/**.map` once the upload step is over, so the maps are not deployed and
    * served. Default: true when `withArgus` itself turned `productionBrowserSourceMaps` on, false
@@ -184,6 +202,8 @@ function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions, p
         urlPrefix: options.urlPrefix ?? nextUrlPrefix(config),
         onUploadError: options.onUploadError ?? 'warn',
         deleteBrowserMaps: options.deleteBrowserMapsAfterUpload ?? enabledMaps,
+        release: options.release,
+        commits: options.uploadCommits === false ? false : { identity: options.commitIdentity, pathPrefix: options.commitPathPrefix },
         env,
       };
       if (options.log) upload.log = options.log;

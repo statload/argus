@@ -46,6 +46,32 @@ export type {
 export { runUploads } from './upload';
 export { uploadPlanOverHttp, buildManifest, isJsOnlyPlan } from './http-upload';
 export type { HttpUploadOptions, HttpFetch } from './http-upload';
+export {
+  collectCommits,
+  uploadCommits,
+  headCommit,
+  parseCodeowners,
+  ownersOf,
+  ownerPatternMatches,
+  fitPayload,
+  NotAGitRepositoryError,
+  CommitsNotSupportedError,
+  COMMIT_LIMITS,
+} from './commits';
+export type {
+  CommitIdentity,
+  CommitsPayload,
+  CommitEntry,
+  CommitFile,
+  ParentDiff,
+  Hunk,
+  FileChange,
+  OwnerRule,
+  OwnersPayload,
+  CollectCommitsOptions,
+  UploadCommitsOptions,
+  UploadCommitsResult,
+} from './commits';
 export type { RunOptions, RunResult } from './upload';
 export { main as runCli } from './cli';
 export { detectProject, detectPackageManager, planInit, applyInit, renderInit, runInit } from './init';

@@ -19,6 +19,7 @@ import {
   type UploadMeta,
   type UploadPlan,
 } from './collect';
+import { uploadCommits, type CommitIdentity, type UploadCommitsOptions } from './commits';
 import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
 import { runInit, type RunInitOptions } from './init';
 import { runUploads, type RunOptions } from './upload';
@@ -33,6 +34,9 @@ export const USAGE = `argus-build <command>
   prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
   collect <target> [options]                print what would be uploaded, per artifact set (no network)
   upload  <target> [options]                upload each artifact set (JS sets over HTTP, native symbols via the argus CLI)
+  commits --release <r> [options]           upload the commits of this build for suspect commits and code owners: the
+                                            commits since the previous build (ids, parents, author name, subject, changed
+                                            paths and line ranges — never file contents) and the CODEOWNERS rules
 
 Targets
   next          --set-id <web id> [--server-set-id <id>] [--dir <project>] [--dist-dir .next] [--url-prefix /_next/]
@@ -43,6 +47,17 @@ Targets
   ios           --set-id <id> --dir <xcarchive | dSYMs | build dir>... [--bundle <main.jsbundle>] [--sourcemap <map>]
   android       --set-id <id> --dir <android/app/build>... [--bundle <f>] [--sourcemap <map>] [--native-libs]
   files         --set-id <id> --platform <ios|android|web|node> --dir <dir or file>... [--strip-prefix <p>] [--url-prefix <p>]
+
+Commits options
+  --release <r>         the release exactly as the SDK reports it (default $ARGUS_RELEASE)
+  --since <sha>         the previous build's commit (default: asked from the server; first build: the last 20 commits)
+  --identity <mode>     what is sent about authors: name (default), none, or name+email (default $ARGUS_COMMIT_IDENTITY)
+  --include-body        also send commit message bodies (the first line is always sent)
+  --path-prefix <dir>   directory of the app inside the repository, e.g. apps/web (default: where --dir is in the repo)
+  --platform <p> --environment <e>          narrow "previous build" to builds that declared the same
+  --max-commits <n> --max-files <n> --max-hunks <n> --lookback <n>   bounds (defaults 200 / 300 / 100 / 20)
+  --dir <project>       a directory inside the repository (default: the current directory)
+  --dry-run             print what would be sent and send nothing
 
 Common options
   --release <r> --dist <d> --native-release <v> --native-build <b> --runtime-version <v> --git-sha <sha>
@@ -56,10 +71,11 @@ Common options
   --argus-bin <path>    the argus binary (default $ARGUS_BIN, else "argus")
   --url <base url>      server (default: $ARGUS_URL as read by the argus CLI)
 
-Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA.
+Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA,
+ARGUS_RELEASE, ARGUS_COMMIT_IDENTITY.
 `;
 
-const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'help']);
+const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help']);
 const MULTI_FLAGS = new Set(['dir']);
 
 export interface ParsedArgs {
@@ -285,6 +301,47 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
           const maps = browserSourceMaps((args.multi.dir ?? [])[0] ? resolve(cwd, args.multi.dir![0]!) : cwd, s(args.flags['dist-dir']) ?? '.next');
           for (const m of maps) rmSync(m, { force: true });
           err(`[argus] deleted ${maps.length} browser source map(s) from the build output`);
+        }
+        return 0;
+      }
+      case 'commits': {
+        const release = s(args.flags.release) ?? env.ARGUS_RELEASE;
+        if (!release) throw new Error('--release is required (the release exactly as the SDK reports it; or set ARGUS_RELEASE)');
+        const dryRun = !!args.flags['dry-run'];
+        const url = s(args.flags.url) ?? env.ARGUS_URL;
+        if (!dryRun && !url) throw new Error('ARGUS_URL is not set (the server base URL, e.g. https://argus.example.com)');
+        if (!dryRun && !env.ARGUS_UPLOAD_KEY) throw new Error('ARGUS_UPLOAD_KEY is not set (an upload key, never the public ingest key)');
+        const opts: UploadCommitsOptions = { url: url ?? 'http://dry-run.invalid', uploadKey: env.ARGUS_UPLOAD_KEY ?? '', release, cwd: resolve(cwd, (args.multi.dir ?? [])[0] ?? '.'), log: dryRun ? out : err };
+        if (dryRun) opts.dryRun = true;
+        const identity = s(args.flags.identity) ?? env.ARGUS_COMMIT_IDENTITY;
+        if (identity) {
+          if (identity !== 'none' && identity !== 'name' && identity !== 'name+email') throw new Error('--identity must be none, name or name+email');
+          opts.identity = identity as CommitIdentity;
+        }
+        if (args.flags['include-body']) opts.includeBody = true;
+        const text = (flag: string, set: (v: string) => void): void => {
+          const v = s(args.flags[flag]);
+          if (v !== undefined) set(v);
+        };
+        const count = (flag: string, set: (n: number) => void): void => {
+          const v = s(args.flags[flag]);
+          if (v === undefined) return;
+          if (!/^[1-9]\d*$/.test(v)) throw new Error(`--${flag} must be a positive number`);
+          set(Number(v));
+        };
+        text('since', (v) => (opts.since = v));
+        text('path-prefix', (v) => (opts.pathPrefix = v));
+        text('platform', (v) => (opts.platform = v));
+        text('environment', (v) => (opts.environment = v));
+        count('max-commits', (n) => (opts.maxCommits = n));
+        count('max-files', (n) => (opts.maxFilesPerCommit = n));
+        count('max-hunks', (n) => (opts.maxHunksPerFile = n));
+        count('lookback', (n) => (opts.lookback = n));
+        try {
+          await uploadCommits(opts);
+        } catch (e) {
+          err(`[argus] ${e instanceof Error ? e.message : String(e)}`);
+          return 1;
         }
         return 0;
       }
