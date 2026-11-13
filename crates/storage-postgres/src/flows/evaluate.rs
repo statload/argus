@@ -891,11 +891,12 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
     }))
 }
 
-/// A signal evaluation reads every hour bucket of the release and of its baseline candidates
-/// (two weeks of them): bounded by keys × hours, never by events, but far more than the error
-/// verdicts read. So a scope is evaluated at most once per this many release-evaluation
-/// debounces (30 s in production → 5 minutes; 0 in tests → every time).
-pub const INTERVAL_FACTOR: f64 = 10.0;
+/// A signal evaluation reads the buckets of the release and of its baseline candidates (two
+/// weeks: three days of hours, the rest one row per day once compacted, `upkeep::compact`):
+/// bounded by keys × rows, never by events, but more than the error verdicts read (measured
+/// ≈ 0.12 s for 250 keys, docs/STATUS.md). So a scope is evaluated at most once per this many
+/// release-evaluation debounces (30 s in production → 1 minute; 0 in tests → every time).
+pub const INTERVAL_FACTOR: f64 = 2.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Due {

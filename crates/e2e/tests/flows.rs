@@ -1366,6 +1366,9 @@ async fn measure_signal_evaluation() {
 
 #[tokio::test]
 async fn a_busy_scope_is_evaluated_once_per_interval_and_never_left_unjudged() {
+    // The worker's interval with production's 30 s debounce.
+    const PRODUCTION_INTERVAL: f64 = evaluate::INTERVAL_FACTOR * 30.0;
+    assert_eq!(PRODUCTION_INTERVAL, 60.0);
     use argus_storage_postgres::flows::evaluate::Due;
     let h = start().await;
     // Evaluated by the worker as the events arrived (the harness has no debounce, so no interval).
@@ -1373,12 +1376,12 @@ async fn a_busy_scope_is_evaluated_once_per_interval_and_never_left_unjudged() {
     let scope = Scope { environment: "production", platform: "ios", release: R1 };
     let (tenant, project, now) = (h.a.tenant_id, h.a.project_id, chrono::Utc::now());
     let mut tx = h.db.tenant_tx(tenant).await.unwrap();
-    // With production's interval (ten debounces of 30 s) the scope was evaluated too recently:
+    // With production's interval (two debounces of 30 s) the scope was evaluated too recently:
     // it is not read again now, and ONE evaluation is queued for when the interval ends — the
     // last events of a burst are judged although nothing arrives after them.
-    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 300.0, now).await.unwrap(), Due::Deferred);
-    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 300.0, now).await.unwrap(), Due::Queued);
-    let jobs = sqlx::query("SELECT payload, run_at > now() + interval '4 minutes' AS later FROM jobs WHERE kind = 'evaluate_release'")
+    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, PRODUCTION_INTERVAL, now).await.unwrap(), Due::Deferred);
+    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, PRODUCTION_INTERVAL, now).await.unwrap(), Due::Queued);
+    let jobs = sqlx::query("SELECT payload, run_at > now() + interval '50 seconds' AS later FROM jobs WHERE kind = 'evaluate_release'")
         .fetch_all(&mut *tx)
         .await
         .unwrap();
@@ -1389,12 +1392,12 @@ async fn a_busy_scope_is_evaluated_once_per_interval_and_never_left_unjudged() {
         (Some(true), Some(true), Some(R1), true)
     );
     // After the interval it is due again; so is a scope that was never evaluated, and everything without an interval.
-    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 300.0, now + chrono::Duration::seconds(301)).await.unwrap(), Due::Now);
-    assert_eq!(evaluate::due(&mut tx, tenant, project, &Scope { release: "app@9", ..scope }, 300.0, now).await.unwrap(), Due::Now);
+    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, PRODUCTION_INTERVAL, now + chrono::Duration::seconds(61)).await.unwrap(), Due::Now);
+    assert_eq!(evaluate::due(&mut tx, tenant, project, &Scope { release: "app@9", ..scope }, PRODUCTION_INTERVAL, now).await.unwrap(), Due::Now);
     assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 0.0, now).await.unwrap(), Due::Now);
     // An evaluation clears the mark: the next "too soon" queues a new deferred one.
     evaluate::evaluate(&mut tx, tenant, project, &scope, now).await.unwrap();
-    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 300.0, now).await.unwrap(), Due::Deferred);
+    assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, PRODUCTION_INTERVAL, now).await.unwrap(), Due::Deferred);
     tx.rollback().await.unwrap();
     assert_eq!(h.count("SELECT count(*) FROM jobs").await, 0);
 }
