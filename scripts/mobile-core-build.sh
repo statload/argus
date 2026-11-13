@@ -16,6 +16,9 @@
 # Reproducible: fixed profile (`[profile.mobile]`), `--locked`, one codegen unit, and source
 # paths remapped so that no build directory ends up in the binary.
 set -euo pipefail
+# Symbol lists are compared as sorted text: the order must not depend on the machine's locale
+# (a UTF-8 locale sorts `argus_…` before `Java_…`, the C locale after).
+export LC_ALL=C
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
