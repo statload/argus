@@ -3,16 +3,21 @@
  * blobs → finalize). No `argus` binary needed, so a web / Node / OTA build can upload from any CI
  * image that has Node. Mirrors `argus artifacts upload` for the kinds it supports.
  *
- * Native symbols (dSYM, ELF, R8 mapping) are NOT uploaded here: the CLI validates them locally
- * with the server's own parser and declares their debug ids. Plans that contain them go through
- * the CLI.
+ * Native symbols (dSYM, ELF, R8 mapping) are uploaded here too, so a mobile build (Xcode phase,
+ * Gradle task, EAS build) needs nothing but Node. The server parses every native file itself and
+ * indexes the debug ids it finds inside (artifacts-v1 §3); the Mach-O UUIDs read here are declared
+ * in the manifest, which the server verifies, and printed so the build log names them.
  */
 import { createHash } from 'node:crypto';
 import { createReadStream, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
-import { basename, relative, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { basename, dirname, relative, sep } from 'node:path';
 import { manifestName, type UploadPlan } from './collect';
+import { elfInfo, machoUuids } from './native-ids';
 
-export type HttpFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string | Uint8Array }) => Promise<{
+export type HttpBody = string | Uint8Array | { stream: () => ReadableStream<Uint8Array>; size: number };
+
+export type HttpFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: HttpBody }) => Promise<{
   status: number;
   text(): Promise<string>;
 }>;
@@ -28,11 +33,12 @@ export interface HttpUploadOptions {
 }
 
 export interface ManifestFileEntry {
-  kind: 'sourcemap' | 'hermes_sourcemap' | 'js_bundle';
+  kind: 'sourcemap' | 'hermes_sourcemap' | 'js_bundle' | 'dsym' | 'elf' | 'proguard';
   name: string;
   bundle_name?: string;
   sha256: string;
   size: number;
+  debug_ids?: { debug_id: string; arch?: string }[];
 }
 
 interface Found {
@@ -42,9 +48,23 @@ interface Found {
 
 const NATIVE_KINDS = new Set(['dsym', 'elf', 'proguard']);
 
-/** True when every file of the plan can be uploaded without the CLI. */
+/** True when every file of the plan is JavaScript (source maps and bundles). */
 export function isJsOnlyPlan(plan: UploadPlan): boolean {
   return plan.files.length > 0 && plan.files.every((f) => !NATIVE_KINDS.has(f.kind));
+}
+
+/**
+ * Name of a native file inside its set: short and stable, without the build machine's paths.
+ * dSYM → from the `.dSYM` directory on; ELF → `<abi>/<lib>.so`; mapping → `mapping.txt`.
+ */
+function nativeName(path: string, kind: string): string {
+  const parts = path.split(sep);
+  if (kind === 'dsym') {
+    const i = parts.findIndex((p) => p.endsWith('.dSYM'));
+    if (i >= 0) return parts.slice(i).join('/');
+  }
+  if (kind === 'elf') return `${basename(dirname(path))}/${basename(path)}`;
+  return basename(path);
 }
 
 function sha256File(path: string): Promise<string> {
@@ -83,16 +103,29 @@ function setName(plan: Pick<UploadPlan, 'stripPrefix'>, file: string): string {
 export async function buildManifest(plan: UploadPlan): Promise<{ manifest: Record<string, unknown>; found: Found[] }> {
   const found: Found[] = [];
   const paths = [...new Set(plan.files.map((f) => f.path))].sort();
+  const native = !isJsOnlyPlan(plan);
   for (const path of paths) {
     const kind = plan.files.find((f) => f.path === path)!.kind;
-    if (NATIVE_KINDS.has(kind)) throw new Error(`Argus: ${basename(path)} is a native symbol file; upload it with the argus CLI`);
     const size = statSync(path).size;
     if (size === 0) throw new Error(`Argus: ${path} is empty`);
     const sha256 = await sha256File(path);
-    if (kind === 'sourcemap') {
+    if (kind === 'dsym') {
+      const ids = machoUuids(path);
+      if (ids.length === 0) throw new Error(`Argus: ${path} is not a Mach-O file with an LC_UUID (not a dSYM DWARF file?)`);
+      found.push({ path, file: { kind, name: nativeName(path, kind), sha256, size, debug_ids: ids.map((i) => ({ debug_id: i.debugId, arch: i.arch })) } });
+    } else if (kind === 'elf') {
+      const info = elfInfo(path);
+      if (!info) throw new Error(`Argus: ${path} is not an ELF file`);
+      if (!info.buildId) throw new Error(`Argus: ${path} has no GNU build id; tombstones name libraries by build id, so it could never be matched (link with -Wl,--build-id)`);
+      // Not declared: the server decides whether the object is usable and indexes the id itself.
+      found.push({ path, file: { kind, name: nativeName(path, kind), sha256, size } });
+    } else if (kind === 'proguard') {
+      found.push({ path, file: { kind, name: nativeName(path, kind), sha256, size } });
+    } else if (kind === 'sourcemap') {
+      const name = native && plan.stripPrefix === undefined ? basename(path) : setName(plan, path);
       found.push({
         path,
-        file: { kind: isHermesMap(path) ? 'hermes_sourcemap' : 'sourcemap', name: setName(plan, path), bundle_name: manifestName(plan, path), sha256, size },
+        file: { kind: isHermesMap(path) ? 'hermes_sourcemap' : 'sourcemap', name, bundle_name: manifestName(plan, path), sha256, size },
       });
     } else {
       found.push({ path, file: { kind: 'js_bundle', name: manifestName(plan, path), sha256, size } });
@@ -125,13 +158,30 @@ export async function buildManifest(plan: UploadPlan): Promise<{ manifest: Recor
 }
 
 const defaultFetch: HttpFetch = async (url, init) => {
-  const res = await fetch(url, init as RequestInit);
+  const { body, ...rest } = init;
+  const request: RequestInit & { duplex?: 'half' } = { ...rest };
+  if (body !== undefined) {
+    if (typeof body === 'object' && 'stream' in body) {
+      request.body = body.stream() as unknown as NonNullable<RequestInit['body']>;
+      request.duplex = 'half';
+      request.headers = { ...rest.headers, 'content-length': String(body.size) };
+    } else request.body = body as NonNullable<RequestInit['body']>;
+  }
+  const res = await fetch(url, request as RequestInit);
   return { status: res.status, text: () => res.text() };
 };
 
-async function call(doFetch: HttpFetch, method: string, url: string, key: string, body?: { json?: unknown; bytes?: Uint8Array }): Promise<Record<string, unknown>> {
+/** Files above this are streamed from disk instead of read into memory (dSYMs reach hundreds of MB). */
+const STREAM_ABOVE = 32 * 1024 * 1024;
+
+function fileBody(path: string, size: number): HttpBody {
+  if (size <= STREAM_ABOVE) return readFileSync(path);
+  return { size, stream: () => Readable.toWeb(createReadStream(path)) as unknown as ReadableStream<Uint8Array> };
+}
+
+async function call(doFetch: HttpFetch, method: string, url: string, key: string, body?: { json?: unknown; bytes?: HttpBody }): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = { authorization: `Bearer ${key}` };
-  let payload: string | Uint8Array | undefined;
+  let payload: HttpBody | undefined;
   if (body?.json !== undefined) {
     headers['content-type'] = 'application/json';
     payload = JSON.stringify(body.json);
@@ -139,7 +189,7 @@ async function call(doFetch: HttpFetch, method: string, url: string, key: string
     headers['content-type'] = 'application/octet-stream';
     payload = body.bytes;
   }
-  const init: { method: string; headers: Record<string, string>; body?: string | Uint8Array } = { method, headers };
+  const init: { method: string; headers: Record<string, string>; body?: HttpBody } = { method, headers };
   if (payload !== undefined) init.body = payload;
   let res;
   try {
@@ -166,19 +216,47 @@ async function call(doFetch: HttpFetch, method: string, url: string, key: string
  * Creates the set, uploads the blobs the server does not have yet and finalizes. Idempotent:
  * re-running with identical files uploads nothing. Throws unless the set ends up `ready`.
  */
-export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOptions): Promise<{ status: string; uploaded: number; files: number }> {
+export interface UploadedFile {
+  name: string;
+  kind: string;
+  /** Debug ids the SERVER found inside the file (dSYM UUID / ELF build id), lower-case hex. */
+  debugIds: { debugId: string; arch?: string }[];
+}
+
+export interface HttpUploadResult {
+  status: string;
+  uploaded: number;
+  files: number;
+  /** Per-file view after finalize (empty for a dry run). */
+  setFiles: UploadedFile[];
+  reprocessQueued: number;
+}
+
+export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOptions): Promise<HttpUploadResult> {
   const log = options.log ?? ((line: string) => console.error(line));
   const { manifest, found } = await buildManifest(plan);
   if (options.dryRun) {
     log(JSON.stringify(manifest, null, 2));
-    return { status: 'dry_run', uploaded: 0, files: found.length };
+    return { status: 'dry_run', uploaded: 0, files: found.length, setFiles: [], reprocessQueued: 0 };
   }
   const base = options.url.replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) throw new Error('Argus: ARGUS_URL must be the server base URL (https://host)');
   const doFetch = options.fetch ?? defaultFetch;
   const id = encodeURIComponent(plan.artifactSetId);
 
-  const created = await call(doFetch, 'POST', `${base}/v1/artifact-sets`, options.uploadKey, { json: manifest });
+  let created: Record<string, unknown>;
+  try {
+    created = await call(doFetch, 'POST', `${base}/v1/artifact-sets`, options.uploadKey, { json: manifest });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes('HTTP 409') && msg.includes('manifest_conflict')) {
+      throw new Error(
+        `Argus: artifact set ${plan.artifactSetId} already exists with different files. An artifact set id belongs to exactly one build: ` +
+          'do not reuse ARGUS_ARTIFACT_SET_ID* across builds (unset it and the build step generates one per build).',
+      );
+    }
+    throw e;
+  }
   const states = Array.isArray(created.files) ? (created.files as { sha256?: string; state?: string }[]) : [];
   const done = new Set<string>();
   let uploaded = 0;
@@ -188,13 +266,22 @@ export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOp
     const local = found.find((x) => x.file.sha256 === f.sha256);
     if (!local) throw new Error(`Argus: server asks for unknown blob ${f.sha256}`);
     log(`[argus] uploading ${local.file.name} (${local.file.size} bytes)`);
-    await call(doFetch, 'PUT', `${base}/v1/artifact-sets/${id}/files/${f.sha256}`, options.uploadKey, { bytes: readFileSync(local.path) });
+    await call(doFetch, 'PUT', `${base}/v1/artifact-sets/${id}/files/${f.sha256}`, options.uploadKey, { bytes: fileBody(local.path, local.file.size) });
     uploaded++;
   }
   const final = await call(doFetch, 'POST', `${base}/v1/artifact-sets/${id}/finalize`, options.uploadKey);
   const status = typeof final.status === 'string' ? final.status : 'unknown';
   const queued = typeof final.reprocess_queued === 'number' ? final.reprocess_queued : 0;
   log(`[argus] set ${plan.artifactSetId}: ${status}, ${found.length} file(s), ${uploaded} uploaded${queued > 0 ? `, ${queued} waiting event(s) queued for reprocessing` : ''}`);
+  const setFiles: UploadedFile[] = (Array.isArray(final.files) ? (final.files as Record<string, unknown>[]) : []).map((f) => ({
+    name: String(f.name ?? ''),
+    kind: String(f.kind ?? ''),
+    debugIds: (Array.isArray(f.debug_ids) ? (f.debug_ids as { debug_id?: string; arch?: string | null }[]) : []).map((d) => ({
+      debugId: String(d.debug_id ?? ''),
+      ...(d.arch ? { arch: d.arch } : {}),
+    })),
+  }));
+  for (const f of setFiles) for (const d of f.debugIds) log(`[argus]   ${f.kind} ${f.name}: debug id ${d.debugId}${d.arch ? ` (${d.arch})` : ''}`);
   if (status !== 'ready') throw new Error(`Argus: artifact set ${plan.artifactSetId} is not ready (${status})`);
-  return { status, uploaded, files: found.length };
+  return { status, uploaded, files: found.length, setFiles, reprocessQueued: queued };
 }

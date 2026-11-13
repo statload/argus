@@ -4,12 +4,16 @@
  */
 import { spawn } from 'node:child_process';
 import { formatCommand, uploadArgs, type UploadPlan } from './collect';
-import { isJsOnlyPlan, uploadPlanOverHttp, type HttpFetch } from './http-upload';
+import { uploadPlanOverHttp, type HttpFetch, type HttpUploadResult } from './http-upload';
 
 export interface RunResult {
   plan: UploadPlan;
   command: string;
   code: number;
+  /** HTTP transport: what the server reported after finalize. */
+  http?: HttpUploadResult;
+  /** Why the upload failed, when it did. */
+  error?: string;
 }
 
 export interface RunOptions {
@@ -22,9 +26,8 @@ export interface RunOptions {
   env?: Record<string, string | undefined>;
   cwd?: string;
   /**
-   * `http`: upload from Node (JS artifacts only). `cli`: run the `argus` binary. Default `auto`
-   * (env `ARGUS_UPLOAD_TRANSPORT`): HTTP for JS-only sets unless `ARGUS_BIN` names a binary,
-   * the CLI for sets with native symbols.
+   * `http`: upload from Node (JS and native artifacts). `cli`: run the `argus` binary. Default
+   * `auto` (env `ARGUS_UPLOAD_TRANSPORT`): HTTP unless `ARGUS_BIN` names a binary.
    */
   transport?: 'auto' | 'http' | 'cli';
   /** HTTP client for the `http` transport, replaceable in tests. */
@@ -68,7 +71,7 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
     const command = formatCommand(bin, args, cwd);
     for (const w of plan.warnings) log(`[argus] warning: ${w}`);
     log(`[argus] ${plan.label}: ${plan.files.length} file(s) → set ${plan.artifactSetId}`);
-    const viaHttp = transport === 'http' || (transport === 'auto' && !options.exec && !env.ARGUS_BIN && isJsOnlyPlan(plan));
+    const viaHttp = transport === 'http' || (transport === 'auto' && !options.exec && !env.ARGUS_BIN);
     if (viaHttp) {
       const url = options.url ?? env.ARGUS_URL;
       if (!url) throw new Error('Argus: ARGUS_URL is not set (the server base URL, e.g. https://argus.example.com)');
@@ -76,13 +79,16 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
       if (options.dryRun) http.dryRun = true;
       if (options.fetch) http.fetch = options.fetch;
       let code = 0;
+      let result: HttpUploadResult | undefined;
+      let error: string | undefined;
       try {
-        await uploadPlanOverHttp(plan, http);
+        result = await uploadPlanOverHttp(plan, http);
       } catch (e) {
-        log(`[argus] ${e instanceof Error ? e.message : String(e)}`);
+        error = e instanceof Error ? e.message : String(e);
+        log(`[argus] ${error}`);
         code = 1;
       }
-      results.push({ plan, command: `http upload → ${url}`, code });
+      results.push({ plan, command: `http upload → ${url}`, code, ...(result ? { http: result } : {}), ...(error ? { error } : {}) });
       if (code !== 0) break;
       continue;
     }
