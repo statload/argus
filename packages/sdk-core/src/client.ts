@@ -14,21 +14,44 @@ import {
 } from './adapters';
 import { DEFAULT_DELIVERY_CONFIG, DeliveryEngine, type DeliveryConfig, type FlushOptions } from './delivery';
 import { causeChain, getCaptureMark, markCaptured, normalizeException } from './exception';
+import { FlagState, type FlagSource } from './flags';
 import { HealthState, healthAttributes, type CapabilityValue, type HealthSnapshot } from './health';
 import { createIdGenerator } from './ids';
 import { MemorySpool } from './memory-spool';
+import {
+  DEFAULT_RECORDER_BUDGETS,
+  FlightRecorder,
+  RECORDER_EAGER_SCRUB_BYTES,
+  SERVER_RECORDER_BUDGETS,
+  captureConsole,
+  classOfEvent,
+  estimateEntryBytes,
+  recoveredMeta,
+  resolveBudgets,
+  snapshotAttributes,
+  type ConsoleLike,
+  type RecorderClass,
+  type RecorderEntry,
+  type RecorderHead,
+  type RecorderMeta,
+  type RecorderOptions,
+  type RecorderSnapshot,
+} from './recorder';
+import { RecorderPersister } from './recorder-persist';
 import { requestOf } from './request-link';
 import { scrubEvent, type ScrubOptions } from './scrub';
 import type { StackParseOptions } from './stack';
 import { formatTraceparent, shouldPropagate, type PropagationTarget, type TraceContext } from './trace';
 import { createFetchTransport, eventsEndpoint, parseDsn, type FetchLike } from './transport';
-import { hashToUnit, type Unsubscribe } from './util';
+import { hashToUnit, utf8Length, type Unsubscribe } from './util';
 import {
   LIMITS,
   type AppInfo,
   type ArgusEvent,
   type DeviceInfo,
   type EventKind,
+  type FlagVariant,
+  type Flags,
   type Level,
   type Mechanism,
   type Outcome,
@@ -38,6 +61,13 @@ import {
 } from './wire';
 
 export const CORE_SDK_VERSION = '0.5.0';
+
+/** Session event that declares a flag set which changed after the session started (wire-v1 §3.2). */
+export const SESSION_FLAGS_EVENT = 'session.flags';
+/** One event for a burst of flag changes. */
+const FLAG_EXPOSURE_DEBOUNCE_MS = 1000;
+/** A provider that changes flags all the time must not turn into traffic. */
+const MAX_FLAG_EXPOSURES_PER_SESSION = 20;
 
 export interface ArgusOptions {
   /** `https://<ingest key>@<host>[:port]`. Alternatively pass `endpoint` + `ingestKey`, or a custom `transport`. */
@@ -65,14 +95,29 @@ export interface ArgusOptions {
   /** Product sessions with inactivity timeout. Default true (servers pass false and use ambient context). */
   sessions?: boolean;
   sessionTimeoutMs?: number;
-  /** Size of the in-memory ring that holds breadcrumbs and sampled-out events until an error needs them. Default 100. */
+  /**
+   * The flight recorder: what is kept in memory for a possible later error, per record class, and
+   * whether it is mirrored to a store (wire-v1 §9.1).
+   */
+  recorder?: RecorderOptions;
+  /**
+   * One cap for the whole recorder, as before it had classes: any class may use all of it.
+   * Prefer `recorder`. `0` switches the recorder off.
+   */
   ringSize?: number;
   /**
-   * What an error takes out of the ring. `process` (default): everything — right for one user per
-   * runtime (browser, mobile). `trace`: only entries of the error's own trace plus entries that
+   * What an error takes out of the recorder. `process` (default): everything — right for one user
+   * per runtime (browser, mobile). `trace`: only entries of the error's own trace plus entries that
    * have no trace — right for servers, where many requests share the process.
    */
   ringScope?: 'process' | 'trace';
+  /**
+   * Report flag evaluations of sessions that have no error: the current set travels on
+   * `session.start`, and a change later in the session sends one `session.flags` event. This is
+   * the denominator of the flag correlation ("how many sessions had this variant at all").
+   * Default true; without sessions there is nothing to report.
+   */
+  flagExposure?: boolean;
   scrub?: ScrubOptions;
   /** Last chance to drop (return null) or edit an event. Runs before scrubbing; must be fast and must not throw. */
   beforeSend?: (event: ArgusEvent) => ArgusEvent | null;
@@ -118,15 +163,18 @@ export interface EventInput {
   span?: Span;
   exception?: ArgusEvent['exception'];
   fingerprint?: string[];
+  /** Flag evaluations of this event only, over the client's set (error | crash | session events). */
+  flags?: Record<string, unknown>;
   /** Override the event time (ms since epoch), e.g. for a span that started earlier. */
   occurredAtMs?: number;
   /** Do not attach any subject (used when the identity changed while the work was in flight). */
   omitSubject?: boolean;
   /**
    * Overrides sampling for this one event. `always`: sent whatever the sample rate says (a failed
-   * or slow dependency call). `ring`: never sent by itself — it waits in the breadcrumb ring and
-   * travels only with an error that follows (a successful dependency call: high volume, useful
-   * only as context). Aging out of the ring is not counted as a drop.
+   * or slow dependency call). `ring`: never sent by itself — it waits in the flight recorder's
+   * `dependency` class and travels only with an error that follows (a successful dependency
+   * call: high volume, useful only as context). The class has its own budget, so these events
+   * cannot evict breadcrumbs or operations; aging out of it is not counted as a drop.
    */
   delivery?: 'always' | 'ring';
 }
@@ -155,6 +203,11 @@ export interface CaptureOptions {
    * must stay one issue whatever their text says. Never put personal data in it.
    */
   fingerprint?: string[];
+  /**
+   * Flag evaluations for this error, merged over the client's set. For servers, where flags are
+   * evaluated per request and a process-wide `setFlags` would be wrong.
+   */
+  flags?: Record<string, unknown>;
   /** Share a capture id decided elsewhere (e.g. propagated from another layer). */
   captureId?: string;
   traceId?: string;
@@ -224,8 +277,15 @@ export class ArgusClient {
   private readonly engine: DeliveryEngine | undefined;
   private readonly sessionStore: SessionStore | undefined;
   private readonly unsubscribe: Unsubscribe[] = [];
-  private readonly ring: ArgusEvent[] = [];
-  private readonly ringSize: number;
+  private readonly recorder: FlightRecorder;
+  private readonly persister: RecorderPersister | undefined;
+  /** Entries the application's `beforeSend` dropped: the hook is not asked twice. */
+  private readonly dropped = new WeakSet<RecorderEntry>();
+  private readonly flagState = new FlagState();
+  private readonly flagExposure: boolean;
+  private flagExposureTimer: unknown;
+  /** `session.flags` events sent in the current session. */
+  private flagExposures = 0;
   private readonly sampleRate: number;
   private readonly sessionsEnabled: boolean;
   private readonly sessionTimeoutMs: number;
@@ -248,7 +308,12 @@ export class ArgusClient {
     this.runtimeId = this.ids.uuid();
     this.spool = options.spool ?? new MemorySpool();
     this.sessionStore = options.sessionStore;
-    this.ringSize = Math.max(0, options.ringSize ?? LIMITS.BREADCRUMB_RING);
+    const legacyRing = typeof options.ringSize === 'number' && Number.isFinite(options.ringSize) ? Math.max(0, Math.floor(options.ringSize)) : undefined;
+    const scope = options.ringScope === 'trace' ? 'trace' : 'process';
+    const base = scope === 'trace' ? SERVER_RECORDER_BUDGETS : DEFAULT_RECORDER_BUDGETS;
+    const { budgets, maxEntries } = resolveBudgets(base, options.recorder, legacyRing);
+    this.recorder = new FlightRecorder(budgets, maxEntries, scope);
+    this.flagExposure = options.flagExposure !== false;
     this.sampleRate = Math.min(1, Math.max(0, options.sampleRate ?? 1));
     this.sessionsEnabled = options.sessions !== false;
     this.sessionTimeoutMs = options.sessionTimeoutMs ?? LIMITS.SESSION_TIMEOUT_MS;
@@ -314,6 +379,22 @@ export class ArgusClient {
       );
       this.scheduleHealth();
     }
+    const store = options.recorder?.store;
+    if (this.enabled && store && this.recorder.enabled) {
+      this.persister = new RecorderPersister({
+        store,
+        timers: this.timers,
+        intervalMs: Math.max(0, options.recorder?.persistIntervalMs ?? 1000),
+        batch: Math.max(1, options.recorder?.persistBatch ?? 32),
+        materialize: (entry) => this.materialize(entry),
+        head: () => this.recorderHead(),
+        onFailure: () => this.health.setCapability('recorder_persist', false),
+      });
+      this.health.setCapability('recorder_store', this.persister.kind);
+      this.health.setCapability('recorder_persist', true);
+      // A backgrounded app is the one the OS kills without notice.
+      this.sub(options.lifecycle?.onBackground?.(() => void this.persister?.flush()));
+    }
   }
 
   private sub(u: Unsubscribe | undefined): void {
@@ -349,7 +430,11 @@ export class ArgusClient {
     this.guard(() => {
       this.identityEpoch++;
       this.subjectId = undefined;
-      this.ring.length = 0;
+      // Neither the recorder nor the flag evaluations of the previous user may reach a later event.
+      const cleared = this.recorder.clear();
+      this.persister?.remove(cleared);
+      this.flagState.clear();
+      this.persister?.touchHead(true);
       if (this.sessionsEnabled && this.enabled) this.startSession(this.clock.now());
     }, undefined);
   }
@@ -372,6 +457,8 @@ export class ArgusClient {
     this.session = { id: this.ids.uuid(), startedAt: now, lastActivityAt: now };
     this.sessionSampled = this.sampleRate >= 1 || hashToUnit(this.session.id) < this.sampleRate;
     this.persistSession(now, true);
+    this.flagExposures = 0;
+    this.cancelFlagExposure(); // session.start carries the current set
     const ev = this.build({ kind: 'session', name: 'session.start', level: 'info' }, now);
     if (ev) this.route(ev);
   }
@@ -415,12 +502,22 @@ export class ArgusClient {
 
   /** Builds a fully populated, scrubbed event. Consumes a sequence number. */
   private build(input: EventInput, now = this.clock.now()): ArgusEvent | null {
+    return this.finish(this.stamp(input, now));
+  }
+
+  /**
+   * Everything about an event that must be read at the moment it happens: ids, clocks, sequence,
+   * session, ambient context. No hook and no pattern runs here — `finish` does that, either right
+   * away (events that are sent) or when the flight recorder lets the entry out.
+   */
+  private stamp(input: EventInput, now: number, deferTime = false): ArgusEvent {
     const o = this.options;
     const ambient = this.guard(() => o.contextProvider?.(), undefined);
     const ev: ArgusEvent = {
       event_id: this.ids.uuid(),
       kind: input.kind,
-      occurred_at: new Date(input.occurredAtMs ?? now).toISOString(),
+      // Formatting a date is a visible part of recording an entry: `materialize` does it for held ones.
+      occurred_at: deferTime ? '' : new Date(input.occurredAtMs ?? now).toISOString(),
       monotonic_ms: this.clock.monotonic(),
       sequence: ++this.sequence,
       runtime_id: this.runtimeId,
@@ -465,7 +562,18 @@ export class ArgusClient {
     }
     set('exception', input.exception);
     set('span', input.span);
+    // The evaluations in effect now. Not on every event: errors (the question being asked) and
+    // the session events that declare exposure.
+    if (input.kind === 'error' || input.kind === 'crash' || (input.kind === 'session' && (input.name === 'session.start' || input.name === SESSION_FLAGS_EVENT))) {
+      const flags = this.flagState.get();
+      if (flags || ambient?.flags || input.flags) ev.flags = { ...flags, ...ambient?.flags, ...input.flags } as Flags;
+    }
+    return ev;
+  }
 
+  /** `beforeSend`, then the scrubber. Null when the hook dropped the event. */
+  private finish(ev: ArgusEvent): ArgusEvent | null {
+    const o = this.options;
     let out: ArgusEvent | null = ev;
     if (o.beforeSend) {
       try {
@@ -479,8 +587,37 @@ export class ArgusClient {
         return null;
       }
     }
-    // Scrub BEFORE the event can reach the spool (or an emergency record).
+    // Scrub BEFORE the event can reach the spool, a recorder store or an emergency record.
     return scrubEvent(out, o.scrub);
+  }
+
+  /**
+   * The only way an entry leaves the recorder: its scrubbed event. Runs `finish` once per entry
+   * (a `beforeSend` drop is remembered) and tags the event with its record class.
+   */
+  private materialize(entry: RecorderEntry): ArgusEvent | null {
+    if (entry.scrubbed) return entry.event;
+    if (this.dropped.has(entry)) return null;
+    if (entry.event.occurred_at === '') entry.event.occurred_at = new Date(entry.at).toISOString();
+    const out = this.finish(entry.event);
+    if (!out) {
+      this.dropped.add(entry);
+      return null;
+    }
+    // After scrubbing, so that neither an attribute allowlist nor the key limit removes the tag.
+    out.attributes = { ...out.attributes, argus_recorder: entry.cls };
+    entry.event = out;
+    entry.scrubbed = true;
+    return out;
+  }
+
+  private recorderHead(): RecorderHead {
+    const head: RecorderHead = { updated_at: this.clock.now() };
+    const flags = this.flagState.get();
+    if (flags) head.flags = flags;
+    const evicted = this.recorder.evictedCounts();
+    if (Object.keys(evicted).length > 0) head.evicted = evicted;
+    return head;
   }
 
   private isSampled(ev: ArgusEvent): boolean {
@@ -489,63 +626,262 @@ export class ArgusClient {
     return hashToUnit(ev.session_id ?? ev.trace_id ?? this.runtimeId) < this.sampleRate;
   }
 
-  /** Applies session sampling: send, or hold in the breadcrumb ring until an error promotes it. */
+  /** Sends an event that was already finished: an error takes the flight recorder with it. */
   private route(ev: ArgusEvent): void {
     const engine = this.engine;
     if (!engine) return;
-    if (ev.kind === 'error' || ev.kind === 'crash') {
-      if (this.ring.length > 0) {
-        if (this.options.ringScope === 'trace') {
-          const keep: ArgusEvent[] = [];
-          for (const crumb of this.ring) {
-            if (crumb.trace_id === undefined || crumb.trace_id === ev.trace_id) engine.enqueue(crumb);
-            else keep.push(crumb);
-          }
-          this.ring.length = 0;
-          this.ring.push(...keep);
-        } else {
-          for (const crumb of this.ring) engine.enqueue(crumb);
-          this.ring.length = 0;
-        }
-      }
-      engine.enqueue(ev);
-      return;
-    }
-    if (ev.kind === 'session' || ev.kind === 'health' || this.isSampled(ev)) {
-      engine.enqueue(ev);
-      return;
-    }
-    this.hold(ev, true);
+    if (ev.kind === 'error' || ev.kind === 'crash') this.flushRecorder(ev, engine);
+    engine.enqueue(ev);
   }
 
-  /** Keeps an event in the ring: it is sent only if an error follows while it is still there. */
-  private hold(ev: ArgusEvent, countAsDrop: boolean): void {
-    // A breadcrumb that ages out was never owed to the server: only sampled-out telemetry counts.
-    if (this.ringSize === 0) {
-      if (countAsDrop) this.health.drop('sampled_out');
-      return;
+  /**
+   * Flushes the recorder ahead of `error`, in creation order, and writes the account of it on the
+   * error (`recorder`, wire-v1 §3.1). The entries are scrubbed here, on their way to the spool.
+   */
+  private flushRecorder(error: ArgusEvent, engine: DeliveryEngine): void {
+    if (!this.recorder.enabled) return;
+    const at = Date.parse(error.occurred_at);
+    const { entries, meta } = this.recorder.take(error.trace_id, Number.isFinite(at) ? at : this.clock.now());
+    for (const entry of entries) {
+      const out = this.materialize(entry);
+      if (out) engine.enqueue(out);
+      else {
+        // Dropped by the application's hook: not sent, so not counted as held either.
+        const s = meta.classes[entry.cls];
+        if (s) {
+          s.count--;
+          s.bytes -= entry.bytes;
+        }
+      }
     }
-    this.ring.push(ev);
-    if (this.ring.length > this.ringSize) {
-      this.ring.shift();
-      if (countAsDrop) this.health.drop('sampled_out');
+    error.recorder = meta;
+    if (this.persister) {
+      this.persister.remove(entries);
+      // What was just handed to the spool must not be read back as pre-crash context of a later crash.
+      void this.persister.flush();
+    }
+  }
+
+  /**
+   * Keeps a stamped, unscrubbed event in the flight recorder: it is sent only if an error follows
+   * while it is still there. `telemetry` marks an event sampling held back, whose loss is a drop.
+   */
+  private hold(cls: RecorderClass, ev: ArgusEvent, telemetry: boolean, at: number): void {
+    const recorder = this.recorder;
+    let attributeBytes = 0;
+    if (ev.attributes !== undefined) {
+      // A copy the application can no longer change, and its size, in one walk.
+      const snap = snapshotAttributes(ev.attributes);
+      ev.attributes = snap.value as ArgusEvent['attributes'];
+      attributeBytes = snap.bytes;
+    }
+    const entry: RecorderEntry = { seq: recorder.nextSeq(), cls, bytes: estimateEntryBytes(ev, attributeBytes), at, telemetry, event: ev, scrubbed: false, stored: false };
+    if (entry.bytes > RECORDER_EAGER_SCRUB_BYTES && recorder.accepts(cls, 0)) {
+      // Too large to hold as given: the scrubber bounds every string, then the real size counts.
+      const out = this.materialize(entry);
+      if (!out) return;
+      entry.bytes = utf8Length(JSON.stringify(out));
+    }
+    const evicted = recorder.add(entry);
+    let held = true;
+    for (const gone of evicted) {
+      if (gone === entry) held = false;
+      // A breadcrumb that ages out was never owed to the server: only sampled-out telemetry counts.
+      if (gone.telemetry) this.health.drop('sampled_out');
+    }
+    if (this.persister) {
+      if (held) this.persister.put(entry);
+      this.persister.remove(evicted);
     }
   }
 
   /**
    * Records context for a possible later error WITHOUT sending anything now: the breadcrumb waits
-   * in the ring and is delivered (in order, with its own timestamp) only when an error or crash
-   * is captured. Use `track` for events that matter on their own.
+   * in the flight recorder and is delivered (in order, with its own timestamp) only when an error
+   * or crash is captured. Use `track` for events that matter on their own.
    */
   breadcrumb(name: string, attrs?: Record<string, unknown>, opts: Pick<TrackOptions, 'level' | 'operationId'> = {}): void {
     if (!this.enabled || this.closed) return;
     this.guard(() => {
+      if (!this.recorder.accepts('breadcrumb', 0)) return;
       const input: EventInput = { kind: 'domain', name: String(name), level: opts.level ?? 'info' };
       if (attrs) input.attributes = attrs;
       if (opts.operationId) input.operation_id = opts.operationId;
-      const ev = this.build(input, this.clock.now());
-      if (ev) this.hold(ev, false);
+      const now = this.clock.now();
+      this.hold('breadcrumb', this.stamp(input, now, true), false, now);
     }, undefined);
+  }
+
+  /**
+   * Records a state change for a possible later error: connectivity, a memory warning, the app
+   * or auth state — never who the user is. Like a breadcrumb it is sent only with an error, but
+   * it has its own small budget that request and navigation noise cannot use up.
+   */
+  mark(name: string, attrs?: Record<string, unknown>, opts: Pick<TrackOptions, 'level'> = {}): void {
+    if (!this.enabled || this.closed) return;
+    this.guard(() => {
+      if (!this.recorder.accepts('state', 0)) return;
+      const input: EventInput = { kind: 'lifecycle', name: String(name), level: opts.level ?? 'info' };
+      if (attrs) input.attributes = attrs;
+      const now = this.clock.now();
+      this.hold('state', this.stamp(input, now, true), false, now);
+    }, undefined);
+  }
+
+  /**
+   * Records `console.error` / `console.warn` calls of `target` (class `console`). Platform
+   * packages call this when `recorder.console` is set. Returns the uninstall function.
+   */
+  captureConsole(target: ConsoleLike, levels: readonly ('error' | 'warn')[] = ['error', 'warn']): Unsubscribe {
+    if (!this.enabled || this.closed || this.recorder.budgets.console.maxEntries === 0) return () => {};
+    const restore = captureConsole(target, levels, (level, message) => {
+      if (this.closed) return;
+      const now = this.clock.now();
+      const input: EventInput = { kind: 'domain', name: `console.${level}`, level: level === 'error' ? 'error' : 'warning', attributes: { message } };
+      this.hold('console', this.stamp(input, now, true), false, now);
+    });
+    this.unsubscribe.push(restore);
+    return restore;
+  }
+
+  /** The recorder as it is now: per-class fill, budgets and evictions. For debugging. */
+  getRecorder(): RecorderSnapshot {
+    return this.recorder.snapshot();
+  }
+
+  /**
+   * The entries the recorder holds, scrubbed, in creation order — what an error would flush now.
+   * For debugging; this runs the scrubber over every entry.
+   */
+  getRecorderEntries(): ArgusEvent[] {
+    return this.guard(() => {
+      const out: ArgusEvent[] = [];
+      for (const entry of this.recorder.entries()) {
+        const ev = this.materialize(entry);
+        if (ev) out.push(ev);
+      }
+      return out;
+    }, []);
+  }
+
+  /* ------------------------------------------------- recorder persistence */
+
+  /**
+   * The key under which this run's recorder is stored (mobile: the native `process_run_id`).
+   * Until it is set, entries wait in memory; without a store this is a no-op.
+   */
+  setRecorderRun(run: string): void {
+    this.guard(() => this.persister?.setRun(run), undefined);
+  }
+
+  /** Writes what the recorder has not yet handed to its store. Never rejects. */
+  persistRecorder(): Promise<void> {
+    return this.persister ? this.persister.flush() : Promise.resolve();
+  }
+
+  /** Runs other than this one whose recorder is still in the store. */
+  recorderRuns(): Promise<string[]> {
+    return this.persister ? this.persister.otherRuns() : Promise.resolve([]);
+  }
+
+  /**
+   * What a run that died left in the store: its recorder entries (scrubbed when they were
+   * written), the account of them, and the flag evaluations it had. `crashAtMs` is the time of the
+   * crash the context is for.
+   */
+  async recoverRecorder(run: string, crashAtMs: number): Promise<{ entries: ArgusEvent[]; recorder: RecorderMeta; flags?: Flags } | undefined> {
+    const found = await this.persister?.read(run);
+    if (!found) return undefined;
+    const out: { entries: ArgusEvent[]; recorder: RecorderMeta; flags?: Flags } = { entries: found.entries.map((e) => e.event), recorder: recoveredMeta(found, crashAtMs) };
+    const flags = found.head?.flags;
+    if (flags && typeof flags === 'object') out.flags = flags;
+    return out;
+  }
+
+  forgetRecorderRun(run: string): Promise<void> {
+    return this.persister ? this.persister.forget(run) : Promise.resolve();
+  }
+
+  /* ----------------------------------------------------------------- flags */
+
+  /**
+   * Declares the flag / experiment evaluations the user currently has, replacing the previous
+   * set: `{ checkout_v2: 'on', pricing: 'variant-b', new_nav: true }`. They are reported with
+   * errors and crashes — the set in effect at that moment — and once per session for exposure.
+   * At most 64 flags; keys up to 64 characters; variants a string (64 characters), boolean or number.
+   */
+  setFlags(flags: Record<string, unknown>): void {
+    if (!this.enabled || this.closed) return;
+    this.guard(() => this.flagsChanged(this.flagState.replace(flags)), undefined);
+  }
+
+  /** Sets one flag; `null` / `undefined` removes it. */
+  setFlag(key: string, variant: FlagVariant | null | undefined): void {
+    if (!this.enabled || this.closed) return;
+    this.guard(() => this.flagsChanged(this.flagState.setOne(key, variant)), undefined);
+  }
+
+  clearFlags(): void {
+    if (!this.enabled || this.closed) return;
+    this.guard(() => this.flagsChanged({ changed: this.flagState.clear(), dropped: 0 }), undefined);
+  }
+
+  /** The evaluations an error captured now would carry. */
+  getFlags(): Flags {
+    return this.flagState.get() ?? {};
+  }
+
+  /**
+   * Follows a flag provider: reads `source.getAll()` now and after every `onChange`. Returns the
+   * function that stops following. A provider without `onChange` is read once.
+   */
+  watchFlags(source: FlagSource): Unsubscribe {
+    const read = (): void => {
+      if (this.closed) return;
+      this.guard(() => {
+        const all = source.getAll();
+        if (all && typeof all === 'object') this.flagsChanged(this.flagState.replace(all));
+      }, undefined);
+    };
+    read();
+    let stop: Unsubscribe = () => {};
+    this.guard(() => {
+      const sub = source.onChange?.(read);
+      if (typeof sub === 'function') stop = sub;
+      else if (sub && typeof sub === 'object') {
+        const s = sub;
+        stop = () => (typeof s.unsubscribe === 'function' ? s.unsubscribe() : s.remove?.());
+      }
+    }, undefined);
+    const guarded: Unsubscribe = () => this.guard(stop, undefined);
+    this.unsubscribe.push(guarded);
+    return guarded;
+  }
+
+  private flagsChanged(change: { changed: boolean; dropped: number }): void {
+    if (change.dropped > 0) this.health.setCapability('flags_dropped', change.dropped);
+    if (!change.changed) return;
+    // A native crash must find the set that was in effect: written now, not with the next batch.
+    this.persister?.touchHead(true);
+    if (!this.flagExposure || !this.sessionsEnabled || !this.session) return;
+    // Providers deliver flags one by one or in bursts: one event for the settled set.
+    if (this.flagExposureTimer !== undefined || this.flagExposures >= MAX_FLAG_EXPOSURES_PER_SESSION) return;
+    this.flagExposureTimer = this.timers.setTimeout(() => {
+      this.flagExposureTimer = undefined;
+      if (this.closed || !this.session) return;
+      this.guard(() => {
+        this.flagExposures++;
+        const ev = this.build({ kind: 'session', name: SESSION_FLAGS_EVENT, level: 'info' });
+        // An empty set is not reported: "no flags" and "an SDK that reports none" look the same.
+        if (ev && ev.flags) this.route(ev);
+      }, undefined);
+    }, FLAG_EXPOSURE_DEBOUNCE_MS);
+  }
+
+  private cancelFlagExposure(): void {
+    if (this.flagExposureTimer === undefined) return;
+    this.timers.clearTimeout(this.flagExposureTimer);
+    this.flagExposureTimer = undefined;
   }
 
   /** Generic event emission for collectors. Returns the event id, or undefined when dropped/disabled. */
@@ -554,11 +890,23 @@ export class ArgusClient {
     return this.guard(() => {
       const now = this.clock.now();
       if (this.sessionsEnabled && input.kind !== 'health') this.touchSession(now);
-      const ev = this.build(input, now);
+      const stamped = this.stamp(input, now);
+      const error = input.kind === 'error' || input.kind === 'crash';
+      if (input.delivery === 'ring' && !error) {
+        // The collector's decision, whatever the sample rate says: held in the recorder's
+        // `dependency` class, sent only with an error. Never owed to the server, so not a drop.
+        this.hold('dependency', stamped, false, input.occurredAtMs ?? now);
+        return stamped.event_id;
+      }
+      // Decided before any hook or pattern runs: a sampled-out event costs a copy, not a scrub.
+      // `always` skips the decision: the collector wants this one sent (a failed or slow call).
+      if (!error && input.delivery !== 'always' && input.kind !== 'session' && input.kind !== 'health' && !this.isSampled(stamped)) {
+        this.hold(classOfEvent(input.kind), stamped, true, input.occurredAtMs ?? now);
+        return stamped.event_id;
+      }
+      const ev = this.finish(stamped);
       if (!ev) return undefined;
-      if (input.delivery === 'ring') this.hold(ev, false);
-      else if (input.delivery === 'always') this.engine?.enqueue(ev);
-      else this.route(ev);
+      this.route(ev);
       return ev.event_id;
     }, undefined);
   }
@@ -614,6 +962,7 @@ export class ArgusClient {
         if (opts.operationId) input.operation_id = opts.operationId;
         if (opts.errorCode) input.error_code = opts.errorCode;
         if (opts.fingerprint) input.fingerprint = opts.fingerprint;
+        if (opts.flags) input.flags = opts.flags;
         if (opts.traceId) input.trace_id = opts.traceId;
         if (opts.spanId) input.span_id = opts.spanId;
         if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
@@ -671,6 +1020,7 @@ export class ArgusClient {
       if (opts.operationId) input.operation_id = opts.operationId;
       if (opts.errorCode) input.error_code = opts.errorCode;
       if (opts.fingerprint) input.fingerprint = opts.fingerprint;
+      if (opts.flags) input.flags = opts.flags;
       if (opts.traceId) input.trace_id = opts.traceId;
       if (opts.spanId) input.span_id = opts.spanId;
       if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
@@ -682,13 +1032,29 @@ export class ArgusClient {
     }, undefined);
   }
 
-  /** Spools an event that was built earlier by this SDK (e.g. a drained emergency record). */
-  ingestPrepared(event: ArgusEvent): void {
+  /**
+   * Spools an event that was built earlier by this SDK (e.g. a drained emergency record).
+   *
+   * A `crash` is the report of a run that is over: it does not take THIS run's flight recorder
+   * with it. Its own pre-crash context, read back from the recorder store, is passed as
+   * `context` and spooled ahead of it. An `error` prepared in this run (the fatal path) flushes
+   * the recorder like any captured error.
+   */
+  ingestPrepared(event: ArgusEvent, context?: readonly ArgusEvent[]): void {
     if (!this.enabled || this.closed) return;
     this.guard(() => {
       if (!event || typeof event.event_id !== 'string' || typeof event.kind !== 'string') return;
+      const engine = this.engine;
+      if (!engine) return;
       // Scrubbing is idempotent; re-apply in case the record was written by an older SDK.
-      this.route(scrubEvent(event, this.options.scrub));
+      if (context) {
+        for (const c of context) {
+          if (c && typeof c.event_id === 'string' && typeof c.kind === 'string') engine.enqueue(scrubEvent(c, this.options.scrub));
+        }
+      }
+      const scrubbed = scrubEvent(event, this.options.scrub);
+      if (scrubbed.kind === 'crash') engine.enqueue(scrubbed);
+      else this.route(scrubbed);
     }, undefined);
   }
 
@@ -791,7 +1157,7 @@ export class ArgusClient {
       storage: this.spool.kind,
       sample_rate: this.sampleRate,
       sampled: this.sessionsEnabled ? this.sessionSampled : this.sampleRate >= 1,
-      ring_depth: this.ring.length,
+      ring_depth: this.recorder.size,
       sdk_errors: h.sdkErrors,
       capabilities: { ...h.capabilities },
     };
@@ -837,6 +1203,8 @@ export class ArgusClient {
   close(): void {
     this.closed = true;
     if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
+    this.cancelFlagExposure();
+    this.persister?.close();
     this.engine?.close();
     for (const u of this.unsubscribe.splice(0)) {
       try {

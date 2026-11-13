@@ -585,6 +585,44 @@ function scrubCases(): Case[] {
   ] as Json[]) {
     events.push({ event: { ...checkIn, attributes } });
   }
+  // `flags` (wire-v1 §3.2): bounded, variants a string (value rules, then cut), boolean or number;
+  // keys are never treated as sensitive. `recorder` is the SDK's own account and passes unchanged.
+  const flagged = { event_id: uuid(3), kind: 'error', occurred_at: '2026-11-12T10:00:00.000Z' };
+  const manyFlags: { [k: string]: Json } = {};
+  for (let i = 0; i < 70; i++) manyFlags[`flag_${i}`] = i % 3 === 0 ? `variant-${i}` : i % 3 === 1 ? i % 2 === 0 : i;
+  const crowded: { [k: string]: Json } = { skipped: null, ['k'.repeat(65)]: 'too long', also: ['skipped'] };
+  for (let i = 0; i < 64; i++) crowded[`f${i}`] = true;
+  crowded.last = 'beyond the limit';
+  for (const flags of [
+    { checkout_v2: 'on', new_nav: true, off: false, price_test: 2, ratio: 0.25, negative: -1, zero: 0 },
+    { new_token_flow: true, password_reset_v2: 'on', card_form: 'b', secret: 'variant-a', pin: 1 },
+    { owner: 'ali@example.com', jwt: 'eyJhbGciOi.eyJzdWIiOi.SflKxwRJSM', auth: 'Bearer abcdefgh12345678', url: 'https://app.example/users/42?token=abc', card: '4111 1111 1111 1111', phone: '+90 532 123 45 67', path: '/users/42?x=1' },
+    { nil: null, obj: { a: 1 }, list: ['a'], nested: { deep: { er: true } }, empty: '', kept: 'x' },
+    { '': 'empty key', ['k'.repeat(64)]: 'key fits', ['k'.repeat(65)]: 'key too long', ['ü'.repeat(64)]: 'non-ascii key fits', ['😀'.repeat(33)]: 'astral key is 66 units' },
+    { long: 'v'.repeat(64), longer: 'v'.repeat(65), astral: 'a' + '😀'.repeat(40), cut_pair: 'x'.repeat(63) + '😀', shrinks: 'mail ' + 'a'.repeat(60) + '@example.com tail' },
+    { 10: 'ten', 2: 'two', b: 'b', a: 'a', 1: 'one', '01': 'not an index' },
+    { big: 1e21, small: 1e-7, max: 1.7976931348623157e308, int: 9007199254740993, frac: 0.1 },
+    { __proto__x: 'ordinary', constructor: 'c', toString: 't', hasOwnProperty: true },
+    { ['__proto__']: 'not a property in JS', after: 'x' },
+    { ['__proto__']: true },
+    { inf: 1e999, ninf: -1e999, fine: 1 },
+    manyFlags,
+    crowded,
+    {},
+    [],
+    ['a', 'b'],
+    'text',
+    5,
+    true,
+    false,
+    0,
+    '',
+    null,
+  ] as Json[]) {
+    events.push({ event: { ...flagged, flags } });
+  }
+  events.push({ event: { ...flagged, kind: 'session', name: 'session.start', flags: { a: 'ali@example.com' }, attributes: { flags: { a: 'ali@example.com' } } } });
+  events.push({ event: { ...flagged, flags: { a: 'on' }, recorder: { window_ms: 41200, scope: 'process', classes: { network: { count: 40, bytes: 18230, evicted: 340 }, token: { count: 1 } }, note: 'ali@example.com' } } });
   for (const { event, options } of events) {
     const input = jsonClone(event);
     const c: Case = { fn: 'scrubEvent', event: input };

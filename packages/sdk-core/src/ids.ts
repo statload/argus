@@ -5,8 +5,21 @@ type RandomFill = (bytes: Uint8Array) => void;
 function defaultRandomFill(): RandomFill {
   const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
   if (c && typeof c.getRandomValues === 'function') {
+    // One call into the platform's generator per 64 ids instead of one per id: the call, not the
+    // randomness, is what costs (it dominates recording a breadcrumb otherwise).
+    const pool = new Uint8Array(1024);
+    let used = pool.length;
     return (b) => {
-      c.getRandomValues!(b);
+      if (b.length > pool.length) {
+        c.getRandomValues!(b);
+        return;
+      }
+      if (used + b.length > pool.length) {
+        c.getRandomValues!(pool);
+        used = 0;
+      }
+      b.set(pool.subarray(used, used + b.length));
+      used += b.length;
     };
   }
   // Non-cryptographic fallback (old Hermes without crypto). Ids are correlation ids, not secrets.

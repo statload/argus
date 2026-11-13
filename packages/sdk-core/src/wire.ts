@@ -27,6 +27,10 @@ export const LIMITS = {
   MAX_FRAMES: 128,
   MAX_RAW_STACK_BYTES: 16 * 1024,
   MAX_COMPONENT_STACK_BYTES: 8 * 1024,
+  /** `flags`: entries per event, key and string-variant length in UTF-16 units (wire-v1 §3.2). */
+  MAX_FLAGS: 64,
+  MAX_FLAG_KEY_CHARS: 64,
+  MAX_FLAG_VARIANT_CHARS: 64,
   FLUSH_INTERVAL_MS: 5_000,
   FLUSH_AT_EVENTS: 50,
   BATCH_TARGET_BYTES: 256 * 1024,
@@ -170,6 +174,32 @@ export interface CrashContext {
   uncertain?: boolean;
 }
 
+/** A feature flag / experiment evaluation: the variant name, or the flag's own value. */
+export type FlagVariant = string | number | boolean;
+/** `{ flag key: variant }` in effect when the event happened (wire-v1 §3.2). */
+export type Flags = { [key: string]: FlagVariant };
+
+/** The recorder classes of wire-v1 §9.1. */
+export type RecorderClassName = 'navigation' | 'network' | 'operation' | 'dependency' | 'breadcrumb' | 'state' | 'console';
+
+export interface RecorderClassSummary {
+  /** Entries flushed with this event. */
+  count: number;
+  /** Their size as the recorder accounted it (estimated serialized bytes). */
+  bytes: number;
+  /** Older entries of the class that had been evicted before the flush. */
+  evicted: number;
+}
+
+/** What the flight recorder flushed with an error / crash event (wire-v1 §3.1). */
+export interface RecorderSummary {
+  window_ms: number;
+  scope?: 'process' | 'trace';
+  classes: { [K in RecorderClassName]?: RecorderClassSummary };
+  evicted_exact?: boolean;
+  recovered?: boolean;
+}
+
 export type SpanKind = 'server' | 'client' | 'internal' | 'producer' | 'consumer';
 export type SpanStatus = 'ok' | 'error' | 'unset';
 
@@ -221,6 +251,10 @@ export interface ArgusEvent {
   /** Application-chosen grouping key (error | crash). Replaces computed grouping; ≤ 8 parts × 128 chars. */
   fingerprint?: string[];
   attributes?: Attributes;
+  /** Flag evaluations in effect (error | crash | session). */
+  flags?: Flags;
+  /** Account of the flight recorder flushed with this event (error | crash). */
+  recorder?: RecorderSummary;
 
   exception?: Exception;
   report?: Report;

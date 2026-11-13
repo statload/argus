@@ -2,7 +2,7 @@
  * PII scrubbing, wire-v1 §10. Runs BEFORE anything is written to the local spool.
  * Mirrors crates/domain/src/scrub.rs — the two implementations must agree on fixtures.
  */
-import { LIMITS, type ArgusEvent, type Attributes, type Exception, type JsonValue } from './wire';
+import { LIMITS, type ArgusEvent, type Attributes, type Exception, type Flags, type JsonValue } from './wire';
 import { truncateChars, truncateUtf8, utf8Length } from './util';
 
 export const REDACTED = '[redacted]';
@@ -354,6 +354,34 @@ export function scrubException(ex: Exception): Exception {
   return out;
 }
 
+/**
+ * The wire form of a flag set (wire-v1 §3.2): at most `MAX_FLAGS` entries in the given order, keys
+ * of 1 to `MAX_FLAG_KEY_CHARS` UTF-16 units, variants a string (value rules, then cut to
+ * `MAX_FLAG_VARIANT_CHARS`), a boolean or a finite number. Anything else is left out; undefined
+ * when nothing remains.
+ *
+ * Flag keys are NOT checked against the sensitive-key list: they are configuration names
+ * (`new_token_flow`), and redacting the variant of one would hide exactly what is being asked.
+ * Mirrored by `scrub_flags` in crates/mobile-core/src/scrub.rs.
+ */
+export function scrubFlags(flags: unknown): Flags | undefined {
+  if (flags === null || typeof flags !== 'object' || Array.isArray(flags)) return undefined;
+  const out: Flags = {};
+  let count = 0;
+  for (const key of Object.keys(flags)) {
+    if (count >= LIMITS.MAX_FLAGS) break;
+    // `__proto__` cannot be an ordinary property of the result; it is not a flag name anyone has.
+    if (key.length === 0 || key.length > LIMITS.MAX_FLAG_KEY_CHARS || key === '__proto__') continue;
+    const v = (flags as Record<string, unknown>)[key];
+    if (typeof v === 'string') out[key] = truncateChars(scrubText(v), LIMITS.MAX_FLAG_VARIANT_CHARS);
+    else if (typeof v === 'boolean') out[key] = v;
+    else if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
+    else continue;
+    count++;
+  }
+  return count > 0 ? out : undefined;
+}
+
 const RE_TRACE_ID = /^[0-9a-f]{32}$/;
 const RE_SPAN_ID = /^[0-9a-f]{16}$/;
 
@@ -400,6 +428,11 @@ export function scrubEvent(event: ArgusEvent, opts: ScrubOptions = {}): ArgusEve
     const scrubbed = scrubAttributes(attrs, opts, e);
     if (Object.keys(scrubbed).length > 0) e.attributes = scrubbed;
     else delete e.attributes;
+  }
+  if (e.flags !== undefined) {
+    const flags = scrubFlags(e.flags);
+    if (flags) e.flags = flags;
+    else delete e.flags;
   }
   if (e.exception) e.exception = scrubException(e.exception);
   if (e.report && e.report.payload !== undefined) {

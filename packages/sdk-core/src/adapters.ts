@@ -184,6 +184,8 @@ export interface AmbientContext {
   span_id?: string;
   parent_span_id?: string;
   attributes?: Record<string, unknown>;
+  /** Flag evaluations of this request / job, merged over the client's set on error events. */
+  flags?: Record<string, unknown>;
 }
 
 export type ContextProvider = () => AmbientContext | undefined;

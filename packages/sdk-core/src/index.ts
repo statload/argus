@@ -12,7 +12,10 @@ import {
   type TrackOptions,
 } from './client';
 import type { FlushOptions } from './delivery';
+import type { FlagSource } from './flags';
 import type { HealthSnapshot } from './health';
+import type { RecorderSnapshot } from './recorder';
+import type { FlagVariant, Flags } from './wire';
 import { globalSingleton } from './util';
 
 const slot = (): { client: ArgusClient | undefined } =>
@@ -64,6 +67,43 @@ export function breadcrumb(name: string, attrs?: Record<string, unknown>, opts?:
   slot().client?.breadcrumb(name, attrs, opts);
 }
 
+/**
+ * A state change worth knowing before an error: connectivity, a memory warning, app or auth state
+ * (never the identity). Held in the flight recorder's `state` class, sent only if an error follows.
+ */
+export function mark(name: string, attrs?: Record<string, unknown>, opts?: Pick<TrackOptions, 'level'>): void {
+  slot().client?.mark(name, attrs, opts);
+}
+
+/** Per-class fill, budgets and evictions of the flight recorder, for debugging. */
+export function getRecorder(): RecorderSnapshot | undefined {
+  return slot().client?.getRecorder();
+}
+
+/** Declares the flag / experiment evaluations the user currently has, replacing the previous set. */
+export function setFlags(flags: Record<string, unknown>): void {
+  slot().client?.setFlags(flags);
+}
+
+/** Sets one flag evaluation; `null` / `undefined` removes it. */
+export function setFlag(key: string, variant: FlagVariant | null | undefined): void {
+  slot().client?.setFlag(key, variant);
+}
+
+export function clearFlags(): void {
+  slot().client?.clearFlags();
+}
+
+/** The evaluations an error captured now would carry. */
+export function getFlags(): Flags {
+  return slot().client?.getFlags() ?? {};
+}
+
+/** Follows a flag provider (`getAll` + optional `onChange`). Returns the function that stops following. */
+export function watchFlags(source: FlagSource): () => void {
+  return slot().client?.watchFlags(source) ?? (() => {});
+}
+
 export function captureException(err: unknown, opts?: CaptureOptions): string | undefined {
   return slot().client?.captureException(err, opts);
 }
@@ -101,7 +141,32 @@ export function getHealth(): Promise<HealthSnapshot | undefined> {
   return c ? c.getHealth() : Promise.resolve(undefined);
 }
 
-export { ArgusClient, CORE_SDK_VERSION } from './client';
+export { ArgusClient, CORE_SDK_VERSION, SESSION_FLAGS_EVENT } from './client';
+export {
+  FlightRecorder,
+  RECORDER_CLASSES,
+  DEFAULT_RECORDER_BUDGETS,
+  SERVER_RECORDER_BUDGETS,
+  snapshotAttributes,
+  recoveredMeta,
+  formatConsoleArgs,
+} from './recorder';
+export type {
+  RecorderClass,
+  RecorderBudget,
+  RecorderBudgets,
+  RecorderOptions,
+  RecorderMeta,
+  RecorderClassStats,
+  RecorderSnapshot,
+  RecorderStore,
+  RecorderHead,
+  PersistedRecorderEntry,
+  PersistedRecorderRun,
+  ConsoleLike,
+} from './recorder';
+export { FlagState, openFeatureHook } from './flags';
+export type { FlagSource, FlagChange, OpenFeatureHookLike } from './flags';
 export { createCompat } from './compat';
 export type { CompatApi, CompatScope, CompatContext, CompatBreadcrumb, CompatLevel, CompatInitOptions, CompatUser } from './compat';
 export type { ArgusOptions, CaptureOptions, EventInput, OperationHandle, OperationOptions, TrackOptions } from './client';
@@ -121,6 +186,7 @@ export {
   scrubAttributes,
   scrubException,
   scrubReportPayload,
+  scrubFlags,
   scrubText,
   scrubCodeText,
   normalizeUrl,
