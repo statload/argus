@@ -35,7 +35,7 @@ Son güncelleme: 2026-11-13. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Hermes unhandled rejection | **Gerçek Hermes'te geçiyor** (tracker çalışıyor, `App.tsx` satırı Hermes bytecode offset'inden çözülüyor). Late-handled yalnız fake'lerle | aynı betik, `packages/sdk-react-native/test` |
 | Pre-JS iOS crash + normal JS sonrası crash, logout | **Simülatörde geçiyor**: JS'ten önceki crash session'sız ama build kimliğiyle gelir; operation içindeki crash `user-1` + operation_id taşır, raporu gönderen açılış logout edip `user-2` olsa da. Torn-write yalnız saf mantık testinde | aynı betik |
 | Aynı release, farklı OTA / rollback | **iOS simülatör ve Android emülatörde geçiyor** (gerçek expo-updates, yerel güncelleme sunucusu): gömülü → OTA 1 → OTA 2 → rollback; aynı satır her bundle'da farklı yerde ve her event kendi map'iyle çözülüyor, rollback eski map'e dönüyor; OTA sırasında native crash doğru çözülüyor (Android: R8 mapping parent set'ten, iOS: dSYM UUID ile); dört bundle'ın hatası tek issue. **Gerçek EAS Update servisiyle de geçiyor** (Android emülatör: `eas update` ile iki güncelleme + `eas update:republish` ile rollback; EAS'in verdiği update id event'te) | `scripts/ota-test.sh android\|ios`, `scripts/eas-ota-test.sh` |
-| Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
+| Backup restore | **Geçiyor, iki mimaride** (taze GitHub VM'leri, amd64 + arm64): A makinesinin yedeği (aynı snapshot'tan dump + satır sayıları, blob'lar, yapılandırma) **ayrı bir makineye** geri yüklendi; satır sayıları yedeğinkine eşit, her artifact'ın blob'u var, A'daki olay çözülmüş hâliyle duruyor, geri gelen artifact set'i yeni olayı çözüyor, silinmiş kişinin olayları hâlâ reddediliyor, panele A'nın şifresiyle girildi. Boş EC2 makinesinde koşulmadı (aşağıda "G4") | `deploy/test/install-scenario.sh` 19–20, `docs/evidence/g4-install-2026-11-13/` |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
 | İş akışı: istisnasız bozulan akış → tek issue + tek alarm; terk (zaman aşımı, geç sonuç); issue için öncesi / sonrası; %10 benimsenmede kademeli yayın (karar yok → eşzamanlı karşılaştırmayla karar); etki tabanlı gecikme regresyonu; düzelme / yeniden açılma / `superseded`; örnekleme ve kota etiketleri; kiracı yalıtımı (`perf_buckets` dahil); bellekte katlanan kova değişiklikleri iki worker, kapanış ve sert kapanışta tam (onarım dahil); günlük sıkıştırma kararları değiştirmez; SDK'nın operation işareti adımı sonuçtan ayırır; 0014, 0015–0017 uygulanmış veritabanına sonradan uygulanır | Geçiyor (ADR 0013). Sayılar tek makine ölçümü; triage aracı gerçek modelle denenmedi | `e2e flows::*` (16 test), `e2e migrate::*`, `domain::flow`, `domain::signal` (sabit tohumlu yanlış pozitif simülasyonu), `storage flows::evaluate::tests` |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
@@ -70,6 +70,50 @@ Kendi `.so` testi bir hata buldu: tombstone'daki çağıran frame adresleri (`re
 Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurulum sonrası ilk (yavaş) açılış için ısınma adımı eklendi. Tek cihaz ve tek Android sürümü: üretici kısıtları (Xiaomi/Huawei), Android 11 ve altı, düşük bellek denenmedi.
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
+
+## G4: sunucu kurulumu, ikinci çalıştırma, güncelleme, geri dönüş, geri yükleme (2026-11-13)
+
+`deploy/install.sh` (release paketinden), `.github/workflows/install-test.yml` ile **taze GitHub-hosted VM'lerde**
+(Ubuntu 24.04, Docker 28.0.4 + Compose 2.38.2 önceden kurulu, kamu adresi yok → Caddy'nin iç CA'sı,
+`ARGUS_TLS=internal`, ad `<özel-ip>.sslip.io`). Çalıştırma `image` iş akışı 43496939271; önceki sürüm = main
+`a903b4d` imajı (0014 migration'ı yok), yeni sürüm = `eca38f9` (bu dal). Kanıt: `docs/evidence/g4-install-2026-11-13/`.
+
+| | amd64 | arm64 | Kanıt (adım) |
+|---|---|---|---|
+| Kurulum öncesi kontrol | geçti | geçti | 01: Docker / Compose sürümü, ad çözülüyor, 80 ve 443 bu makineye ulaşıyor (jetonlu deneme), bellek, disk, izinler |
+| Temiz kurulum | geçti | geçti | 02: imaj katman özetiyle doğrulandı; selftest: TLS, panel girişi, artifact yükleme, worker işledi ve `src/offer.ts:16`'ya çözdü, kişi silme |
+| İkinci çalıştırma değişiklik yapmıyor | geçti | geçti | 03: aynı konteynerler (yeniden yaratılmadı), aynı `.env` / anahtarlar, ikinci bootstrap yok |
+| Yedek + tatbikat + zamanlayıcılar + disk alarmı | geçti | geçti | 05: yedek, restore-drill (sayılar `MANIFEST` ile eşit), iki systemd timer, %1 eşikte alarm journal'a düştü |
+| Önceki sürümden güncelleme | geçti | geçti | 15: uyumluluk raporu (bekleyen `0014`), servis durdurulup yedek, migration, selftest; raporlu baştan sona 13 sn (neredeyse boş veritabanı) |
+| Migration'da patlayan güncelleme → geri dönüş | geçti | geçti | 13–14: 0014 kasıtlı çakışmayla düştü, kurulum geri dönüş komutunu yazdı; `rollback` yedeği geri yükledi, eski sürüm sağlıklı, eski veri yerinde |
+| Başarılı güncellemeden geri dönüş | geçti | geçti | 17: yedekten sonra yapılan 2 silme talebi yeniden uygulandı, silinen kişi eski sürümde de reddediliyor |
+| Ayrı makineye geri yükleme | geçti | geçti | 19–20: yukarıdaki satır |
+
+Koşuların bulduğu ve düzeltilenler:
+- Eski installer kimsenin kullanamayacağı biçimdeydi: `compose.yaml`'ı `raw.githubusercontent.com/…/main`'den indiriyordu (repo
+  özelken 404) ve `ghcr.io/saati-ne-kadar/argus:latest` çekiyordu (anonim 403); ikisi açık olsa bile o anki `main` ile o anki
+  `latest`'i karıştırırdı → release paketi: tek sürüm, imaj içinde, katman özeti + revision + registry digest ile sabit;
+  `latest` etiketi kaldırıldı; compose Argus imajını hiç çekmiyor (`pull_policy: never`).
+- Şema kontrolü yalnız en yüksek migration numarasına bakıyordu: 0014'süz veritabanı (max 17) 0014'lü binary'ye "güncel"
+  görünüyordu (raporda `database_latest: 17` + bekleyen `0014`) → migration'lar küme olarak karşılaştırılıyor; daha yeni bir
+  binary'nin migration'ı olan veritabanını server / worker / `doctor` / `/ready` ve `migrate` reddediyor.
+- `backup.sh`'nin snapshot oturumunu kapatan satırı geçersizdi (`exec {PG[1]}>&-`); her yedek dump'tan sonra ölecekti
+  (shellcheck buldu, koşudan önce düzeltildi).
+- `rollback` çalışan betiğin dosyasını yerinde üzerine yazıyordu (bash betiği okudukça çalıştırır) → dosyalar artık adla
+  değiştiriliyor.
+- Geri dönüş raporu "önceki sürüm bu veritabanını reddeder" diyordu; `a903b4d` gibi eski binary'ler bunu kontrol etmiyor →
+  metin "çalıştırılmamalı; bu sürümden sonrakiler reddeder, eskiler kontrol etmez" diye düzeltildi.
+
+**Migration'dan sonra eski binary'ye dönülebilir mi: hayır, migration yapılmış veritabanıyla değil.** Migration'lar ileri
+yönlü; geri dönüş, güncellemeden hemen önce (servis durmuşken) alınan yedeğin geri yüklenmesidir (`install.sh rollback`).
+Şema değişmeyen güncellemede geri dönüş yalnız dosya + imaj değişimidir. Ayrıntı: `docs/operations.md`, ADR 0017.
+
+Kanıtlanmayanlar: **boş makinede** (Docker'sız) kurulum ve `--install-docker` yolu — AWS sürücüsü (`deploy/test/aws-install-test.sh`,
+Ubuntu 24.04 arm64 + Debian 13 amd64, SSM, etiketli kaynaklar, defter, `teardown`) yazıldı ama çalıştırılması araç
+korumalığı tarafından engellendi; hiçbir AWS kaynağı oluşturulmadı. **Kamu CA'sından sertifika** (ACME) yolu bu koşuda yok
+(iç CA). Hiç `v*` etiketi kesilmedi: GitHub release'ine eklenen paket ve imajı registry'den digest ile çeken paket
+denenmedi. Dolu bir veritabanında güncelleme süresi ölçülmedi. Yedekten sonraki silmeler felakette (eski veritabanı yoksa)
+bilinemez.
 
 ## P2: ilk gerçek kurulumun bulduğu ve düzeltilen hatalar
 

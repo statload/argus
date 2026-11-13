@@ -1,0 +1,42 @@
+== pre-install checks
+ok    Linux 7.0.0-1017-azure
+ok    architecture arm64
+ok    running as root
+ok    curl 8.5.0
+ok    Docker Engine 28.0.4
+ok    Docker Compose 2.38.2
+ok    10-1-0-65.sslip.io resolves to 10.1.0.65 
+ok    ports 80/443 are held by this installation's Caddy
+ok    memory 7906 MiB
+ok    disk: 32 GiB free for /var/lib/docker
+ok    disk: 32 GiB free for /opt
+ok    disk: 32 GiB free for /var/backups
+ok    /opt/argus owned by root, mode 700
+ok    /opt/argus/.env mode 600
+== release 0.0.0-dev.eca38f9 is already installed: checking it is complete
+== image: loading /home/runner/work/argus/argus/next/argus-0.0.0-dev.eca38f9/images/argus-arm64.tar.gz
+ok    image ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9 (arm64, revision eca38f99075b49ca5e96a2d7d8c53a780cdfa732) matches the release
+ Container argus-postgres-1  Running
+ Container argus-server-1  Running
+ Container argus-caddy-1  Running
+ Container argus-worker-1  Running
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Exited
+ Container argus-migrate-1  Exited
+ok    nothing changed: same containers, secrets and keys
+== verification through https://10-1-0-65.sslip.io
+ok    TLS certificate for 10-1-0-65.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-65.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    artifact upload: set selftest-01a1d67dc83872d9bcfa24a1a8196dce ready
+ok    event ingest: event 01a1d67d-c84f-75f6-91f2-f87dbb229a67 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67dc83872d9bcfa24a047599652: request 01a1d67d-ca5a-77a7-bb1e-afcb8c28d410 completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok
+SAME secrets, keys and containers

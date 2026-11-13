@@ -1,0 +1,65 @@
+total 296
+-rw------- 1 root root    272 Nov 13 19:59 MANIFEST
+-rw------- 1 root root    307 Nov 13 19:59 SHA256SUMS
+-rw------- 1 root root 268914 Nov 13 19:59 argus.pgdump
+-rw------- 1 root root  10240 Nov 13 19:59 blobs.tar
+-rw------- 1 root root  10240 Nov 13 19:59 config.tar
+version=0.0.0-dev.eca38f9
+image=ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9
+started_at=2026-11-13T19:58:54.990950Z
+host=runnervm1x7cq
+count_artifacts_uploaded=8
+count_deletions_completed=3
+count_events=1
+count_issues=1
+count_projects=2
+count_tombstones=3
+count_users=1
+== restoring /home/runner/work/argus/argus/backup-a/20261113T195854Z/ (taken 2026-11-13T19:58:54.990950Z by 0.0.0-dev.eca38f9) into this installation
+ Container argus-server-1  Stopping
+ Container argus-worker-1  Stopping
+ Container argus-server-1  Stopped
+ Container argus-worker-1  Stopped
+ok    dashboard login and project keys taken from the backup
+ Container argus-postgres-1  Running
+ Container argus-caddy-1  Running
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Exited
+ Container argus-migrate-1  Exited
+ Container argus-server-1  Starting
+ Container argus-worker-1  Starting
+ Container argus-worker-1  Started
+ Container argus-server-1  Started
+ok    bootstrapped project argus-selftest (used by install.sh verify)
+== consistency
+   restored : artifacts_uploaded=8
+   restored : deletions_completed=3
+   restored : events=1
+   restored : issues=1
+   restored : projects=2
+   restored : tombstones=3
+   restored : users=1
+   backup   : artifacts_uploaded=8
+   backup   : deletions_completed=3
+   backup   : events=1
+   backup   : issues=1
+   backup   : projects=2
+   backup   : tombstones=3
+   backup   : users=1
+ok    every uploaded artifact has its blob
+ok    row counts equal the backup's
+== verification through https://10-1-0-203.sslip.io
+ok    TLS certificate for 10-1-0-203.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-203.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    artifact upload: set selftest-01a1d67ff7de7717845358686dfb3d7d ready
+ok    event ingest: event 01a1d67f-f7f9-745a-bda2-b6d8d2d518a3 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67ff7de771784535867d335f052: request 01a1d67f-fa07-7759-ae28-13a87e59e852 completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok

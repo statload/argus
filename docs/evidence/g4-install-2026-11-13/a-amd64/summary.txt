@@ -1,0 +1,5 @@
+PASS	01-check	exit 0 (expected any)
+PASS	02-fresh-install	exit 0 (expected 0)
+PASS	03-second-run	exit 0 (expected 0)
+PASS	04-data	exit 0 (expected 0)
+PASS	05-backups-and-alarm	exit 0 (expected 0)

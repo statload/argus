@@ -1,0 +1,49 @@
+== pre-install checks
+ok    Linux 7.0.0-1017-azure
+ok    architecture amd64
+ok    running as root
+ok    curl 8.5.0
+ok    Docker Engine 28.0.4
+ok    Docker Compose 2.38.2
+ok    10-1-0-212.sslip.io resolves to 10.1.0.212 
+ok    ports 80/443 are held by this installation's Caddy
+ok    memory 7932 MiB
+WARN  disk: only 11 GiB free for /var/lib/docker (database, artifacts and local backups grow; 20 GiB+ recommended)
+WARN  disk: only 11 GiB free for /opt (database, artifacts and local backups grow; 20 GiB+ recommended)
+WARN  disk: only 11 GiB free for /var/backups (database, artifacts and local backups grow; 20 GiB+ recommended)
+ok    /opt/argus owned by root, mode 700
+ok    /opt/argus/.env mode 600
+== image: loading /home/runner/work/argus/argus/next/argus-0.0.0-dev.eca38f9/images/argus-amd64.tar.gz
+ok    image ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9 (amd64, revision eca38f99075b49ca5e96a2d7d8c53a780cdfa732) matches the release
+== compatibility report
+   installed : 0.0.0-dev.a903b4d (ghcr.io/saati-ne-kadar/argus:0.0.0-dev.a903b4d)
+   target    : 0.0.0-dev.eca38f9 (ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9, revision eca38f99075b49ca5e96a2d7d8c53a780cdfa732)
+   schema    : {"action":"migrate","binary_latest":17,"database_latest":17,"modified":[],"pending":["0014_flows_and_signals"],"summary":"pending 0014_flows_and_signals (run `argus migrate`)","unknown":[]}
+   going back: schema changes (pending: 0014_flows_and_signals): after the upgrade the previous version refuses this database; going back = restoring the backup taken now (install.sh rollback)
+== backup before the upgrade (server and worker stopped)
+ Container argus-worker-1  Stopping
+ Container argus-server-1  Stopping
+ Container argus-worker-1  Stopped
+ Container argus-server-1  Stopped
+ok    backup /var/backups/argus/20261113T200010Z-pre-0.0.0-dev.eca38f9
+== switching to 0.0.0-dev.eca38f9
+ Container argus-postgres-1  Running
+ Container argus-migrate-1  Recreate
+ Container argus-migrate-1  Recreated
+ Container argus-worker-1  Recreate
+ Container argus-server-1  Recreate
+ Container argus-worker-1  Recreated
+ Container argus-server-1  Recreated
+ Container argus-caddy-1  Running
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  service "migrate" didn't complete successfully: exit 1
+ Container argus-migrate-1  service "migrate" didn't complete successfully: exit 1
+service "migrate" didn't complete successfully: exit 1
+
+The upgrade to 0.0.0-dev.eca38f9 did not come up. The way back:
+  sudo /opt/argus/install.sh rollback      # restores /var/backups/argus/20261113T200010Z-pre-0.0.0-dev.eca38f9 and 0.0.0-dev.a903b4d

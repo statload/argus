@@ -1,0 +1,71 @@
+== pre-install checks
+ok    Linux 7.0.0-1017-azure
+ok    architecture amd64
+ok    running as root
+ok    curl 8.5.0
+ok    Docker Engine 28.0.4
+ok    Docker Compose 2.38.2
+ok    10-1-0-212.sslip.io resolves to 10.1.0.212 
+ok    http://10-1-0-212.sslip.io:80 reaches this machine
+ok    http://10-1-0-212.sslip.io:443 reaches this machine
+ok    memory 7932 MiB
+WARN  disk: only 12 GiB free for /var/lib/docker (database, artifacts and local backups grow; 20 GiB+ recommended)
+WARN  disk: only 12 GiB free for /opt (database, artifacts and local backups grow; 20 GiB+ recommended)
+WARN  disk: only 12 GiB free for /var/backups (database, artifacts and local backups grow; 20 GiB+ recommended)
+ok    /opt/argus will be created (root, mode 700)
+== installing Argus 0.0.0-dev.a903b4d for https://10-1-0-212.sslip.io
+== image: loading /home/runner/work/argus/argus/prev/argus-0.0.0-dev.a903b4d/images/argus-amd64.tar.gz
+ok    image ghcr.io/saati-ne-kadar/argus:0.0.0-dev.a903b4d (amd64, revision a903b4de853c267a930230721336f0bf5bcca0bf) matches the release
+ postgres Pulling 
+ caddy Pulling 
+ caddy Pulled 
+ postgres Pulled 
+ Network argus_default  Creating
+ Network argus_default  Created
+ Volume "argus_argus-data"  Creating
+ Volume "argus_argus-data"  Created
+ Volume "argus_caddy-data"  Creating
+ Volume "argus_caddy-data"  Created
+ Volume "argus_pg-data"  Creating
+ Volume "argus_pg-data"  Created
+ Container argus-postgres-1  Creating
+ Container argus-postgres-1  Created
+ Container argus-migrate-1  Creating
+ Container argus-migrate-1  Created
+ Container argus-server-1  Creating
+ Container argus-worker-1  Creating
+ Container argus-worker-1  Created
+ Container argus-server-1  Created
+ Container argus-caddy-1  Creating
+ Container argus-caddy-1  Created
+ Container argus-postgres-1  Starting
+ Container argus-postgres-1  Started
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Exited
+ Container argus-worker-1  Starting
+ Container argus-migrate-1  Exited
+ Container argus-server-1  Starting
+ Container argus-server-1  Started
+ Container argus-caddy-1  Starting
+ Container argus-worker-1  Started
+ Container argus-caddy-1  Started
+ok    bootstrapped project app
+ok    bootstrapped project argus-selftest (used by install.sh verify)
+== verification through https://10-1-0-212.sslip.io
+ok    TLS certificate for 10-1-0-212.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+WARN  version 0.0.0-dev.a903b4d has no selftest; checked TLS + health only
+ok    database: connected
+ok    schema: version 17
+ok    tenant isolation: role argus_app is subject to row level security
+ok    queue: queued 0, running 0, oldest 0s
+ok    data dir: /var/lib/argus/data is writable
+
+Argus 0.0.0-dev.a903b4d is running at https://10-1-0-212.sslip.io
+  dashboard login : admin@example.com / password in /opt/argus/.env (ARGUS_ADMIN_PASSWORD)
+  DSN and keys    : /opt/argus/bootstrap.json (mode 600): put "dsn" into ARGUS_DSN in your app
+  next            : sudo /opt/argus/install.sh enable-backups [--s3 s3://bucket/prefix]

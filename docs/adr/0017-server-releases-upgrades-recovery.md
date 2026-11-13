@@ -6,7 +6,7 @@ Code: `deploy/install.sh`, `deploy/backup.sh`, `deploy/restore-drill.sh`, `deplo
 (`SchemaStatus`), `crates/cli/src/selftest.rs`, `argus migrate --plan`
 Operations: `docs/operations.md` · Proof: `deploy/test/install_test.sh`, `crates/e2e/tests/migrate.rs`,
 `deploy/test/install-scenario.sh` via `.github/workflows/install-test.yml` and `deploy/test/aws-install-test.sh`;
-results in `docs/STATUS.md` ("Server installation")
+results in `docs/STATUS.md` (section "G4")
 
 ## The question
 
@@ -51,7 +51,8 @@ highest number; they would start on a newer schema, which is one more reason the
 The upgrade runs the **new** binary's `migrate --plan` against the live database first (read-only) and prints the
 compatibility report and what going back will mean (no schema change: switch back; schema change: restore). Then it
 stops server and worker, takes the backup, switches and migrates. Stopping costs a short ingest pause (SDKs queue and
-retry; a first-time migration such as 0014 took seconds on the test machines) and buys a backup that is exactly the
+retry; on the test machines, with a near-empty database, the whole upgrade from report to verified took 13 s —
+not measured on a full one) and buys a backup that is exactly the
 pre-upgrade state, so a rollback loses only what the new version received while it ran. A rollback re-applies the
 deletion requests made since the backup (exported from the live database before it is replaced): no rollback or
 restore may bring back a person whose data was deleted.

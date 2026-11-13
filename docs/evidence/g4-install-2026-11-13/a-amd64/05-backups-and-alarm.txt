@@ -1,0 +1,32 @@
+== first backup now
+backup written to /var/backups/argus/20261113T195901Z (300K; snapshot 2026-11-13T19:59:01.353046Z)
+argus-backup.service: Deactivated successfully.
+Finished argus-backup.service - Argus backup (database + artifact blobs + configuration).
+NOTICE:  database "argus_restore_drill" does not exist, skipping
+ok: row counts equal the ones recorded at backup time
+ok: all 2 uploaded artifacts have their blob
+restore drill ok
+NEXT                        LEFT LAST PASSED UNIT                   ACTIVATES
+Fri 2026-11-13 19:59:34 UTC  30s -         - argus-disk-check.timer argus-disk-check.service
+Sat 2026-11-14 02:32:56 UTC   6h -         - argus-backup.timer     argus-backup.service
+ok    nightly backup at 02:30 UTC; disk alarm at 85% (journal)
+DISK ALARM: /var/lib/docker=84% /opt/argus=84% /var/backups/argus=84% (threshold 1%)
+disk-check at 1% exit=1
+Argus disk alarm on runnervm8axu0: /var/lib/docker=84% /opt/argus=84% /var/backups/argus=84% (threshold 1%)
+disk ok (highest 84%, alarm at 99%)
+version   : 0.0.0-dev.eca38f9 (ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9)
+domain    : https://10-1-0-215.sslip.io
+schema    : {"action":"none","binary_latest":17,"database_latest":17,"modified":[],"pending":[],"summary":"version 17 (all 16 migrations applied)","unknown":[]}
+caddy running 
+postgres running healthy
+server running healthy
+worker running 
+backups   : 1 in /var/backups/argus, newest /var/backups/argus/20261113T195901Z
+timers    : active backup, active disk alarm
+disk ok (highest 84%, alarm at 85%)
+total 296
+-rw------- 1 root root    272 Nov 13 19:59 MANIFEST
+-rw------- 1 root root    307 Nov 13 19:59 SHA256SUMS
+-rw------- 1 root root 268882 Nov 13 19:59 argus.pgdump
+-rw------- 1 root root  10240 Nov 13 19:59 blobs.tar
+-rw------- 1 root root  10240 Nov 13 19:59 config.tar
