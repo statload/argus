@@ -651,6 +651,8 @@ async fn compare_releases(
     }
     env.coverage = json!({ "from": from, "to": to, "session_counts": "from session summaries of delivered events; undelivered sessions are not counted" });
     env.warnings.push("Counts are raw occurrence counts, not normalized rates. Different traffic volumes between releases make raw counts incomparable; use sessions/crashed_sessions as denominators.".into());
+    // Issue titles and culprits are captured text, here as everywhere else a model reads them.
+    env.warnings.push(UNTRUSTED_NOTICE.into());
     Ok(env.into_json())
 }
 

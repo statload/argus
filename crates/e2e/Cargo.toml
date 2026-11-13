@@ -34,3 +34,6 @@ argus-mcp.workspace = true
 rmcp = { version = "=3.9.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 base64.workspace = true
 serde_urlencoded = "0.7"
+# Log capture in tests/security_scrub.rs: nothing the server or worker logs may carry scrubbed values.
+tracing.workspace = true
+tracing-subscriber.workspace = true

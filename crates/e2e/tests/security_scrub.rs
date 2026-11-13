@@ -1,0 +1,646 @@
+//! G17 — scrubbing on every output path.
+//!
+//! One corpus of sensitive values, each made unique per input position (so a leak names where it
+//! came in), goes through every ingest field of the event kinds wire-v1 accepts. Then every output
+//! is read: the query API routes, the MCP tools (remote endpoint, read key), the investigation
+//! bundle at several budgets, handoff and repro (JSON + Markdown), the triage prompts and the
+//! stored result (fake provider), webhook and e-mail alerts, the stored rows and the server +
+//! worker logs.
+//!
+//! Asserted: what wire-v1 §10 promises to scrub at a position never appears on any output; the §10
+//! identifier positions survive; every model-facing output labels captured text as untrusted.
+//! Measured and printed (not asserted): value classes §10 does not cover.
+
+use argus_e2e::{Harness, now_iso, smtp_sink, webhook_receiver};
+use argus_server::ServerConfig;
+use argus_server::triage::fake::{self, FakeProvider};
+use argus_server::triage::{Availability, PriceTable, TriageRuntime};
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection, Row};
+use argus_worker::email::SmtpConfig;
+use argus_worker::{Worker, WorkerConfig};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::sync::{Arc, Mutex, OnceLock};
+use uuid::Uuid;
+
+// ---------------------------------------------------------------------------------------------
+// Corpus
+// ---------------------------------------------------------------------------------------------
+
+/// Deterministic digits from a tag.
+fn digits(tag: &str, n: usize) -> String {
+    let h = Sha256::digest(tag.as_bytes());
+    h.iter().cycle().take(n).map(|b| char::from(b'0' + b % 10)).collect()
+}
+
+fn alnum(tag: &str, n: usize) -> String {
+    const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    let h = Sha256::digest(tag.as_bytes());
+    h.iter().cycle().take(n).map(|b| char::from(A[*b as usize % A.len()])).collect()
+}
+
+fn luhn_complete(body: &str) -> String {
+    let sum: u32 = body
+        .bytes()
+        .rev()
+        .enumerate()
+        .map(|(i, b)| {
+            let d = u32::from(b - b'0');
+            if i % 2 == 0 {
+                let x = d * 2;
+                if x > 9 { x - 9 } else { x }
+            } else {
+                d
+            }
+        })
+        .sum();
+    format!("{body}{}", (10 - sum % 10) % 10)
+}
+
+fn tckn(tag: &str) -> String {
+    let mut d: Vec<u32> = digits(tag, 9).bytes().map(|b| u32::from(b - b'0')).collect();
+    if d[0] == 0 {
+        d[0] = 7;
+    }
+    let odd = d[0] + d[2] + d[4] + d[6] + d[8];
+    let even = d[1] + d[3] + d[5] + d[7];
+    let d10 = (odd * 7 + 100 - even) % 10;
+    d.push(d10);
+    let d11 = d.iter().sum::<u32>() % 10;
+    d.push(d11);
+    d.iter().map(|x| char::from(b'0' + *x as u8)).collect()
+}
+
+fn iban(country: &str, tag: &str) -> String {
+    let bban = digits(tag, 18);
+    let letters: String = country.bytes().map(|b| (u32::from(b - b'A') + 10).to_string()).collect();
+    let numeric = format!("{bban}{letters}00");
+    let rem = numeric.bytes().fold(0u64, |acc, b| (acc * 10 + u64::from(b - b'0')) % 97);
+    format!("{country}{:02}{bban}", 98 - rem)
+}
+
+/// Value classes and whether wire-v1 §10 promises to remove them from (full-rule) free text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Class {
+    Card,
+    Email,
+    PhoneTr,
+    Tckn,
+    Jwt,
+    Bearer,
+    UrlQuery,
+    UrlUserinfo,
+    // not covered by §10
+    Iban,
+    PhoneIntl,
+    ApiKey,
+    PasswordText,
+    Ip,
+    Coordinates,
+    Name,
+}
+
+impl Class {
+    /// Promised by §10 in positions where "all string-value rules" apply.
+    fn promised_full(self) -> bool {
+        matches!(self, Class::Card | Class::Email | Class::PhoneTr | Class::Tckn | Class::Jwt | Class::Bearer | Class::UrlQuery | Class::UrlUserinfo)
+    }
+    /// Promised where only rules 1–3 and 5–7 apply (raw stack, component stack, report payload):
+    /// URLs there are code locations.
+    fn promised_code(self) -> bool {
+        self.promised_full() && !matches!(self, Class::UrlQuery | Class::UrlUserinfo)
+    }
+}
+
+/// The part of a value whose presence in an output means it leaked.
+struct Probe {
+    class: Class,
+    /// Full text placed in the input.
+    input: String,
+    /// What must not appear (the secret part).
+    secret: String,
+}
+
+fn corpus(tag: &str) -> Vec<Probe> {
+    let p = |class, input: String, secret: String| Probe { class, input, secret };
+    let card = luhn_complete(&format!("4{}", digits(&format!("{tag}card"), 14)));
+    let card_spaced = card.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" ");
+    let card2 = luhn_complete(&format!("5{}", digits(&format!("{tag}card2"), 14)));
+    let card2_dashed = card2.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("-");
+    let ph = digits(&format!("{tag}ph"), 9);
+    let email = format!("jane.{}@example.com", alnum(&format!("{tag}em"), 8).to_lowercase());
+    let jwt = format!("eyJhbGciOiJIUzI1NiJ9.eyJ{}.{}", alnum(&format!("{tag}jw"), 12), alnum(&format!("{tag}js"), 16));
+    let bearer = alnum(&format!("{tag}br"), 20);
+    let q = alnum(&format!("{tag}q"), 14);
+    let pw = alnum(&format!("{tag}pw"), 12);
+    let ak = alnum(&format!("{tag}ak"), 20);
+    let ip_n = u8::try_from(digits(&format!("{tag}ip"), 2).parse::<u32>().unwrap() + 100).unwrap();
+    let coord = digits(&format!("{tag}co"), 4);
+    vec![
+        p(Class::Card, card_spaced.clone(), card_spaced),
+        p(Class::Card, card2_dashed.clone(), card2_dashed),
+        p(Class::Card, card.clone(), card),
+        p(Class::Email, email.clone(), email),
+        p(
+            Class::PhoneTr,
+            format!("+90 5{} {} {} {}", &ph[0..2], &ph[2..5], &ph[5..7], &ph[7..9]),
+            format!("5{} {} {} {}", &ph[0..2], &ph[2..5], &ph[5..7], &ph[7..9]),
+        ),
+        p(Class::PhoneTr, format!("05{}{}", &ph[0..2], &ph[2..9]), format!("5{}{}", &ph[0..2], &ph[2..9])),
+        p(Class::Tckn, tckn(tag), tckn(tag)),
+        p(Class::Jwt, jwt.clone(), jwt),
+        p(Class::Bearer, format!("Bearer {bearer}"), bearer),
+        p(Class::UrlQuery, format!("https://api.example.com/reset?token={q}"), q.clone()),
+        p(Class::UrlUserinfo, format!("https://bob:{pw}X@example.com/x"), format!("{pw}X")),
+        p(Class::Iban, iban("TR", &format!("{tag}tr")), iban("TR", &format!("{tag}tr"))),
+        p(Class::Iban, iban("DE", &format!("{tag}de")), iban("DE", &format!("{tag}de"))),
+        p(Class::PhoneIntl, format!("+1 415 555 {}", &ph[0..4]), format!("415 555 {}", &ph[0..4])),
+        p(Class::PhoneIntl, format!("+44 20 7946 {}", &ph[4..8]), format!("7946 {}", &ph[4..8])),
+        p(Class::ApiKey, format!("sk_live_{ak}"), format!("sk_live_{ak}")),
+        p(Class::ApiKey, format!("AKIA{}", ak[..16].to_uppercase()), format!("AKIA{}", ak[..16].to_uppercase())),
+        p(Class::ApiKey, format!("ghp_{ak}{ak}"), format!("ghp_{ak}")),
+        p(Class::ApiKey, format!("xoxb-{}-{ak}", &ph[0..6]), format!("xoxb-{}-{ak}", &ph[0..6])),
+        p(Class::ApiKey, format!("argus_pk_{}", ak.to_lowercase()), format!("argus_pk_{}", ak.to_lowercase())),
+        p(Class::PasswordText, format!("login with password={pw}Z failed"), format!("{pw}Z")),
+        p(Class::Ip, format!("198.51.100.{ip_n}"), format!("198.51.100.{ip_n}")),
+        p(Class::Ip, format!("2001:db8::{ip_n:x}a"), format!("2001:db8::{ip_n:x}a")),
+        p(Class::Coordinates, format!("41.00{coord}, 28.97{coord}"), format!("41.00{coord}")),
+        p(Class::Name, "Ayşe Yılmazoğlu".into(), "Yılmazoğlu".into()),
+    ]
+}
+
+fn joined(tag: &str) -> String {
+    corpus(tag).iter().map(|p| p.input.as_str()).collect::<Vec<_>>().join(" | ")
+}
+
+/// Which §10 rules a position applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rules {
+    /// all string-value rules (attributes, exception message, flags, device / app values).
+    Full,
+    /// rules 1–3, 5–7 (raw stack, component stack, report payload strings).
+    Code,
+    /// not scrubbed by §10 (identifiers, names, types, fingerprints, error codes, crash context ids, commit text).
+    None,
+    /// fields wire-v1 does not define (§3: ignored): dropped at ingest, so nothing of them on any output.
+    Dropped,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Log capture
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Default)]
+struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Buffer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn logs() -> &'static Buffer {
+    static LOGS: OnceLock<Buffer> = OnceLock::new();
+    LOGS.get_or_init(|| {
+        let buffer = Buffer::default();
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new("debug,sqlx=info,hyper=info,reqwest=info,h2=info,rustls=info,tower=info,rmcp=info,lettre=info"))
+            .with_writer(move || writer.clone())
+            .finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+        buffer
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scenario
+// ---------------------------------------------------------------------------------------------
+
+const SUBJECT: &str = "subj-scrub-person";
+
+struct Input {
+    tag: &'static str,
+    rules: Rules,
+}
+
+/// Every position the scenario fills, with the rules §10 applies there.
+const POSITIONS: &[Input] = &[
+    Input { tag: "msg", rules: Rules::Full },
+    Input { tag: "attr", rules: Rules::Full },
+    Input { tag: "attrdeep", rules: Rules::Full },
+    Input { tag: "attrlist", rules: Rules::Full },
+    Input { tag: "flag", rules: Rules::Full },
+    Input { tag: "device", rules: Rules::Full },
+    Input { tag: "app", rules: Rules::Full },
+    Input { tag: "bc", rules: Rules::Full },
+    Input { tag: "net", rules: Rules::Full },
+    Input { tag: "nav", rules: Rules::Full },
+    Input { tag: "spanattr", rules: Rules::Full },
+    Input { tag: "raw", rules: Rules::Code },
+    Input { tag: "cstack", rules: Rules::Code },
+    Input { tag: "crashmsg", rules: Rules::Code },
+    Input { tag: "crashreport", rules: Rules::Code },
+    // §10 does not scrub these positions (validated / bounded only, or unknown fields).
+    Input { tag: "type", rules: Rules::None },
+    Input { tag: "fn", rules: Rules::None },
+    Input { tag: "vars", rules: Rules::Dropped },
+    Input { tag: "extra", rules: Rules::Dropped },
+    Input { tag: "hdr", rules: Rules::Dropped },
+    Input { tag: "ccx", rules: Rules::None },
+    Input { tag: "spaninfo", rules: Rules::Dropped },
+    Input { tag: "ename", rules: Rules::None },
+    Input { tag: "code", rules: Rules::None },
+    Input { tag: "commit", rules: Rules::None },
+];
+
+/// Short corpus for positions bounded to a few hundred bytes: the classes that fit.
+fn short(tag: &str) -> String {
+    let c = corpus(tag);
+    [&c[0], &c[3], &c[4], &c[6], &c[7], &c[8]].iter().map(|p| p.input.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value>, String) {
+    let error_id = Uuid::now_v7();
+    let t = |extra: Value| {
+        let mut e = json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "session_id": session, "subject_id": SUBJECT });
+        for (k, v) in extra.as_object().unwrap() {
+            e[k] = v.clone();
+        }
+        e
+    };
+    let flags: serde_json::Map<String, Value> =
+        corpus("flag").iter().enumerate().filter(|(_, p)| p.input.chars().count() <= 64).map(|(i, p)| (format!("exp_{i}"), json!(p.input))).collect();
+    let web = vec![
+        t(json!({ "kind": "session", "name": "session.start" })),
+        t(
+            json!({ "kind": "domain", "name": "checkout.started", "operation_id": operation, "attributes": { "operation_event": "start", "note": joined("bc") } }),
+        ),
+        t(json!({ "kind": "network", "name": "http.client", "duration_ms": 120, "outcome": "error", "trace_id": trace,
+                  "attributes": { "http.method": "POST", "http.status_code": 500, "http.url": corpus("net")[9].input, "note": joined("net") } })),
+        t(json!({ "kind": "navigation", "name": "screen.view", "attributes": { "route": "/checkout", "from": joined("nav") } })),
+        t(json!({
+            "event_id": error_id, "kind": "error", "name": short("ename"), "error_code": short("code").chars().take(100).collect::<String>(),
+            "operation_id": operation, "trace_id": trace, "flags": flags,
+            "device": { "model": joined("device"), "password": "zqdevicepassword" },
+            "app": { "version": "1.2.0", "build": "20261113123456", "note": joined("app") },
+            "attributes": { "note": joined("attr"), "nested": { "deep": { "text": joined("attrdeep") } }, "list": [joined("attrlist")],
+                            "password": "zqattrpassword", "api_key": "zqattrapikey", "userPin": "zqattrpin" },
+            "exception": { "handled": false, "values": [{
+                "type": short("type").chars().take(200).collect::<String>(),
+                "message": joined("msg"),
+                "stack": { "format": "js", "raw": joined("raw"), "frames": [{
+                    "function": short("fn"), "file": "app:///src/pay.ts?token=zqfilequerytoken", "line": 3, "column": 1,
+                    "vars": { "password": "zqvarspassword", "note": joined("vars") }, "context_line": short("vars") }] } }],
+                "component_stack": joined("cstack") },
+            // Not part of wire-v1 (§3: unknown fields are ignored): what a beforeSend hook or another SDK adds.
+            "user": { "email": corpus("extra")[3].input, "ip_address": corpus("extra")[21].input },
+            "request": { "headers": { "authorization": corpus("hdr")[8].input, "cookie": "zqcookievalue" } },
+            "extra": joined("extra"),
+        })),
+        t(json!({ "kind": "domain", "name": "checkout.failed", "operation_id": operation, "outcome": "error", "duration_ms": 900,
+                  "attributes": { "operation_event": "result" } })),
+        t(json!({ "kind": "crash",
+                  "exception": { "values": [{ "type": "SIGABRT", "message": joined("crashmsg") }] },
+                  "crash_context": { "context_revision": 1, "installation_id": Uuid::now_v7(), "collector_report_id": short("ccx"), "uncertain": false },
+                  "report": { "format": "argus_android_uncaught", "version": "1", "payload": {
+                      "thread": { "name": "main", "id": 2 }, "password": "zqreportpassword",
+                      "exceptions": [{ "class": "com.example.PayException", "message": joined("crashreport"),
+                                       "frames": [{ "class": "com.example.Pay", "method": "run", "file": "Pay.kt", "line": 4 }] }] } } })),
+    ];
+    let server = vec![json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "POST /api/pay", "trace_id": trace,
+                              "span_id": "00000000000b0001", "duration_ms": 800, "outcome": "error",
+                              "span": { "kind": "server", "status": "error", "note": short("spaninfo") },
+                              "attributes": { "http.route": "/api/pay", "note": joined("spanattr") } })];
+    (web, server, error_id.to_string())
+}
+
+fn sha40(label: &str) -> String {
+    let hex: String = label.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("{hex:0<40}")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outputs
+// ---------------------------------------------------------------------------------------------
+
+async fn text_as(h: &Harness, key: &str, path: &str) -> (u16, String) {
+    let res = h.http.get(h.url(path)).bearer_auth(key).send().await.unwrap();
+    (res.status().as_u16(), res.text().await.unwrap())
+}
+
+async fn mcp_call(h: &Harness, key: &str, tool: &str, args: Value) -> String {
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+    let res = h
+        .http
+        .post(h.url("/mcp"))
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2025-06-18")
+        .bearer_auth(key)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "MCP {tool}");
+    let v: Value = res.json().await.unwrap();
+    v["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("MCP {tool}: {v}")).to_string()
+}
+
+/// Rows of every table as text, as the cluster superuser (RLS hides nothing).
+async fn database_text(owner_url: &str) -> BTreeMap<String, String> {
+    let mut conn = PgConnection::connect(owner_url).await.unwrap();
+    let tables: Vec<String> = sqlx::query(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY 1",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .unwrap()
+    .iter()
+    .map(|r| r.get(0))
+    .collect();
+    let mut out = BTreeMap::new();
+    for t in tables {
+        let rows: Vec<String> =
+            sqlx::query(sqlx::AssertSqlSafe(format!("SELECT x::text FROM {t} x"))).fetch_all(&mut conn).await.unwrap().iter().map(|r| r.get(0)).collect();
+        out.insert(format!("db:{t}"), rows.join("\n"));
+    }
+    out
+}
+
+const UNTRUSTED: &[&str] = &["untrusted", "Untrusted"];
+
+#[tokio::test]
+async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
+    let logs = logs();
+    let (smtp_port, mails) = smtp_sink().await;
+    let (hook_url, hooks) = webhook_receiver(200).await;
+    let server_config = ServerConfig {
+        ingest_rate_per_sec: 1e6,
+        ingest_burst: 1e6,
+        email_enabled: true,
+        triage: Availability { provider_configured: true, prices: PriceTable::default() },
+        ..Default::default()
+    };
+    let h = Harness::start_with_remote_mcp_config(server_config).await;
+    // The model reads the bundle, an event and the timeline through its tools, then answers
+    // quoting what it read (a model repeats captured text: the stored result must still be clean).
+    let provider = FakeProvider::scripted(|req, n| {
+        let refs = fake::citable_refs(req);
+        let event = refs.iter().find(|r| r.starts_with("event:")).cloned().unwrap_or_default();
+        Ok(if n == 0 {
+            fake::tool_calls(&[("get_event", json!({ "event_id": event.trim_start_matches("event:") })), ("get_issue_impact", json!({}))])
+        } else {
+            let quoted = format!("{:?}", req.turns);
+            let quote: String = quoted.chars().take(1500).collect();
+            fake::answer(
+                &json!({ "outcome": "hypotheses", "summary": format!("Model quotes: {quote}"),
+                         "hypotheses": [{ "statement": format!("It fails as in {quote}"), "confidence": "low", "supporting_evidence": [event] }] })
+                .to_string(),
+            )
+        })
+    });
+    let smtp = SmtpConfig::from_parts(Some("127.0.0.1"), Some(smtp_port), None, None, Some("Argus <alerts@example.com>"), Some("none"))
+        .unwrap()
+        .expect("smtp configured");
+    let worker = Worker::new(
+        h.db.clone(),
+        h.blobs.clone(),
+        WorkerConfig {
+            owner: "scrub-worker".into(),
+            concurrency: 4,
+            allow_private_webhook_targets: true,
+            release_eval_delay_secs: 0.0,
+            triage_delay_secs: 0.0,
+            causal_link_delay_secs: 0.0,
+            triage: Some(TriageRuntime::new(provider.clone(), PriceTable::default())),
+            smtp: Some(smtp),
+            ..Default::default()
+        },
+    );
+    let drain = || async { while worker.drain(200).await.expect("drain") != Default::default() {} };
+    let admin = |path: &str, body: Value| {
+        let req = if path.contains("settings") { h.http.put(h.url(path)) } else { h.http.post(h.url(path)) };
+        req.bearer_auth(&h.a.admin_key).json(&body).send()
+    };
+    for (path, body) in [
+        ("/api/v1/projects/app/settings/triage", json!({ "enabled": true, "monthly_budget_usd_cents": 500 })),
+        ("/api/v1/projects/app/alert-rules", json!({ "name": "hook", "trigger": "new_issue", "webhook_url": hook_url, "min_level": "debug" })),
+        (
+            "/api/v1/projects/app/alert-rules",
+            json!({ "name": "mail", "trigger": "new_issue", "channel": "email", "email_to": ["oncall@example.com"], "min_level": "debug" }),
+        ),
+    ] {
+        let res = admin(path, body).await.unwrap();
+        assert_eq!(res.status(), 200, "{path}: {}", res.text().await.unwrap());
+    }
+
+    let (session, operation) = (Uuid::now_v7(), Uuid::now_v7());
+    let trace = format!("{:032x}", 0x5c2b_u128 << 64 | 0x77);
+    let (web, server, error_id) = events(session, &trace, operation);
+    for (evs, defaults) in [
+        (web, json!({ "release": "web@1.0.0", "environment": "production", "platform": "web" })),
+        (server, json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" })),
+    ] {
+        let body = h.ingest(evs, defaults).await;
+        let refused: Vec<&Value> = body["results"].as_array().unwrap().iter().filter(|r| r["status"] != "accepted").collect();
+        assert!(refused.is_empty(), "{refused:?}");
+    }
+    // Commit data a build uploads for the release (identity `name`: an e-mail sent anyway is dropped).
+    let commit_body = json!({ "schema_version": 1, "head_sha": sha40("c1"), "base_sha": null, "platform": "web", "environment": "production", "path_prefix": "",
+        "identity": "name", "range": { "complete": false, "reason": "shallow" },
+        "commits": [{ "sha": sha40("c1"), "parents": [sha40("c0")], "author": { "name": "Dev One", "email": "dev.one.zqauthor@example.com" },
+                      "committed_at": "2026-11-13T10:00:00Z", "subject": short("commit"), "files": [{ "path": "src/pay.ts", "change": "modified", "hunks": [[1, 3, 1, 3]] }] }] });
+    let res = h.http.post(h.url("/v1/releases/web@1.0.0/commits")).bearer_auth(&h.a.upload_key).json(&commit_body).send().await.unwrap();
+    assert!(res.status().is_success(), "{}", res.text().await.unwrap());
+    drain().await;
+    drain().await;
+
+    // ---- read everything back -------------------------------------------------------------------
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let issues: Value = serde_json::from_str(&text_as(&h, &h.a.read_key, "/api/v1/projects/app/issues").await.1).unwrap();
+    let issue_ids: Vec<String> = issues["data"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_string()).collect();
+    assert!(!issue_ids.is_empty());
+    let issue = issue_ids.iter().find(|_| true).cloned().unwrap();
+    let error_issue = {
+        let ev: Value = serde_json::from_str(&text_as(&h, &h.a.read_key, &format!("/api/v1/projects/app/events/{error_id}")).await.1).unwrap();
+        ev["data"]["issue_id"].as_str().map(str::to_string).unwrap_or(issue)
+    };
+    let p = "/api/v1/projects/app";
+    let mut paths: Vec<String> = vec![
+        format!("{p}/issues"),
+        format!("{p}/sessions"),
+        format!("{p}/sessions?subject_id={SUBJECT}"),
+        format!("{p}/sessions/{session}/timeline"),
+        format!("{p}/traces/{trace}"),
+        format!("{p}/operations/{operation}"),
+        format!("{p}/releases"),
+        format!("{p}/releases/compare?base=web@1.0.0&target=web@1.0.0"),
+        format!("{p}/releases/web@1.0.0/regressions"),
+        format!("{p}/releases/web@1.0.0/commits"),
+        format!("{p}/releases/web@1.0.0/flow-impact"),
+        format!("{p}/health/sdk"),
+        format!("{p}/stats/errors"),
+        format!("{p}/flows"),
+        format!("{p}/flows/checkout"),
+        format!("{p}/fix-verifications"),
+        format!("{p}/sessions/{session}/coverage"),
+        format!("{p}/sessions/{session}/repro"),
+        format!("{p}/sessions/{session}/repro?format=markdown"),
+        format!("{p}/events/{error_id}/causal-graph"),
+        format!("{p}/events/{error_id}/coverage"),
+        format!("{p}/jobs/dead"),
+        format!("{p}/alert-rules"),
+    ];
+    for id in &issue_ids {
+        for suffix in [
+            "",
+            "/events",
+            "/bundle",
+            "/bundle?max_bytes=2000",
+            "/bundle?max_bytes=8000",
+            "/bundle?max_bytes=60000",
+            "/handoff",
+            "/handoff?format=markdown",
+            "/repro",
+            "/repro?format=markdown",
+            "/coverage",
+            "/causal-graph",
+            "/dependencies",
+            "/flags",
+            "/impact",
+            "/fix-verification",
+            "/suspect-commits",
+            "/triage",
+            "/flow-impact",
+        ] {
+            paths.push(format!("{p}/issues/{id}{suffix}"));
+        }
+    }
+    let event_ids: Vec<String> = {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        sqlx::query("SELECT event_id::text FROM events").fetch_all(&mut *tx).await.unwrap().iter().map(|r| r.get(0)).collect()
+    };
+    for e in &event_ids {
+        paths.push(format!("{p}/events/{e}"));
+    }
+    for path in &paths {
+        let key = if path.ends_with("/jobs/dead") { &h.a.admin_key } else { &h.a.read_key };
+        let (status, body) = text_as(&h, key, path).await;
+        assert!(status == 200 || status == 404, "GET {path}: {status} {body}");
+        out.insert(format!("api:{path}"), body);
+    }
+    // MCP: every tool, read key bound to the project.
+    let iss = error_issue.as_str();
+    for (tool, args) in [
+        ("search_issues", json!({})),
+        ("get_issue", json!({ "issue_id": iss })),
+        ("get_event", json!({ "event_id": error_id })),
+        ("get_session_timeline", json!({ "session_id": session })),
+        ("get_trace", json!({ "trace_id": trace })),
+        ("compare_releases", json!({ "base": "web@1.0.0", "target": "web@1.0.0" })),
+        ("get_release_regressions", json!({ "release": "web@1.0.0" })),
+        ("get_issue_impact", json!({ "issue_id": iss })),
+        ("get_fix_verification", json!({ "issue_id": iss })),
+        ("get_artifact_status", json!({ "artifact_set_id": "none" })),
+        ("get_investigation_bundle", json!({ "issue_id": iss })),
+        ("get_investigation_bundle", json!({ "issue_id": iss, "max_bytes": 3000 })),
+        ("get_issue_triage", json!({ "issue_id": iss })),
+        ("get_causal_graph", json!({ "issue_id": iss })),
+        ("get_issue_handoff", json!({ "issue_id": iss })),
+        ("get_suspect_commits", json!({ "issue_id": iss })),
+        ("get_dependency_context", json!({ "issue_id": iss })),
+        ("get_coverage", json!({ "issue_id": iss })),
+        ("get_repro_recipe", json!({ "issue_id": iss })),
+        ("get_issue_flags", json!({ "issue_id": iss })),
+        ("list_flows", json!({})),
+        ("get_flow_impact", json!({ "issue_id": iss })),
+    ] {
+        out.insert(format!("mcp:{tool}:{args}"), mcp_call(&h, &h.a.read_key, tool, args).await);
+    }
+    let calls = provider.calls();
+    assert!(calls.len() >= 2, "triage must have run with a tool round: {} calls", calls.len());
+    out.insert("triage:prompts".into(), format!("{calls:?}"));
+    out.insert("alert:webhook".into(), hooks.lock().await.iter().map(|(h, b)| format!("{h}\n{b}")).collect::<Vec<_>>().join("\n"));
+    assert!(!out["alert:webhook"].is_empty(), "the webhook alert must have been delivered");
+    out.insert("alert:email".into(), mails.lock().await.iter().map(|m| m.data.clone()).collect::<Vec<_>>().join("\n"));
+    assert!(!out["alert:email"].is_empty(), "the e-mail alert must have been delivered");
+    out.extend(database_text(&h.owner_url).await);
+    out.insert("logs".into(), String::from_utf8_lossy(&logs.0.lock().unwrap()).to_string());
+
+    // ---- judge --------------------------------------------------------------------------------
+    let mut broken: Vec<String> = Vec::new();
+    let mut measured: BTreeMap<(Class, Rules), BTreeMap<String, usize>> = BTreeMap::new();
+    let mut by_position: BTreeMap<&str, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for pos in POSITIONS {
+        for probe in corpus(pos.tag) {
+            let promised = match pos.rules {
+                Rules::Full => probe.class.promised_full(),
+                Rules::Code => probe.class.promised_code(),
+                Rules::None => false,
+                // The name is one fixed value for every position: it cannot tell where it came from.
+                Rules::Dropped => probe.class != Class::Name,
+            };
+            for (output, text) in &out {
+                if text.contains(&probe.secret) {
+                    if promised {
+                        broken.push(format!("{:?} from `{}` ({:?} rules) leaks into {output}: {}", probe.class, pos.tag, pos.rules, probe.secret));
+                    } else {
+                        let kind = output.split(':').next().unwrap_or("").to_string();
+                        *measured.entry((probe.class, pos.rules)).or_default().entry(kind.clone()).or_default() += 1;
+                        if pos.rules == Rules::None {
+                            by_position.entry(pos.tag).or_default().insert(kind);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Sensitive keys: the value never survives anywhere.
+    for secret in ["dev.one.zqauthor@example.com", "zqattrpassword", "zqattrapikey", "zqattrpin", "zqdevicepassword", "zqreportpassword", "zqfilequerytoken"] {
+        for (output, text) in &out {
+            if text.contains(secret) {
+                broken.push(format!("sensitive value {secret} leaks into {output}"));
+            }
+        }
+    }
+    eprintln!("=== not promised by wire-v1 §10, found on outputs (class, position rules) -> output kind: occurrences ===");
+    for ((class, rules), outputs) in &measured {
+        eprintln!("{class:?} / {rules:?}: {outputs:?}");
+    }
+    eprintln!("=== positions §10 does not scrub -> output kinds that carry what was put there ===");
+    for (tag, kinds) in &by_position {
+        eprintln!("{tag}: {kinds:?}");
+    }
+    let captured: Vec<String> = POSITIONS.iter().flat_map(|p| corpus(p.tag)).map(|p| p.secret).collect();
+    broken.sort();
+    broken.dedup();
+    assert!(broken.is_empty(), "{} promised scrubs broken:\n{}", broken.len(), broken.join("\n"));
+
+    // Identifier positions (§10 exception list) survive: the build number is not a card.
+    let ev: Value = serde_json::from_str(&out[&format!("api:{p}/events/{error_id}")]).unwrap();
+    assert_eq!(ev["data"]["raw"]["app"]["build"], "20261113123456", "{}", ev["data"]["raw"]["app"]);
+    assert_eq!(ev["data"]["raw"]["subject_id"], SUBJECT);
+
+    // Every model-facing output says the captured text is untrusted.
+    for (output, text) in &out {
+        let model_facing = output.starts_with("mcp:")
+            || output.contains("/bundle")
+            || output.contains("/handoff")
+            || output.contains("/repro")
+            || output.contains("/events/")
+            || output.contains("/timeline")
+            || output == "triage:prompts";
+        let carries_captured_text = captured.iter().any(|c| text.contains(c.as_str()));
+        if model_facing && carries_captured_text && !UNTRUSTED.iter().any(|u| text.contains(u)) {
+            broken.push(format!("{output} carries captured text without an untrusted label"));
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
