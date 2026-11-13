@@ -33,7 +33,7 @@ Then in a session run `/mcp`, pick `argus`, choose authenticate (or `claude mcp 
 What you see: a browser tab on your Argus, "Connect to Argus", then **Sign in to connect** (e-mail and password of
 the dashboard), then **Allow access to Argus?** with the client's name, a warning that the answer goes to a program
 on this computer, and a **Project** list. Pick the project, click **Allow**; the browser hands the code back to Claude Code and
-`/mcp` lists `argus` as connected with 21 tools. Claude Code refreshes the token by itself.
+`/mcp` lists `argus` as connected with 22 tools. Claude Code refreshes the token by itself.
 
 ### With a read key in a header (no browser)
 

@@ -256,6 +256,11 @@ pub async fn enqueue_reprocess_for_keys(tx: &mut Tx, tenant_id: Uuid, project_id
         FROM error_events e
         WHERE e.project_id = $2
           AND e.event_id IN (SELECT w.event_id FROM error_event_waits w WHERE w.project_id = $2 AND w.wait_key = ANY($3))
+          -- Idempotent: an event already queued for (re)processing is not queued twice, so a
+          -- repeated finalize or two sets finalized together add at most one job per waiting event.
+          -- A RUNNING job may have read the artifacts before this finalize, so it does not count.
+          AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = $2 AND j.kind = 'process_event' AND j.state = 'queued'
+                            AND j.payload ->> 'event_id' = e.event_id::text)
         "#,
     )
     .bind(tenant_id)

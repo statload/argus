@@ -113,14 +113,27 @@ async fn wrong_platform_corrupt_and_missing_artifacts_yield_no_line_and_a_reason
     m["files"][0]["sha256"] = json!(sha256(&junk));
     m["files"][0]["size"] = json!(junk.len());
     assert_eq!(h.http.post(h.url("/v1/artifact-sets")).bearer_auth(&h.a.upload_key).json(&m).send().await.unwrap().status(), 201);
-    let put = h.http.put(h.url(&format!("/v1/artifact-sets/android-corrupt-1/files/{}", sha256(&junk)))).bearer_auth(&h.a.upload_key).body(junk).send().await.unwrap();
+    let put = h
+        .http
+        .put(h.url(&format!("/v1/artifact-sets/android-corrupt-1/files/{}", sha256(&junk))))
+        .bearer_auth(&h.a.upload_key)
+        .body(junk)
+        .send()
+        .await
+        .unwrap();
     assert_eq!(put.status(), 422);
     let corrupt = Uuid::now_v7();
     let missing = Uuid::now_v7();
-    h.ingest(vec![hermes_event(corrupt, Some("android-corrupt-1"), u2, "android"), hermes_event(missing, Some("android-never-uploaded"), u2, "android")], json!({})).await;
+    h.ingest(
+        vec![hermes_event(corrupt, Some("android-corrupt-1"), u2, "android"), hermes_event(missing, Some("android-never-uploaded"), u2, "android")],
+        json!({}),
+    )
+    .await;
     h.drain().await;
 
-    for (id, status, reason) in [(ios, "invalid_artifact", "wrong_platform"), (corrupt, "invalid_artifact", "corrupt"), (missing, "missing_artifact", "not_uploaded")] {
+    for (id, status, reason) in
+        [(ios, "invalid_artifact", "wrong_platform"), (corrupt, "invalid_artifact", "corrupt"), (missing, "missing_artifact", "not_uploaded")]
+    {
         let ev = h.event(&id.to_string()).await;
         assert_eq!(ev["symbolication_status"], status, "{reason}: {}", ev["derived"]);
         assert!(frames(&ev).iter().all(|f| f["file"] != "/App.tsx" && f["line"] != 100), "{reason}: a source line was produced: {}", ev["derived"]);
@@ -199,6 +212,10 @@ async fn a_crash_before_its_dsym_is_reresolved_once_when_the_dsym_arrives() {
     // are found by UUID project-wide).
     let done = h.upload_set(&h.a, dsym_manifest("ios-build-late", &uuid), &[("fixture.app.dSYM/Contents/Resources/DWARF/fixture", dsym.clone())]).await;
     assert_eq!(done["reprocess_queued"], 1);
+    // Finalizing again before the worker ran adds no second job for the same event.
+    let again = h.http.post(h.url("/v1/artifact-sets/ios-build-late/finalize")).bearer_auth(&h.a.upload_key).send().await.unwrap();
+    assert_eq!(again.json::<Value>().await.unwrap()["reprocess_queued"], 0);
+    assert_eq!(report(&h, id).await["reprocess"]["queued"], true);
     h.drain().await;
     let ev = h.event(&id.to_string()).await;
     assert_eq!(ev["symbolication_status"], "symbolicated", "{}", ev["derived"]);
@@ -300,7 +317,14 @@ async fn a_hanging_or_dying_artifact_validation_is_isolated_and_reported() {
         m["files"][0]["sha256"] = json!(sha256(body));
         m["files"][0]["size"] = json!(body.len());
         assert!(h.http.post(h.url("/v1/artifact-sets")).bearer_auth(&h.a.upload_key).json(&m).send().await.unwrap().status().is_success());
-        let res = h.http.put(h.url(&format!("/v1/artifact-sets/{set}/files/{}", sha256(body)))).bearer_auth(&h.a.upload_key).body(body.to_vec()).send().await.unwrap();
+        let res = h
+            .http
+            .put(h.url(&format!("/v1/artifact-sets/{set}/files/{}", sha256(body))))
+            .bearer_auth(&h.a.upload_key)
+            .body(body.to_vec())
+            .send()
+            .await
+            .unwrap();
         (res.status().as_u16(), res.json::<Value>().await.unwrap())
     }
     let started = std::time::Instant::now();

@@ -176,7 +176,9 @@ async fn diagnose_js(tx: &mut Tx, project_id: Uuid, platform: Option<&str>, set_
         now.reason = if set.status == "ready" { "file_not_in_set" } else { "not_ready" };
         return Ok(now);
     };
-    now.found = Some(json!({ "artifact_set_id": set.artifact_set_id, "name": f.name, "kind": f.kind, "bundle_name": f.bundle_name, "sha256": f.sha256, "state": f.state }));
+    now.found = Some(
+        json!({ "artifact_set_id": set.artifact_set_id, "name": f.name, "kind": f.kind, "bundle_name": f.bundle_name, "sha256": f.sha256, "state": f.state }),
+    );
     if f.state == "invalid" {
         let d = f.detail.clone().unwrap_or_default();
         now.reason = classify_detail(&d);
@@ -292,7 +294,11 @@ pub async fn report(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> ApiResult<
 
     let mut lookups = Vec::new();
     // Stacks that need a build identity the event does not carry.
-    let needs_set = n.exceptions.iter().filter_map(|e| e.stack.as_ref()).any(|s| !s.premapped && matches!(s.format, StackFormat::Js | StackFormat::Hermes | StackFormat::Java));
+    let needs_set = n
+        .exceptions
+        .iter()
+        .filter_map(|e| e.stack.as_ref())
+        .any(|s| !s.premapped && matches!(s.format, StackFormat::Js | StackFormat::Hermes | StackFormat::Java));
     if needs_set && event.artifact_set_id.is_none() {
         lookups.push(json!({ "kind": "artifact_set", "identity": { "type": "artifact_set_id", "value": null },
             "now": { "reason": "no_artifact_set_id", "explanation": explain("no_artifact_set_id") }, "fix": fix_for("no_artifact_set_id", "sourcemap", platform.as_deref()) }));
@@ -304,16 +310,20 @@ pub async fn report(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> ApiResult<
                 diagnose_js(tx, project_id, platform.as_deref(), artifact_set_id, file, debug_id.as_deref()).await?,
             ),
             ArtifactRequest::Native { debug_id } => {
-                let image = n.debug_images.iter().find(|i| i.uuid.as_deref().or(i.build_id.as_deref()).map(argus_domain::normalize_debug_id).as_deref() == Some(debug_id.as_str()));
+                let image = n
+                    .debug_images
+                    .iter()
+                    .find(|i| i.uuid.as_deref().or(i.build_id.as_deref()).map(argus_domain::normalize_debug_id).as_deref() == Some(debug_id.as_str()));
                 let name = image.and_then(|i| i.name.clone());
                 (
                     json!({ "type": if platform.as_deref() == Some("ios") { "macho_uuid" } else { "debug_id" }, "debug_id": debug_id, "image": name, "arch": image.and_then(|i| i.arch.clone()) }),
                     diagnose_native(tx, project_id, debug_id, name.as_deref()).await?,
                 )
             }
-            ArtifactRequest::Proguard { artifact_set_id } => {
-                (json!({ "type": "r8_mapping", "artifact_set_id": artifact_set_id }), diagnose_proguard(tx, project_id, platform.as_deref(), artifact_set_id).await?)
-            }
+            ArtifactRequest::Proguard { artifact_set_id } => (
+                json!({ "type": "r8_mapping", "artifact_set_id": artifact_set_id }),
+                diagnose_proguard(tx, project_id, platform.as_deref(), artifact_set_id).await?,
+            ),
         };
         let label = req.label();
         let then = at_processing.iter().find(|a| a["request"].as_str() == Some(label.as_str())).cloned();
