@@ -40,7 +40,7 @@ renamed or re-typed. Readers ignore unknown fields and refuse an unknown `schema
 | `environment` | `platform`, `runtime_class` (`browser \| mobile \| server \| unknown`), `release`, `environment`, `os`, `device_class` (model, arch, API level), `app` (version, build, OTA update), `build` (`artifact_set_id`, its status, `git_sha`). Slots for what is not captured yet, each with `status: not_captured`: `feature_flags` (`flags: []`), `locale`, `timezone`, `browser`. `network_changes` is `captured` with the list when the session has `lifecycle` events named `network.*`, else `not_captured` |
 | `preconditions` | `authentication`: `signed_in \| anonymous \| unknown` — never who; `entry_route`; `prior_navigation` (route shapes, in order); `session_start_in_window` |
 | `steps[]` | Oldest first. `n`, `kind` (`navigate \| lifecycle \| network_state \| operation \| action \| request \| error`), `action` (a sentence), `detail` (structured: route, operation, method, host, status, attribute key names), `outcome`, `repeat`, `collapsed` (`repeated_poll` or null), `relation_to_failure` (`linked_to_failure \| not_linked_to_failure`), `in_all_compared_sessions` (null for a single sample), `evidence_ref` and `evidence_refs` (`event:<id>`) |
-| `failure` | `exception_type`, `message` (values masked), `handled`, `fatal`, `mechanism`, `error_code`, `at` (`file`, `line`, `function`, `resolution: resolved \| as_reported`; null without a usable source location, then `at_note`), `operation`, `request` (the failed request nearest to the failure: method, host, route, status, `linked_to_failure`, `backend_handling_observed`), `evidence_ref`. Null when the session has no error |
+| `failure` | `exception_type`, `message` (values masked), `handled`, `fatal`, `mechanism`, `error_code`, `at` (`file`, `line`, `function`, `resolution: resolved \| as_reported`; null without a usable source location, then `at_note`), `operation`, `request` (the failed request nearest to the failure: method, host, route, status, `linked_to_failure`, `linked_by`, `backend_handling_observed`), `evidence_ref`. Null when the session has no error |
 | `expected` | `status: derived` with `statement` and `evidence_ref` when the failing operation completed earlier in the same session; otherwise `not_derivable` with the `basis` |
 | `data_requirements[]` | Abstract sentences: a test account, a value for a route parameter that exists, valid input for an operation naming the attribute **keys** the app recorded. Never a value |
 | `variation` | `status`: `single_sample` or `compared`; `sessions_compared`, `sessions`, `common_steps`, `incidental_steps` (with `seen_in_sessions`), `only_in_other_sessions` (step keys), `note` |
@@ -64,6 +64,17 @@ renamed or re-typed. Readers ignore unknown fields and refuse an unknown `schema
   graph (ADR 0011) saw completing on both sides without a failure, sharing no trace, operation or request id with
   the failure. Every other request stays, labelled. `not_linked_to_failure` does not mean "not needed".
 * At most 40 steps are listed (the last ones); earlier ones are counted.
+
+## Which request failed
+
+`failure.request` names one request, in this order of preference:
+
+1. `linked_by: error_span` — the request the error **came from**: the SDK proved it and stamped the error with that
+   request's `trace_id` + `span_id` (wire-v1 §3, "Client requests and the errors they cause"). Its step carries
+   `detail.source_of_failure: true`. It need not have failed: an error can reference the response of a `200`.
+2. `linked_by: shared_id` — a failed request that shares a trace, operation or request id with the error.
+3. `linked_by: null`, `linked_to_failure: false` — the last failed request before the error. Nothing links them; an
+   error that merely follows a failed request is correlation (ADR 0011).
 
 ## Confidence
 

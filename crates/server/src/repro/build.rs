@@ -195,8 +195,13 @@ fn no_recipe(i: &Inputs<'_>, d: &Distilled) -> Option<String> {
 pub(crate) fn build(i: &Inputs<'_>) -> Value {
     let f = i.failure.unwrap_or(&Value::Null);
     let failure_id = f["event_id"].as_str().unwrap_or_default();
-    let keys =
-        FailureKeys { event_id: failure_id, trace_id: f["trace_id"].as_str(), operation_id: f["operation_id"].as_str(), request_id: f["request_id"].as_str() };
+    let keys = FailureKeys {
+        event_id: failure_id,
+        trace_id: f["trace_id"].as_str(),
+        span_id: f["span_id"].as_str(),
+        operation_id: f["operation_id"].as_str(),
+        request_id: f["request_id"].as_str(),
+    };
     let d = distill::distill(i.tail, &keys, i.links);
     let unusable = no_recipe(i, &d);
     let platform = f["platform"].as_str();

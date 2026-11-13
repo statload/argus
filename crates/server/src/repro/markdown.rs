@@ -221,7 +221,9 @@ pub(crate) fn render(doc: &Value) -> String {
         }
         if failure["request"].is_object() {
             let r = &failure["request"];
-            let linked = if r["linked_to_failure"] == true {
+            let linked = if r["linked_by"] == "error_span" {
+                "the request the error came from: the error carries its trace and span id"
+            } else if r["linked_to_failure"] == true {
                 "linked to the failure by an identifier"
             } else {
                 "the last failed request before it; no identifier links them"

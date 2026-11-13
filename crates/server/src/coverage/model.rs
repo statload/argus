@@ -133,6 +133,7 @@ gap_rules! {
     SYMBOLICATION, "linked_runtime_unsymbolicated", Medium, "An error of another runtime that the causal graph links to this failure is not symbolicated.";
     SYMBOLICATION, "premapped_unverified", High, "Frames were mapped by the runtime itself and not verified against an uploaded artifact.";
     BACKEND_LINKAGE, "failed_request_without_backend_handling", Medium, "A failed client request has no matching backend handling (not instrumented, dropped or sampled out).";
+    BACKEND_LINKAGE, "failed_request_not_propagated", Medium, "A failed client request never carried trace context: nothing could have been linked to it, whatever the backend reported.";
     BACKEND_LINKAGE, "requests_without_backend_handling", Medium, "Client requests that carried trace context have no matching backend handling.";
     BACKEND_LINKAGE, "broken_chain", Medium, "The chain of spans around the failure has a hop that was not received.";
     BACKEND_LINKAGE, "linkage_not_fully_examined", Medium, "A budget or size limit cut the examination: some requests were not checked.";
@@ -648,15 +649,30 @@ pub fn backend_linkage(l: &LinkFacts) -> Dimension {
     // third party that went fine is not this dimension's business.
     let considered = l.propagated + l.failed_not_propagated;
     let unanswered = l.propagated.saturating_sub(l.propagated_with_handling);
-    if l.failed_without_handling > 0 {
-        let detail =
-            l.graph_gaps.iter().find(|(k, _)| k == "no_backend_handling" || k == "request_not_propagated").map(|(_, m)| format!(" {m}")).unwrap_or_default();
+    // Two different gaps (ADR 0011, addendum 1). The ids of a propagated request travelled: a
+    // backend could have answered and none did — telemetry is missing. The ids of a request
+    // that was not propagated never left the runtime: no backend could ever be linked, by
+    // configuration. Both leave a failure with nothing known behind it, so both cap at medium;
+    // they are told apart because the remedy differs.
+    let detail = |kind: &str| l.graph_gaps.iter().find(|(k, _)| k == kind).map(|(_, m)| format!(" {m}")).unwrap_or_default();
+    let failed_propagated = l.failed_without_handling.saturating_sub(l.failed_not_propagated);
+    if failed_propagated > 0 {
         gaps.push(gap(
             "failed_request_without_backend_handling",
-            format!("{} failed client request(s) have no matching backend handling.{detail}", l.failed_without_handling),
+            format!("{failed_propagated} failed client request(s) have no matching backend handling.{}", detail("no_backend_handling")),
         ));
     }
-    let unanswered_ok = unanswered.saturating_sub(l.failed_without_handling.saturating_sub(l.failed_not_propagated));
+    if l.failed_not_propagated > 0 {
+        gaps.push(gap(
+            "failed_request_not_propagated",
+            format!(
+                "{} failed client request(s) carried no trace context, so no backend handling could be linked to them: what happened behind them is not known. If the host is the application's own backend, add it to the SDK's trace propagation targets; a third party cannot be linked at all.{}",
+                l.failed_not_propagated,
+                detail("request_not_propagated")
+            ),
+        ));
+    }
+    let unanswered_ok = unanswered.saturating_sub(failed_propagated);
     if unanswered_ok > 0 {
         gaps.push(gap(
             "requests_without_backend_handling",
@@ -1318,9 +1334,33 @@ mod tests {
         let d = backend_linkage(&LinkFacts { propagated: 1, propagated_with_handling: 1, not_propagated: 4, ..base.clone() });
         assert_eq!((d.status, codes(&d)), (Status::Complete, vec!["requests_without_trace_context"]));
         assert_eq!(backend_linkage(&LinkFacts { not_propagated: 4, ..base.clone() }).status, Status::NotApplicable);
-        // A failed request without trace context is still a failed request nothing answered for.
-        let d = backend_linkage(&LinkFacts { not_propagated: 1, failed_without_handling: 1, failed_not_propagated: 1, ..base.clone() });
-        assert_eq!(d.status, Status::Missing);
+        // A failed request whose ids were never sent: nothing could be linked. Its own gap, with
+        // the graph's own sentence — not "a backend that did not report".
+        let unsent = vec![
+            ("no_backend_handling".to_string(), "The browser request POST /api/pay has no matching backend handling.".to_string()),
+            ("request_not_propagated".to_string(), "The browser request GET [external] carried no trace context.".to_string()),
+        ];
+        let d =
+            backend_linkage(&LinkFacts { not_propagated: 1, failed_without_handling: 1, failed_not_propagated: 1, graph_gaps: unsent.clone(), ..base.clone() });
+        assert_eq!((d.status, codes(&d)), (Status::Missing, vec!["requests_without_trace_context", "failed_request_not_propagated"]));
+        assert!(d.gaps[1].message.contains("GET [external]") && !d.gaps[1].message.contains("POST /api/pay"), "{}", d.gaps[1].message);
+        assert!(d.gaps[1].message.contains("trace propagation targets"));
+        assert_eq!((rule("failed_request_not_propagated").caps, rule("requests_without_trace_context").caps), (Level::Medium, Level::High));
+        // One of each kind next to an answered request: both gaps, each with its own evidence.
+        let d = backend_linkage(&LinkFacts {
+            propagated: 2,
+            propagated_with_handling: 1,
+            not_propagated: 1,
+            failed_without_handling: 2,
+            failed_not_propagated: 1,
+            graph_gaps: unsent,
+            ..base.clone()
+        });
+        assert_eq!(
+            (d.status, codes(&d)),
+            (Status::Partial, vec!["requests_without_trace_context", "failed_request_without_backend_handling", "failed_request_not_propagated"])
+        );
+        assert!(d.gaps[1].message.starts_with("1 failed client request(s) have no matching backend handling. The browser request POST /api/pay"));
         // A cut examination is said, and never reads as complete.
         let d = backend_linkage(&LinkFacts { propagated: 1, propagated_with_handling: 1, not_examined: 12, ..base.clone() });
         assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["linkage_not_fully_examined"]));

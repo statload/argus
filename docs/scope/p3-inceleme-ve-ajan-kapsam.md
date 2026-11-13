@@ -261,6 +261,11 @@ ve `crates/server/src/repro/` birim testleri (boyut başına + puanlama kurallar
   raporu, belirsiz çökme bağlamı, kırpılan saat), `timeline_window` (saklama süresi, sınır, halka tampon), `identity`
   (anonim / kimlikli, silinen özneler; kimlik hiç yazılmaz), `build_identity` (release, artifact seti, commit verisi),
   `instrumentation` (çalışma zamanının göremediğini söylediği şeyler).
+- **"İletilmedi" ile "karşılığı yok" ayrı boşluklardır.** Kimlikleri gönderilmiş ama backend'de karşılığı olmayan
+  başarısız istek `failed_request_without_backend_handling`; kimlikleri hiç gönderilmemiş (`trace_propagated: false`,
+  ADR 0011 ek 1) başarısız istek `failed_request_not_propagated`. İkisi de `medium` tavanı koyar (ikisinde de hatanın
+  arkasında ne olduğu bilinmiyor), çözümleri farklıdır. Tarif, SDK'nın hataya damgaladığı isteği (`linked_by: error_span`)
+  "hatanın geldiği istek" olarak öne alır.
 - **Puan bir tablo araması ve bir minimumdur.** Her boşluğun bir kodu ve sabit bir tavanı var (`data.rules`); puan
   (`high | medium | low`) bildirilen boşlukların en düşük tavanıdır. `score.lowered_by` puanı düşürenleri en kısıtlayandan
   başlayarak, `score.notes` düşürmeyenleri listeler. `low` yalnız hatanın koddaki yeri bilinmiyorsa (olay yok, çözülmüş

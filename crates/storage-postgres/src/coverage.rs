@@ -98,6 +98,7 @@ pub async fn error_facts(tx: &mut Tx, project_id: Uuid, event_ids: &[Uuid]) -> R
           'session_id', e.session_id, 'trace_id', e.trace_id, 'artifact_set_id', e.artifact_set_id, 'issue_id', e.issue_id,
           'runtime_id', left(e.payload ->> 'runtime_id', 36),
           'operation_id', left(e.payload ->> 'operation_id', 36), 'request_id', left(e.payload ->> 'request_id', 128),
+          'span_id', left(e.payload ->> 'span_id', 32),
           'symbolication_status', e.symbolication_status, 'derived', e.derived,
           'crash_context', e.payload -> 'crash_context',
           'report_format', left(e.payload #>> '{report,format}', 64),

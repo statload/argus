@@ -59,7 +59,7 @@ Nothing is weighted, averaged or tuned. Changing how much a gap matters is a one
 | Cap | Gaps |
 |---|---|
 | `low` | `no_sample_event`, `artifact_missing` (no in-app frame resolved), `report_unsupported` |
-| `medium` | symbolication: `frames_partially_resolved`, `not_processed_yet`, `no_in_app_frames`, `linked_runtime_unsymbolicated` · backend linkage: `failed_request_without_backend_handling`, `requests_without_backend_handling`, `broken_chain`, `linkage_not_fully_examined` · telemetry loss: `session_not_sampled`, `sdk_sampled_out`, `sdk_spool_eviction`, `sdk_rejected_by_server`, `sdk_other_drops`, `server_sampling_excludes_session`, `server_quota_drops_in_window` · delivery: `crash_context_uncertain`, `clock_clamped` · timeline: `timeline_expired`, `no_session`, `no_events_before_error` · build: `no_build_identity` |
+| `medium` | symbolication: `frames_partially_resolved`, `not_processed_yet`, `no_in_app_frames`, `linked_runtime_unsymbolicated` · backend linkage: `failed_request_without_backend_handling`, `failed_request_not_propagated`, `requests_without_backend_handling`, `broken_chain`, `linkage_not_fully_examined` · telemetry loss: `session_not_sampled`, `sdk_sampled_out`, `sdk_spool_eviction`, `sdk_rejected_by_server`, `sdk_other_drops`, `server_sampling_excludes_session`, `server_quota_drops_in_window` · delivery: `crash_context_uncertain`, `clock_clamped` · timeline: `timeline_expired`, `no_session`, `no_events_before_error` · build: `no_build_identity` |
 | `high` (note) | `premapped_unverified` · `requests_without_trace_context`, `no_trace_context`, `no_inbound_request_observed` · `sdk_before_send`, `no_sdk_health_report` · `late_delivery`, `crash_report_recovered`, `clock_ahead` · `timeline_limit`, `ring_limited`, `bundle_truncated` · `anonymous_session`, `subjects_deleted` · `no_release`, `no_artifact_set_id`, `artifact_set_not_ready`, `no_commit_data`, `commit_range_incomplete` · `capabilities_not_reported`, `capability_limited` |
 
 Why these caps:
@@ -89,6 +89,23 @@ messages, and the `hops` of the causal chain above the failure are copied from t
 Status rule: requests that carried trace context (or a request id), plus failed requests without it, are
 *considered*; requests to hosts that are not propagation targets and went fine are a note. All considered linked →
 `complete`, none → `missing`, otherwise `partial`. A cut examination is never `complete`.
+
+**Not propagated is not "handling missing".** Since ADR 0011 addendum 1 every client request carries ids, and a
+request whose ids were not sent says so (`attributes.trace_propagated: false`); the graph reports a failed one as
+`request_not_propagated`, not `no_backend_handling`. Coverage keeps the two apart, each with the graph's own
+sentence:
+
+| Gap | What it says | Cap | Remedy |
+|---|---|---|---|
+| `failed_request_without_backend_handling` | The ids travelled with the request; a backend could have answered and none did | `medium` | instrument the service, or find why its telemetry was dropped or sampled out |
+| `failed_request_not_propagated` | The ids never left the runtime; nothing could ever be linked | `medium` | add the host to the SDK's trace propagation targets — or nothing, for a third party |
+| `requests_without_trace_context` | Requests that were not propagated and did **not** fail | note | none needed |
+
+The cap of `failed_request_not_propagated` was decided on what a reader can conclude, not on whose fault the gap is:
+a failed request sits on the path to the failure, and in both cases nothing is known about what happened behind
+it. That it is expected for a third party does not make the missing half of the story observed. A request that was
+not propagated and went fine stays a note: its other half is not needed to read the failure. An SDK older than the
+flag sends such a request without ids; it is counted the same way.
 
 ### Telemetry loss: who dropped, and whether it was this session
 
@@ -232,6 +249,7 @@ application's own strings.
 SDK changes, owned elsewhere: capture feature flags and experiment variants (F10) into a `flags` context; send
 `ring_size` in the health report (only `ring_depth` is sent, so the ring bound is the documented default); emit
 `lifecycle` events `network.online` / `network.offline`; send browser name and version, locale and timezone in
-`device`; send a health report at session end and with every error, so a short session is not silent; stamp a browser
-error with the trace of the request that failed (ADR 0011's open item — it is what makes the failing request
-`linked_to_failure`).
+`device`; send a health report at session end and with every error, so a short session is not silent.
+
+Done since (ADR 0011 addendum 1): the SDKs stamp an error with the trace and span id of the request it came from.
+The recipe uses it — `failure.request.linked_by: error_span` names that request ahead of any other failed one.

@@ -548,3 +548,113 @@ async fn the_envelope_stays_what_it_was_with_the_model_added() {
     assert_eq!(keys(&coverage), envelope_keys);
     assert!(coverage["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("not a probability")));
 }
+
+#[tokio::test]
+async fn a_failed_request_that_was_never_propagated_is_its_own_gap() {
+    let h = start().await;
+    // The SDK gives every request ids and says when they were not sent (wire-v1 §3): this one
+    // went to a host that is not a trace propagation target, and failed.
+    let (session, runtime) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut unsent = request(session, runtime, 21, 6, "/v2/charge", 503);
+    unsent["attributes"]["host"] = json!("payments.example.net");
+    unsent["attributes"]["trace_propagated"] = json!(false);
+    // The same, as an SDK before the flag reported it: no ids at all.
+    let legacy = ev(
+        session,
+        runtime,
+        "network",
+        "http.client",
+        5,
+        json!({ "outcome": "error", "attributes": { "method": "GET", "host": "cdn.example.net", "route": "/config.json", "status_code": 504 } }),
+    );
+    // A third-party request that went fine.
+    let mut fine = request(session, runtime, 22, 4, "/collect", 204);
+    fine["attributes"]["trace_propagated"] = json!(false);
+    let error = js_error(session, runtime, "PaymentUnavailable", json!({}));
+    h.ingest(
+        vec![
+            ev(session, runtime, "navigation", "navigation", 8, json!({ "attributes": { "to": "/pay" } })),
+            unsent,
+            legacy,
+            fine,
+            health(session, runtime, healthy()),
+            error.clone(),
+        ],
+        web(),
+    )
+    .await;
+    h.drain().await;
+    upload_source_maps(&h).await;
+
+    let doc = h.get(&format!("/events/{}/coverage", id(&error))).await["data"].clone();
+    let linkage = &doc["dimensions"]["backend_linkage"];
+    assert_eq!((status(&doc, "backend_linkage"), doc["score"]["level"].as_str()), ("missing", Some("medium")), "{linkage:#}");
+    // Not "a backend that did not report": nothing could have been linked.
+    assert_eq!(dimension_codes(&doc, "backend_linkage"), ["requests_without_trace_context", "failed_request_not_propagated"]);
+    let requests = &linkage["evidence"]["requests"];
+    assert_eq!(
+        (requests["with_trace_context"].as_u64(), requests["without_trace_context"].as_u64(), requests["failed_without_backend_handling"].as_u64()),
+        (Some(0), Some(3), Some(2))
+    );
+    let gap = linkage["gaps"].as_array().unwrap().iter().find(|g| g["code"] == "failed_request_not_propagated").unwrap();
+    assert_eq!(gap["caps_score_at"], "medium");
+    let message = gap["message"].as_str().unwrap();
+    assert!(message.starts_with("2 failed client request(s) carried no trace context") && message.contains("trace propagation targets"), "{message}");
+    assert!(message.contains("carried no trace context (its host is not a trace propagation target"), "the graph's own sentence: {message}");
+    // The causal graph says the same, in its own kind.
+    let kinds: Vec<&str> = linkage["evidence"]["causal_gaps"].as_array().unwrap().iter().map(|g| g["kind"].as_str().unwrap()).collect();
+    assert!(kinds.contains(&"request_not_propagated") && !kinds.contains(&"no_backend_handling"), "{kinds:?}");
+    assert_eq!(codes(&doc["score"]["lowered_by"]), ["failed_request_not_propagated"]);
+    assert!(codes(&doc["score"]["notes"]).contains(&"requests_without_trace_context"));
+    assert!(doc["rules"].as_array().unwrap().iter().any(|r| r["code"] == "failed_request_not_propagated" && r["caps_score_at"] == "medium"));
+}
+
+#[tokio::test]
+async fn a_long_session_shows_the_events_right_before_the_error() {
+    let h = start().await;
+    // 260 steps, one every second, then the error: more than one timeline page before it.
+    let (session, runtime) = (Uuid::now_v7(), Uuid::now_v7());
+    let total = 260;
+    let mut events: Vec<Value> = (0..total).map(|n| ev(session, runtime, "domain", &format!("step.{n:03}"), 300 - n, json!({ "sequence": n }))).collect();
+    let error = js_error(session, runtime, "LongSessionError", json!({ "sequence": total }));
+    let mut batch = events.split_off(180);
+    h.ingest(events, web()).await;
+    batch.push(error.clone());
+    h.ingest(batch, web()).await;
+    h.drain().await;
+    let issue = issue_of(&h, "LongSessionError").await;
+
+    let bundle = h.get(&format!("/issues/{issue}/bundle")).await;
+    let names: Vec<&str> = bundle["data"]["timeline_before_error"].as_array().unwrap().iter().filter_map(|e| e["name"].as_str()).collect();
+    // The 40 events of the bundle end at the error: the last 39 steps and the error itself.
+    assert_eq!(bundle["data"]["timeline_before_error"].as_array().unwrap().len(), 40);
+    assert_eq!((names.first().copied(), names.last().copied(), names.len()), (Some("step.221"), Some("step.259"), 39), "{names:?}");
+    assert_eq!(bundle["data"]["timeline_before_error"][39]["event_id"], id(&error).as_str());
+    assert!(names.windows(2).all(|w| w[0] < w[1]), "oldest first: {names:?}");
+    // The timeline shape is the one it always was.
+    assert!(bundle["data"]["timeline_before_error"][0].get("identified").is_none());
+    // What is missing is said as it is: the older part, not the part before the error.
+    let uncertainties = bundle["data"]["uncertainties"].to_string();
+    assert!(uncertainties.contains("more than 200 events before the error; only the newest were read"), "{uncertainties}");
+    assert!(!uncertainties.contains("the earliest part is not in this bundle"));
+    assert_eq!(bundle["coverage"]["timeline_events_included"], 40);
+
+    // The handoff's timeline is built from the bundle: its 25 events are the last 25.
+    let handoff = h.get(&format!("/issues/{issue}/handoff")).await["data"].clone();
+    let timeline = handoff["evidence"]["timeline"].as_array().unwrap();
+    let names: Vec<&str> = timeline.iter().filter_map(|e| e["name"].as_str()).collect();
+    assert_eq!((timeline.len(), names.first().copied(), names.last().copied()), (25, Some("step.236"), Some("step.259")), "{names:?}");
+    assert_eq!(handoff["test_expectations"]["known_inputs"]["preceding_events"][0]["name"], "step.259");
+    // Coverage read the same tail and says the window is bounded.
+    assert!(codes(&bundle["coverage"]["model"]["score"]["notes"]).contains(&"timeline_limit"));
+
+    // A short session is unchanged: everything before the error, no such uncertainty.
+    let (short, short_runtime) = (Uuid::now_v7(), Uuid::now_v7());
+    let short_error = js_error(short, short_runtime, "ShortSessionError", json!({}));
+    h.ingest(vec![ev(short, short_runtime, "domain", "only.step", 3, json!({})), short_error], web()).await;
+    h.drain().await;
+    let issue = issue_of(&h, "ShortSessionError").await;
+    let bundle = h.get(&format!("/issues/{issue}/bundle")).await;
+    assert_eq!(bundle["data"]["timeline_before_error"].as_array().unwrap().len(), 2);
+    assert!(!bundle["data"]["uncertainties"].to_string().contains("only the newest were read"));
+}

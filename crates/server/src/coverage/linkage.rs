@@ -92,7 +92,10 @@ pub(crate) async fn examine(tx: &mut Tx, project_id: Uuid, focus: Option<Uuid>, 
         let node = g.node_of_event(id);
         let has_handling = node.is_some_and(|n| g.edges.iter().any(|edge| edge.from == n && edge.kind() == Kind::Triggered));
         let failed = matches!(e["outcome"].as_str(), Some("error" | "timeout"));
-        let propagated = (e["trace_id"].is_string() && e["span_id"].is_string()) || e["request_id"].is_string();
+        // Current SDKs give every request ids and say when they were not sent
+        // (`attributes.trace_propagated: false`, wire-v1 §3); older ones omitted the ids.
+        let ids_sent = e["trace_id"].is_string() && e["span_id"].is_string() && e["attributes"]["trace_propagated"] != false;
+        let propagated = ids_sent || e["request_id"].is_string();
         let trace_has_failure = failed || e["trace_id"].as_str().is_some_and(|t| failed_traces.contains(t));
         out.requests.insert(id.to_string(), RequestLink { has_handling, failed, propagated, trace_has_failure });
         if propagated {

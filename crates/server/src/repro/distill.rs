@@ -78,6 +78,9 @@ pub(crate) struct Distilled {
 pub(crate) struct FailureKeys<'a> {
     pub event_id: &'a str,
     pub trace_id: Option<&'a str>,
+    /// The span the error was recorded in. An SDK that can prove which request an error came
+    /// from stamps the error with that request's trace and span id (wire-v1 §3).
+    pub span_id: Option<&'a str>,
     pub operation_id: Option<&'a str>,
     pub request_id: Option<&'a str>,
 }
@@ -137,6 +140,7 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
     let mut d = Distilled { events_read: events.len(), ..Default::default() };
     let mut steps: Vec<Step> = Vec::new();
     let mut completed: BTreeMap<String, String> = BTreeMap::new();
+    let mut source_request: Option<Value> = None;
     let mut linked_failed: Option<Value> = None;
     let mut last_failed: Option<Value> = None;
 
@@ -147,6 +151,8 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
         }
         let shares = |key: &str, of_failure: Option<&str>| of_failure.is_some() && e[key].as_str() == of_failure;
         let linked = shares("trace_id", f.trace_id) || shares("operation_id", f.operation_id) || shares("request_id", f.request_id);
+        // The request the error came from, by the SDK's own proof: the error carries its span.
+        let source = e["kind"] == "network" && shares("trace_id", f.trace_id) && shares("span_id", f.span_id);
         let relation = if linked { "linked_to_failure" } else { "not_linked_to_failure" };
         let attrs = &e["attributes"];
         let name = sanitize::text(e["name"].as_str().unwrap_or_default(), 120);
@@ -291,11 +297,14 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
                 step.outcome = outcome.clone();
                 step.data_requirements = parameters_requirement(&route);
                 step.detail = json!({ "method": method, "host": host, "route": route, "status_code": status,
-                                      "backend_handling_observed": link.map(|l| l.has_handling) });
-                if failed {
+                                      "backend_handling_observed": link.map(|l| l.has_handling), "source_of_failure": source });
+                if failed || source {
                     let seen = json!({ "method": method, "host": host, "route": route, "status_code": status, "outcome": outcome,
-                                       "linked_to_failure": linked, "backend_handling_observed": link.map(|l| l.has_handling), "evidence_ref": reference(e) });
-                    if linked {
+                                       "linked_to_failure": linked, "linked_by": if source { json!("error_span") } else if linked { json!("shared_id") } else { Value::Null },
+                                       "backend_handling_observed": link.map(|l| l.has_handling), "evidence_ref": reference(e) });
+                    if source {
+                        source_request = Some(seen);
+                    } else if linked {
                         linked_failed = Some(seen);
                     } else {
                         last_failed = Some(seen);
@@ -360,7 +369,7 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
             steps.iter().find(|s| s.kind == "operation" && s.operation_id.as_deref() == Some(op)).map(|s| s.key.trim_start_matches("operation:").to_string());
     }
     d.completed_before = d.failure_operation.as_ref().and_then(|op| completed.get(op).cloned());
-    d.failed_request = linked_failed.or(last_failed);
+    d.failed_request = source_request.or(linked_failed).or(last_failed);
     if steps.len() > MAX_STEPS {
         d.dropped.earlier_steps = steps.len() - MAX_STEPS;
         steps.drain(..d.dropped.earlier_steps);
@@ -400,7 +409,7 @@ mod tests {
     }
 
     fn failure() -> FailureKeys<'static> {
-        FailureKeys { event_id: "e99", trace_id: Some(T), operation_id: Some("op-1"), request_id: None }
+        FailureKeys { event_id: "e99", trace_id: Some(T), span_id: None, operation_id: Some("op-1"), request_id: None }
     }
 
     fn actions(d: &Distilled) -> Vec<&str> {
@@ -524,6 +533,48 @@ mod tests {
         // Without graph facts nothing is provable, so nothing is dropped.
         assert_eq!(distill(&events, &failure(), &HashMap::new()).dropped.provably_unrelated, 0);
         assert!(super::keys(&events, "e99").contains("request:GET api.example.com/api/banner"));
+    }
+
+    #[test]
+    fn the_request_an_error_is_stamped_with_is_the_failed_request_of_the_recipe() {
+        let request = |n: u32, trace: &str, span: &str, status: u16| {
+            ev(
+                n,
+                "network",
+                "http.client",
+                json!({ "trace_id": trace, "span_id": span, "outcome": if status >= 400 { "error" } else { "ok" },
+                "attributes": { "method": "POST", "host": "api.example.com", "route": format!("/api/r{n}"), "status_code": status } }),
+            )
+        };
+        let other = "1bf7651916cd43dd8448eb211c80319d";
+        // Three failed requests: one in another trace, the one the error came from, and a later
+        // one in the same trace that the error is not stamped with.
+        let events = vec![request(1, other, "1111111111111111", 500), request(2, T, "2222222222222222", 502), request(3, T, "3333333333333333", 500)];
+        let stamped = FailureKeys { event_id: "e99", trace_id: Some(T), span_id: Some("2222222222222222"), ..Default::default() };
+        let d = distill(&events, &stamped, &HashMap::new());
+        let failed = d.failed_request.unwrap();
+        assert_eq!(
+            (failed["evidence_ref"].as_str(), failed["linked_by"].as_str(), failed["linked_to_failure"].as_bool()),
+            (Some("event:e2"), Some("error_span"), Some(true))
+        );
+        assert_eq!(
+            d.steps.iter().map(|s| (s.relation, s.detail["source_of_failure"].as_bool())).collect::<Vec<_>>(),
+            [("not_linked_to_failure", Some(false)), ("linked_to_failure", Some(true)), ("linked_to_failure", Some(false))]
+        );
+        // The same span id in another trace is another request.
+        let elsewhere = FailureKeys { event_id: "e99", trace_id: Some(other), span_id: Some("2222222222222222"), ..Default::default() };
+        assert_eq!(distill(&events, &elsewhere, &HashMap::new()).failed_request.unwrap()["linked_by"], "shared_id");
+        // An error that merely follows failed requests carries nothing: the nearest one is
+        // named, and said not to be linked.
+        let unstamped = FailureKeys { event_id: "e99", ..Default::default() };
+        let failed = distill(&events, &unstamped, &HashMap::new()).failed_request.unwrap();
+        assert_eq!(
+            (failed["evidence_ref"].as_str(), failed["linked_by"].clone(), failed["linked_to_failure"].as_bool()),
+            (Some("event:e3"), Value::Null, Some(false))
+        );
+        // A request that succeeded can still be the source (the error references its response).
+        let ok = vec![request(1, T, "2222222222222222", 200)];
+        assert_eq!(distill(&ok, &stamped, &HashMap::new()).failed_request.unwrap()["linked_by"], "error_span");
     }
 
     #[test]

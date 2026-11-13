@@ -163,7 +163,8 @@ async fn offer_session(h: &Harness, with_filter_step: bool, shift: i64) -> (Sess
     let error = s.fail(
         "OfferLimitError",
         "Offer for listing L-42 by ali@example.com exceeds the limit of 9500007",
-        json!({ "operation_id": op, "trace_id": trace, "subject_id": "user-77" }),
+        // The SDK proved which request this error came from and stamped it with that request's ids.
+        json!({ "operation_id": op, "trace_id": trace, "span_id": format!("{:016x}", 0xa000 + shift), "subject_id": "user-77" }),
     );
     s.send(h).await;
     // The poll's backend handling: both sides saw it complete.
@@ -243,6 +244,10 @@ async fn a_browser_session_becomes_an_ordered_recipe_with_resolving_refs() {
         ),
         (Some(500), Some(true), Some(false))
     );
+    // The error carries the trace and span id of that request: it is the request the error came
+    // from by the SDK's own proof, not merely a failed request nearby.
+    assert_eq!(failure["request"]["linked_by"], "error_span");
+    assert_eq!(steps[5]["detail"]["source_of_failure"], true);
     assert_eq!(failure["message"], "Offer for listing ‹value› by [email] exceeds the limit of ‹value›");
 
     // Environment, preconditions, data requirements — abstract.
@@ -334,6 +339,7 @@ async fn a_browser_session_becomes_an_ordered_recipe_with_resolving_refs() {
         "{markdown}"
     );
     assert!(!markdown.contains("L-42") && !markdown.contains("ali@example.com"));
+    assert!(markdown.contains("the request the error came from: the error carries its trace and span id"), "{markdown}");
     assert_eq!(h.get_as(&h.a.read_key, &format!("/api/v1/projects/app/issues/{issue}/repro?format=pdf")).await.0, 400);
 
     // The session endpoint gives the same steps; the issue endpoint accepts the session by name.

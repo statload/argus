@@ -131,6 +131,7 @@
             "status_code": { "type": ["integer", "null"] },
             "outcome": { "type": ["string", "null"] },
             "linked_to_failure": { "type": "boolean" },
+            "linked_by": { "enum": ["error_span", "shared_id", null] },
             "backend_handling_observed": { "type": ["boolean", "null"] },
             "evidence_ref": { "type": "string" }
           }
