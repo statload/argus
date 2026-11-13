@@ -1,4 +1,4 @@
--- Remote MCP connections (docs/adr/0017).
+-- Remote MCP connections (docs/adr/0018).
 --
 -- Argus is its own OAuth 2.1 authorization server for the `/mcp` endpoint: a client such as
 -- claude.ai or Claude Code registers itself (RFC 7591), a dashboard user signs in on Argus's

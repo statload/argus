@@ -74,7 +74,7 @@ async fn login(State(state): State<SharedState>, req: Request) -> ApiResult<Resp
 }
 
 /// Checks an e-mail + password under the login rate limits. The MCP consent page signs in
-/// through this too (docs/adr/0017), so there is exactly one way to prove a dashboard login.
+/// through this too (docs/adr/0018), so there is exactly one way to prove a dashboard login.
 pub(crate) async fn check_credentials(state: &SharedState, ip: &str, email: &str, password: String) -> ApiResult<Uuid> {
     state.login_limiter.take(&format!("ip:{ip}"), 1.0).map_err(ApiError::throttled)?;
     state.login_limiter.take(&format!("email:{email}"), 1.0).map_err(ApiError::throttled)?;

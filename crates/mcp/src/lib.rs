@@ -1,5 +1,5 @@
 //! Read-only MCP server (RFC §17), over stdio (`argus mcp`) and over Streamable HTTP inside the
-//! Argus server (`/mcp`, docs/adr/0017).
+//! Argus server (`/mcp`, docs/adr/0018).
 //!
 //! This is a thin bridge: every tool is one GET against the Argus query API with a narrow
 //! credential. Authorization, tenant scoping, limits and pagination are therefore exactly the

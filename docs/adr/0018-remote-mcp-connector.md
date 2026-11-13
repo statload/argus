@@ -1,4 +1,4 @@
-# ADR 0017 — Remote MCP: Streamable HTTP endpoint and an OAuth 2.1 authorization server inside Argus
+# ADR 0018 — Remote MCP: Streamable HTTP endpoint and an OAuth 2.1 authorization server inside Argus
 
 Status: accepted · 2026-11-13 · Builds on ADR 0004 (tenant isolation), ADR 0008 (triage; untrusted evidence)
 Code: `crates/mcp/src/lib.rs` (`Backend`, `streamable_http_service`), `crates/server/src/mcp/` (`mod.rs` endpoint,

@@ -1,4 +1,4 @@
-//! Remote MCP endpoint and its OAuth server (docs/adr/0017), driven over real HTTP: discovery,
+//! Remote MCP endpoint and its OAuth server (docs/adr/0018), driven over real HTTP: discovery,
 //! dynamic registration, sign-in and consent through the server-rendered pages, PKCE token
 //! exchange, refresh rotation, and a real MCP client (rmcp) that lists and calls tools against
 //! ingested data. Then the failure cases, tenant isolation and the read-only guarantee.

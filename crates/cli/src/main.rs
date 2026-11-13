@@ -62,7 +62,7 @@ struct ServerArgs {
     #[arg(long, env = "ARGUS_INSECURE_COOKIES")]
     insecure_cookies: bool,
     /// Serve the remote MCP endpoint `/mcp` (Streamable HTTP) and its OAuth authorization server
-    /// under ARGUS_PUBLIC_URL, for claude.ai connectors and Claude Code (docs/adr/0017).
+    /// under ARGUS_PUBLIC_URL, for claude.ai connectors and Claude Code (docs/adr/0018).
     #[arg(long, env = "ARGUS_MCP_REMOTE")]
     mcp_remote: bool,
     /// The server is reachable only through a reverse proxy that sets X-Forwarded-For (the

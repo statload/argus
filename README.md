@@ -143,7 +143,7 @@ invented source lines) and is reprocessed automatically when the artifact set is
 
 Remote (claude.ai custom connector, Claude Code; OAuth or a read key, one project per connection, read-only):
 set `ARGUS_MCP_REMOTE=true` and add `https://argus.example.com/mcp`. Steps: [docs/mcp-remote.md](docs/mcp-remote.md),
-design: [ADR 0017](docs/adr/0017-remote-mcp-connector.md).
+design: [ADR 0018](docs/adr/0018-remote-mcp-connector.md).
 
 ```bash
 claude mcp add --transport http argus https://argus.example.com/mcp      # then /mcp → authenticate

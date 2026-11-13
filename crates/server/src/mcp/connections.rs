@@ -1,4 +1,4 @@
-//! Who connected a remote MCP client to a project, and revoking it (docs/adr/0017).
+//! Who connected a remote MCP client to a project, and revoking it (docs/adr/0018).
 //!
 //! `GET    /api/v1/projects/{project}/mcp/connections`        read access
 //! `DELETE /api/v1/projects/{project}/mcp/connections/{id}`   write access (admin key, or a

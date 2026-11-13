@@ -1,5 +1,5 @@
 //! Remote MCP endpoint (`/mcp`, Streamable HTTP) and the OAuth 2.1 authorization server that
-//! issues its tokens (docs/adr/0017).
+//! issues its tokens (docs/adr/0018).
 //!
 //! The tools are the ones `argus mcp` serves over stdio (`argus_mcp`), run by the same code; only
 //! the backend differs: here every tool's GET is an in-process request to the query router,

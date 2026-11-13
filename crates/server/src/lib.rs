@@ -62,7 +62,7 @@ pub struct ServerConfig {
     /// commit, but concurrent batches of one release then wait for each other.
     pub release_traffic_interval_secs: f64,
     /// Public base URL (`https://argus.example.com`). When set, the server also serves the
-    /// remote MCP endpoint `/mcp` and the OAuth authorization server for it (docs/adr/0017).
+    /// remote MCP endpoint `/mcp` and the OAuth authorization server for it (docs/adr/0018).
     pub mcp_public_url: Option<String>,
     /// Take the client address for per-address limits (sign-in, OAuth registration) from the
     /// last `X-Forwarded-For` entry. Only behind a reverse proxy that sets it and is the only way

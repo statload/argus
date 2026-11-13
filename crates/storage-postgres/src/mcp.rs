@@ -1,4 +1,4 @@
-//! Remote MCP connections: OAuth clients, grants and their tokens (docs/adr/0017).
+//! Remote MCP connections: OAuth clients, grants and their tokens (docs/adr/0018).
 //!
 //! Only SHA-256 hashes of tokens are stored. A grant is one user's approval of one client for
 //! one project; its tokens are read-only by construction (the server resolves them to a `read`

@@ -7,7 +7,7 @@
 //!   fix runner holds next to a coding agent, so it can do nothing an admin key can.
 //! * dashboard   — HttpOnly session cookie + CSRF header for mutations.
 //! * MCP access token — OAuth token of one remote MCP connection: reads one project, and only
-//!   through `/mcp` (docs/adr/0017).
+//!   through `/mcp` (docs/adr/0018).
 //!
 //! The tenant always comes from the credential. A project reference in a URL is only ever looked
 //! up *inside* that tenant, so another tenant's project is indistinguishable from a missing one.

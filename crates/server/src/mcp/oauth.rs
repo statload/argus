@@ -1,4 +1,4 @@
-//! The OAuth 2.1 authorization server for `/mcp` (docs/adr/0017): discovery (RFC 9728 protected
+//! The OAuth 2.1 authorization server for `/mcp` (docs/adr/0018): discovery (RFC 9728 protected
 //! resource metadata, RFC 8414 server metadata), dynamic client registration (RFC 7591, public
 //! clients only), the authorization code flow with PKCE S256 and a consent page behind the
 //! dashboard login, refresh token rotation, and revocation (RFC 7009).
