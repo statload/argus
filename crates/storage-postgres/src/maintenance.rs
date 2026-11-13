@@ -115,6 +115,7 @@ impl Db {
         sqlx::query("DELETE FROM subject_tombstones WHERE expires_at < $1").bind(now).execute(&mut *tx).await?;
         // Drop counters describe the timeline's gaps; they are kept exactly as long as the timeline.
         crate::quota::delete_drops_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
+        crate::diagnosis::delete_rejections_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
         // Triage results quote evidence: gone with the errors. The cost rows stay as long as the aggregates.
         crate::triage::clear_results_before(&mut tx, error_cutoff).await?;
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;

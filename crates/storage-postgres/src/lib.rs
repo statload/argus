@@ -11,6 +11,7 @@ pub mod causal;
 pub mod commits;
 pub mod coverage;
 pub mod dependencies;
+pub mod diagnosis;
 pub mod errors;
 pub mod fix_attempts;
 pub mod flags;
