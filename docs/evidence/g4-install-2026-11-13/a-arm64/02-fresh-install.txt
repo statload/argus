@@ -1,0 +1,73 @@
+== pre-install checks
+ok    Linux 7.0.0-1017-azure
+ok    architecture arm64
+ok    running as root
+ok    curl 8.5.0
+ok    Docker Engine 28.0.4
+ok    Docker Compose 2.38.2
+ok    10-1-0-65.sslip.io resolves to 10.1.0.65 
+ok    http://10-1-0-65.sslip.io:80 reaches this machine
+ok    http://10-1-0-65.sslip.io:443 reaches this machine
+ok    memory 7906 MiB
+ok    disk: 33 GiB free for /var/lib/docker
+ok    disk: 33 GiB free for /opt
+ok    disk: 33 GiB free for /var/backups
+ok    /opt/argus will be created (root, mode 700)
+== installing Argus 0.0.0-dev.eca38f9 for https://10-1-0-65.sslip.io
+== image: loading /home/runner/work/argus/argus/next/argus-0.0.0-dev.eca38f9/images/argus-arm64.tar.gz
+ok    image ghcr.io/saati-ne-kadar/argus:0.0.0-dev.eca38f9 (arm64, revision eca38f99075b49ca5e96a2d7d8c53a780cdfa732) matches the release
+ caddy Pulling 
+ postgres Pulling 
+ caddy Pulled 
+ postgres Pulled 
+ Network argus_default  Creating
+ Network argus_default  Created
+ Volume "argus_caddy-data"  Creating
+ Volume "argus_caddy-data"  Created
+ Volume "argus_pg-data"  Creating
+ Volume "argus_pg-data"  Created
+ Volume "argus_argus-data"  Creating
+ Volume "argus_argus-data"  Created
+ Container argus-postgres-1  Creating
+ Container argus-postgres-1  Created
+ Container argus-migrate-1  Creating
+ Container argus-migrate-1  Created
+ Container argus-worker-1  Creating
+ Container argus-server-1  Creating
+ Container argus-server-1  Created
+ Container argus-worker-1  Created
+ Container argus-caddy-1  Creating
+ Container argus-caddy-1  Created
+ Container argus-postgres-1  Starting
+ Container argus-postgres-1  Started
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Exited
+ Container argus-server-1  Starting
+ Container argus-migrate-1  Exited
+ Container argus-worker-1  Starting
+ Container argus-worker-1  Started
+ Container argus-server-1  Started
+ Container argus-caddy-1  Starting
+ Container argus-caddy-1  Started
+ok    bootstrapped project app
+ok    bootstrapped project argus-selftest (used by install.sh verify)
+== verification through https://10-1-0-65.sslip.io
+ok    TLS certificate for 10-1-0-65.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-65.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    artifact upload: set selftest-01a1d67db4bc711080b103b98c20e802 ready
+ok    event ingest: event 01a1d67d-b4d7-72e9-aae8-45c06ae31da1 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67db4bc711080b103b87228b853: request 01a1d67d-b6e8-7773-b4a3-4a7b7cd7a3e0 completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok
+
+Argus 0.0.0-dev.eca38f9 is running at https://10-1-0-65.sslip.io
+  dashboard login : admin@example.com / password in /opt/argus/.env (ARGUS_ADMIN_PASSWORD)
+  DSN and keys    : /opt/argus/bootstrap.json (mode 600): put "dsn" into ARGUS_DSN in your app
+  next            : sudo /opt/argus/install.sh enable-backups [--s3 s3://bucket/prefix]

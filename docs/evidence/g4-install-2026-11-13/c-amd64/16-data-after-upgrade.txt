@@ -1,0 +1,12 @@
+== verification through https://10-1-0-212.sslip.io
+ok    TLS certificate for 10-1-0-212.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-212.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    restored event: event 01a1d67e-ec33-7141-9627-79587f23427c present, resolved to src/offer.ts:16
+ok    restored deletion: new events are refused (subject_deleted)
+ok    restored artifact set: selftest-01a1d67eec1b76e4a08de20d77f1bed7 ready
+ok    restored artifact ingest: event 01a1d67f-719d-7185-b007-b7fbdee5bc51 accepted
+ok    restored artifact worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67f714c709885eb94a26d58b81f: request 01a1d67f-739f-75e2-bd0c-1225f5ab892c completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok

@@ -3,7 +3,7 @@
 One host runs the "Lite" profile: Caddy (TLS) → `server` + `worker` (one image) → Postgres 18. Everything here goes
 through one tool, `install.sh`, which ships in every release bundle and installs itself as `/opt/argus/install.sh`.
 Decisions and their reasons: `docs/adr/0017-server-releases-upgrades-recovery.md`. What has been proven and where:
-`docs/STATUS.md` ("Server installation").
+`docs/STATUS.md` (section "G4") and `docs/evidence/g4-install-2026-11-13/`.
 
 ## What a release is
 

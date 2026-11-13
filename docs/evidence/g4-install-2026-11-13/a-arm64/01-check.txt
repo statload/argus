@@ -1,0 +1,17 @@
+== pre-install checks
+ok    Linux 7.0.0-1017-azure
+ok    architecture arm64
+ok    running as root
+ok    curl 8.5.0
+ok    Docker Engine 28.0.4
+ok    Docker Compose 2.38.2
+ok    10-1-0-65.sslip.io resolves to 10.1.0.65 
+ok    http://10-1-0-65.sslip.io:80 reaches this machine
+ok    http://10-1-0-65.sslip.io:443 reaches this machine
+ok    memory 7906 MiB
+ok    disk: 33 GiB free for /var/lib/docker
+ok    disk: 33 GiB free for /opt
+ok    disk: 33 GiB free for /var/backups
+ok    /opt/argus will be created (root, mode 700)
+check exit=0
+/usr/bin/docker

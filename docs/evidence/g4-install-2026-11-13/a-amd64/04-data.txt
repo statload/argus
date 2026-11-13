@@ -1,0 +1,19 @@
+== verification through https://10-1-0-215.sslip.io
+ok    TLS certificate for 10-1-0-215.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-215.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    artifact upload: set selftest-01a1d67de66c75cf8bd940890ee3b293 ready
+ok    event ingest: event 01a1d67d-e684-73fe-8962-c1b089c5fda5 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+kept  event=01a1d67d-e684-73fe-8962-c1b089c5fda5 set=selftest-01a1d67de66c75cf8bd940890ee3b293 subject=argus-selftest-01a1d67de66c75cf8bd940887bbae47d
+selftest ok
+== verification through https://10-1-0-215.sslip.io
+ok    TLS certificate for 10-1-0-215.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+ok    https + health: https://10-1-0-215.sslip.io answered 200
+ok    dashboard login: admin@example.com logged in, session accepted
+ok    artifact upload: set selftest-01a1d67dece874e7bb098d6f3cb0c73e ready
+ok    event ingest: event 01a1d67d-ecfc-74bb-8eee-4e7f69608cd4 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67dece874e7bb098d6ec9500262: request 01a1d67d-eefb-7630-8f4a-2d35f07d0a48 completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok

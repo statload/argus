@@ -1,0 +1,13 @@
+ok    https + health: https://10-1-0-212.sslip.io answered 200
+ok    artifact upload: set selftest-01a1d67eec1b76e4a08de20d77f1bed7 ready
+ok    event ingest: event 01a1d67e-ec33-7141-9627-79587f23427c accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+kept  event=01a1d67e-ec33-7141-9627-79587f23427c set=selftest-01a1d67eec1b76e4a08de20d77f1bed7 subject=argus-selftest-01a1d67eec1b76e4a08de20c7891e5db
+selftest ok
+ok    https + health: https://10-1-0-212.sslip.io answered 200
+ok    artifact upload: set selftest-01a1d67ef28b77959afc4fd699bb994f ready
+ok    event ingest: event 01a1d67e-f29b-7572-9de7-ee4535a402ad accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67ef28b77959afc4fd57724b319: request 01a1d67e-f49e-7121-84f7-ce3c29f7645a completed, event removed in 1.0s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok

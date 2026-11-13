@@ -1,0 +1,42 @@
+== rolling back 0.0.0-dev.eca38f9 -> 0.0.0-dev.a903b4d from /var/backups/argus/20261113T200027Z-pre-0.0.0-dev.eca38f9
+ok    database restored to the state before the upgrade (2026-11-13T20:00:27.576653Z)
+ Container argus-postgres-1  Running
+ Container argus-migrate-1  Recreate
+ Container argus-migrate-1  Recreated
+ Container argus-worker-1  Recreate
+ Container argus-server-1  Recreate
+ Container argus-server-1  Recreated
+ Container argus-caddy-1  Running
+ Container argus-worker-1  Recreated
+ Container argus-postgres-1  Waiting
+ Container argus-postgres-1  Healthy
+ Container argus-migrate-1  Starting
+ Container argus-migrate-1  Started
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Waiting
+ Container argus-migrate-1  Exited
+ Container argus-server-1  Starting
+ Container argus-migrate-1  Exited
+ Container argus-worker-1  Starting
+ Container argus-server-1  Started
+ Container argus-worker-1  Started
+ok    re-applied 2 deletion request(s) made after the backup
+== verification through https://10-1-0-212.sslip.io
+ok    TLS certificate for 10-1-0-212.sslip.io accepted by Caddy's internal CA (/opt/argus/caddy-root.crt) (curl)
+WARN  version 0.0.0-dev.a903b4d has no selftest; checked TLS + health only
+ok    database: connected
+ok    schema: version 17
+ok    tenant isolation: role argus_app is subject to row level security
+ok    queue: queued 1, running 0, oldest 0s
+ok    data dir: /var/lib/argus/data is writable
+ok    rolled back to 0.0.0-dev.a903b4d
+ARGUS_VERSION=0.0.0-dev.a903b4d
+ok    https + health: https://10-1-0-212.sslip.io answered 200
+ok    restored event: event 01a1d67e-ec33-7141-9627-79587f23427c present, resolved to src/offer.ts:16
+ok    restored deletion: new events are refused (subject_deleted)
+ok    artifact upload: set selftest-01a1d67fa0c8771a92d11f72554c6519 ready
+ok    event ingest: event 01a1d67f-a0db-72cc-a191-735f86848b46 accepted
+ok    event worker + artifact resolution: processed by the worker and resolved to src/offer.ts:16 in 0.5s
+ok    subject deletion: argus-selftest-01a1d67fa0c8771a92d11f71b4c4a189: request 01a1d67f-a2de-7068-bd7b-4e23c43d2271 completed, event removed in 0.5s
+ok    deleted subject stays deleted: new events are refused (subject_deleted)
+selftest ok
