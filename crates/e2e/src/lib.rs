@@ -50,7 +50,23 @@ pub struct Harness {
     pub db_name: String,
     /// Root of the filesystem blob store, for a worker in another process.
     pub blob_dir: PathBuf,
+    /// The role that ran the migrations and owns the schema: the cluster's superuser, or a
+    /// plain role (`Options::schema_owner_not_superuser`).
+    pub schema_owner: String,
     _tmp: tempfile::TempDir,
+}
+
+/// What a test can vary about the harness beyond the server settings.
+#[derive(Default)]
+pub struct Options {
+    pub config: argus_server::ServerConfig,
+    pub worker: WorkerConfig,
+    /// Also serve the remote MCP endpoint (public URL = the harness's own address).
+    pub remote_mcp: bool,
+    /// Run the migrations as a fresh role that is neither superuser nor BYPASSRLS and owns the
+    /// database (managed Postgres: RDS's master user). FORCE row level security then binds the
+    /// owner too, which a superuser-owned schema never shows.
+    pub schema_owner_not_superuser: bool,
 }
 
 pub fn admin_url() -> String {
@@ -115,10 +131,26 @@ impl Harness {
         Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), interval_secs, false).await
     }
 
-    async fn start_inner(mut config: argus_server::ServerConfig, worker_config: WorkerConfig, release_traffic_interval_secs: f64, remote_mcp: bool) -> Harness {
+    /// A harness with everything [`Options`] can vary.
+    pub async fn start_options(o: Options) -> Harness {
+        Self::start_full(o.config, o.worker, 0.0, o.remote_mcp, o.schema_owner_not_superuser).await
+    }
+
+    async fn start_inner(config: argus_server::ServerConfig, worker_config: WorkerConfig, release_traffic_interval_secs: f64, remote_mcp: bool) -> Harness {
+        Self::start_full(config, worker_config, release_traffic_interval_secs, remote_mcp, false).await
+    }
+
+    async fn start_full(
+        mut config: argus_server::ServerConfig,
+        worker_config: WorkerConfig,
+        release_traffic_interval_secs: f64,
+        remote_mcp: bool,
+        plain_owner: bool,
+    ) -> Harness {
         let admin = admin_url();
         let name = format!("argus_t_{}", Uuid::new_v4().simple());
         let owner_url = with_db(&admin, &name, None);
+        let schema_owner;
         {
             // Serialize cluster-level setup (role creation, stale database cleanup).
             let mut first = SETUP.lock().await;
@@ -132,9 +164,31 @@ impl Harness {
                     let db: String = row.get(0);
                     let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE IF EXISTS {db} WITH (FORCE)"))).execute(&mut conn).await;
                 }
+                // Owner roles of plain-owner runs, now that their databases are gone.
+                let roles = sqlx::query("SELECT rolname FROM pg_roles WHERE rolname LIKE 'argus\\_t\\_%\\_owner'").fetch_all(&mut conn).await.unwrap();
+                for row in roles {
+                    let role: String = row.get(0);
+                    let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP ROLE IF EXISTS {role}"))).execute(&mut conn).await;
+                }
             }
-            sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&mut conn).await.unwrap();
-            migrate::run(&owner_url).await.expect("migrations");
+            if plain_owner {
+                // The runtime role is cluster-wide; a plain owner could not create it.
+                let role = format!("{name}_owner");
+                for sql in [
+                    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argus_app') THEN CREATE ROLE argus_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS; END IF; END $$".to_string(),
+                    format!("CREATE ROLE {role} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB PASSWORD '{APP_PASSWORD}'"),
+                    format!("CREATE DATABASE {name} OWNER {role}"),
+                ] {
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await.unwrap();
+                }
+                migrate::run(&with_db(&admin, &name, Some((&role, APP_PASSWORD)))).await.expect("migrations as a plain owner");
+                schema_owner = role;
+            } else {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&mut conn).await.unwrap();
+                migrate::run(&owner_url).await.expect("migrations");
+                schema_owner = sqlx::query("SELECT current_user::text").fetch_one(&mut conn).await.unwrap().get(0);
+            }
+            // Altering a cluster role needs more than a plain owner has: done as the superuser.
             migrate::set_app_role_password(&owner_url, APP_PASSWORD).await.unwrap();
         }
         let app_url = with_db(&admin, &name, Some(("argus_app", APP_PASSWORD)));
@@ -176,7 +230,7 @@ impl Harness {
             },
         );
         let blob_dir = tmp.path().to_path_buf();
-        Harness { base, db, blobs, worker, server, http: reqwest::Client::new(), a, app_url, owner_url, db_name: name, blob_dir, _tmp: tmp }
+        Harness { base, db, blobs, worker, server, http: reqwest::Client::new(), a, app_url, owner_url, db_name: name, blob_dir, schema_owner, _tmp: tmp }
     }
 
     pub async fn make_tenant(db: &Db, name: &str, slug: &str) -> Tenant {
