@@ -210,8 +210,8 @@ One engine (ADR 0007's): same release order, same `evaluate_release` job, rollup
 | `GET …/releases/{release}/regressions` | each scope gains `adoption` and `signals` (`flow_failure`, `flow_abandonment`, `latency`, `recovered`, `superseded`, `counts`); `coverage.signal_thresholds` |
 | `GET …/releases` | each release gains `signals` (per scope: adoption, regressed count, counts) |
 | `GET …/issues/{issue}/bundle`, `…/handoff` | `flow_impact` / `evidence.flow_impact` summary (additive; handoff schema v1) |
-| MCP | `list_flows`, `get_flow_impact` (flow \| issue \| release) — 17 read-only tools |
-| Triage agent | ninth tool `get_flow_impact`; `flow:<name>` is citable only when an answer lists it in `evidence_refs` (an attribute named `flow` is captured text). Prompt version 4 |
+| MCP | `list_flows`, `get_flow_impact` (flow \| issue \| release) — 21 read-only tools |
+| Triage agent | eleventh tool `get_flow_impact`; `flow:<name>` is citable only when an answer lists it in `evidence_refs` (an attribute named `flow` is captured text) and rests on `telemetry_loss` in the coverage map. Prompt version 7 |
 
 ## Measured cost
 
