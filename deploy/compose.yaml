@@ -96,6 +96,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       ARGUS_DOMAIN: ${ARGUS_DOMAIN}
+      ARGUS_CADDY_TLS: ${ARGUS_CADDY_TLS:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

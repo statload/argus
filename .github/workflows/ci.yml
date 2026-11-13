@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh deploy/aws/*.sh
+      - run: shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
       - run: deploy/test/install_test.sh
 
   # The Rust mobile core as it ships inside @getargus/expo (docs/adr/0009): XCFramework + Android

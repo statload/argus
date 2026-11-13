@@ -9,6 +9,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      install_test_prev_run:
+        description: "Also run install-test.yml against this build, upgrading from the images of this run id (empty: no install test)"
+        required: false
+        default: ""
 
 concurrency:
   group: image-${{ github.ref }}
@@ -149,9 +154,11 @@ jobs:
           merge-multiple: true
           path: images
       - name: Installer tests
-        run: |
-          shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
-          deploy/test/install_test.sh
+        run: deploy/test/install_test.sh
+      # The gate is the ci workflow's installer job; here it is information only.
+      - name: shellcheck
+        continue-on-error: true
+        run: shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
       - name: Assemble
         env:
           DIGEST: ${{ needs.manifest.outputs.digest }}
@@ -175,3 +182,14 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Argus $VERSION" --notes "Install: docs/operations.md. Bundles pin image ghcr.io/${{ github.repository }}:$VERSION@${{ needs.manifest.outputs.digest }}."
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  # Only when asked for (workflow_dispatch input): never on a push.
+  install-test:
+    needs: bundle
+    if: github.event_name == 'workflow_dispatch' && inputs.install_test_prev_run != ''
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/install-test.yml
+    with:
+      prev_run: ${{ inputs.install_test_prev_run }}

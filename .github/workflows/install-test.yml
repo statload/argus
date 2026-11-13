@@ -1,0 +1,155 @@
+name: install-test
+# Manually triggered only (it never runs on push): the server installer end to end on fresh
+# GitHub-hosted VMs, amd64 and arm64 (deploy/test/install-scenario.sh, docs/operations.md).
+#   machine A: pre-install check -> fresh install -> second run changes nothing -> data ->
+#              backups + disk alarm; its backup is handed to machine C
+#   machine C: fresh install of the previous version -> upgrade that fails in a migration ->
+#              rollback -> upgrade -> rollback of a good upgrade -> upgrade again -> restore of
+#              A's backup (a separate machine) -> checks
+# The VMs have Docker preinstalled and no public address: TLS is Caddy's internal CA
+# (ARGUS_TLS=internal) and the name is <private-ip>.sslip.io. A public certificate is what the
+# AWS driver (deploy/test/aws-install-test.sh) adds. The VMs are discarded after each job.
+#
+# Started by hand: `gh workflow run image --ref <branch> -f install_test_prev_run=<run id>` builds
+# the image and runs this against it (a workflow GitHub has not seen on the default branch cannot
+# be dispatched on its own), or directly once it is on the default branch.
+on:
+  workflow_call:
+    inputs:
+      prev_run:
+        type: string
+        required: true
+      next_run:
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      prev_run:
+        description: "Run id of the image workflow of the previous version (the upgrade starts there)"
+        required: true
+      next_run:
+        description: "Run id of the image workflow whose images are the version under test"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bundles:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Called from the image workflow: the version under test is that run's own images.
+      - if: inputs.next_run == ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: argus-image-*
+          merge-multiple: true
+          path: img-next
+      - name: Images of both versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for v in prev next; do
+            run="${{ inputs.prev_run }}"; [ "$v" = next ] && run="${{ inputs.next_run }}"
+            [ -n "$run" ] || continue
+            for arch in amd64 arm64; do gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "argus-image-$arch" --dir "img-$v"; done
+          done
+          ls -l img-prev img-next
+      - name: Bundles (deploy/release/make-bundle.sh)
+        run: |
+          for v in prev next; do
+            sha="$(python3 -I deploy/release/image-layers.py --revision img-$v/argus-image-amd64.tar.gz)"
+            VERSION="0.0.0-dev.${sha:0:7}" GIT_SHA="$sha" IMAGE_AMD64="img-$v/argus-image-amd64.tar.gz" IMAGE_ARM64="img-$v/argus-image-arm64.tar.gz" OUT="bundles/$v" deploy/release/make-bundle.sh
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: install-test-bundles
+          path: bundles/
+          retention-days: 1
+          compression-level: 0
+
+  machine-a:
+    needs: bundles
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: install-test-bundles
+          path: bundles
+      - name: Scenario A
+        run: |
+          mkdir -p next && tar -xzf bundles/next/argus-*-linux-${{ matrix.arch }}.tar.gz -C next
+          DOMAIN="$(hostname -I | awk '{print $1}' | tr . -).sslip.io"
+          sudo ARGUS_TLS=internal deploy/test/install-scenario.sh a next/argus-* "$PWD/evidence-a" "$DOMAIN"
+      - name: Hand the backup to machine C
+        if: always()
+        run: |
+          sudo mkdir -p backup-a && sudo cp -a "$(sudo sh -c 'ls -d /var/backups/argus/*/ | tail -1')" backup-a/ || true
+          sudo chown -R "$(id -u):$(id -g)" backup-a evidence-a || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-a-${{ matrix.arch }}
+          path: evidence-a/
+          retention-days: 14
+      # A throwaway installation's backup (its keys die with the VM); kept one day for machine C.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-a-${{ matrix.arch }}
+          path: backup-a/
+          retention-days: 1
+          compression-level: 0
+
+  machine-c:
+    needs: machine-a
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: install-test-bundles
+          path: bundles
+      - uses: actions/download-artifact@v4
+        with:
+          name: backup-a-${{ matrix.arch }}
+          path: backup-a
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-a-${{ matrix.arch }}
+          path: evidence-a
+      - name: Scenario C
+        run: |
+          mkdir -p prev next
+          tar -xzf bundles/prev/argus-*-linux-${{ matrix.arch }}.tar.gz -C prev
+          tar -xzf bundles/next/argus-*-linux-${{ matrix.arch }}.tar.gz -C next
+          DOMAIN="$(hostname -I | awk '{print $1}' | tr . -).sslip.io"
+          BACKUP="$(ls -d "$PWD"/backup-a/*/ | head -1)"
+          sudo chown -R root:root backup-a && sudo chmod -R go-rwx backup-a
+          sudo ARGUS_TLS=internal deploy/test/install-scenario.sh c prev/argus-* next/argus-* "$PWD/evidence-c" "$DOMAIN" "$BACKUP" "$PWD/evidence-a/results.env"
+      - name: Evidence
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" evidence-c || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-c-${{ matrix.arch }}
+          path: evidence-c/
+          retention-days: 14
