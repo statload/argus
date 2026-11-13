@@ -87,7 +87,7 @@
       "component": "Node",
       "version": "18.17 – 22",
       "status": "Expected, unverified",
-      "evidence": "`engines` says `>=18.17`; never run (`publish.yml` would use 22, has never run)",
+      "evidence": "`engines` says `>=18.17`; never run (CI and `publish.yml` use 24)",
       "match": {
         "package": "node",
         "range": ">=18.17.0 <23.0.0"
@@ -392,7 +392,7 @@
       "component": "Metro",
       "version": "as bundled with Expo SDK 57",
       "status": "Supported",
-      "evidence": "METRO (packed tarball, both platforms)",
+      "evidence": "METRO (packed tarball, both platforms); CI-packages (installed from a registry, both platforms, every push)",
       "class": "supported"
     },
     {

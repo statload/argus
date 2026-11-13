@@ -46,6 +46,7 @@ noted, and is not production).
 | ACK-DEV | `scripts/android-ack-loss-test.sh` (proxy drops the response after commit) | STATUS RFC §23 "ACK kaybı", Android emulator |
 | CORE-DEV | `scripts/mobile-core-device-check.sh ios\|android` (Rust core on) | backlog B2, ADR 0009: iOS 26.4 simulator, API 34 emulator |
 | REC-DEV | `scripts/mobile-recorder-crash.sh ios\|android` | STATUS "F7 / F10", 2026-11-13 |
+| CI-packages | `ci.yml` job `packages` (`scripts/sdk-release/test-packages.mjs`, `test-publish-flow.mjs`): tarballs packed as the publish job packs them, with the Rust core of job `mobile-core`; static checks; published to a local registry and installed with npm into clean projects (Node 24 ESM / CJS, TypeScript 5.9.3 bundler / node16, esbuild 0.27.7, `examples/rn-expo` with Expo 57 / RN 0.86.3 under Metro and `expo prebuild`); the publish flow with injected failures | not yet run in CI (added on the G3 branch); local run 2026-11-14 on macOS, all checks green (backlog G3) |
 | METRO | `scripts/rn-metro-bundle-check.sh`: packed `@getargus/react-native` under real Metro (`expo export`), both platforms | STATUS "F7 / F10" (branch verification at `f94e27d`) |
 | STAGING | Argus staging: AWS t4g.small, Amazon Linux 2023 arm64, Compose profile (`deploy/aws/*`) | measurement 2026-11-12 (STATUS "Gerçek donanımda ölçüm"); runs `main` at `8f118c8` since 2026-11-13 (reported by the integration session) |
 | SETUP | `scripts/setup-real-e2e.sh`: clean `examples/setup-next-trpc` (Next 15.5.29, tRPC 11.28.0, BullMQ 6.7.5, ioredis 5.11.1, npm) → `argus-build discover` → `setup --yes` (SDKs packed from the checkout) → real `next build` (maps uploaded by withArgus) → `next start` + worker (Node 24 type stripping) → `argus-build verify` with headless Chrome → `setup --undo`; real `argus all`, Postgres 18, `redis-server`, macOS | 2026-11-13, local run on the `G2/G19` branch: 18 / 18 checks passed, undo restored every file |
@@ -65,14 +66,21 @@ noted, and is not production).
 | `@getargus/build-tools` | 0.5.0 | 0.3.0 |
 <!-- /doc-facts:packages -->
 
-* `0.5.0` on `main` is **unpublished** and **not frozen**: the version was set in `e77f28b` (2026-11-13 03:01) and
-  17 commits changed SDK sources after it without a version change (`git log e77f28b..HEAD -- packages/*/src`),
-  among them the opaque BullMQ `execution_id` (`c2b0de6`), request-id stamping of errors (`88dc292`) and the
-  dependency spans (`d895b95`). Whatever is published as 0.5.0 contains all of them.
+* `0.5.0` on `main` is **unpublished**. The version was set in `e77f28b` (2026-11-13 03:01) and 25 commits changed
+  SDK sources after it without a version change (`git log e77f28b..HEAD -- ':(glob)packages/*/src/**'`), among them
+  the opaque BullMQ `execution_id` (`c2b0de6`), request-id stamping of errors (`88dc292`) and the dependency spans
+  (`d895b95`). The G3 branch **cuts** 0.5.0 (`docs/releases/releases.json`): from then on the number names exactly
+  those sources, CI fails on any later SDK source change without a change record, and the publish workflow refuses
+  a tag whose sources differ (`docs/releases/README.md`). What 0.5.0 contains for someone on 0.3.0 / core 0.4.0:
+  `docs/releases/CHANGELOG.md`.
 * Published `@getargus/react-native` 0.3.0 does not load its optional modules under Metro (native bridge, AppState,
   SQLite queue); the fix is on `main`, guarded by METRO. Apps on 0.3.0 must pass those in by hand.
-* `.github/workflows/publish.yml` (tag `sdk-v*`, npm Trusted Publishing) has **never run**
-  (`gh run list --workflow publish.yml` is empty): 0.3.0 and 0.4.0 were published by hand.
+* `.github/workflows/publish.yml` (tag `sdk-v*`, npm Trusted Publishing) has **never run against npm**
+  (`gh run list --workflow publish.yml` is empty): 0.3.0 and 0.4.0 were published by hand. Its scripts
+  (`scripts/sdk-release/`: dependency order, skip-if-present, read-back verification, state report, resume,
+  release candidate under `next`, promotion to `latest`) ran end to end against a local registry with injected
+  failures (CI-packages). The Trusted Publisher entries on npmjs.com are not set up; that and the first real
+  publish are the owner's (`docs/releases/PUBLISHING.md`, backlog A10).
 * `examples/rn-expo/package.json` still names `^0.1.0`; `scripts/ios-setup-example.sh` replaces those with tarballs
   packed from the checkout, so device runs always use `main`.
 
@@ -107,7 +115,7 @@ noted, and is not production).
 | One-command installer `deploy/install.sh` (release bundle) | Ubuntu 24.04, amd64 + arm64 | Partly verified | install, second run, upgrade, failed-upgrade rollback and restore into a separate machine pass on fresh GitHub-hosted VMs (`install-test.yml`, run 43496939271, `docs/evidence/g4-install-2026-11-13/`); Docker was preinstalled and TLS used Caddy's internal CA. Not run on an empty machine (`--install-docker`), with a public certificate, or from a `v*` release (G4 open) |
 | **Node / web SDKs** | | | |
 | Node | 24 | Supported | CI-js; P1 (Node 24.22) |
-| Node | 18.17 – 22 | Expected, unverified | `engines` says `>=18.17`; never run (`publish.yml` would use 22, has never run) |
+| Node | 18.17 – 22 | Expected, unverified | `engines` says `>=18.17`; never run (CI and `publish.yml` use 24) |
 | Next.js | 15.5.29, App Router, webpack, `next build` + `next start` | Supported | P1 (SSR, RSC, route handler, server action, React boundary; source lines resolved) |
 | Next.js | 15.5, Turbopack or `output: 'standalone'` | Partly verified | BUILD: upload and artifact set id in the bundle verified; capture and symbolication of a Turbopack frame never run |
 | Next.js | 15.4 | Expected, unverified | upload hook checked to exist in the package, not run (BUILD) |
@@ -133,7 +141,7 @@ noted, and is not production).
 | React Native | outside 0.86 | Unsupported | outside `@getargus/expo` peer range (`@getargus/react-native` itself declares no React Native range) |
 | Hermes | as bundled with RN 0.86.3 | Supported | bytecode offset + composed map resolved to `App.tsx` lines (IOS-SIM, AND-EMU) |
 | JavaScriptCore | — | Unverified | never built |
-| Metro | as bundled with Expo SDK 57 | Supported | METRO (packed tarball, both platforms) |
+| Metro | as bundled with Expo SDK 57 | Supported | METRO (packed tarball, both platforms); CI-packages (installed from a registry, both platforms, every push) |
 | EAS Update | — | Supported on Android | OTA (`eas-ota-test.sh`, Android emulator); iOS through EAS never run |
 | iOS | 26.4 simulator | Supported | IOS-SIM, OTA, CORE-DEV, REC-DEV |
 | iOS | physical iPhone, any version | Unverified | never run (no device; STATUS "P0-B") |
@@ -147,6 +155,30 @@ noted, and is not production).
 
 Rows by status: 19 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 2 "Partly verified", 1 "Limited", 9 "Unverified", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 21 supported, 20 expected-unverified, 4 unsupported.
 <!-- /doc-facts:matrix -->
+
+## Protocol compatibility
+
+Which SDK versions a server accepts. Every SDK and the server speak wire protocol v1 (`schema_version` 1,
+`docs/protocol/wire-v1.md`); the server stores fields it does not know, so additions inside v1 are compatible in
+both directions, and only reading the new data needs a newer server. "main" is the server built from the same
+commit as this page. Rows with a recorded fixture are posted to the server by `crates/e2e/tests/wire_compat.rs` (CI-rust, every
+push; the test is new and has not run yet); the table is generated from the same data, `fixtures/wire-compat/compat.json`.
+
+<!-- doc-facts:compat -->
+| SDK | Version | Server | Status | Evidence / limit |
+|---|---|---|---|---|
+| `@getargus/node` | 0.3.0 | main | Expected, unverified | batches recorded from the npm package; `e2e wire_compat.rs` (`recorded_batches_of_every_listed_sdk_version_are_accepted_and_stored`) posts them; added 2026-11-14 and not run yet (no local Postgres / disk on the G3 run): Supported once CI-rust passes it |
+| `@getargus/react-native` | 0.3.0 | main | Expected, unverified | batches recorded from the npm package (JS SDK under Node, in-memory queue). Same test, same state. Native crash fragments of `@getargus/expo` 0.3.0 not recorded |
+| `@getargus/browser` | 0.3.0 | main | Expected, unverified | same `@getargus/core` 0.3.0 envelope as the two rows above; no batch of it recorded (needs a DOM) |
+| `@getargus/expo` | 0.3.0 | main | Expected, unverified | crash report fragments travel inside the React Native SDK's batches (wire-v1 §5); none recorded from 0.3.0 |
+| `@getargus/node` | 0.5.0 | main | Supported | batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP |
+| `@getargus/react-native` | 0.5.0 | main | Supported | batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`) |
+| `@getargus/browser` | 0.5.0 | main | Supported | P1, SETUP: packed SDK in real Chrome against the server of the same commit |
+| all six | 0.5.0 | older than main (e.g. STAGING at `8f118c8`) | Expected, unverified | every 0.5.0 wire change is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers) need `main` |
+| any | envelope `schema_version` other than 1 | any | Unsupported | the server answers 400 for the whole batch (wire-v1 §7); `e2e product.rs` (`hostile_and_malformed_input_is_bounded_per_event`) |
+<!-- /doc-facts:compat -->
+
+The server has no release of its own yet (no `v*` tag, G4), so "older server" means an older `main` commit.
 
 ## Feature status on five rungs
 
@@ -204,6 +236,8 @@ the cell says otherwise.
 | Dashboard | `apps/dashboard` | `apps/dashboard` tests (mock server), `e2e product.rs` (`dashboard_login_cookie_and_csrf`) | n/a | n/a | no — against a live server never recorded |
 | Docker image + Compose profile | `deploy/` | CI-image (amd64 + arm64) | n/a | n/a | STAGING runs it (not production traffic) |
 | Backup and restore drill | `deploy/backup.sh`, `deploy/restore-drill.sh`, `deploy/aws/backup.sh` | none | n/a | n/a | `deploy/aws/backup.sh` runs a drill at setup (`bb0c1b3`), but no drill result is recorded anywhere |
+| SDK packages as published artefacts (exports, types, Metro, Rust core slices, size) | `scripts/sdk-release/` | CI-packages | CI-packages: `expo export` of `examples/rn-expo` installed from a registry; never from npm itself | n/a | no — nothing published since 0.3.0 / core 0.4.0 |
+| Publish flow (order, resume, candidate, promotion) | `scripts/sdk-release/publish.mjs`, `publish.yml` | CI-packages (`test-publish-flow.mjs`, local registry) | **never against npm** (owner: Trusted Publisher + first tag) | n/a | no |
 | `argus-build init` | `packages/build-tools/src/init.ts` | CI-js | real `next build` of the generated files; first event to a real server never (p2.5 A4); superseded by `setup` | n/a | no |
 | `argus-build discover / setup / verify` | `packages/build-tools/src/setup/` | `packages/build-tools/test/setup.test.ts` (config shapes, idempotency, undo, write boundary, discovery counts) | SETUP: clean Next + tRPC + BullMQ app to errors resolved to `server/offer.ts`, `app/argus-verify/*` and `worker/mail.ts` lines, browser → server trace joined; SETUP-EXPO: up to `expo export` + upload dry run. Discovery run read-only on the SNK monorepo (hand-checked) | Expo: never (no native build of a set-up app) | no |
 
@@ -240,6 +274,9 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
   matrix, the counts);
 * the version support matrix differs from `packages/build-tools/src/setup/support-matrix.json`, the data
   `argus-build discover` classifies detected versions with (`--print-matrix` prints the table to paste);
+* the protocol compatibility table differs from `fixtures/wire-compat/compat.json`, a row names a fixture that
+  does not exist or was recorded from another SDK version, or a row with a fixture is not "Supported"
+  (`--print-compat` prints the table);
 * the README's MCP tool count or tool list, its count of triage lookups, or its "`main` is x.y.z" differs from the
   code;
 * an SDK's in-code version (`SDK_VERSION`, `CORE_SDK_VERSION`, the Edge `sdk.version`) differs from its
@@ -278,6 +315,10 @@ noted.
 | Backlog A6, first line | "draft PR #927 … never tried on a device; iOS never built" | superseded by its own sub-item: #932 merged, iOS simulator and Android builds ran; delivery proven from iOS only (SNK) |
 | `p4-saglamlastirma-kapsam.md` §G18 | (no "Bitti sayılması" line, unlike G1–G17) | not fixed: the criterion is the owner's to write; the backlog says so and uses the section's items meanwhile |
 | `p2.5` C2 / C3 limits | "Recovery … sends no recovered message"; "a rule cannot be edited" | `notify_recovery` and `PATCH …/alert-rules/{id}` exist (backlog A11, README "Alerts") |
+| VERIFICATION "Packages", backlog A1 | "17 commits changed SDK sources after" `e77f28b`; command `git log e77f28b..HEAD -- packages/*/src` | 25 commits (2026-11-14); the command, with the pathspec quoted as git needs it, matches nothing: `':(glob)packages/*/src/**'` |
+| `packages/sdk-react-native/README.md` | "Versions 0.3.0 and 0.4.0 failed" the Metro check | `@getargus/react-native` was never published as 0.4.0 (npm: 0.0.0-stage, 0.3.0); the 0.4.0 build was local |
+| `docs/releases` ranges | everything after `0aebf7d` is new in core 0.4.0 → 0.5.0 | published core 0.4.0 already contains `e4c1c3f` (`attributes.critical`) and `713c8c8`; `c4dd182` (quota answers) is already in 0.3.0. The CHANGELOG says so |
+| `@getargus/react-native` manifest | `react` an optional peer | the package entry imports `react`: installing without it fails (`Cannot find package 'react'`); now a required peer |
 | `docs/STATUS.md` language | the owner's brief says STATUS is in English | it is in Turkish; kept Turkish. This page is English |
 
 Not established from the repository: the exact Chrome, Expo SDK patch, Xcode and Android Studio versions of the

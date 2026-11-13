@@ -1,0 +1,100 @@
+{
+  "sdk": "@getargus/react-native",
+  "version": "0.3.0",
+  "captured": "2026-11-13",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1d6bf-4720-75f6-ab43-0bde576ca160",
+      "sent_at": "2026-11-13T21:10:22.240Z",
+      "sdk": {
+        "name": "argus-rn",
+        "version": "0.3.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1d6bf-4719-724a-ab38-eac18688ca83",
+          "kind": "lifecycle",
+          "occurred_at": "2026-11-13T21:10:22.229Z",
+          "monotonic_ms": 4,
+          "sequence": 1,
+          "name": "app.cold_start",
+          "level": "info"
+        },
+        {
+          "event_id": "01a1d6bf-471c-72d7-90a3-07eb42b5ac31",
+          "kind": "error",
+          "occurred_at": "2026-11-13T21:10:22.235Z",
+          "monotonic_ms": 6,
+          "sequence": 2,
+          "level": "error",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "explicit",
+            "capture_id": "01a1d6bf-471b-735c-ac75-b6c5694b11b9",
+            "values": [
+              {
+                "type": "SyntaxError",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "function": "JSON.parse",
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///app/rn-probe.mjs",
+                      "line": 17,
+                      "column": 8,
+                      "in_app": true
+                    },
+                    {
+                      "function": "process.processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at JSON.parse (<anonymous>)\n    at file:///app/rn-probe.mjs:17:8\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event_id": "01a1d6bf-471f-7600-80d9-0154c4755a3e",
+          "kind": "error",
+          "occurred_at": "2026-11-13T21:10:22.239Z",
+          "monotonic_ms": 9,
+          "sequence": 3,
+          "level": "warning",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "message",
+            "capture_id": "01a1d6bf-471f-75ff-a5be-db4e63157982",
+            "values": [
+              {
+                "type": "Message",
+                "message": "probe.message"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": {
+        "release": "probe@1.0.0+1",
+        "environment": "probe",
+        "platform": "ios",
+        "runtime_id": "01a1d6bf-4716-7058-bf80-81129810ae3b",
+        "app": {
+          "version": "1.0.0",
+          "build": "1"
+        }
+      }
+    }
+  ]
+}

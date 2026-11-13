@@ -4,10 +4,12 @@ enforces"): package versions on main, the pins the support matrix rests on, MCP 
 PROMPT_VERSION, the migration set, the Rust toolchain, and the end-to-end tests the README and
 docs/VERIFICATION.md cite by name.
 
-Usage: scripts/doc_facts_check.py [--root DIR] [--npm] [--print-matrix]
+Usage: scripts/doc_facts_check.py [--root DIR] [--npm] [--print-matrix] [--print-compat]
   --npm           also compare the npm column of docs/VERIFICATION.md with `npm view` (network; not in CI)
   --print-matrix  print the support matrix table as docs/VERIFICATION.md must show it (from
                   packages/build-tools/src/setup/support-matrix.json, which `argus-build discover` also reads)
+  --print-compat  print the SDK-server protocol compatibility table (from fixtures/wire-compat/compat.json, which
+                  crates/e2e/tests/wire_compat.rs also reads)
 """
 import glob
 import json
@@ -23,6 +25,7 @@ INPUTS = [
     "packages/*/package.json",
     "packages/*/src/*.ts",
     "packages/build-tools/src/setup/support-matrix.json",
+    "fixtures/wire-compat/*.json",
     "examples/next-trpc/package.json",
     "examples/rn-expo/package.json",
     "crates/mcp/src/lib.rs",
@@ -239,6 +242,7 @@ def check_verification(root, facts, errors, npm):
                 errors.append(f"{rel}: {key} is {want} in the code, the document says {stated[key]}")
 
     check_matrix(root, text, errors)
+    check_compat(root, text, errors)
     check_test_refs_verification(root, text, errors)
 
 
@@ -292,6 +296,51 @@ def check_matrix(root, text, errors):
             f"{rel}: the support matrix differs from {MATRIX_JSON} (first difference at table line {first + 1}); "
             "edit the JSON and paste `scripts/doc_facts_check.py --print-matrix`"
         )
+
+
+# ------------------------------------------------------------------ protocol compatibility (one data source)
+
+COMPAT_JSON = "fixtures/wire-compat/compat.json"
+COMPAT_STATUSES = ("Supported", "Expected, unverified", "Unsupported")
+
+
+def render_compat(root):
+    """The protocol compatibility table of docs/VERIFICATION.md, from the data crates/e2e/tests/wire_compat.rs reads."""
+    data = json.loads(read(root, COMPAT_JSON))
+    lines = ["| SDK | Version | Server | Status | Evidence / limit |", "|---|---|---|---|---|"]
+    for r in data["rows"]:
+        sdk = r["sdk"] if not r["sdk"].startswith("@") else f"`{r['sdk']}`"
+        lines.append(f"| {sdk} | {r['version']} | {r['server']} | {r['status']} | {r['evidence']} |")
+    return "\n".join(lines)
+
+
+def check_compat(root, text, errors):
+    rel = "docs/VERIFICATION.md"
+    try:
+        data = json.loads(read(root, COMPAT_JSON))
+    except (OSError, ValueError) as e:
+        errors.append(f"{COMPAT_JSON}: {e}")
+        return
+    for n, r in enumerate(data.get("rows", [])):
+        if r.get("status") not in COMPAT_STATUSES:
+            errors.append(f"{COMPAT_JSON}: row {n} has status {r.get('status')!r}")
+        fixture = r.get("fixture")
+        if fixture:
+            path = os.path.join(root, "fixtures/wire-compat", fixture)
+            if not os.path.exists(path):
+                errors.append(f"{COMPAT_JSON}: row {n} names fixture {fixture}, which does not exist")
+            else:
+                rec = json.loads(slurp(path))
+                if rec.get("sdk") != r.get("sdk") or rec.get("version") != r.get("version"):
+                    errors.append(f"{COMPAT_JSON}: {fixture} was recorded from {rec.get('sdk')} {rec.get('version')}, the row says {r.get('sdk')} {r.get('version')}")
+            if r.get("status") == "Unsupported":
+                errors.append(f"{COMPAT_JSON}: row {n} has a fixture (the test requires it to be accepted) but status 'Unsupported'")
+    m = re.search(r"<!-- doc-facts:compat -->\n(.*?)\n<!-- /doc-facts:compat -->", text, re.S)
+    if not m:
+        errors.append(f"{rel}: no doc-facts:compat section")
+        return
+    if m.group(1).strip() != render_compat(root):
+        errors.append(f"{rel}: the protocol compatibility table differs from {COMPAT_JSON}; edit the JSON and paste `scripts/doc_facts_check.py --print-compat`")
 
 
 def check_readme(root, facts, errors):
@@ -377,6 +426,9 @@ def main(argv):
         root = argv[argv.index("--root") + 1]
     if "--print-matrix" in argv:
         print(render_matrix(root))
+        return 0
+    if "--print-compat" in argv:
+        print(render_compat(root))
         return 0
     errors = check(root, npm)
     for e in errors:

@@ -86,6 +86,14 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("misses ['9999_new.sql']")
         self.assertDrift("highest_migration is 9999 in the code")
 
+    def test_a_compat_row_that_differs_from_its_data_or_fixture(self):
+        self.edit("fixtures/wire-compat/compat.json", '"fixture": "node-0.3.0.json"', '"fixture": "node-0.5.0.json"')
+        self.assertDrift("node-0.5.0.json was recorded from @getargus/node 0.5.0, the row says @getargus/node 0.3.0")
+
+    def test_a_compat_table_edited_by_hand(self):
+        self.edit("docs/VERIFICATION.md", "| `@getargus/browser` | 0.3.0 | main | Expected, unverified |", "| `@getargus/browser` | 0.3.0 | main | Supported |")
+        self.assertDrift("the protocol compatibility table differs")
+
     def test_toolchains_that_disagree(self):
         self.edit(".github/workflows/ci.yml", "toolchain: 1.99.1", "toolchain: 1.98.0")
         self.assertDrift("Rust toolchain 1.98.0")

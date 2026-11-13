@@ -1,0 +1,93 @@
+{
+  "sdk": "@getargus/node",
+  "version": "0.3.0",
+  "captured": "2026-11-13",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1d6bf-4363-7763-96d3-2fa85eb228ae",
+      "sent_at": "2026-11-13T21:10:21.283Z",
+      "sdk": {
+        "name": "argus-node",
+        "version": "0.3.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1d6bf-435e-74b0-8a0c-aeda198a4d6e",
+          "kind": "error",
+          "occurred_at": "2026-11-13T21:10:21.277Z",
+          "monotonic_ms": 6,
+          "sequence": 1,
+          "level": "error",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "explicit",
+            "capture_id": "01a1d6bf-435d-76e2-9780-5b742a6f1569",
+            "values": [
+              {
+                "type": "SyntaxError",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "function": "JSON.parse",
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///app/node-probe.mjs",
+                      "line": 12,
+                      "column": 8,
+                      "in_app": true
+                    },
+                    {
+                      "function": "process.processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at JSON.parse (<anonymous>)\n    at file:///app/node-probe.mjs:12:8\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event_id": "01a1d6bf-4362-72b2-9435-045ae6653944",
+          "kind": "error",
+          "occurred_at": "2026-11-13T21:10:21.282Z",
+          "monotonic_ms": 9,
+          "sequence": 2,
+          "level": "warning",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "message",
+            "capture_id": "01a1d6bf-4362-72b1-8f72-99d48ba25973",
+            "values": [
+              {
+                "type": "Message",
+                "message": "probe.message"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": {
+        "release": "probe@1.0.0",
+        "environment": "probe",
+        "platform": "node",
+        "runtime_id": "01a1d6bf-435a-7583-9d25-ce8998f7f4f5",
+        "process_run_id": "2877ae48-effc-4b64-a7ce-2c1b1b664bf3",
+        "device": {
+          "os": "darwin",
+          "os_version": "25.6.0",
+          "arch": "arm64"
+        }
+      }
+    }
+  ]
+}

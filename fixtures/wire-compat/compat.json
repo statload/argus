@@ -1,0 +1,73 @@
+{
+  "comment": "SDK-server protocol compatibility: the one data source of the table in docs/VERIFICATION.md (scripts/doc_facts_check.py --print-compat) and of crates/e2e/tests/wire_compat.rs, which posts every row's fixture (batches recorded from that SDK version by scripts/sdk-release/capture-wire-fixtures.mjs) to the server of this commit. A row with a fixture is never 'Unsupported'; it becomes 'Supported' when CI has run the test on it. 'server' names the server side of the row: 'main' is the server built from the same commit as this file.",
+  "wire_schema_version": 1,
+  "rows": [
+    {
+      "sdk": "@getargus/node",
+      "version": "0.3.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "node-0.3.0.json",
+      "evidence": "batches recorded from the npm package; `e2e wire_compat.rs` (`recorded_batches_of_every_listed_sdk_version_are_accepted_and_stored`) posts them; added 2026-11-14 and not run yet (no local Postgres / disk on the G3 run): Supported once CI-rust passes it"
+    },
+    {
+      "sdk": "@getargus/react-native",
+      "version": "0.3.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "react-native-0.3.0.json",
+      "evidence": "batches recorded from the npm package (JS SDK under Node, in-memory queue). Same test, same state. Native crash fragments of `@getargus/expo` 0.3.0 not recorded"
+    },
+    {
+      "sdk": "@getargus/browser",
+      "version": "0.3.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "evidence": "same `@getargus/core` 0.3.0 envelope as the two rows above; no batch of it recorded (needs a DOM)"
+    },
+    {
+      "sdk": "@getargus/expo",
+      "version": "0.3.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "evidence": "crash report fragments travel inside the React Native SDK's batches (wire-v1 §5); none recorded from 0.3.0"
+    },
+    {
+      "sdk": "@getargus/node",
+      "version": "0.5.0",
+      "server": "main",
+      "status": "Supported",
+      "fixture": "node-0.5.0.json",
+      "evidence": "batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP"
+    },
+    {
+      "sdk": "@getargus/react-native",
+      "version": "0.5.0",
+      "server": "main",
+      "status": "Supported",
+      "fixture": "react-native-0.5.0.json",
+      "evidence": "batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`)"
+    },
+    {
+      "sdk": "@getargus/browser",
+      "version": "0.5.0",
+      "server": "main",
+      "status": "Supported",
+      "evidence": "P1, SETUP: packed SDK in real Chrome against the server of the same commit"
+    },
+    {
+      "sdk": "all six",
+      "version": "0.5.0",
+      "server": "older than main (e.g. STAGING at `8f118c8`)",
+      "status": "Expected, unverified",
+      "evidence": "every 0.5.0 wire change is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers) need `main`"
+    },
+    {
+      "sdk": "any",
+      "version": "envelope `schema_version` other than 1",
+      "server": "any",
+      "status": "Unsupported",
+      "evidence": "the server answers 400 for the whole batch (wire-v1 §7); `e2e product.rs` (`hostile_and_malformed_input_is_bounded_per_event`)"
+    }
+  ]
+}
