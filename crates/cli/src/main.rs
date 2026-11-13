@@ -51,6 +51,10 @@ struct ServerArgs {
     ingest_burst: f64,
     #[arg(long, env = "ARGUS_MAX_QUEUED_JOBS", default_value_t = 500_000)]
     max_queued_jobs: i64,
+    /// Seconds between writes of one release's traffic row from ingest; batches in between are
+    /// counted in memory and written with the next one. 0 writes with every batch.
+    #[arg(long, env = "ARGUS_RELEASE_TRAFFIC_INTERVAL_SECS", default_value_t = 1.0)]
+    release_traffic_interval_secs: f64,
     /// Allow session cookies over plain HTTP (local development only).
     #[arg(long, env = "ARGUS_INSECURE_COOKIES")]
     insecure_cookies: bool,
@@ -343,6 +347,7 @@ fn server_config(a: &ServerArgs, email_enabled: bool, triage: argus_server::tria
         allow_insecure_webhooks: false,
         artifact_checker: std::env::current_exe().ok(),
         artifact_check_timeout_secs: 120,
+        release_traffic_interval_secs: a.release_traffic_interval_secs,
     }
 }
 
@@ -383,10 +388,28 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertA
             }
         }
     });
+    // Release traffic that no later batch carried along (the release went quiet) is written
+    // here. Same trade as above: ingest does not take the release's row lock per batch, and a
+    // hard kill loses at most one interval of a traffic counter, never an event.
+    let traffic_interval = state.traffic.interval();
+    if !traffic_interval.is_zero() {
+        let traffic = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(traffic_interval).await;
+                if let Err(e) = traffic.traffic.flush(&traffic.db).await {
+                    tracing::warn!(error = %e, "persisting release traffic failed; will retry");
+                }
+            }
+        });
+    }
     let served = argus_server::serve(state.clone()).await;
     // Graceful shutdown: write what the last interval counted.
     if let Err(e) = state.quota.flush(&state.db).await {
         tracing::warn!(error = %e, "persisting ingest drop counters at shutdown failed");
+    }
+    if let Err(e) = state.traffic.flush(&state.db).await {
+        tracing::warn!(error = %e, "persisting release traffic at shutdown failed");
     }
     served
 }

@@ -31,7 +31,7 @@ def pct(values, p):
     return values[min(len(values) - 1, int(len(values) * p))]
 
 
-def batch(session, error_ratio, size, seq):
+def batch(session, error_ratio, size, seq, release="bench@1"):
     events = []
     for i in range(size):
         e = {"event_id": str(uuid.uuid4()), "occurred_at": now(), "sequence": seq + i, "session_id": session}
@@ -42,7 +42,7 @@ def batch(session, error_ratio, size, seq):
         else:
             e.update(kind="domain", name="listing.view", attributes={"category": "watches", "position": i})
         events.append(e)
-    return json.dumps({"schema_version": 1, "defaults": {"platform": "ios", "release": "bench@1"}, "events": events}).encode()
+    return json.dumps({"schema_version": 1, "defaults": {"platform": "ios", "release": release}, "events": events}).encode()
 
 
 def main():
@@ -55,6 +55,8 @@ def main():
     ap.add_argument("--batches", type=int, default=40, help="batches per client")
     ap.add_argument("--batch-size", type=int, default=50)
     ap.add_argument("--error-ratio", type=float, default=0.01)
+    ap.add_argument("--releases", type=int, default=1,
+                    help="spread the clients over this many releases; 1 (default) makes every batch touch the same release scope, the worst case for ingest")
     a = ap.parse_args()
 
     latencies, statuses, lock = [], {}, threading.Lock()
@@ -62,7 +64,7 @@ def main():
 
     def client(idx):
         for b in range(a.batches):
-            status, _, ms = request("POST", f"{a.url}/v1/events", a.ingest_key, batch(sessions[idx], a.error_ratio, a.batch_size, b * a.batch_size))
+            status, _, ms = request("POST", f"{a.url}/v1/events", a.ingest_key, batch(sessions[idx], a.error_ratio, a.batch_size, b * a.batch_size, f"bench@{idx % a.releases + 1}"))
             with lock:
                 latencies.append(ms)
                 statuses[status] = statuses.get(status, 0) + 1
@@ -76,15 +78,20 @@ def main():
     # Only accepted batches were stored and processed: throttled (429) ones must not inflate the rates.
     accepted = statuses.get(200, 0) * a.batch_size
 
-    # Processing lag: time until the queue is empty after the last ACK.
+    # Processing lag: time until nothing is running or due after the last ACK.
     drained_at = None
     while time.perf_counter() - t0 < ingest_secs + 600:
         try:
             with urllib.request.urlopen(f"{a.url}/metrics") as r:
                 text = r.read().decode()
-            queued = sum(float(l.split()[-1]) for l in text.splitlines() if l.startswith("argus_jobs{state=\"queued\"}") or l.startswith("argus_jobs{state=\"running\"}"))
+            metric = {l.rsplit(" ", 1)[0]: float(l.rsplit(" ", 1)[1]) for l in text.splitlines() if l.startswith("argus_jobs")}
+            # Work that is due, not everything in the table: jobs scheduled for later (the delayed
+            # release evaluation, the monitor evaluator) stay queued for up to 30 s by design and
+            # would otherwise be reported as processing lag.
+            queued = metric.get('argus_jobs{state="running"}', 0) + (1 if metric.get("argus_jobs_oldest_queued_age_seconds", 0) > 0 else 0)
         except urllib.error.HTTPError:
             # A deployed server does not expose /metrics publicly: read the queue through the API.
+            # (That count includes jobs scheduled for later, so it can overstate the lag.)
             _, data, _ = request("GET", f"{a.url}/api/v1/projects/{a.project}/health/sdk", a.read_key)
             server = json.loads(data)["data"]["server"]
             queued = server["jobs_queued"] + server["jobs_running"]

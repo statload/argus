@@ -10,6 +10,7 @@ pub mod query;
 pub mod quota;
 pub mod ratelimit;
 pub mod session;
+pub mod traffic;
 pub mod triage;
 
 use argus_blobstore::BlobStore;
@@ -47,6 +48,10 @@ pub struct ServerConfig {
     /// Whether a triage model provider is configured for the deployment, and which models have
     /// a price. Without a provider, enabling triage for a project is refused.
     pub triage: triage::Availability,
+    /// How often an ingest transaction may write one release scope's traffic row; batches in
+    /// between are counted in memory (`traffic`). Zero writes with every batch: exact at every
+    /// commit, but concurrent batches of one release then wait for each other.
+    pub release_traffic_interval_secs: f64,
 }
 
 impl Default for ServerConfig {
@@ -63,6 +68,7 @@ impl Default for ServerConfig {
             allow_insecure_webhooks: false,
             email_enabled: false,
             triage: triage::Availability::default(),
+            release_traffic_interval_secs: 1.0,
         }
     }
 }
@@ -78,6 +84,8 @@ pub struct AppState {
     pub backpressure: ratelimit::Backpressure,
     /// Per-project quotas, sampling and the drop counters they produce.
     pub quota: quota::Quota,
+    /// Release traffic counted by ingest and not yet written to `release_scopes`.
+    pub traffic: traffic::ReleaseTraffic,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -89,6 +97,8 @@ pub fn build_state(db: Db, blobs: BlobStore, config: ServerConfig) -> SharedStat
         login_limiter: ratelimit::Limiter::new(1.0 / 30.0, 10.0),
         backpressure: ratelimit::Backpressure::default(),
         quota: quota::Quota::default(),
+        // Negative or non-finite settings mean "no deferral".
+        traffic: traffic::ReleaseTraffic::new(std::time::Duration::try_from_secs_f64(config.release_traffic_interval_secs).unwrap_or_default()),
         db,
         blobs,
         config,

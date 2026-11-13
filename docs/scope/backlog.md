@@ -21,7 +21,7 @@ sürüm kapsam dışı; panel görünümleri en sona.
 - [ ] A8. Prod için Argus DSN ve env hazırlığı (deploy sahibi yapar)
 - [ ] A9. Tek komut sunucu kurulumu boş makinede (repo herkese açılınca)
 - [ ] A10. npm Trusted Publisher kaydı (sahibi npm sitesinde)
-- [ ] A11. Küçükler: izleyici "düzeldi" bildirimi, alarm kuralı düzenleme, yeni ingest yazmasının hız ölçümü, node testlerindeki tek seferlik düşme
+- [x] A11. Küçükler: izleyici "düzeldi" bildirimi (`notify_recovery`, kural başına isteğe bağlı); alarm kuralı düzenleme (`PATCH …/alert-rules/{id}`: aç/kapat, hedef, secret yenileme); yeni ingest yazmasının hız ölçümü (tek release'te kabul p95 iki katına çıkıyordu → scope satırı ingest'ten en çok saniyede bir yazılıyor, `STATUS.md` "Ölçümler"); node testlerindeki tek seferlik düşme (zamanlayıcı sırasına bağlı `rejection-late-handled` senaryosu düzeltildi). Bilinen sınır: düşme yük altında 50 turda yeniden üretilemedi, neden CPU açlığı benzetimiyle gösterildi; ölçüm `fsync=off` geliştirme makinesinde
 
 ## B. P3 / P4'ten öne alınanlar
 

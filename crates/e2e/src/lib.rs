@@ -35,6 +35,8 @@ pub struct Harness {
     pub db: Db,
     pub blobs: BlobStore,
     pub worker: Arc<Worker>,
+    /// The server's state, for what has no HTTP surface (flushing in-memory counters).
+    pub server: argus_server::SharedState,
     pub http: reqwest::Client,
     pub a: Tenant,
     _tmp: tempfile::TempDir,
@@ -79,7 +81,19 @@ impl Harness {
 
     /// Like `start_with`, with worker settings a test needs (SMTP relay, public URL). Owner,
     /// lease and the private-target switch are always the harness's own.
-    pub async fn start_custom(mut config: argus_server::ServerConfig, worker_config: WorkerConfig) -> Harness {
+    pub async fn start_custom(config: argus_server::ServerConfig, worker_config: WorkerConfig) -> Harness {
+        // Release traffic is written with every batch, so a test reads exact counts right after
+        // an ingest (production defers it; see `start_deferring_release_traffic`).
+        Self::start_inner(config, worker_config, 0.0).await
+    }
+
+    /// A server that defers release traffic like production does, with the given interval.
+    /// Nothing flushes in the background here: tests call `server.traffic.flush` themselves.
+    pub async fn start_deferring_release_traffic(interval_secs: f64) -> Harness {
+        Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), interval_secs).await
+    }
+
+    async fn start_inner(mut config: argus_server::ServerConfig, worker_config: WorkerConfig, release_traffic_interval_secs: f64) -> Harness {
         let admin = admin_url();
         let name = format!("argus_t_{}", Uuid::new_v4().simple());
         let owner_url = with_db(&admin, &name, None);
@@ -111,7 +125,9 @@ impl Harness {
         config.bind = "127.0.0.1:0".parse().unwrap();
         config.secure_cookies = false;
         config.allow_insecure_webhooks = true;
+        config.release_traffic_interval_secs = release_traffic_interval_secs;
         let state = argus_server::build_state(db.clone(), blobs.clone(), config);
+        let server = state.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -132,7 +148,7 @@ impl Harness {
                 ..worker_config
             },
         );
-        Harness { base, db, blobs, worker, http: reqwest::Client::new(), a, _tmp: tmp }
+        Harness { base, db, blobs, worker, server, http: reqwest::Client::new(), a, _tmp: tmp }
     }
 
     pub async fn make_tenant(db: &Db, name: &str, slug: &str) -> Tenant {

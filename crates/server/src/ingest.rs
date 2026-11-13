@@ -177,7 +177,13 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
             }
         }
         let accepted = store::insert_batch(&mut tx, key.tenant_id, project_id, received_at, &to_store).await?;
+        // Release traffic: at most one write per scope and interval rides in this transaction;
+        // the rest is counted in memory (see `traffic`). Dropping the claim on an error below
+        // undoes its bookkeeping.
+        let traffic = state.traffic.claim(key.tenant_id, project_id, store::scope_traffic(&to_store, &accepted, received_at), std::time::Instant::now());
+        store::add_scope_traffic(&mut tx, key.tenant_id, project_id, traffic.to_write()).await?;
         tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+        traffic.settle();
 
         // 7. only now — after commit — do results become accepted/duplicate
         let stored: HashSet<Uuid> = to_store.iter().map(|p| p.event.event_id).collect();

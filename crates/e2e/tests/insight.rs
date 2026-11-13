@@ -710,3 +710,65 @@ async fn verdicts_impact_and_fixes_are_tenant_scoped() {
         .await;
     assert!(insert.is_err(), "cross-tenant insert must fail");
 }
+
+fn views(n: usize) -> Vec<Value> {
+    (0..n).map(|_| json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": "listing.view", "occurred_at": now_iso() })).collect()
+}
+
+const R1_EVENTS: &str = "SELECT COALESCE(sum(events), 0)::bigint FROM release_scopes WHERE release = 'app@1.0.0'";
+const R2_EVENTS: &str = "SELECT COALESCE(sum(events), 0)::bigint FROM release_scopes WHERE release = 'app@1.1.0'";
+
+/// Production does not write a release's traffic row from every ingest transaction (concurrent
+/// batches of one release would queue behind its row lock); every other test here runs with
+/// that deferral off. This one runs with it on: nothing is lost, nothing is counted twice.
+#[tokio::test]
+async fn release_traffic_deferred_by_ingest_is_exact_once_written() {
+    // An interval no test run reaches: after a scope's first batch only a flush writes.
+    let h = Harness::start_deferring_release_traffic(3600.0).await;
+
+    // The first batch of a release writes in its own transaction: the scope exists, ordered and
+    // counted, as soon as that batch is acknowledged.
+    let mut first = views(10);
+    first.push(error("BOOM", None, None));
+    h.ingest(first.clone(), mobile(R1)).await;
+    assert_eq!(h.count(R1_EVENTS).await, 10, "errors are not traffic");
+    assert_eq!(h.count("SELECT count(*) FROM release_scopes WHERE first_seen_at = last_seen_at").await, 1);
+
+    // More batches, some at once, one of them a redelivery: none of them touches the row.
+    let (a, b, c, d) =
+        tokio::join!(h.ingest(views(20), mobile(R1)), h.ingest(views(20), mobile(R1)), h.ingest(views(20), mobile(R1)), h.ingest(first.clone(), mobile(R1)));
+    assert!([&a, &b, &c].iter().all(|r| r["results"].as_array().unwrap().iter().all(|e| e["status"] == "accepted")));
+    assert!(d["results"].as_array().unwrap().iter().all(|e| e["status"] == "duplicate"), "{d}");
+    h.ingest(views(7), mobile(R1)).await;
+    assert_eq!(h.count(R1_EVENTS).await, 10, "still what the first batch wrote");
+    // Another release is another scope: its first batch writes immediately.
+    h.ingest(views(5), mobile(R2)).await;
+    assert_eq!(h.count(R2_EVENTS).await, 5);
+    // The worker does not depend on the deferred part: the release is known and evaluated.
+    h.drain().await;
+    let res = regressions_of(&h, R1).await;
+    assert_eq!(res["data"]["scopes"].as_array().unwrap().len(), 1, "{res}");
+    assert_ne!(res["data"]["scopes"][0]["status"], "pending", "{res}");
+
+    // One write brings the row up to date: every stored event once, the duplicate not again.
+    assert_eq!(h.server.traffic.flush(&h.db).await.unwrap(), 1);
+    assert_eq!(h.count(R1_EVENTS).await, 77);
+    assert_eq!(h.count(R1_EVENTS).await, h.count("SELECT count(*) FROM events WHERE release = 'app@1.0.0' AND kind = 'domain'").await);
+    assert_eq!(h.count("SELECT count(*) FROM release_scopes WHERE release = 'app@1.0.0' AND last_seen_at > first_seen_at").await, 1);
+    assert_eq!(h.count(R2_EVENTS).await, 5);
+    // Nothing is pending any more.
+    assert_eq!(h.server.traffic.flush(&h.db).await.unwrap(), 0);
+    assert_eq!(h.count(R1_EVENTS).await, 77);
+}
+
+#[tokio::test]
+async fn a_batch_after_the_interval_carries_the_deferred_release_traffic_with_it() {
+    let h = Harness::start_deferring_release_traffic(0.05).await;
+    h.ingest(views(10), mobile(R1)).await;
+    h.ingest(views(10), mobile(R1)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    // No flush: under traffic the next due batch writes for the ones before it.
+    h.ingest(views(10), mobile(R1)).await;
+    assert_eq!(h.count(R1_EVENTS).await, 30);
+    assert_eq!(h.server.traffic.flush(&h.db).await.unwrap(), 0);
+}

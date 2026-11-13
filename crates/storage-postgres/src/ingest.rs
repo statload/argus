@@ -1,13 +1,17 @@
-//! Durable ingest: event + dedup + (error projection) + processing job + release traffic in ONE
-//! transaction.
+//! Durable ingest: event + dedup + (error projection) + processing job in ONE transaction.
 //! The caller ACKs only after `commit` returns.
+//!
+//! Release traffic (`release_scopes`) is a separate statement, [`add_scope_traffic`]: every
+//! batch of a release updates the same row, so the caller decides how often to write it
+//! (docs/adr/0007, "Ingest and the scope row").
 
 use argus_domain::limits::DEDUP_RETENTION_DAYS;
 use argus_domain::validate::Prepared;
+use argus_domain::wire::EventKind;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::Row;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
 
 use crate::{Result, Tx};
@@ -102,21 +106,6 @@ pub async fn insert_batch(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, receiv
           SELECT $1, $2, 'process_event',
                  jsonb_build_object('event_id', i.event_id, 'received_at', $4::timestamptz, 'kind', i.kind)
           FROM input i JOIN fresh f USING (event_id)
-        ), ins_scopes AS (
-          -- Release order and traffic per environment + platform (docs/adr/0007): one upsert per
-          -- batch and scope, never one per event. Ordered, so two batches that touch the same
-          -- rows lock them in the same order.
-          INSERT INTO release_scopes AS rs (tenant_id, project_id, environment, platform, release, first_seen_at, last_seen_at, events)
-          SELECT $1, $2, g.environment, g.platform, g.release, $4, $4, g.events
-          FROM (SELECT COALESCE(i.environment, '') AS environment, COALESCE(i.platform, '') AS platform, i.release,
-                       count(*) FILTER (WHERE i.kind NOT IN ('error', 'crash', 'health')) AS events
-                FROM input i JOIN fresh f USING (event_id)
-                WHERE i.release IS NOT NULL
-                GROUP BY 1, 2, 3 ORDER BY 1, 2, 3) g
-          ON CONFLICT (project_id, environment, platform, release) DO UPDATE SET
-            events = rs.events + EXCLUDED.events,
-            first_seen_at = LEAST(rs.first_seen_at, EXCLUDED.first_seen_at),
-            last_seen_at = GREATEST(rs.last_seen_at, EXCLUDED.last_seen_at)
         )
         SELECT event_id FROM fresh
         "#,
@@ -129,4 +118,129 @@ pub async fn insert_batch(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, receiv
     .fetch_all(&mut **tx)
     .await?;
     Ok(accepted.iter().map(|r| r.get("event_id")).collect())
+}
+
+/// What ingest adds to one `release_scopes` row: release order (`first_seen_at`) and traffic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeTraffic {
+    /// `""` when the events name none, like the table.
+    pub environment: String,
+    pub platform: String,
+    pub release: String,
+    /// Stored non-error telemetry. Errors, crashes and health reports are not traffic.
+    pub events: i64,
+    pub first_seen_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+}
+
+impl ScopeTraffic {
+    /// Folds a later observation of the same scope into this one.
+    pub fn merge(&mut self, other: &ScopeTraffic) {
+        self.events += other.events;
+        self.first_seen_at = self.first_seen_at.min(other.first_seen_at);
+        self.last_seen_at = self.last_seen_at.max(other.last_seen_at);
+    }
+}
+
+/// Release traffic of the newly accepted events of a batch (duplicates were counted when they
+/// were first accepted), one entry per scope, in the order the rows are locked.
+/// A scope whose events are all errors still gets an entry: it must exist and be ordered.
+pub fn scope_traffic(events: &[Prepared], accepted: &HashSet<Uuid>, received_at: DateTime<Utc>) -> Vec<ScopeTraffic> {
+    let mut scopes: BTreeMap<(&str, &str, &str), i64> = BTreeMap::new();
+    for p in events {
+        let e = &p.event;
+        let Some(release) = e.release.as_deref() else { continue };
+        if !accepted.contains(&e.event_id) {
+            continue;
+        }
+        let traffic = !matches!(e.kind, EventKind::Error | EventKind::Crash | EventKind::Health);
+        *scopes.entry((e.environment.as_deref().unwrap_or(""), e.platform.as_deref().unwrap_or(""), release)).or_insert(0) += i64::from(traffic);
+    }
+    scopes
+        .into_iter()
+        .map(|((environment, platform, release), events)| ScopeTraffic {
+            environment: environment.into(),
+            platform: platform.into(),
+            release: release.into(),
+            events,
+            first_seen_at: received_at,
+            last_seen_at: received_at,
+        })
+        .collect()
+}
+
+/// Adds traffic to the project's scope rows, creating them on first sight: one statement,
+/// never one per event. Rows are taken in key order, so two writers that touch the same rows
+/// lock them in the same order.
+///
+/// The row lock is held until the caller commits; concurrent writers of the same scope wait
+/// for that commit. Callers on the ingest path therefore do not call this for every batch.
+pub async fn add_scope_traffic(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, traffic: &[ScopeTraffic]) -> Result<()> {
+    if traffic.is_empty() {
+        return Ok(());
+    }
+    let mut sorted: Vec<&ScopeTraffic> = traffic.iter().collect();
+    sorted.sort_by(|a, b| (&a.environment, &a.platform, &a.release).cmp(&(&b.environment, &b.platform, &b.release)));
+    let column = |f: fn(&ScopeTraffic) -> &str| sorted.iter().map(|t| f(t).to_string()).collect::<Vec<_>>();
+    sqlx::query(
+        r#"
+        INSERT INTO release_scopes AS rs (tenant_id, project_id, environment, platform, release, first_seen_at, last_seen_at, events)
+        SELECT $1, $2, t.environment, t.platform, t.release, t.first_seen_at, t.last_seen_at, t.events
+        FROM unnest($3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::bigint[])
+             WITH ORDINALITY AS t(environment, platform, release, first_seen_at, last_seen_at, events, n)
+        ORDER BY t.n
+        ON CONFLICT (project_id, environment, platform, release) DO UPDATE SET
+          events = rs.events + EXCLUDED.events,
+          first_seen_at = LEAST(rs.first_seen_at, EXCLUDED.first_seen_at),
+          last_seen_at = GREATEST(rs.last_seen_at, EXCLUDED.last_seen_at)
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(column(|t| &t.environment))
+    .bind(column(|t| &t.platform))
+    .bind(column(|t| &t.release))
+    .bind(sorted.iter().map(|t| t.first_seen_at).collect::<Vec<_>>())
+    .bind(sorted.iter().map(|t| t.last_seen_at).collect::<Vec<_>>())
+    .bind(sorted.iter().map(|t| t.events).collect::<Vec<_>>())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prepared(kind: &str, release: Option<&str>, environment: Option<&str>) -> Prepared {
+        let event = serde_json::from_value(json!({ "event_id": Uuid::now_v7(), "kind": kind, "occurred_at": "2026-11-12T10:00:00Z",
+                                                   "release": release, "environment": environment, "platform": "ios" }))
+        .unwrap();
+        Prepared { event, payload: Value::Null, occurred_at: Utc::now(), stats: Default::default() }
+    }
+
+    #[test]
+    fn scope_traffic_counts_accepted_telemetry_per_scope_in_lock_order() {
+        let events = vec![
+            prepared("domain", Some("app@2"), Some("production")),
+            prepared("network", Some("app@1"), Some("production")),
+            prepared("session", Some("app@1"), Some("production")),
+            // Not traffic, but the release was seen: the scope still gets its row.
+            prepared("error", Some("app@1"), Some("production")),
+            prepared("crash", Some("app@3"), None),
+            prepared("health", Some("app@3"), None),
+            // No release: belongs to no scope.
+            prepared("domain", None, Some("production")),
+            // A duplicate (not in `accepted`) was counted when it was first stored.
+            prepared("domain", Some("app@1"), Some("production")),
+        ];
+        let accepted: HashSet<Uuid> = events[..7].iter().map(|p| p.event.event_id).collect();
+        let at = Utc::now();
+        let got: Vec<(String, String, String, i64)> =
+            scope_traffic(&events, &accepted, at).into_iter().map(|t| (t.environment, t.platform, t.release, t.events)).collect();
+        let row = |env: &str, release: &str, n| (env.to_string(), "ios".to_string(), release.to_string(), n);
+        assert_eq!(got, [row("", "app@3", 0), row("production", "app@1", 2), row("production", "app@2", 1)]);
+        assert!(scope_traffic(&events, &accepted, at).iter().all(|t| t.first_seen_at == at && t.last_seen_at == at));
+        assert!(scope_traffic(&events, &HashSet::new(), at).is_empty());
+    }
 }

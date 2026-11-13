@@ -115,6 +115,64 @@ Ortam: AWS `t4g.small` (2 vCPU, 2 GB), 30 GB gp3, Postgres `fsync` açık, TLS (
 * SNK'nin bugünkü hacmi bu sınırların çok altında. Web ve mobil bağlandığında ölçüm tekrarlanmalı; ilk büyütme adımı disk (gp3 genişletme), sonra `t4g.medium`.
 * Ölçülmeyenler: hız sınırı kaldırılmış tavan verim, 14 günlük dolu tabloyla sorgu süreleri, source map / dSYM işleme yükü altında davranış.
 
+### Ingest: release-scope yazması, öncesi / sonrası (2026-11-13, geliştirme makinesi, `fsync=off`)
+
+P3 her ingest batch'ine `release_scopes` satırına bir upsert ekledi (ADR 0007). Aynı release'in eşzamanlı batch'leri bu satırın kilidinde
+sıraya giriyor mu, ne kadar? **Aynı makinede yapılmış bir geliştirme ölçümüdür, kapasite kanıtı değildir.**
+
+Ortam: 8 çekirdekli geliştirme makinesi; istemci, `argus all` (sunucu + worker, concurrency 4, DB havuzu 16) ve Postgres 18 aynı makinede,
+ağ yok, **`fsync=off`** (`scripts/dev-pg.sh`), release build. Hız sınırı ölçülmesin diye `ARGUS_INGEST_RATE` = `ARGUS_INGEST_BURST` = 10⁹
+(varsayılan 200 event/sn/proje; hiçbir koşuda 429 yok). `scripts/bench-ingest.py --concurrency N --releases R`: N istemci × 40 batch × 50 event,
+%1 hata. `--releases 1` en kötü durum (her batch aynı scope satırına yazar), `--releases 8` istemcileri 8 release'e dağıtır. Her varyant kendi
+boş veritabanıyla başlar; koşular dönüşümlü (sıra her turda kayar), varyant başına 5 koşu; hücreler **medyan (en düşük – en yüksek)**.
+Fark sütunu "önce"ye göre: kabul p95 / ingest verimi. "Önce" = upsert'i getiren commit'in (`6b143d5`) bir öncesi; "batch başına upsert" =
+düzeltmeden hemen önceki HEAD (ingest yolu `6b143d5` ile aynı). Sunucular 8795–8798 portlarında çalıştı (8790 başka bir sürece aitti).
+
+| Release | İstemci | Varyant | Kabul p50 (ms) | Kabul p95 (ms) | Ingest (bin event/sn) | Kuyruk boşalması (sn) | p95 / verim farkı |
+|---|---|---|---|---|---|---|---|
+| 1 | 8 | önce (`e4c1c3f`) | 4,1 (3,8–4,4) | 8,1 (6,7–18,8) | 62,5 (49,6–66,1) | 11,7 (7,4–24,9) | — |
+| 1 | 8 | batch başına upsert (`6b143d5`) | 4,2 (4,0–9,3) | 12,7 (10,5–28,7) | 59,8 (27,4–66,6) | 19,1 (9,0–30,1) | **+%57** / −%4 |
+| 1 | 8 | düzeltme (HEAD) | 4,3 (4,0–5,1) | 8,8 (7,5–11,7) | 62,1 (50,9–63,6) | 21,7 (8,0–27,2) | +%9 / −%1 |
+| 1 | 32 | önce (`e4c1c3f`) | 13,8 (13,4–14,0) | 25,6 (24,1–28,4) | 63,1 (62,5–66,3) | 21,0 (18,3–64,0) | — |
+| 1 | 32 | batch başına upsert (`6b143d5`) | 25,3 (18,8–27,6) | 57,4 (49,7–66,8) | 51,6 (46,7–62,3) | 23,0 (18,0–50,1) | **+%124** / **−%18** |
+| 1 | 32 | düzeltme (HEAD) | 14,6 (13,3–15,8) | 27,9 (26,4–32,7) | 64,2 (63,0–68,4) | 20,4 (18,5–61,4) | +%9 / +%2 |
+| 8 | 8 | önce (`e4c1c3f`) | 4,8 (4,3–6,4) | 7,8 (6,8–10,8) | 58,8 (43,0–67,0) | 4,9 (4,1–6,2) | — |
+| 8 | 8 | batch başına upsert (`6b143d5`) | 4,9 (4,6–9,3) | 8,1 (7,6–41,7) | 56,3 (23,8–62,5) | 6,0 (4,4–32,3) | +%4 / −%4 |
+| 8 | 8 | düzeltme (HEAD) | 6,0 (4,4–8,1) | 10,1 (7,7–16,7) | 48,8 (29,4–63,0) | 6,5 (4,4–19,4) | +%29 / −%17 (gürültü, aşağıdaki tekrara bakın) |
+| 8 | 32 | önce (`e4c1c3f`) | 15,9 (13,3–19,4) | 29,6 (25,9–45,6) | 52,6 (40,2–62,3) | 32,4 (19,1–47,3) | — |
+| 8 | 32 | batch başına upsert (`6b143d5`) | 17,3 (15,6–22,3) | 32,8 (28,9–47,9) | 46,2 (38,4–60,8) | 38,0 (22,1–54,3) | +%11 / −%12 |
+| 8 | 32 | düzeltme (HEAD) | 15,9 (13,5–26,7) | 31,4 (28,2–67,4) | 50,5 (33,5–64,0) | 22,0 (20,4–46,5) | +%6 / −%4 |
+
+Makine ölçüm sırasında başka işlerce de kullanılıyordu (1 dk yük ortalaması 2,5–24; 8 release'li koşular en gürültülü dönemde). Bu yüzden iki
+yapılandırma, yük ortalaması 7'nin altına inmesi beklenerek ve upsert'i tümüyle çıkarılmış bir kontrol derlemesiyle tekrarlandı (yine 5'er koşu):
+
+| Release | İstemci | Varyant | Kabul p50 (ms) | Kabul p95 (ms) | Ingest (bin event/sn) | Kuyruk boşalması (sn) | p95 / verim farkı |
+|---|---|---|---|---|---|---|---|
+| 1 | 32 | önce (`e4c1c3f`) | 16,4 (13,9–18,6) | 30,7 (29,3–36,2) | 50,6 (44,4–62,8) | 24,5 (19,6–40,8) | — |
+| 1 | 32 | batch başına upsert (`6b143d5`) | 27,0 (20,6–30,0) | 59,3 (49,5–79,4) | 48,8 (41,1–59,5) | 23,6 (21,7–62,8) | **+%93** / −%3 |
+| 1 | 32 | düzeltme (HEAD) | 14,5 (12,7–15,8) | 29,1 (23,1–32,5) | 62,0 (55,7–63,5) | 23,6 (17,8–28,6) | −%5 / +%23 |
+| 1 | 32 | kontrol: upsert'siz HEAD | 16,4 (13,7–19,5) | 32,3 (25,4–129,6) | 54,9 (38,9–64,8) | 26,1 (18,8–41,1) | +%5 / +%8 |
+| 8 | 8 | önce (`e4c1c3f`) | 4,4 (4,3–4,7) | 7,3 (7,2–8,4) | 63,7 (61,1–65,8) | 4,4 (3,9–7,4) | — |
+| 8 | 8 | batch başına upsert (`6b143d5`) | 4,4 (4,3–4,6) | 7,5 (7,2–8,3) | 61,8 (59,9–66,0) | 5,4 (4,1–30,0) | +%3 / −%3 |
+| 8 | 8 | düzeltme (HEAD) | 4,3 (3,6–4,5) | 7,1 (5,6–7,4) | 65,8 (64,3–68,4) | 4,7 (4,1–8,5) | −%3 / +%3 |
+| 8 | 8 | kontrol: upsert'siz HEAD | 4,5 (4,2–4,8) | 7,9 (7,8–10,6) | 63,2 (55,1–64,1) | 4,9 (4,6–8,7) | +%8 / −%1 |
+
+Sonuç:
+
+* **Batch başına upsert en kötü durumda belirgin yavaşlatıyordu:** tek release'te kabul p95 8 istemcide +%57, 32 istemcide +%93 ile +%124
+  (p50 13,8 → 25,3 ms), verim −%3 ile −%18. Kontrol derlemesi (upsert yok, P3'ün geri kalanı var) "önce" ile aynı: fark worker'daki yeni işlerden
+  değil, bu yazmadan. Release başına tek istemci varken (8 × 8) fark yok.
+* **Düzeltme:** ingest bir scope satırını artık en çok `ARGUS_RELEASE_TRAFFIC_INTERVAL_SECS` (varsayılan 1 sn) aralıkla yazıyor; aradaki
+  batch'lerin sayısı bellekte birikip sonraki yazmayla ya da arka plan flush'ıyla gidiyor (ADR 0007 "Ingest and the scope row",
+  `crates/server/src/traffic.rs`). Düzeltmeyle tüm yapılandırmalar "önce"nin gürültü bandında (tek release, 32 istemci: p95 25,6 → 27,9 ms ve
+  30,7 → 29,1 ms). Bedeli: sert bir kill, scope başına en çok bir aralıklık `events` sayacını kaybeder (event kaybı değil).
+* **Kuyruk boşalması** bu ölçümün en gürültülü sütunu (aynı yük için 4–64 sn); varyantlar arasında tutarlı bir fark yok. Betik artık yalnız
+  vadesi gelmiş işleri sayıyor: P3'ten beri kuyrukta 30 sn sonraya planlı `evaluate_release` işi durduğu için eski ölçüt ("kuyruk boş") HEAD'de
+  her koşuda ≈30 sn gösteriyordu.
+* **Ölçülmeyen:** `fsync` açıkken satır kilidi her batch'in WAL flush'ı boyunca tutulur; gerçek diskte batch başına upsert'in etkisi buradakinden
+  büyük olmalı, düzeltmenin kazancı da. Staging'de tekrarlanmadı. İstemci (Python, 8–32 thread) sunucuyla aynı çekirdekleri paylaşıyor; mutlak
+  event/sn değerleri bu makineye özgü.
+
 ## Ölçülmeyenler
 Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
 Docker image'ı ve Compose profili yazıldı ama bu makinede build edilip çalıştırılmadı (Docker daemon kapalıydı).

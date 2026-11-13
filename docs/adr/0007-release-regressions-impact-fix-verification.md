@@ -29,10 +29,37 @@ Nothing decided on its own what a release broke, nothing counted affected busine
 
 | Table | Row | Written by |
 |---|---|---|
-| `release_scopes` | release × environment × platform: first/last seen, `sessions`, `events` (stored non-error telemetry), persisted summary | ingest: **one upsert per batch**; worker: one per new session |
+| `release_scopes` | release × environment × platform: first/last seen, `sessions`, `events` (stored non-error telemetry), persisted summary | ingest: **at most one upsert per scope and second** (see below); worker: one per new session |
 | `release_issues` | issue × release scope: `occurrences`, distinct `sessions`, verdict, evidence, regression facts, `alerted_at` | worker, with the occurrence ledger (same idempotency: moves and re-classification are followed) |
 
 `issue_occurrences` gains `platform` and `operation_id`; `issues` gains `fix_baseline`.
+
+### Ingest and the scope row
+
+Every batch of a release adds to the same `release_scopes` row. Written from each ingest transaction, the row lock is
+held until that commit and concurrent batches of one release wait for each other: measured on a dev machine with
+`fsync=off`, accept p95 on one release rose by 57 % at 8 clients and about doubled at 32 (+93…124 %), throughput fell
+by 3–18 % (`docs/STATUS.md`, "Ingest: release-scope yazması"). With `fsync` on the lock is held across the WAL flush
+of every batch; that was not measured.
+
+So ingest writes a scope row **at most once per `ARGUS_RELEASE_TRAFFIC_INTERVAL_SECS` (default 1 s)**:
+
+- The first batch of a scope seen by a server process always writes, in its own transaction: the row exists and the
+  release is ordered (`first_seen_at`) from the first commit on, exactly as before.
+- Later batches inside the interval only add to an in-process counter (`crates/server/src/traffic.rs`). The next batch
+  after the interval writes its own traffic plus everything pending, in its transaction; a background flush (every
+  interval) and the shutdown path write what no batch carried.
+- A failed transaction puts back what it had taken over; its own events were not stored, so they are not counted.
+  Duplicates are counted once, when first accepted.
+- Deferred is a counter and `last_seen_at`, never an event. A hard kill loses at most one interval of `events` per
+  scope and process; `sessions`, occurrences and verdict inputs from the ledger are written by the worker and are not
+  affected. Evaluation runs 30 s after the events, so it reads settled numbers.
+- `0` restores "one upsert per batch" (exact at every commit; what the e2e harness uses so tests read counts right
+  after an ingest).
+
+Considered and rejected: counting in the worker (one write per event instead of per batch, same row); a separate
+transaction after the commit (same lock, one more round trip per batch); dropping the counter (the `events` basis is
+what gives verdicts to releases without session tracking).
 
 ### Evaluation
 
@@ -137,6 +164,6 @@ Computed at read time from the rollups; `verified` is never stored, so a later r
 - Fix verification measures traffic, not the code path: a fix for a rare condition can be `verified` and still wrong.
   A recurrence reported without `release` reopens the issue but has no release to link to.
 - Operation names/outcomes exist only while their timeline events do (14 days) and only if they were not sampled out.
-- Not load-tested: the per-batch upsert on `release_scopes` serializes concurrent ingest batches of the same release
-  scope for the length of one commit.
+- Release traffic (`events`, `last_seen_at`) reaches `release_scopes` up to one interval late and is per server
+  process until then; a hard kill loses what was counted since the last write (see "Ingest and the scope row").
 - No dashboard screens yet (API and MCP only).
