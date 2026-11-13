@@ -59,7 +59,7 @@ NONE='{"action":"none","binary_latest":17,"database_latest":17,"modified":[],"pe
 MIG='{"action":"migrate","binary_latest":17,"database_latest":17,"modified":[],"pending":["0014_flows_and_signals"],"summary":"pending 0014_flows_and_signals (run `argus migrate`)","unknown":[]}'
 REF='{"action":"refuse","binary_latest":17,"database_latest":18,"modified":[],"pending":[],"summary":"applied by a newer binary: 0018","unknown":[18]}'
 case "$(printf '%s' "$NONE" | reversibility)" in "no schema change"*) check "none" ok ok ;; *) check "none" ok "$(printf '%s' "$NONE" | reversibility)" ;; esac
-case "$(printf '%s' "$MIG" | reversibility)" in *"pending: 0014_flows_and_signals"*"refuses this database"*"rollback"*) check "migrate" ok ok ;; *) check "migrate" ok "$(printf '%s' "$MIG" | reversibility)" ;; esac
+case "$(printf '%s' "$MIG" | reversibility)" in *"pending: 0014_flows_and_signals"*"must not run on this database"*"rollback"*) check "migrate" ok ok ;; *) check "migrate" ok "$(printf '%s' "$MIG" | reversibility)" ;; esac
 case "$(printf '%s' "$REF" | reversibility)" in "refused: applied by a newer binary: 0018") check "refuse" ok ok ;; *) check "refuse" ok "$(printf '%s' "$REF" | reversibility)" ;; esac
 
 # --- the three copies of the row-count query are the same ---------------------------------------

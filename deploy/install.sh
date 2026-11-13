@@ -100,7 +100,7 @@ reversibility() {
   plan="$(cat)"
   case "$plan" in
     *'"action":"none"'*) echo "no schema change: the previous version runs on this database; going back needs no restore" ;;
-    *'"action":"migrate"'*) echo "schema changes (pending: $(printf '%s' "$plan" | sed -n 's/.*"pending":\[\([^]]*\)\].*/\1/p' | tr -d '"')): after the upgrade the previous version refuses this database; going back = restoring the backup taken now (install.sh rollback)" ;;
+    *'"action":"migrate"'*) echo "schema changes (pending: $(printf '%s' "$plan" | sed -n 's/.*"pending":\[\([^]]*\)\].*/\1/p' | tr -d '"')): after the upgrade the previous version must not run on this database (versions from 2026-11 on refuse it, older ones do not check); going back = restoring the backup taken now (install.sh rollback)" ;;
     *) echo "refused: $(printf '%s' "$plan" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')" ;;
   esac
 }
