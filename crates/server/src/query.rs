@@ -1513,11 +1513,19 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             session_summary = q::get_session(&mut tx, project_id, session_id).await?;
             // Events up to shortly after the error; the tail before it is what matters.
             let upper = occurred.map(|o| o + Duration::seconds(5));
-            let rows = q::session_timeline(&mut tx, project_id, session_id, since, (None, upper), None, q::MAX_TIMELINE).await?;
-            let hit_limit = rows.len() as i64 > q::MAX_TIMELINE;
-            let mut events: Vec<Value> = rows.into_iter().map(|r| r.0).collect();
-            if hit_limit {
-                uncertainties.push("The session has more events before the error than the timeline limit; the earliest part is not in this bundle.".into());
+            // The NEWEST events up to there: `q::session_timeline` pages forward from the start of
+            // the session, which for a long session is its beginning, not what led to the error.
+            let (mut events, older_exist) =
+                argus_storage_postgres::coverage::session_tail(&mut tx, project_id, session_id, since, upper, q::MAX_TIMELINE).await?;
+            for e in &mut events {
+                // A column of the tail query that the timeline shape does not have.
+                e.as_object_mut().map(|o| o.remove("identified"));
+            }
+            if older_exist {
+                uncertainties.push(format!(
+                    "The session has more than {} events before the error; only the newest were read, and events older than those are not in this bundle (get_session_timeline pages through all of them).",
+                    q::MAX_TIMELINE
+                ));
             }
             let start = events.len().saturating_sub(BUNDLE_TIMELINE_BEFORE);
             timeline = events.split_off(start);
