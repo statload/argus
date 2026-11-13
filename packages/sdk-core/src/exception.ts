@@ -1,4 +1,5 @@
 import { LIMITS, type ExceptionValue } from './wire';
+import { isRequestCarrier } from './request-link';
 import { parseStack, type StackParseOptions } from './stack';
 import { globalSingleton } from './util';
 
@@ -62,6 +63,9 @@ export function normalizeException(thrown: unknown, opts: StackParseOptions = {}
   let first = true;
   while (values.length < LIMITS.MAX_CAUSE_CHAIN) {
     if (!first && (current === undefined || current === null)) break;
+    // `new Error('HTTP 500', { cause: response })` names the request the error came from
+    // (request-link.ts); the response is not a second exception.
+    if (!first && isRequestCarrier(current)) break;
     if (typeof current === 'object' && current !== null) {
       if (seen.has(current)) break;
       seen.add(current);
@@ -129,6 +133,9 @@ export function causeChain(thrown: unknown): object[] {
   const out: object[] = [];
   let cur: unknown = thrown;
   while (markable(cur) && out.length < LIMITS.MAX_CAUSE_CHAIN && !out.includes(cur)) {
+    // A response given as `cause` is where the error came from, not a throwable: marking it
+    // captured would swallow the next error made from the same response (a tRPC batch).
+    if (out.length > 0 && isRequestCarrier(cur)) break;
     out.push(cur);
     try {
       cur = (cur as { cause?: unknown }).cause;

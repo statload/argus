@@ -253,6 +253,7 @@ export {
   getHealth,
   getClient,
   emit,
+  linkErrorToResponse,
 } from '@getargus/core';
 export type {
   ArgusClient,

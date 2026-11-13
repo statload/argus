@@ -17,6 +17,7 @@ import { causeChain, getCaptureMark, markCaptured, normalizeException } from './
 import { HealthState, healthAttributes, type CapabilityValue, type HealthSnapshot } from './health';
 import { createIdGenerator } from './ids';
 import { MemorySpool } from './memory-spool';
+import { requestOf } from './request-link';
 import { scrubEvent, type ScrubOptions } from './scrub';
 import type { StackParseOptions } from './stack';
 import { formatTraceparent, shouldPropagate, type PropagationTarget, type TraceContext } from './trace';
@@ -153,6 +154,13 @@ export interface CaptureOptions {
   spanId?: string;
   parentSpanId?: string;
   requestId?: string;
+  /**
+   * The `Response` (or XHR) this error was made from, when the error object does not already
+   * reference it: the event then carries that request's trace and span id, which is what lets
+   * the server prove the link instead of guessing it from time. See `linkErrorToResponse`.
+   * Ignored when `traceId` / `spanId` are given.
+   */
+  response?: unknown;
   /**
    * Build an event even if this throwable was already captured (it keeps the SAME capture id so
    * the server can collapse the two observations). Reserved for the fatal path, where the
@@ -601,6 +609,7 @@ export class ArgusClient {
         if (opts.spanId) input.span_id = opts.spanId;
         if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
         if (opts.requestId) input.request_id = opts.requestId;
+        this.stampRequest(input, thrown, opts);
         const event = this.build(input, now);
         // Mark even when beforeSend dropped it: the decision applies to every capture path.
         const mark = event ? { captureId, eventId: event.event_id } : { captureId };
@@ -609,6 +618,20 @@ export class ArgusClient {
       },
       { event: null, captureId: undefined },
     );
+  }
+
+  /**
+   * An error that provably came from one outgoing request (request-link.ts) is reported as
+   * recorded in that request's span: its `trace_id` + `span_id`. Ids the caller passed win. The
+   * ambient span does not: the request is the more exact place, and wherever both exist it is
+   * itself a child of that span.
+   */
+  private stampRequest(input: EventInput, thrown: unknown, opts: Pick<CaptureOptions, 'traceId' | 'spanId' | 'response'>): void {
+    if (opts.traceId || opts.spanId) return;
+    const request = requestOf(thrown, opts.response);
+    if (!request) return;
+    input.trace_id = request.trace_id;
+    input.span_id = request.span_id;
   }
 
   /** Captures a throwable. Returns its capture id (shared by every path that saw the same Error). */
@@ -643,6 +666,7 @@ export class ArgusClient {
       if (opts.spanId) input.span_id = opts.spanId;
       if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
       if (opts.requestId) input.request_id = opts.requestId;
+      this.stampRequest(input, undefined, opts);
       const event = this.build(input, now);
       if (event) this.route(event);
       return captureId;

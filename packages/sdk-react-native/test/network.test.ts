@@ -49,9 +49,15 @@ describe('network collector: XHR is the single owner', () => {
       ['xhr', '/v1/slow', 0, 'timeout'],
       ['xhr', '/v1/x', 0, 'cancelled'],
     ]);
-    // networkHosts allows host/route to be recorded but does not enable trace propagation.
+    // networkHosts allows host/route to be recorded but does not enable trace propagation:
+    // the request is a span of its own whose ids never left the device.
     expect(ok.requestHeaders.traceparent).toBeUndefined();
-    expect(records[0]!.trace_id).toBeUndefined();
+    expect(records.map((r) => [r.attributes.trace_propagated, /^[0-9a-f]{32}$/.test(r.trace_id ?? ''), /^[0-9a-f]{16}$/.test(r.span_id ?? '')])).toEqual([
+      [false, true, true],
+      [false, true, true],
+      [false, true, true],
+    ]);
+    expect(new Set(records.map((r) => r.span_id)).size).toBe(3);
   });
 
   it('traceparent only for allowlisted origins; other hosts are recorded as [external] without route or request id', async () => {
@@ -62,9 +68,9 @@ describe('network collector: XHR is the single owner', () => {
     await p;
     const [r] = net(await events());
     expect(n.sent[0]!.requestHeaders.traceparent).toBeUndefined();
-    expect(r!.attributes).toEqual({ method: 'GET', host: '[external]', status_code: 200, initiator: 'fetch' });
+    expect(r!.attributes).toEqual({ method: 'GET', host: '[external]', status_code: 200, initiator: 'fetch', trace_propagated: false });
     expect(r!.request_id).toBeUndefined();
-    expect(r!.trace_id).toBeUndefined();
+    expect(r!.trace_id).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it('an application-provided traceparent wins and no second one is written', async () => {
@@ -75,7 +81,10 @@ describe('network collector: XHR is the single owner', () => {
     n.sent[0]!.respond(200);
     await p;
     expect(n.sent[0]!.requestHeaders.traceparent).toBe(mine);
-    expect(net(await events())[0]!.trace_id).toBeUndefined();
+    // The request travelled under the application's ids: the SDK's own are marked as not sent.
+    const [r] = net(await events());
+    expect(r!.attributes.trace_propagated).toBe(false);
+    expect(mine).not.toContain(r!.trace_id);
   });
 
   it('request id: configurable header name, request header set by the app preferred', async () => {

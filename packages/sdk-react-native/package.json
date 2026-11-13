@@ -62,6 +62,8 @@
     }
   },
   "devDependencies": {
+    "@trpc/client": "11.28.0",
+    "@trpc/server": "11.28.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0"
   },

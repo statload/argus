@@ -1,5 +1,6 @@
 import {
   generateTraceContext,
+  linkToRequest,
   normalizePath,
   shouldPropagate,
   type ArgusClient,
@@ -26,6 +27,12 @@ interface RequestMeta {
   url: string;
 }
 
+interface RequestSpan {
+  ctx: TraceContext;
+  /** `traceparent` with these ids was written to the request. */
+  propagated: boolean;
+}
+
 /**
  * fetch + XHR instrumentation with a single owner per request: when a fetch implementation is
  * built on XHR (polyfills, RN-style stacks) the XHR created synchronously inside our fetch
@@ -33,6 +40,13 @@ interface RequestMeta {
  * excluded twice: the transport uses the native fetch, and the ingest URL is ignored here.
  * Recorded: method, allowlisted host, normalised route, status, duration, trace/request id.
  * Never recorded: bodies, query strings, headers.
+ *
+ * Every request is a span of its own (`trace_id` + `span_id`), whether or not `traceparent` was
+ * sent: the ids are what an error made from this request is stamped with (core
+ * `request-link.ts`), so a failed third-party call and the error it caused are joined by proof
+ * although no backend can ever be joined to it. `trace_propagated: false` says the ids never
+ * left the browser. What is tied to the request here is only what belongs to this one call:
+ * the `Response` it resolved with, the error it rejected with, the XHR that carried it.
  */
 export function installNetworkCollectors(client: ArgusClient, opts: NetworkCollectorOptions = {}, win: Window & typeof globalThis = window): Unsubscribe {
   const origin = win.location?.origin && win.location.origin !== 'null' ? win.location.origin : undefined;
@@ -57,7 +71,7 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
     return !/^https?:/i.test(url); // data:, blob:, chrome-extension: …
   };
 
-  const record = (meta: RequestMeta, startMono: number, statusCode: number, trace: TraceContext | undefined, requestId: string | undefined, failure?: 'error' | 'cancelled' | 'timeout'): void => {
+  const record = (meta: RequestMeta, startMono: number, statusCode: number, span: RequestSpan, requestId: string | undefined, failure?: 'error' | 'cancelled' | 'timeout'): void => {
     try {
       let host = '[external]';
       let route: string | undefined;
@@ -79,12 +93,10 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
         // Timed events are stamped at their start; the timeline and trace waterfall rely on it.
         occurredAtMs: client.clock.now() - durationMs,
         outcome: failure ?? (statusCode >= 400 ? 'error' : 'ok'),
-        attributes: { method: meta.method, host, route, status_code: statusCode },
+        attributes: { method: meta.method, host, route, status_code: statusCode, ...(span.propagated ? {} : { trace_propagated: false }) },
+        trace_id: span.ctx.trace_id,
+        span_id: span.ctx.span_id,
       };
-      if (trace) {
-        input.trace_id = trace.trace_id;
-        input.span_id = trace.span_id;
-      }
       if (requestId && host !== '[external]') input.request_id = requestId.slice(0, 128);
       client.emit(input);
     } catch {
@@ -97,7 +109,7 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
   if (opts.fetch !== false && typeof originalFetch === 'function' && !originalFetch[WRAPPED]) {
     const wrapped = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
       let meta: RequestMeta | undefined;
-      let trace: TraceContext | undefined;
+      let span: RequestSpan | undefined;
       let args: [RequestInfo | URL, RequestInit | undefined] = [input, init];
       let start = 0;
       try {
@@ -107,20 +119,23 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
           meta = { method: String(init?.method ?? (isRequest ? input.method : 'GET')).toUpperCase(), url };
           start = client.clock.monotonic();
           const ctx = generateTraceContext(client.ids);
+          span = { ctx, propagated: false };
           const header = client.traceHeaders(url, ctx, origin).traceparent;
           if (header) {
             const headers = new Headers(init?.headers ?? (isRequest ? input.headers : undefined));
-            // An application-provided traceparent wins; we never write a second one.
+            // An application-provided traceparent wins; we never write a second one. The request
+            // then travels under the application's ids, not these: not propagated.
             if (!headers.has('traceparent')) {
               headers.set('traceparent', header);
               args = [input, { ...init, headers }];
-              trace = ctx;
+              span.propagated = true;
             }
           }
         }
       } catch {
         client.health.sdkError();
         meta = undefined;
+        span = undefined;
         args = [input, init];
       }
       let promise: Promise<Response>;
@@ -130,20 +145,42 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
       } finally {
         fetchDepth--;
       }
-      if (meta) {
+      if (meta && span) {
         const m = meta;
-        // Observe on a side branch: the caller's promise (and its rejection semantics) is untouched.
-        promise.then(
+        const s = span;
+        // The caller gets a promise that settles exactly as the original (same Response object,
+        // same rejection reason) after this observation ran: what application code then sees is
+        // already tied to its request. Passing through — not branching off with a handler of
+        // our own — matters for a fetch nobody awaits: a rejection handler on the original
+        // promise would mark it handled, and its failure would never reach `unhandledrejection`.
+        return promise.then(
           (res) => {
-            let requestId: string | undefined;
             try {
-              for (const h of REQUEST_ID_HEADERS) requestId ??= res.headers.get(h) ?? undefined;
+              linkToRequest(res, s.ctx);
+              let requestId: string | undefined;
+              try {
+                for (const h of REQUEST_ID_HEADERS) requestId ??= res.headers.get(h) ?? undefined;
+              } catch {
+                /* opaque response */
+              }
+              record(m, start, res.status, s, requestId);
             } catch {
-              /* opaque response */
+              client.health.sdkError();
             }
-            record(m, start, res.status, trace, requestId);
+            return res;
           },
-          (err: unknown) => record(m, start, 0, trace, undefined, (err as { name?: string } | null)?.name === 'AbortError' ? 'cancelled' : 'error'),
+          (err: unknown) => {
+            try {
+              const cancelled = (err as { name?: string } | null)?.name === 'AbortError';
+              // A cancellation is the application's own decision, and its reason is one object
+              // for every request that shared the signal: not the failure of this request.
+              if (!cancelled) linkToRequest(err, s.ctx);
+              record(m, start, 0, s, undefined, cancelled ? 'cancelled' : 'error');
+            } catch {
+              client.health.sdkError();
+            }
+            throw err;
+          },
         );
       }
       return promise;
@@ -177,13 +214,14 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
       if (meta && fetchDepth === 0 && !ignored(meta.url)) {
         try {
           const start = client.clock.monotonic();
-          let trace: TraceContext | undefined;
-          const ctx = generateTraceContext(client.ids);
-          const header = client.traceHeaders(meta.url, ctx, origin).traceparent;
+          const span: RequestSpan = { ctx: generateTraceContext(client.ids), propagated: false };
+          const header = client.traceHeaders(meta.url, span.ctx, origin).traceparent;
           if (header) {
             this.setRequestHeader('traceparent', header);
-            trace = ctx;
+            span.propagated = true;
           }
+          // An XHR opened again is a new request: the object always names its latest one.
+          linkToRequest(this, span.ctx, true);
           let failure: 'error' | 'cancelled' | 'timeout' | undefined;
           this.addEventListener('error', () => (failure = 'error'));
           this.addEventListener('abort', () => (failure = 'cancelled'));
@@ -199,7 +237,7 @@ export function installNetworkCollectors(client: ArgusClient, opts: NetworkColle
             } catch {
               /* ignore */
             }
-            record(meta, start, this.status || 0, trace, requestId, failure ?? (this.status === 0 ? 'error' : undefined));
+            record(meta, start, this.status || 0, span, requestId, failure ?? (this.status === 0 ? 'error' : undefined));
           });
         } catch {
           client.health.sdkError();

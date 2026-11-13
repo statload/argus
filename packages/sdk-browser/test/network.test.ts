@@ -107,8 +107,10 @@ describe('fetch / XHR collectors', () => {
     // Same-origin is always first-party: it carries the trace without an allowlist entry.
     expect(new Headers(fetchCalls[1]!.init?.headers).get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     const ev = (await events()).filter((e) => e.kind === 'network');
-    expect(ev[0]!.attributes).toEqual({ method: 'GET', host: '[external]', status_code: 200 });
-    expect(ev[0]!.trace_id).toBeUndefined();
+    // The request is still a span of its own (an error made from it must be able to name it);
+    // the event says that its ids were never sent.
+    expect(ev[0]!.attributes).toEqual({ method: 'GET', host: '[external]', status_code: 200, trace_propagated: false });
+    expect([ev[0]!.trace_id, ev[0]!.span_id]).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/), expect.stringMatching(/^[0-9a-f]{16}$/)]);
     expect(ev[0]!.request_id).toBeUndefined();
     expect(ev[1]!.attributes).toEqual({ method: 'GET', host: 'app.example.com', route: '/same-origin/items/:id', status_code: 200 });
     expect(ev[1]!.trace_id).toMatch(/^[0-9a-f]{32}$/);

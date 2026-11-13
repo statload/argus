@@ -521,5 +521,5 @@ export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunc
 export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
 export type { ArgusErrorBoundaryProps } from './error-boundary';
-export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit, FallbackSpool, MemorySpool } from '@getargus/core';
+export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit, linkErrorToResponse, FallbackSpool, MemorySpool } from '@getargus/core';
 export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@getargus/core';

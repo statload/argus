@@ -24,6 +24,25 @@ Call `init` before the framework boots so the global listeners are in place.
 * **Network** — one owner per request (a fetch built on XHR is reported once), the SDK's own
   ingest calls are never instrumented. Recorded: method, allowlisted host, normalised route,
   status, duration, trace/request id. Never: bodies, query strings, headers.
+* **Errors of a failed request** — an error is reported with the trace and span id of the request it
+  came from, so Argus can prove the link through to the backend failure instead of showing two things
+  that happened around the same time. Nothing to set up for: the error a `fetch` rejects with
+  (also when wrapped: `new Error('…', { cause })`), tRPC client errors, errors that hold the
+  `Response` or XHR (`error.response`, axios' `error.request`, `{ cause: response }`). For an error
+  you build from a response yourself:
+
+  ```ts
+  const res = await fetch('/api/pay', { method: 'POST', body });
+  if (!res.ok) {
+    const err = new PaymentError(res.status);
+    linkErrorToResponse(err, res);            // or: captureException(err, { response: res })
+    throw err;
+  }
+  ```
+
+  The link is made from the objects only, never from timing: an error thrown right after a failed
+  request, a `response.clone()`, or a request you cancelled are not linked. A request to a host
+  outside `tracePropagationTargets` is linked to its error too; no backend can be joined to it.
 * **Offline queue** — IndexedDB; private mode / quota / eviction errors fall back to memory and
   show up in `getHealth()` (`storage`, `capabilities.durable_spool`). `sendBeacon` success is not
   an ACK: the record stays queued and the server deduplicates by `event_id`.

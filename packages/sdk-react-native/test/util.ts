@@ -214,7 +214,7 @@ export function fakeNetworkHost() {
         for (const [k, v] of Object.entries(init.headers ?? {})) xhr.setRequestHeader(k, v);
         xhr.addEventListener('loadend', () => {
           if (xhr.status === 0) return reject(new TypeError('Network request failed'));
-          resolve({ status: xhr.status, headers: { get: (n: string) => xhr.getResponseHeader(n) }, text: async () => xhr.responseText });
+          resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, headers: { get: (n: string) => xhr.getResponseHeader(n) }, text: async () => xhr.responseText, json: async () => JSON.parse(xhr.responseText) as unknown });
         });
         xhr.send(init.body);
       })) as unknown,

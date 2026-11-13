@@ -96,6 +96,15 @@ strings, header values other than the configured request id. The SDK's own inges
 excluded by an in-flight marker and by URL. Native networking libraries and WebSockets are not
 covered.
 
+**Errors of a failed request.** An error is reported with the trace and span id of the request it
+came from, so the server can prove the link through to the backend failure. Linked without setup:
+the error a `fetch` rejects with (also wrapped as `{ cause }`), tRPC client errors, errors that hold
+the response or the XHR (`error.response`, axios' `error.request`, `{ cause: response }`). For an
+error built from a response by hand: `linkErrorToResponse(err, res)` or
+`captureException(err, { response: res })`. Object identity only, never timing: an error thrown
+right after a failed request, or a cancelled request, is not linked. Requests outside
+`tracePropagationTargets` are linked to their errors as well (`trace_propagated: false`).
+
 **Lifecycle.** `app.cold_start` once (after the native run id is known), `app.foreground` /
 `app.background` from `AppState` (iOS `inactive` is ignored); backgrounding triggers a best-effort
 flush.
