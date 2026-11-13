@@ -42,6 +42,7 @@ const EV_JSON: &str = r#"
         'host', left(e.payload #>> '{attributes,host}', 200),
         'route', left(e.payload #>> '{attributes,route}', 200),
         'status_code', CASE WHEN jsonb_typeof(e.payload #> '{attributes,status_code}') = 'number' THEN e.payload #> '{attributes,status_code}' END,
+        'trace_propagated', CASE WHEN jsonb_typeof(e.payload #> '{attributes,trace_propagated}') = 'boolean' THEN e.payload #> '{attributes,trace_propagated}' END,
         'procedure_path', left(e.payload #>> '{attributes,procedure_path}', 200),
         'queue_namespace', left(e.payload #>> '{attributes,queue_namespace}', 200),
         'job_id', left(e.payload #>> '{attributes,job_id}', 200),

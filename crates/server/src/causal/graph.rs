@@ -562,7 +562,7 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
     for s in 0..b.spans.len() {
         if b.spans[s].role == SpanRole::Job && b.spans[s].ev.is_some_and(|e| rules::job_identity_redacted(&b.events[e])) {
             let msg = format!(
-                "The identity of job attempt {} was redacted at ingest (a job or execution id that looks like a card or phone number): it cannot be told apart from other executions of the job, so its attempts are not linked.",
+                "The identity of job attempt {} was redacted at ingest (a job or execution id that looks like a card or phone number, sent by an SDK older than the opaque execution id): it cannot be told apart from other executions of the job, so its attempts are not linked.",
                 b.nodes[b.spans[s].node].label
             );
             b.gap(GapKind::JobIdentityRedacted, Some(b.spans[s].node), msg);
@@ -840,17 +840,20 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
             continue;
         }
         let node = &g.nodes[s.node];
+        // Nothing can answer for a request whose ids were never sent: that is the gap, not a
+        // backend that failed to report.
+        if s.ev.is_some_and(|e| !rules::trace_propagated(&g.events[e])) {
+            let message = rules::request_not_propagated(node.platform.as_deref(), &node.label);
+            g.gaps.push(Gap { kind: GapKind::RequestNotPropagated, node: Some(s.node), message });
+            continue;
+        }
         let message = rules::no_backend_handling(node.platform.as_deref(), &node.label);
         g.gaps.push(Gap { kind: GapKind::NoBackendHandling, node: Some(s.node), message });
     }
     for (i, ev) in g.events.iter().enumerate() {
         if ev.kind == "network" && !ev.is_span() && rules::is_failure(ev) && !b.anchor.contains_key(&i) {
             let n = g.node_of_event[&ev.event_id];
-            let message = format!(
-                "The {} request {} carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked.",
-                rules::runtime_word(ev.platform.as_deref()),
-                g.nodes[n].label
-            );
+            let message = rules::request_not_propagated(ev.platform.as_deref(), &g.nodes[n].label);
             g.gaps.push(Gap { kind: GapKind::RequestNotPropagated, node: Some(n), message });
         }
     }

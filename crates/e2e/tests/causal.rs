@@ -360,9 +360,13 @@ async fn a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause() {
     assert_eq!(h.count("SELECT count(*) FROM causal_occurrences").await, 2);
     assert_eq!(h.count("SELECT count(*) FROM causal_links").await, 0);
 
-    // A real-world trap: BullMQ execution ids end in a 13-digit timestamp, and one in ten of
-    // those passes the card checksum, so the scrubber redacts it at ingest. Such an attempt
-    // keeps its proven `enqueued` edge but is not claimed to be a retry of anything.
+    // The attempts above carry the execution id of SDKs up to 0.5.0 (`<job id>@<timestamp ms>`)
+    // in a case where it survived the scrubber: such data keeps linking, as asserted.
+    //
+    // The trap in that format: the id ends in a 13-digit timestamp, and one in ten of those
+    // passes the card checksum, so the scrubber redacts it at ingest. Such an attempt keeps its
+    // proven `enqueued` edge but is not claimed to be a retry of anything. Still reported for
+    // stored data and for SDKs that have not been upgraded.
     let (t2, s2) = (trace(22), sid(20));
     let redacted_job = json!({ "queue_namespace": "bull:mail", "job_id": "43", "job_name": "send", "execution_id": "43@1763028000000", "max_attempts": 2 });
     let attempts: Vec<Value> = (1..=2)
@@ -384,6 +388,162 @@ async fn a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause() {
     assert_eq!((edges(&g, "enqueued").len(), edges(&g, "retried").len()), (2, 0));
     assert!(edges(&g, "enqueued").iter().all(|e| e["strength"] == "proven" && e["basis"]["job"].is_null()));
     assert!(gap_kinds(&g).contains(&"job_identity_redacted".to_string()) && warned(&g, "was redacted at ingest"));
+
+    // Current SDKs send an opaque execution id (wire-v1 §10.1). The same unlucky creation time,
+    // and a job id that IS that timestamp: the scrubber redacts the job id — it is application
+    // text — and the execution keeps its identity through real ingest.
+    let (t3, s3) = (trace(23), sid(30));
+    let execution = format!("ex1{}", "kfbdaplo".repeat(4));
+    let current_job = json!({ "queue_namespace": "bull:mail", "job_id": "1763028000000", "job_name": "send", "execution_id": execution, "max_attempts": 2 });
+    let attempts: Vec<Value> = (1..=2)
+        .map(|n| {
+            worker.ev(
+                80_000 * n,
+                with(
+                    span(&t3, &sid(30 + n as u64), Some(&s3), "consumer", "error", "bullmq.mail.process"),
+                    json!({ "attributes": with(current_job.clone(), json!({ "attempt": n })) }),
+                ),
+            )
+        })
+        .collect();
+    h.ingest(vec![api.ev(70_000, span(&t3, &s3, None, "server", "ok", "POST /api/invite"))], api.defaults()).await;
+    h.ingest(attempts.clone(), worker.defaults()).await;
+    h.drain().await;
+    let stored = h.event(&id(&attempts[1])).await["raw"]["attributes"].clone();
+    assert_eq!((stored["job_id"].as_str(), stored["execution_id"].as_str()), (Some("[card]"), Some(execution.as_str())));
+    let g = graph_of_event(&h, &id(&attempts[1])).await;
+    assert!(!gap_kinds(&g).contains(&"job_identity_redacted".to_string()), "{:?}", gap_kinds(&g));
+    let retried = edges(&g, "retried");
+    assert_eq!(retried.len(), 1, "{g:#}");
+    assert_eq!(
+        (retried[0]["rule"].as_str(), retried[0]["strength"].as_str(), retried[0]["basis"]["execution_id"].as_str()),
+        (Some("job_attempt_identity"), Some("proven"), Some(execution.as_str()))
+    );
+    assert!(edges(&g, "enqueued").iter().all(|e| e["strength"] == "proven" && e["basis"]["job"]["execution_id"] == json!(execution)));
+}
+
+/// What the browser SDK sends since it stamps an error with the request it came from (ADR 0011
+/// addendum 1; asserted on the SDK side in `packages/sdk-browser/test/request-link.test.ts`, and
+/// against real Chrome by `scripts/p1-real-e2e.sh`): the unhandled rejection of a failed tRPC
+/// call carries the trace and span id of that call's `http.client` event and no parent — the
+/// application passes nothing. A request the SDK did not propagate is a span too, marked so.
+#[tokio::test]
+async fn an_error_the_sdk_stamped_with_its_request_is_proven_through_it_to_the_backend_failure() {
+    let h = start().await;
+    let at = base();
+    // The server's clock is four minutes ahead: by timestamps its failure comes after the browser's.
+    let browser = Runtime::new("web", "web@2.1.0", 0, at);
+    let api = Runtime::new("node", "api@7.2.0", 240_000, at);
+    let session = Uuid::now_v7();
+    let (t, n1, s1, p1) = (trace(40), sid(40), sid(41), sid(42));
+    let stamped = |ty: &str, message: &str, trace: &str, span: &str| {
+        let mut e = with(error(ty, message), json!({ "session_id": session, "trace_id": trace, "span_id": span }));
+        e["exception"]["mechanism"] = json!("unhandledrejection");
+        e
+    };
+
+    let call = browser.ev(
+        1_000,
+        with(
+            json!({ "kind": "network", "name": "http.client", "trace_id": t, "span_id": n1, "duration_ms": 180, "outcome": "error",
+                    "attributes": { "method": "POST", "host": "app.example.com", "route": "/api/trpc/offer.confirm", "status_code": 500 } }),
+            json!({ "session_id": session }),
+        ),
+    );
+    let ui = browser.ev(1_190, stamped("TRPCClientError", "offer confirmation store unavailable", &t, &n1));
+    // Right after, in the same session: an error that names no request, and a failed call to a
+    // third party with the error it rejected with.
+    let render = browser.ev(1_200, with(error("RenderFailed", "Cannot read properties of undefined"), json!({ "session_id": session })));
+    let (t2, n2) = (trace(41), sid(45));
+    let geocode = browser.ev(
+        1_300,
+        with(
+            json!({ "kind": "network", "name": "http.client", "trace_id": t2, "span_id": n2, "duration_ms": 30, "outcome": "error",
+                    "attributes": { "method": "GET", "host": "[external]", "status_code": 0, "trace_propagated": false } }),
+            json!({ "session_id": session }),
+        ),
+    );
+    let offline = browser.ev(1_340, stamped("TypeError", "Failed to fetch", &t2, &n2));
+
+    let handling = api.ev(1_010, span(&t, &s1, Some(&n1), "server", "error", "POST /api/trpc/[trpc]"));
+    let procedure = api.ev(1_020, span(&t, &p1, Some(&s1), "internal", "error", "trpc.offer.confirm"));
+    let mut backend = with(error("StoreUnavailable", "offer confirmation store unavailable"), json!({ "trace_id": t, "span_id": p1, "parent_span_id": s1 }));
+    backend["exception"]["mechanism"] = json!("trpc");
+    let backend = api.ev(1_030, backend);
+
+    h.ingest(vec![call.clone(), ui.clone(), render.clone(), geocode.clone(), offline.clone()], browser.defaults()).await;
+    h.ingest(vec![backend.clone(), procedure, handling], api.defaults()).await;
+    h.drain().await;
+    let stamp = |e: &Value| e["occurred_at"].as_str().unwrap().parse::<DateTime<Utc>>().unwrap();
+    assert!(stamp(&ui) < stamp(&backend), "by wall clocks the consequence comes first");
+
+    let g = graph_of_event(&h, &id(&ui)).await;
+    let summary = &g["data"]["summary"];
+    assert_eq!(summary["status"], "upstream_cause_proven", "{g:#}");
+    let roots = summary["root_candidates"].as_array().unwrap();
+    assert_eq!(roots.len(), 1);
+    assert_eq!((roots[0]["event_id"].as_str(), roots[0]["strength"].as_str()), (Some(id(&backend).as_str()), Some("proven")));
+
+    // browser error → client request → server handling → server error: every hop proven, by ids.
+    let all = g["data"]["graph"]["edges"].as_array().unwrap();
+    let find = |kind: &str, from: String, to: String| {
+        all.iter()
+            .find(|e| e["kind"] == kind && e["from"] == json!(from) && e["to"] == json!(to))
+            .unwrap_or_else(|| panic!("no {kind} edge {from} → {to} in {all:#?}"))
+    };
+    let (request_node, handling_node, procedure_node) = (format!("span:{t}:{n1}"), format!("span:{t}:{s1}"), format!("span:{t}:{p1}"));
+    let in_request = find("part_of", format!("event:{}", id(&ui)), request_node.clone());
+    assert_eq!((in_request["rule"].as_str(), in_request["strength"].as_str()), (Some("span_id"), Some("proven")));
+    assert_eq!(in_request["basis"], json!({ "trace_id": t, "span_id": n1 }));
+    let triggered = find("triggered", request_node.clone(), handling_node.clone());
+    assert_eq!((triggered["rule"].as_str(), triggered["strength"].as_str()), (Some("trace_parent"), Some("proven")));
+    let nested = find("part_of", procedure_node.clone(), handling_node.clone());
+    assert_eq!((nested["rule"].as_str(), nested["strength"].as_str()), (Some("span_nesting"), Some("proven")));
+    let in_procedure = find("part_of", format!("event:{}", id(&backend)), procedure_node);
+    assert_eq!((in_procedure["rule"].as_str(), in_procedure["strength"].as_str()), (Some("span_id"), Some("proven")));
+    // The failure itself travels the same path: procedure → handling → the request's error.
+    let chain = g["coverage"]["hops"]["causal_chain"].as_array().unwrap();
+    assert_eq!(chain.len(), 3, "{chain:?}");
+    assert!(chain[..2].iter().all(|hop| hop["kind"] == "caused_failure" && hop["strength"] == "proven" && hop["rule"] == "span_parentage"), "{chain:?}");
+    assert_eq!(chain[2]["status"], "chain_ends");
+    // The clocks disagree by four minutes; that is reported, and changed nothing.
+    assert!(triggered["basis"]["clock_skew_ms"].as_i64().unwrap() > 200_000 && gap_kinds(&g).contains(&"clock_skew".to_string()));
+
+    // The request is not "something that also failed around then": it is where this error is.
+    assert!(edges(&g, "preceded").iter().all(|e| e["from"] != json!(request_node) && e["to"] != json!(request_node)), "{:?}", edges(&g, "preceded"));
+    // The render error named no request: adjacency, labelled as such, never a cause.
+    let near = summary["also_happened_unproven"].as_array().unwrap();
+    let render_entry = near.iter().find(|u| u["event_id"] == json!(id(&render))).unwrap_or_else(|| panic!("{near:?}"));
+    assert_eq!((render_entry["relation"].as_str(), render_entry["strength"].as_str()), (Some("correlation_only"), Some("correlation_only")));
+    let r = graph_of_event(&h, &id(&render)).await;
+    assert_eq!(r["data"]["summary"]["status"], "no_upstream_cause_in_evidence");
+    let render_node = json!(format!("event:{}", id(&render)));
+    assert!(edges(&r, "part_of").iter().all(|e| e["from"] != render_node || e["rule"] != "span_id"), "the render error is in no request");
+
+    // The worker stored the cross-issue link from the same proof.
+    let ui_issue = issue_of(&h, &id(&ui)).await;
+    let links = h.get(&format!("/issues/{ui_issue}/causal-graph")).await["data"]["issue_links"].clone();
+    let follows = links["consequence_of"].as_array().unwrap();
+    assert_eq!(follows.len(), 1, "{links}");
+    assert_eq!(
+        (follows[0]["issue_id"].as_str().map(str::to_string), follows[0]["proven"].as_i64(), follows[0]["rules"].clone()),
+        (Some(issue_of(&h, &id(&backend)).await), Some(1), json!(["span_parentage"]))
+    );
+
+    // The third-party call: its error is in it (proven), and the chain ends with the true reason —
+    // the ids never left the browser — not with "a backend that did not report".
+    let o = graph_of_event(&h, &id(&offline)).await;
+    assert_eq!(h.event(&id(&geocode)).await["raw"]["attributes"]["trace_propagated"], false);
+    let member = edges(&o, "part_of")
+        .into_iter()
+        .find(|e| e["from"] == json!(format!("event:{}", id(&offline))) && e["rule"] == "span_id")
+        .expect("error in its request");
+    assert_eq!((member["to"].as_str(), member["strength"].as_str()), (Some(format!("span:{t2}:{n2}").as_str()), Some("proven")));
+    assert_eq!(o["data"]["summary"]["status"], "no_upstream_cause_in_evidence");
+    let kinds = gap_kinds(&o);
+    assert!(kinds.contains(&"request_not_propagated".to_string()) && !kinds.contains(&"no_backend_handling".to_string()), "{kinds:?}");
+    let why = o["data"]["summary"]["root_candidates"][0]["why_the_chain_ends_here"].as_str().unwrap();
+    assert!(why.starts_with("The browser request GET [external] → 0 carried no trace context"), "{why}");
 }
 
 #[tokio::test]

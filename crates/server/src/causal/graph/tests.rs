@@ -292,12 +292,29 @@ fn a_retried_job_is_one_job_with_attempts_not_a_chain_of_causes() {
     let g = graph(&[&s, &request_error, &j1, &j2, &j3, &e1, &e2, &rerun]);
     assert!(g.gaps.is_empty(), "{:?}", g.gaps);
 
-    // Two executions whose ids were redacted to the same text are NOT one job retried.
+    // Data of SDKs before the opaque execution id: two executions whose ids were redacted to
+    // the same text are NOT one job retried.
     let redacted =
         |seq: i64, id: &str, n: i64| Ev { attrs: job(n, "42@[card]").as_object().unwrap().clone(), ..span(WORKER, seq, 0, TB, id, None, "consumer", "error") };
     let scrubbed = graph(&[&redacted(1, "r1", 1), &redacted(2, "r2", 2)]);
     assert!(kinds(&scrubbed, Kind::Retried).is_empty());
     assert!(gap_kinds(&scrubbed).contains(&GapKind::JobIdentityRedacted));
+
+    // Current SDKs: the execution id is opaque and complete by itself. The job id is the
+    // application's text and was redacted here — the attempts are still one execution, and a
+    // second job redacted to the same text is still another one.
+    let opaque = |seq: i64, id: &str, execution: char, n: i64| {
+        let attrs =
+            json!({ "queue_namespace": "bull:mail", "job_id": "[phone]", "execution_id": format!("ex1{}", execution.to_string().repeat(32)), "attempt": n });
+        Ev { attrs: attrs.as_object().unwrap().clone(), ..span(WORKER, seq, 0, TB, id, None, "consumer", "error") }
+    };
+    let (o1, o2, other) = (opaque(1, "o1", 'c', 1), opaque(2, "o2", 'c', 2), opaque(3, "o3", 'd', 2));
+    let current = graph(&[&o1, &o2, &other]);
+    assert!(!gap_kinds(&current).contains(&GapKind::JobIdentityRedacted));
+    assert_eq!(kinds(&current, Kind::Retried).len(), 1);
+    let retried = edge(&current, &o1, &o2).unwrap();
+    assert_eq!((retried.rule.id, retried.strength()), ("job_attempt_identity", Strength::Proven));
+    assert!(edge(&current, &o1, &other).is_none());
 
     let enqueued = kinds(&g, Kind::Enqueued);
     assert_eq!(enqueued.len(), 4);
@@ -405,6 +422,71 @@ fn a_request_nothing_answered_for_ends_the_chain_with_a_reason() {
     partial.children_loaded.insert((TA.to_string(), "n1".to_string()));
     let asked = build(vec![n.clone(), ui_error.clone()], &partial);
     assert_eq!(gap_kinds(&asked), [GapKind::NoBackendHandling, GapKind::TraceTruncated]);
+}
+
+/// What the browser and mobile SDKs send since they stamp an error with the request it came
+/// from (ADR 0011 addendum 1): the error carries the request's own trace and span id — no
+/// parent — and every request is a span, sent or not.
+#[test]
+fn an_error_stamped_with_its_request_is_proven_part_of_it_and_takes_the_backend_failure_as_its_cause() {
+    let n = request(BROWSER, 1, 0, TA, "n1", 500);
+    let ui_error = Ev { mechanism: Some("unhandledrejection".into()), handled: Some(false), ..error_in(BROWSER, 2, 150, TA, "n1", None, "TRPCClientError") };
+    let handling = span(API, 2, 20, TA, "s1", Some("n1"), "server", "error");
+    let api_error = Ev { handled: Some(false), ..error_in(API, 1, 60, TA, "s1", Some("n1"), "LedgerError") };
+    // In the same tick of the same session the app throws something else, and a second request
+    // fails: nothing names a request on that error.
+    let other_request = request(BROWSER, 3, 160, TB, "n2", 500);
+    let unrelated = lone_error(BROWSER, 4, 170, "RenderFailed");
+    let session = Some(Uuid::from_u128(77));
+    let in_session = |e: &Ev| Ev { session_id: session, ..e.clone() };
+    let (n, ui_error, other_request, unrelated) = (in_session(&n), in_session(&ui_error), in_session(&other_request), in_session(&unrelated));
+    let g = graph(&[&n, &ui_error, &handling, &api_error, &other_request, &unrelated]);
+
+    // browser error → client request → server handling → server error, every hop proven.
+    let member = edge(&g, &ui_error, &n).unwrap();
+    assert_eq!((member.kind(), member.rule.id, member.strength()), (Kind::PartOf, "span_id", Strength::Proven));
+    let triggered = edge(&g, &n, &handling).unwrap();
+    assert_eq!((triggered.kind(), triggered.rule.id, triggered.strength()), (Kind::Triggered, "trace_parent", Strength::Proven));
+    let in_handling = edge(&g, &api_error, &handling).unwrap();
+    assert_eq!((in_handling.kind(), in_handling.strength()), (Kind::PartOf, Strength::Proven));
+    let cause = edge(&g, &api_error, &ui_error).unwrap();
+    assert_eq!((cause.kind(), cause.rule.id, cause.strength()), (Kind::CausedFailure, "span_parentage", Strength::Proven));
+    let a = g.analyze(node(&g, &ui_error));
+    assert_eq!(labels(&a["root_candidates"]), ["LedgerError: LedgerError happened"]);
+    assert_eq!(a["root_candidates"][0]["strength"], "proven");
+    assert_eq!(g.error_pairs().iter().map(|p| (p.0, p.1, p.2)).collect::<Vec<_>>(), [(api_error.event_id, ui_error.event_id, Strength::Proven)]);
+
+    // The unrelated error is joined to nothing but by adjacency, which is never a cause.
+    assert!(edge(&g, &unrelated, &other_request).is_none() && edge(&g, &unrelated, &n).is_none());
+    assert!(g.edges.iter().filter(|e| e.from == node(&g, &unrelated) || e.to == node(&g, &unrelated)).all(|e| {
+        e.kind() == Kind::Preceded && e.strength() == Strength::CorrelationOnly || matches!(e.kind(), Kind::PartOf | Kind::ObservedIn) && e.rule.id != "span_id"
+    }));
+    let b = g.analyze(node(&g, &unrelated));
+    assert_eq!(b["root_candidates"][0]["is_focus"], true);
+}
+
+#[test]
+fn a_request_whose_ids_were_never_sent_is_linked_to_its_error_and_says_why_no_backend_is() {
+    let third_party = |seq: i64, span: &str, propagated: Value| {
+        let mut r = request(BROWSER, seq, 0, TA, span, 0);
+        r.attrs = json!({ "method": "GET", "host": "[external]", "status_code": 0, "trace_propagated": propagated }).as_object().unwrap().clone();
+        r
+    };
+    let n = third_party(1, "n1", json!(false));
+    let ui_error = error_in(BROWSER, 2, 150, TA, "n1", None, "TypeError");
+    let g = graph(&[&n, &ui_error]);
+    // The link between the error and its request holds without any backend…
+    let member = edge(&g, &ui_error, &n).unwrap();
+    assert_eq!((member.kind(), member.rule.id, member.strength()), (Kind::PartOf, "span_id", Strength::Proven));
+    assert!(kinds(&g, Kind::Preceded).is_empty(), "one failure, not two next to each other");
+    // …and the chain ends with the true reason: the ids never left the browser.
+    assert_eq!(gap_kinds(&g), [GapKind::RequestNotPropagated]);
+    let a = g.analyze(node(&g, &ui_error));
+    let why = a["root_candidates"][0]["why_the_chain_ends_here"].as_str().unwrap();
+    assert!(why.starts_with("The browser request GET [external] → 0 carried no trace context"), "{why}");
+    // Only the SDK's explicit `false` says so: anything else is a request that was sent with its ids.
+    let sent = third_party(1, "n1", json!("false"));
+    assert_eq!(gap_kinds(&graph(&[&sent, &ui_error])), [GapKind::NoBackendHandling]);
 }
 
 #[test]

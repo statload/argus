@@ -478,16 +478,28 @@ fn redacted(text: &str) -> bool {
     SCRUB_MARKERS.iter().any(|m| text.contains(m))
 }
 
-/// The event names a job, but part of the name was replaced by the scrubber: `42@[card]` is
-/// what every execution of job 42 whose timestamp happens to pass a checksum looks like, so it
-/// identifies none of them.
+/// The execution id current SDKs send (wire-v1 §10.1): `ex1` + 32 letters `a`–`p`, a hash of
+/// queue namespace, job id and creation time. It is the whole identity of an execution by
+/// itself, and no scrub rule can match it.
+pub fn opaque_execution_id(id: &str) -> bool {
+    id.len() == 35 && id.strip_prefix("ex1").is_some_and(|rest| rest.bytes().all(|b| (b'a'..=b'p').contains(&b)))
+}
+
+/// The event names a job, but its identity was replaced by the scrubber. Only data of SDKs
+/// before the opaque execution id can be in this state: their id was `<job id>@<timestamp ms>`,
+/// and `42@[card]` is what every execution of job 42 whose timestamp happens to pass a checksum
+/// looks like, so it identifies none of them. With an opaque execution id a redacted `job_id`
+/// or queue name (application text, scrubbed like any other) costs a label, not the identity.
 pub fn job_identity_redacted(ev: &Ev) -> bool {
+    if attr_text(ev, "execution_id").is_some_and(|id| opaque_execution_id(&id)) {
+        return false;
+    }
     ["queue_namespace", "job_id", "execution_id"].iter().any(|k| attr_text(ev, k).is_some_and(|v| redacted(&v)))
 }
 
 /// `(identity, attempt)` of a job attempt span or of an error captured in one (wire: the
 /// BullMQ integration's attributes). A job id alone is not an identity: ids are reused. A
-/// redacted id is not one either.
+/// redacted legacy id is not one either.
 pub fn job_attempt(ev: &Ev) -> Option<(JobIdentity, i64)> {
     if job_identity_redacted(ev) {
         return None;
@@ -544,6 +556,22 @@ pub fn runtime_word(platform: Option<&str>) -> &'static str {
         Some("node") => "server-side",
         _ => "client",
     }
+}
+
+/// The request's ids never left its runtime. SDKs that give every request a span of its own
+/// say so with `attributes.trace_propagated = false` (wire-v1 §3); older ones sent such a
+/// request without trace ids at all.
+pub fn request_not_propagated(platform: Option<&str>, label: &str) -> String {
+    let who = runtime_word(platform);
+    format!(
+        "The {who} request {label} carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
+    )
+}
+
+/// `false` only when the SDK said so: absence means the ids were sent (every SDK before the flag
+/// attached ids only to requests that carried them).
+pub fn trace_propagated(ev: &Ev) -> bool {
+    ev.attrs.get("trace_propagated") != Some(&Value::Bool(false))
 }
 
 pub fn no_backend_handling(platform: Option<&str>, label: &str) -> String {
@@ -782,11 +810,35 @@ mod tests {
             assert!(job_attempt(&attempt(bad, "17@1700")).is_none());
         }
         assert!(job_attempt(&ev("span", 3, 0)).is_none());
-        // An execution id whose timestamp passed the card checksum arrives redacted: every such
-        // execution of the job looks the same, so it is no identity.
+        // Data of SDKs before the opaque id: an execution id whose timestamp passed the card
+        // checksum arrived redacted. Every such execution of the job looks the same: no identity.
         let scrubbed = attempt(json!(1), "17@[card]");
         assert!(job_identity_redacted(&scrubbed) && job_attempt(&scrubbed).is_none());
+        // The same format where the id survived keeps identifying the execution.
         assert!(!job_identity_redacted(&attempt(json!(1), "17@1700")));
+    }
+
+    #[test]
+    fn an_opaque_execution_id_is_the_identity_whatever_happened_to_the_job_id() {
+        let ex = |c: char| format!("ex1{}", c.to_string().repeat(32));
+        let attempt = |job_id: &str, queue: &str, execution: &str, n: i64| {
+            let attrs = json!({ "queue_namespace": queue, "job_id": job_id, "execution_id": execution, "attempt": n });
+            Ev { attrs: attrs.as_object().unwrap().clone(), ..ev("span", 3, 0) }
+        };
+        assert!(opaque_execution_id(&ex('a')) && opaque_execution_id(&ex('p')));
+        for other in ["17@1700", "17@[card]", "ex1", &ex('q'), &ex('A'), &format!("{}a", ex('a')), &ex('a')[..34], &format!("ex2{}", "a".repeat(32)), ""] {
+            assert!(!opaque_execution_id(other), "{other:?}");
+        }
+        // The application's job id was a phone number and its queue is named after a mailbox:
+        // both are redacted, the execution is still one execution with two attempts…
+        let (first, n1) = job_attempt(&attempt("[phone]", "bull:[email]", &ex('c'), 1)).unwrap();
+        let (second, n2) = job_attempt(&attempt("[phone]", "bull:[email]", &ex('c'), 2)).unwrap();
+        assert_eq!((first.clone(), n1, n2), (second, 1, 2));
+        assert!(!job_identity_redacted(&attempt("[phone]", "bull:[email]", &ex('c'), 1)));
+        // …and another job whose id was redacted to the same text is another execution.
+        assert_ne!(job_attempt(&attempt("[phone]", "bull:[email]", &ex('d'), 1)).unwrap().0, first);
+        // A marker inside something that only looks opaque is still a redacted legacy id.
+        assert!(job_identity_redacted(&attempt("17", "bull:mail", "ex1[card]", 1)));
     }
 
     #[test]
@@ -795,5 +847,14 @@ mod tests {
         assert!(text.starts_with("The browser request POST /api/pay has no matching backend handling — "), "{text}");
         assert!(text.contains("not instrumented") && text.contains("dropped"));
         assert!(no_backend_handling(Some("node"), "GET /x").starts_with("The server-side request"));
+        // A request whose ids were never sent is not "a backend that did not report".
+        let text = request_not_propagated(Some("ios"), "GET [external]");
+        assert!(text.starts_with("The mobile request GET [external] carried no trace context"), "{text}");
+        let request = |attrs: Value| Ev { attrs: attrs.as_object().unwrap().clone(), ..ev("network", 1, 0) };
+        assert!(!trace_propagated(&request(json!({ "trace_propagated": false }))));
+        // Absent (every SDK before the flag), true, or not a boolean: the ids were sent.
+        for attrs in [json!({}), json!({ "trace_propagated": true }), json!({ "trace_propagated": "false" }), json!({ "trace_propagated": 0 })] {
+            assert!(trace_propagated(&request(attrs)));
+        }
     }
 }
