@@ -83,6 +83,26 @@ async fn authorize(h: &Harness, client_id: &str, email: &str, project: Option<&s
 
 /// Everything up to the answer to the consent form (approving `project`, or the first one listed).
 async fn consent_answer(h: &Harness, client_id: &str, email: &str, project: Option<&str>) -> reqwest::Response {
+    consent_answer_from(h, client_id, email, project, &[("origin", &h.base)]).await
+}
+
+/// `consent_answer`, posting the two forms with `browser` as the headers a browser adds.
+async fn consent_answer_from(h: &Harness, client_id: &str, email: &str, project: Option<&str>, browser: &[(&str, &str)]) -> reqwest::Response {
+    let (request, cookie, csrf, project) = sign_in_for_consent(h, client_id, email, project, browser).await;
+    let mut post = no_redirects()
+        .post(h.url("/oauth/consent"))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("cookie", &cookie)
+        .body(form(&[("request", &request), ("csrf", &csrf), ("project", &project), ("decision", "approve")]));
+    for (k, v) in browser {
+        post = post.header(*k, *v);
+    }
+    post.send().await.unwrap()
+}
+
+/// authorize → continue → sign in: the signed request, the session cookie, the consent form's
+/// CSRF token and the project to approve.
+async fn sign_in_for_consent(h: &Harness, client_id: &str, email: &str, project: Option<&str>, browser: &[(&str, &str)]) -> (String, String, String, String) {
     let http = no_redirects();
     let url = format!(
         "{}/oauth/authorize?{}",
@@ -110,14 +130,15 @@ async fn consent_answer(h: &Harness, client_id: &str, email: &str, project: Opti
     assert!(sign_in.contains("Claude &lt;b&gt;test&lt;/b&gt;"), "client name must be escaped");
     let request = hidden(&sign_in, "request");
 
-    let res = http
-        .post(h.url("/oauth/login"))
-        .header("content-type", "application/x-www-form-urlencoded")
-        .header("origin", &h.base)
-        .body(form(&[("request", &request), ("email", email), ("password", PASSWORD)]))
-        .send()
-        .await
-        .unwrap();
+    let mut login = http.post(h.url("/oauth/login")).header("content-type", "application/x-www-form-urlencoded").body(form(&[
+        ("request", &request),
+        ("email", email),
+        ("password", PASSWORD),
+    ]));
+    for (k, v) in browser {
+        login = login.header(*k, *v);
+    }
+    let res = login.send().await.unwrap();
     assert_eq!(res.status(), 200);
     let cookie = res.headers().get("set-cookie").expect("session cookie").to_str().unwrap().split(';').next().unwrap().to_string();
     let consent = res.text().await.unwrap();
@@ -128,15 +149,7 @@ async fn consent_answer(h: &Harness, client_id: &str, email: &str, project: Opti
         let start = consent.find("<option value=\"").unwrap() + "<option value=\"".len();
         consent[start..].split('"').next().unwrap().to_string()
     });
-
-    http.post(h.url("/oauth/consent"))
-        .header("content-type", "application/x-www-form-urlencoded")
-        .header("origin", &h.base)
-        .header("cookie", &cookie)
-        .body(form(&[("request", &request), ("csrf", &csrf), ("project", &project), ("decision", "approve")]))
-        .send()
-        .await
-        .unwrap()
+    (request, cookie, csrf, project)
 }
 
 async fn exchange(h: &Harness, client_id: &str, code: &str, verifier: &str) -> (u16, Value) {
@@ -497,15 +510,18 @@ async fn refused_requests() {
         ])
     );
     assert_eq!(http.get(&url).send().await.unwrap().status(), 400);
-    // Without PKCE, or for another resource: an error back to the (registered) client.
+    // Without PKCE, or for another resource: the error is shown, and NOT redirected to the
+    // client: its redirect URI is whatever an anonymous registrant chose, so an automatic
+    // redirect before sign-in would be an open redirector (RFC 9700 §4.11.2).
     let url = format!(
         "{}/oauth/authorize?{}",
         h.base,
         form(&[("response_type", "code"), ("client_id", &client_id), ("redirect_uri", "https://claude.ai/api/mcp/auth_callback"), ("state", "s")])
     );
     let res = http.get(&url).send().await.unwrap();
-    assert_eq!(res.status(), 303);
-    assert_eq!(query_param(res.headers()["location"].to_str().unwrap(), "error").as_deref(), Some("invalid_request"));
+    assert_eq!(res.status(), 400);
+    assert!(res.headers().get("location").is_none());
+    assert!(res.text().await.unwrap().contains("invalid_request"));
     let url = format!(
         "{}/oauth/authorize?{}",
         h.base,
@@ -518,7 +534,9 @@ async fn refused_requests() {
         ])
     );
     let res = http.get(&url).send().await.unwrap();
-    assert_eq!(query_param(res.headers()["location"].to_str().unwrap(), "error").as_deref(), Some("invalid_target"));
+    assert_eq!(res.status(), 400);
+    assert!(res.headers().get("location").is_none());
+    assert!(res.text().await.unwrap().contains("invalid_target"));
 
     // Token: wrong verifier burns the code; a code is good once.
     let client_id = register(&h, REDIRECT).await;
@@ -555,4 +573,271 @@ async fn refused_requests() {
         .await
         .unwrap();
     assert_eq!(res.status(), 403);
+}
+
+// --- review fixes -----------------------------------------------------------------------------
+
+/// A browser posts the sign-in and consent forms of a page under `Referrer-Policy: no-referrer`
+/// (what the shipped Caddy put on every response) with `Origin: null` — Fetch, "append a request
+/// Origin header" — and `Sec-Fetch-Site: same-origin`. That is the real flow and must work;
+/// cross-site posts and posts carrying no proof at all must not.
+#[tokio::test]
+async fn the_forms_work_as_a_browser_posts_them_and_refuse_cross_site_posts() {
+    let h = Harness::start_with_remote_mcp().await;
+    user(&h, &h.a, "owner@example.com", "owner").await;
+    let client_id = register(&h, REDIRECT).await;
+
+    let browser = [("origin", "null"), ("sec-fetch-site", "same-origin")];
+    let res = consent_answer_from(&h, &client_id, "owner@example.com", None, &browser).await;
+    assert_eq!(res.status(), 303);
+    let code = query_param(res.headers()["location"].to_str().unwrap(), "code").expect("code");
+    let page = h.http.get(h.url("/oauth/consent?request=x")).send().await.unwrap();
+    assert_eq!(page.headers()["referrer-policy"], "same-origin", "under no-referrer the forms are posted with Origin: null");
+    assert_eq!(exchange(&h, &client_id, &code, VERIFIER).await.0, 200);
+    // Same-origin with a real Origin header (no proxy policy) also works.
+    let res = consent_answer_from(&h, &client_id, "owner@example.com", None, &[("origin", &h.base), ("sec-fetch-site", "same-origin")]).await;
+    assert_eq!(res.status(), 303);
+
+    // Cross-site, or no proof at all: refused before the password is even checked.
+    for headers in [
+        vec![("origin", "null"), ("sec-fetch-site", "cross-site")],
+        vec![("origin", h.base.as_str()), ("sec-fetch-site", "same-site")],
+        vec![("sec-fetch-site", "cross-site")],
+        vec![("origin", "null")],
+        vec![],
+    ] {
+        let mut req = h.http.post(h.url("/oauth/login")).header("content-type", "application/x-www-form-urlencoded").body(form(&[
+            ("request", "x"),
+            ("email", "owner@example.com"),
+            ("password", PASSWORD),
+        ]));
+        for (k, v) in &headers {
+            req = req.header(*k, *v);
+        }
+        assert_eq!(req.send().await.unwrap().status(), 403, "{headers:?}");
+    }
+
+    // A signed request can be answered more than once (it lives in the browser), but approvals
+    // are limited per user, so nobody can fill the server's memory with codes.
+    let (request, cookie, csrf, project) = sign_in_for_consent(&h, &client_id, "owner@example.com", None, &browser).await;
+    let mut limited = false;
+    for _ in 0..30 {
+        let res = no_redirects()
+            .post(h.url("/oauth/consent"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("cookie", &cookie)
+            .header("origin", &h.base)
+            .body(form(&[("request", &request), ("csrf", &csrf), ("project", &project), ("decision", "approve")]))
+            .send()
+            .await
+            .unwrap();
+        match res.status().as_u16() {
+            303 => {}
+            429 => {
+                limited = true;
+                break;
+            }
+            other => panic!("unexpected {other}"),
+        }
+    }
+    assert!(limited, "approvals are rate limited per user");
+
+    // A tampered request is refused.
+    let tampered = format!("{}A", request);
+    let page = h.http.get(h.url(&format!("/oauth/consent?{}", form(&[("request", &tampered)])))).send().await.unwrap();
+    assert_eq!(page.status(), 400);
+}
+
+/// Anonymous traffic — the same proxy address for everybody — must not stop other clients'
+/// token refreshes.
+#[tokio::test]
+async fn garbage_at_the_token_endpoint_does_not_stop_other_clients_refreshing() {
+    let h = Harness::start_with_remote_mcp().await;
+    user(&h, &h.a, "owner@example.com", "owner").await;
+    let tokens = connect(&h, "owner@example.com").await;
+
+    // Garbage at the token endpoint in another client's name, from the shared address.
+    for _ in 0..80 {
+        let res = h
+            .http
+            .post(h.url("/oauth/token"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form(&[("grant_type", "refresh_token"), ("refresh_token", "argus_mr_x"), ("client_id", "argus_cl_attacker")]))
+            .send()
+            .await
+            .unwrap();
+        assert!(matches!(res.status().as_u16(), 400 | 401 | 429));
+    }
+    let (status, body) = refresh(&h, &tokens.client_id, &tokens.refresh).await;
+    assert_eq!(status, 200, "a real client still refreshes: {body}");
+}
+
+/// Anonymous authorization requests store nothing on the server, so no number of them stops a
+/// real sign-in.
+#[tokio::test]
+async fn anonymous_authorization_requests_cannot_lock_sign_in_out() {
+    let h = Harness::start_with_remote_mcp().await;
+    user(&h, &h.a, "owner@example.com", "owner").await;
+    // More than the server ever held in memory before the fix.
+    let attacker = register(&h, "https://attacker.example/cb").await;
+    let url = format!(
+        "{}/oauth/authorize?{}",
+        h.base,
+        form(&[("response_type", "code"), ("client_id", &attacker), ("code_challenge", &challenge(VERIFIER)), ("code_challenge_method", "S256"),])
+    );
+    let mut tasks = tokio::task::JoinSet::new();
+    for worker in 0..50 {
+        let (http, url) = (h.http.clone(), url.clone());
+        tasks.spawn(async move {
+            for _ in 0..(10_050 / 50 + usize::from(worker == 0)) {
+                assert_eq!(http.get(&url).send().await.unwrap().status(), 200);
+            }
+        });
+    }
+    while let Some(r) = tasks.join_next().await {
+        r.unwrap();
+    }
+    let client_id = register(&h, REDIRECT).await;
+    let code = authorize(&h, &client_id, "owner@example.com", None).await;
+    assert_eq!(exchange(&h, &client_id, &code, VERIFIER).await.0, 200, "a real sign-in still completes");
+}
+
+/// Behind the shipped proxy (`ARGUS_TRUST_FORWARDED_FOR`), registration is limited per client
+/// address, so one registrant cannot stop everyone else's; without the setting the header is
+/// ignored, so it cannot be used to slip past the limit either.
+#[tokio::test]
+async fn registration_is_limited_per_client_address_behind_the_proxy() {
+    async fn register_from(h: &Harness, address: &str) -> u16 {
+        let body = json!({ "client_name": "x", "redirect_uris": [REDIRECT] });
+        h.http.post(h.url("/oauth/register")).header("x-forwarded-for", address).json(&body).send().await.unwrap().status().as_u16()
+    }
+    let h = Harness::start_with_remote_mcp_config(argus_server::ServerConfig { trust_forwarded_for: true, ..Default::default() }).await;
+    let statuses: Vec<u16> = in_order(21, || register_from(&h, "203.0.113.1")).await;
+    assert_eq!(statuses.iter().filter(|s| **s == 429).count(), 1, "{statuses:?}");
+    assert_eq!(register_from(&h, "198.51.100.2").await, 201, "another client address still registers");
+
+    let h = Harness::start_with_remote_mcp().await;
+    let mut codes = Vec::new();
+    for i in 0..21 {
+        codes.push(register_from(&h, &format!("203.0.113.{i}")).await);
+    }
+    assert_eq!(codes.last(), Some(&429), "an untrusted X-Forwarded-For changes nothing: {codes:?}");
+}
+
+/// Runs `f` `n` times in order.
+async fn in_order<F, Fut>(n: usize, f: F) -> Vec<u16>
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = u16>,
+{
+    let mut out = Vec::new();
+    for _ in 0..n {
+        out.push(f().await);
+    }
+    out
+}
+
+/// A full client table makes room by dropping the oldest never-used registration; a client that
+/// completed a sign-in is never dropped for it.
+#[tokio::test]
+async fn a_full_client_table_evicts_unused_registrations_not_real_clients() {
+    let h = Harness::start_with_remote_mcp().await;
+    let uris = vec![REDIRECT.to_string()];
+    for id in ["c1", "c2", "c3"] {
+        assert!(h.db.register_oauth_client(id, "n", &uris, 3).await.unwrap());
+    }
+    assert!(h.db.register_oauth_client("c4", "n", &uris, 3).await.unwrap(), "the oldest unused one makes room");
+    assert!(h.db.find_oauth_client("c1").await.unwrap().is_none());
+    assert!(h.db.find_oauth_client("c4").await.unwrap().is_some());
+    argus_storage_postgres::sqlx::query("UPDATE oauth_clients SET last_used_at = now()").execute(h.db.pool()).await.unwrap();
+    assert!(!h.db.register_oauth_client("c5", "n", &uris, 3).await.unwrap(), "used clients are kept: refused instead");
+    assert_eq!(h.db.find_oauth_client("c2").await.unwrap().map(|c| c.client_id).as_deref(), Some("c2"));
+}
+
+/// Revoking a connection through another project's URL (a project-bound admin key of that
+/// project) changes nothing, not even the tokens of the connection named.
+#[tokio::test]
+async fn revoking_through_another_project_touches_nothing() {
+    let h = Harness::start_with_remote_mcp().await;
+    user(&h, &h.a, "owner@example.com", "owner").await;
+    let other = h.db.create_project(h.a.tenant_id, "other", "other").await.unwrap();
+    let other_admin = h.db.create_api_key(h.a.tenant_id, Some(other.id), KeyKind::Admin, "other admin").await.unwrap();
+    let client_id = register(&h, REDIRECT).await;
+    let code = authorize(&h, &client_id, "owner@example.com", Some(&h.a.project_id.to_string())).await;
+    let (status, tokens) = exchange(&h, &client_id, &code, VERIFIER).await;
+    assert_eq!(status, 200);
+    let (_, conns) = h.get_as(&h.a.read_key, "/api/v1/projects/app/mcp/connections").await;
+    let id = conns["data"]["connections"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(h.count("SELECT count(*) FROM mcp_access_tokens").await, 1);
+
+    let res = h.http.delete(h.url(&format!("/api/v1/projects/other/mcp/connections/{id}"))).bearer_auth(&other_admin).send().await.unwrap();
+    assert_eq!(res.status(), 404);
+    assert_eq!(h.count("SELECT count(*) FROM mcp_access_tokens").await, 1, "the other project's grant keeps its tokens");
+    assert_eq!(rpc(&h, tokens["access_token"].as_str(), json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await.status(), 200);
+}
+
+/// Where the migration role is not a superuser (managed Postgres: RDS's master user has no
+/// BYPASSRLS), the definer functions still find tokens: the tables they read must not FORCE row
+/// level security on their owner.
+#[tokio::test]
+async fn tokens_resolve_when_the_schema_owner_is_not_a_superuser() {
+    use argus_storage_postgres::sqlx::{self, Connection, PgConnection};
+    let admin = std::env::var("ARGUS_TEST_PG").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:54329/postgres".into());
+    let suffix = Uuid::new_v4().simple().to_string();
+    let (role, db) = (format!("argus_o_{suffix}"), format!("argus_o_{suffix}"));
+    let mut su = PgConnection::connect(&admin).await.unwrap();
+    for sql in [
+        "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argus_app') THEN CREATE ROLE argus_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$"
+            .to_string(),
+        format!("CREATE ROLE {role} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE PASSWORD 'pw'"),
+        format!("CREATE DATABASE {db} OWNER {role}"),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut su).await.unwrap();
+    }
+    // postgres://user@host:port/db → the same host and port, as the new owner.
+    let host = admin.split_once('@').unwrap().1.rsplit_once('/').unwrap().0;
+    let owner_url = format!("postgres://{role}:pw@{host}/{db}");
+    argus_storage_postgres::migrate::run(&owner_url).await.expect("migrations as a plain owner");
+
+    let mut owner = PgConnection::connect(&owner_url).await.unwrap();
+    let (tenant, project, user, grant) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (access, refresh) = ("argus_mt_owner_test", "argus_mr_owner_test");
+    let hash = argus_storage_postgres::auth::hash_token;
+    let mut tx = owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.tenant_id', $1, true)").bind(tenant.to_string()).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO tenants (id, name) VALUES ($1, 't')").bind(tenant).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO projects (id, tenant_id, slug, name) VALUES ($1, $2, 'p', 'p')").bind(project).bind(tenant).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, 'u@example.com', 'x')").bind(user).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')").bind(tenant).bind(user).execute(&mut *tx).await.unwrap();
+    sqlx::query(
+        "INSERT INTO mcp_grants (id, tenant_id, project_id, user_id, client_id, client_name, redirect_uri, scope, resource, refresh_hash, refresh_expires_at)
+         VALUES ($1, $2, $3, $4, 'c', 'c', 'https://c.example/cb', 'argus:read', 'https://a.example/mcp', $5, now() + interval '1 day')",
+    )
+    .bind(grant)
+    .bind(tenant)
+    .bind(project)
+    .bind(user)
+    .bind(hash(refresh))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO mcp_access_tokens (token_hash, grant_id, tenant_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')")
+        .bind(hash(access))
+        .bind(grant)
+        .bind(tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // As the server does it: no tenant bound yet.
+    let resolved: i64 = sqlx::query_scalar("SELECT count(*) FROM argus_resolve_mcp_access($1)").bind(hash(access)).fetch_one(&mut owner).await.unwrap();
+    assert_eq!(resolved, 1, "the access token resolves");
+    let found: i64 = sqlx::query_scalar("SELECT count(*) FROM argus_find_mcp_refresh($1)").bind(hash(refresh)).fetch_one(&mut owner).await.unwrap();
+    assert_eq!(found, 1, "the refresh token is found");
+    owner.close().await.unwrap();
+
+    for sql in [format!("DROP DATABASE {db} WITH (FORCE)"), format!("DROP ROLE {role}")] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut su).await.unwrap();
+    }
 }

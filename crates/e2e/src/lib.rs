@@ -92,7 +92,12 @@ impl Harness {
     /// A server that also serves the remote MCP endpoint and its OAuth server, with the harness's
     /// own `http://127.0.0.1:<port>` as public URL.
     pub async fn start_with_remote_mcp() -> Harness {
-        Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), 0.0, true).await
+        Self::start_with_remote_mcp_config(argus_server::ServerConfig::default()).await
+    }
+
+    /// As `start_with_remote_mcp`, with the given server settings.
+    pub async fn start_with_remote_mcp_config(config: argus_server::ServerConfig) -> Harness {
+        Self::start_inner(config, WorkerConfig::default(), 0.0, true).await
     }
 
     /// A server that defers release traffic like production does, with the given interval.
