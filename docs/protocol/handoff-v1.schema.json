@@ -155,6 +155,52 @@
           "type": "object",
           "required": ["git_sha", "source", "note"],
           "properties": { "git_sha": { "type": ["string", "null"] }, "source": { "type": ["string", "null"] }, "note": { "type": "string" } }
+        },
+        "suspect_commits": {
+          "description": "Added within version 1 (docs/adr/0012): commits between the last good release and the failing one that touched the failing path. Not required: documents written before it do not carry it.",
+          "type": "object",
+          "required": ["status", "label", "summary", "suspects", "in_range_no_overlap", "in_range_not_compared", "warnings", "cannot_conclude"],
+          "properties": {
+            "status": { "enum": ["suspects", "no_overlap", "no_commit_data", "unresolved_frames", "no_release", "not_evaluated"] },
+            "label": { "const": "overlap evidence, needs verification" },
+            "summary": { "type": "string" },
+            "release": { "type": ["object", "null"] },
+            "range": { "type": ["object", "null"] },
+            "frames": { "type": ["object", "null"] },
+            "counts": { "type": ["object", "null"] },
+            "suspects": { "type": "array", "items": { "$ref": "#/$defs/suspect_commit" } },
+            "in_range_no_overlap": { "type": "array", "items": { "$ref": "#/$defs/commit_brief" } },
+            "in_range_not_compared": { "type": "array", "items": { "$ref": "#/$defs/commit_brief" } },
+            "warnings": { "type": "array", "items": { "type": "string" } },
+            "cannot_conclude": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "owners": {
+          "description": "Added within version 1 (docs/adr/0012): CODEOWNERS owners of the failing files, as the failing build had them.",
+          "type": "object",
+          "required": ["status", "files", "note"],
+          "properties": {
+            "status": { "enum": ["resolved", "no_owner_rules", "no_usable_frames", "no_commit_data", "not_evaluated"] },
+            "release": { "type": ["string", "null"] },
+            "source": { "type": ["string", "null"] },
+            "note": { "type": "string" },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "frame_ref", "role", "repo_path", "owners", "rule", "last_changed_in_range"],
+                "properties": {
+                  "file": { "type": "string" },
+                  "frame_ref": { "type": "string" },
+                  "role": { "enum": ["failure_site", "caller"] },
+                  "repo_path": { "type": ["string", "null"] },
+                  "owners": { "type": ["array", "null"] },
+                  "rule": { "type": ["object", "null"] },
+                  "last_changed_in_range": { "type": "object", "required": ["file", "line"] }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -346,7 +392,64 @@
         "merge_commit_sha": { "type": ["string", "null"] },
         "release": { "type": ["string", "null"] },
         "tracks_current_fix": { "type": "boolean" },
-        "verification": { "type": ["object", "null"] }
+        "verification": { "type": ["object", "null"] },
+        "observed": {
+          "description": "Added within version 1: whether a release's build listed the reported commit (docs/adr/0012).",
+          "type": "object",
+          "required": ["state", "statement"],
+          "properties": {
+            "state": { "enum": ["observed", "not_observed", "not_observable"] },
+            "commit": { "type": ["string", "null"] },
+            "first_release": { "type": ["string", "null"] },
+            "reported_release": { "type": ["string", "null"] },
+            "reported_release_confirmed": { "type": ["boolean", "null"] },
+            "statement": { "type": "string" }
+          }
+        }
+      }
+    },
+    "commit_brief": {
+      "type": "object",
+      "required": ["sha", "ref", "subject"],
+      "properties": {
+        "sha": { "type": "string", "minLength": 40, "maxLength": 64 },
+        "ref": { "type": "string" },
+        "subject": { "type": "string" },
+        "author": { "type": ["object", "null"] },
+        "committed_at": { "type": ["string", "null"] }
+      }
+    },
+    "suspect_commit": {
+      "type": "object",
+      "required": ["rank", "sha", "ref", "subject", "strength", "evidence"],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "sha": { "type": "string", "minLength": 40, "maxLength": 64 },
+        "ref": { "type": "string" },
+        "subject": { "type": "string" },
+        "author": { "type": ["object", "null"] },
+        "committed_at": { "type": ["string", "null"] },
+        "strength": { "enum": ["line_overlap", "function_overlap", "file_overlap"] },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["overlap", "frame_ref", "frame", "file", "path_in_commit", "path_match", "basis"],
+            "properties": {
+              "overlap": { "enum": ["line_overlap", "function_overlap", "file_overlap"] },
+              "detail": { "type": ["string", "null"] },
+              "frame_ref": { "type": "string" },
+              "frame": { "type": "object", "required": ["file", "line", "role", "resolution"] },
+              "file": { "type": "string" },
+              "path_in_commit": { "type": "string" },
+              "path_match": { "enum": ["path_prefix", "exact", "suffix"] },
+              "hunk": { "type": ["object", "null"] },
+              "hunk_in_failing_build": { "type": ["object", "null"] },
+              "distance_lines": { "type": ["integer", "null"] },
+              "basis": { "type": "string" }
+            }
+          }
+        }
       }
     }
   }

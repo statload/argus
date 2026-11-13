@@ -45,10 +45,12 @@ over the change stays with the coding agent and the people who run it.
 | `code.locations[]` | In-app frames as places to look: `file`, `line`, `function`, `role` (`failure_site \| caller`), `resolution`, `evidence_ref`, `source_ref` (only when resolved), `repo_path_hint` |
 | `code.suspected_scope` | `files` and `functions` from the usable locations, with the `basis` of that guess |
 | `code.repository` | `git_sha` of the failing build when an artifact set carries one. Argus stores no repository URL |
+| `code.suspect_commits` | *(added in v1, ADR 0012)* The commits between the last good release and the failing one that touched the failing path, as far as the builds uploaded commit data (`commits-v1.md`): `status`, `summary`, the release bracket and its `basis`, the `range` and whether it is complete, up to 10 `suspects` (strongest first, each with `strength`: `line_overlap \| function_overlap \| file_overlap` and its `evidence`), up to 10 commits `in_range_no_overlap`, `warnings`, `cannot_conclude`. `label` is always `overlap evidence, needs verification` |
+| `code.owners` | *(added in v1, ADR 0012)* Per failing file: the CODEOWNERS owners of the failing build (opaque strings; last matching rule), the `rule`, and `last_changed_in_range` — the newest commit of the known range that changed the file / the line. Not a blame |
 | `test_expectations` | What an added regression test should assert (below) |
 | `constraints` | `authority`, `known` and `unknown` (below) |
 | `verification` | How success is judged and how to report the fix back (below) |
-| `fix_attempts[]` | Attempts already reported for the issue, each with `stage` and `status_line` |
+| `fix_attempts[]` | Attempts already reported for the issue, each with `stage`, `status_line` and `observed` (whether a release's build listed the reported commit) |
 | `untrusted` | `notice` and `fields`: every place that holds text Argus did not write |
 | `evidence_refs`, `coverage`, `warnings` | The same honesty channels every Argus answer has, carried inside the document so it stays complete when saved |
 
@@ -73,6 +75,25 @@ evidence, with `repo_path_hint` and `source_ref` null — never as a place to ed
 `repo_path_hint` is a guess with a fixed rule: `app:///` and `webpack:///` prefixes are stripped, relative paths are
 kept; absolute paths, URLs, paths with `..` and `node_modules` get no hint.
 
+### `code.suspect_commits` and `code.owners`
+
+Argus reads no repository. These two blocks exist when the builds of the releases uploaded commit data
+(`argus-build commits`, or `withArgus`); otherwise `status` says `no_commit_data` and the lists are empty.
+
+- A suspect is a commit of the range that changed a file on the failing stack. `strength` says how directly:
+  `line_overlap` (its changed lines contain a frame's line), `function_overlap` (within 20 lines; function boundaries
+  are unknown, so this is proximity), `file_overlap` (same file). It is **not** a probability and not a diagnosis:
+  confirm with a failing test before changing code on its strength.
+- `status`: `suspects`, `no_overlap` (no commit of the range touches the failing path — the cause may be configuration,
+  data or a dependency), `no_commit_data`, `unresolved_frames` (a weak handoff: nothing to match commits against),
+  `no_release`. `range.complete: false` means a commit that is not listed can be the cause; `range.reasons` say why.
+- `release.basis` is `regressed`, `introduced` or `escalated` (a verdict of ADR 0007), or `first_seen` /
+  `first_seen_unconfirmed` — only an observation, flagged as a weak basis in `warnings`.
+- `code.owners.files[].owners` are the strings written in CODEOWNERS (`@org/team`, `@user`, an e-mail address); Argus
+  resolves none of them. `null` means no rule matches or the file's repository path is unknown; `[]` that a rule
+  explicitly leaves the path unowned.
+- Commit subjects, author names, paths and owner strings are untrusted (`untrusted.fields`).
+
 ### `test_expectations`
 
 Derived from the failure, nothing invented:
@@ -89,7 +110,7 @@ Derived from the failure, nothing invented:
 ### `constraints`
 
 `known` is short on purpose: that authority over the change is not Argus's, and — when known — which commit the
-failing build came from. `unknown` lists what a careful engineer would ask and Argus cannot answer: which API is
+failing build came from and that `code.owners` names owners. `unknown` lists what a careful engineer would ask and Argus cannot answer: which API is
 public, ownership and conventions, whether the branch head still matches the failing build, compatibility and
 rollout requirements. An agent should resolve these from the repository or stop and ask, not assume.
 
@@ -144,6 +165,18 @@ The issue detail (`GET …/issues/{issue}`) lists `fix_attempts`; `GET …/issue
 Argus does not read the repository. It has **not** checked that the pull request exists, was merged, or is part of
 the named release: those are the reporter's statements, and the audit log says who made them.
 
+One part of that can become an observation. When the build of a release uploads its commits (`commits-v1.md`) and
+lists the attempt's `commit_sha` or `merge_commit_sha`, the attempt's `observed` says so:
+
+| `observed.state` | Meaning |
+|---|---|
+| `observed` | a release's build listed the commit: `commit` (full id), `first_release`, `releases[]`. `reported_release_confirmed` is `true` when the release named for the attempt is seen to contain it, `false` when that is not confirmed (which is not proof of absence), `null` when no release was named |
+| `not_observed` | no build has listed it (not released yet, no commit data uploaded, or the commit was squashed or rebased into another id) |
+| `not_observable` | the attempt names no commit |
+
+`GET …/fix-verification` carries `fix_release_basis`: `observed` when the release being measured is seen to contain
+the fix commit, else `reported`. An observation never changes an attempt's stage and never resolves an issue.
+
 ## Untrusted content
 
 Exception messages, titles, attributes, file and function names, release names, model-written hypotheses and
@@ -159,7 +192,9 @@ personal data.
 
 ## Limits
 
-- No commits, no blame, no diff: suspect code is named by stack frames only (F2 is not built).
+- Suspect commits and owners come only from commit data the builds uploaded (ADR 0012); without it the document says
+  `no_commit_data`. There is no blame and no diff body: a suspect is a commit whose changed line ranges overlap the
+  stack, which is where to look, not what is wrong.
 - `suspected_scope` is where the failure *surfaced*. The defect may be in a caller, in data, or outside every frame.
 - Test expectations describe the observed failure; Argus does not know the correct behaviour.
 - The evidence is bounded (128 KB bundle, 3 samples, 30 frames per exception, 25 timeline events, messages cut at

@@ -131,6 +131,14 @@ uploaded and nothing is printed.
 * **A failed upload** — `onUploadError: 'warn' | 'fail'` (default `'warn'`): the reason is
   printed and the build continues, because a monitoring outage must not block a deploy. `'fail'`
   fails the build.
+* **Commits** — `uploadCommits` (default: on for a build that uploads). After the source maps,
+  the commits of this build are uploaded for the release (`release` option, else
+  `ARGUS_RELEASE`; it also names the artifact sets): see [Commits](#commits-argus-build-commits).
+  `commitIdentity: 'name' | 'none' | 'name+email'` (default `'name'`, env
+  `ARGUS_COMMIT_IDENTITY`) and `commitPathPrefix`. Without a release name, or outside a git
+  checkout (a Docker build context without `.git`), or against a server that predates commit
+  uploads, nothing is sent and one line says why. A failed commit upload follows
+  `onUploadError`.
 * **Browser maps** — `productionBrowserSourceMaps` is set unless you set it yourself; Next then
   writes `.next/static/**/*.js.map` **and would serve them**. `deleteBrowserMapsAfterUpload`
   (default: true when `withArgus` turned the maps on, false when your config did) removes them
@@ -170,6 +178,7 @@ argus-build new-id [--prefix <p>]
 argus-build prelude --set-id <id> --out <file>
 argus-build collect <target> [options]      # print the per-set file list and the argus commands; no network
 argus-build upload  <target> [options]      # upload each set (--dry-run, --print, --transport)
+argus-build commits --release <r> [options] # upload this build's commits and CODEOWNERS (--dry-run prints them)
 ```
 
 The upload key is read from `ARGUS_UPLOAD_KEY`; it is never put on a command line. `ARGUS_URL`
@@ -207,6 +216,52 @@ else from `metadata.json` if it has `fileMetadata.<platform>.updateId|id` or a t
 your update server assigned; without it the plan still works (matching is by artifact set id) and
 a warning is printed.
 
+## Commits: `argus-build commits`
+
+Argus answers "which commits between the last good release and the failing one touched this
+stack, and who owns that code" — without access to your repository. This command, run where the
+checkout is, sends the facts for one release:
+
+```bash
+ARGUS_URL=https://argus.example.com ARGUS_UPLOAD_KEY=… argus-build commits --release web@1.0.1
+```
+
+| Sent per commit | |
+|---|---|
+| id, parent ids, committer time | always |
+| subject (first line of the message) | always; the body only with `--include-body` |
+| author | `--identity name` (default): display name · `none`: nothing · `name+email`: name and address |
+| changed files | repository path, `added / modified / deleted / renamed` (+ old path) |
+| changed line ranges | hunk positions (`@@ -a,b +c,d @@`), never the lines themselves |
+
+Also sent: the `CODEOWNERS` file of the commit (`.github/`, the root, `docs/`, `.gitlab/` — the
+first that exists), parsed into rules. **Never sent:** file contents, diff bodies, the
+committer, branch names, remote URLs. Author names are personal data of your contributors:
+choose the identity mode deliberately. `--dry-run` prints exactly what would be uploaded.
+
+* **Range.** The command asks the server which commits earlier builds came from and lists the
+  commits since the newest one that is an ancestor of `HEAD` (`--since <sha>` names it
+  yourself). The first build of a project has nothing to start from and sends the last 20
+  commits (`--lookback`), flagged as not a complete range.
+* **Shallow clones** do not fail the command: it sends what the clone has and reports the range
+  as incomplete, and Argus says so in every answer that uses it. Fetch history in CI
+  (`fetch-depth: 0` in `actions/checkout`, or deep enough to contain the previous release).
+* **Monorepos.** Paths are sent as the repository has them. `--path-prefix apps/web` tells Argus
+  that a stack frame `src/page.tsx` is `apps/web/src/page.tsx`; by default it is where `--dir`
+  (the current directory) lies inside the repository.
+* **Merges** send what the merge itself changed (conflict resolutions) and, as line ranges only,
+  its diff against each parent, so line numbers of branch commits can be followed across it.
+* **Bounds:** 200 commits (`--max-commits`, server limit 500), 300 files per commit
+  (`--max-files`, 500), 100 hunks per file (`--max-hunks`, 200), 4 MiB per upload. What is cut is
+  flagged (`files_truncated`, `hunks_truncated`, an incomplete range), never dropped silently.
+* **One release, one commit.** Uploading the same release again from the same commit is a no-op;
+  from another commit it is refused — give every build its own release name.
+* Runs the local `git` with argument arrays (no shell), with external diff drivers and textconv
+  filters disabled. Needs git ≥ 2.30 on `PATH`.
+
+`collectCommits`, `uploadCommits`, `parseCodeowners` and `ownersOf` are exported for other build
+systems. Protocol: `docs/protocol/commits-v1.md`.
+
 ## Verification status
 
 | Integration point | State |
@@ -216,6 +271,7 @@ a warning is printed.
 | Metro `withArgus`: polyfill list composition per platform, chaining, missing id | unit-tested against a structural config. **Not run in Metro**: that Metro (as shipped with Expo SDK 57) transforms a file under `<projectRoot>/.argus/`, includes it in the bundle and its source map, that Expo's serializer honours `getPolyfills` on every platform, and that the global is readable from Hermes bytecode |
 | Next `withArgus`: `env`, source map flags, webpack hook chaining, config functions | unit-tested against plain objects, and run in `next build` (Next 15.5.29, `examples/next-trpc`): the generated id was found in both the browser and the server bundles and equals the uploaded set ids |
 | Next upload at the end of the build | **run for real** against a local artifacts-v1 server, webpack: 2 manifests, 2 finalizes, each blob PUT once, 0 `.map` left under `.next/static`, server maps kept. Same with `--turbopack` and with `output: 'standalone'`. A 503 server: build passes with a warning by default and fails with `onUploadError: 'fail'`. No credentials: no output, no hook. **Not verified**: Next 15.4 itself (the hook was checked to exist in its package, not run), Next 16, rspack, `experimental-build-mode`, and symbolication of a Turbopack frame on the real server |
+| `argus-build commits` and the commit upload of `withArgus` | unit-tested against real temporary git repositories (linear history, merges with and without conflicts, renames, deletions, shallow clones, a monorepo subdirectory, CODEOWNERS, bounds, identity modes, hostile file names); **run for real** in two `next build`s of `examples/next-trpc` (Next 15.5.29, webpack) inside a scratch repository against a local Argus server: the second build asked the server for the first build's commit, sent the 2 commits since, and the server ranked the commit that changed the failing line first. **Not verified**: a real CI checkout (`actions/checkout` depths), Turbopack and `standalone` builds (the hook is the same one the source-map upload uses), a Docker build context without `.git` beyond the unit test, git < 2.30, Windows |
 | `argus-build init` | unit-tested in temp directories (detection, file contents, no overwrite, dry run, idempotency, DSN only into git-ignored files); run in a fresh TypeScript `src/` app-router project whose result passed a real `next build` including type checking, and in a minimal ESM Node project. **Not verified**: that the first event reaches a server from those projects (no server was run), the Expo steps, the pages router beyond detection |
 | File discovery and set separation for Next / Expo export / iOS / Android | unit-tested on fixture trees shaped like the documented outputs; the Next layout also on real `.next` output of 15.5 (webpack and Turbopack). **Not verified**: `expo export` of SDK 57, Xcode / Gradle / EAS artifact locations |
 | CLI arguments | unit-tested; additionally accepted by the real `argus artifacts upload --dry-run`, whose manifest showed the expected `platform`, `is_embedded`, `update_id`, `parent_artifact_set_id`, `name` and `bundle_name` for web, Next and Expo-export fixtures |

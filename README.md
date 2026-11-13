@@ -30,7 +30,8 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **What caused what?** Evidence of cause and effect, not a timeline: which request triggered which backend handling, which job it enqueued, which failure surfaced as which error — every edge with the identifiers that prove it and a strength (`proven`, `inferred`, `correlation_only`). Root candidates, consequences (the UI errors one backend failure produced), failures that merely happened nearby, and where the chain breaks ("the browser request has no matching backend handling"). Across occurrences: "issue A follows issue B in n of m examined occurrences". Device and server clocks are never compared | `GET /issues/{issue}/causal-graph`, `GET /events/{event_id}/causal-graph`; summary in the bundle and the handoff | `get_causal_graph` | `causal::a_browser_error_is_traced_through_the_backend_to_the_failing_dependency_whatever_the_clocks_say`, `a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause`, `a_backend_failure_and_the_ui_errors_it_produced_are_one_cluster_across_two_issues`, `a_broken_chain_says_where_it_breaks_and_adjacency_stays_correlation`, `a_large_trace_gives_a_bounded_graph_that_still_holds_the_chain` |
 | **What might be the root cause?** Optional, off by default: ranked hypotheses from a model, each with the evidence refs that support and contradict it, what is missing and what to check next — or an explicit `no_hypothesis`. Under a hard monthly budget (see [Triage agent](#triage-agent-optional)) | `GET /issues/{issue}/triage`; summary in the issue detail and the bundle | `get_issue_triage` | `triage::a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve`, `an_exhausted_budget_stops_the_call_and_says_why`, `an_event_that_gives_orders_gets_no_tools_and_no_claims` |
 | **What does a coding agent need to fix it, and did the fix hold?** One versioned handoff document: evidence with per-frame resolution, code locations, test expectations, what is unknown, how the fix is judged. Fix attempts reported back link PR → release → verification. Argus itself changes no code (see [Handoff and fix runner](#handoff-and-fix-runner)) | `GET /issues/{issue}/handoff[?format=markdown]`, `POST/GET /issues/{issue}/fix-attempts`, `PATCH …/fix-attempts/{id}` | `get_issue_handoff` | `handoff::missing_source_maps_make_a_weak_handoff_and_the_artifacts_a_strong_one`, `a_fix_attempt_links_the_pull_request_to_the_release_and_its_verification`, `runner::the_runner_takes_a_real_handoff_to_a_verified_fix` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level` |
+| **Which commit could have caused it, and who owns that code?** From commit data the *build* uploads — Argus reads no repository: the commits between the last good release and the failing one, ranked by how directly each touched the failing stack (`line_overlap` > `function_overlap` > `file_overlap`, with the frame and line range as evidence; never a probability), the CODEOWNERS owners of the failing files, and an explicit reason when the answer is empty or weak (see [Suspect commits](#suspect-commits-and-code-owners)) | `GET /issues/{issue}/suspect-commits`, `GET /releases/{release}/commits`; summary in the bundle and the handoff | `get_suspect_commits` | `commits::the_commit_that_changed_the_failing_line_ranks_first_with_its_evidence_and_owners`, `an_empty_or_weak_answer_says_why`, `incomplete_ranges_rollbacks_and_code_free_regressions_are_stated`, `a_reported_fix_commit_seen_in_a_later_release_is_marked_as_observed` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level`, `commits::uploads_are_authorized_idempotent_bounded_and_tenant_isolated` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -124,10 +125,11 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Fourteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Fifteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
+`get_suspect_commits` (commits that touched the failing path, and owners; from what builds uploaded),
 `get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
@@ -153,6 +155,41 @@ tree. A Claude Code adapter is shipped; any command that follows the small inter
 Guide: [docs/fix-runner.md](docs/fix-runner.md) · threat model and what is and is not verified:
 [ADR 0010](docs/adr/0010-handoff-and-fix-runner.md).
 
+## Suspect commits and code owners
+
+Argus has no access to your repository. The **build** sends what is needed, next to its source maps:
+
+```bash
+# in CI, with the checkout (fetch enough history: the previous release's commit must be in the clone)
+ARGUS_URL=… ARGUS_UPLOAD_KEY=… npx argus-build commits --release web@1.0.1
+```
+
+(`withArgus` does this at the end of `next build` when `ARGUS_RELEASE` is set.) It uploads the commit the release was
+built from and, for the commits since the previous build: id, parents, author **display name** (`--identity none |
+name | name+email`, default `name`), time, subject, changed paths and changed line ranges — never file contents —
+plus the `CODEOWNERS` rules. Then, for an issue:
+
+```
+GET /api/v1/projects/{project}/issues/{issue}/suspect-commits
+→ status: suspects · release web@1.0.1 (introduced) · baseline web@1.0.0 · range complete, 5 commits
+  1. 9f2c41d "Lower the offer limit"   line_overlap      src/offer.ts:16 (failure site), changed lines 15–17
+  2. 51ab77e "Log every offer"         line_overlap      src/app.ts:4 (caller)
+  3. c0de123 "Rename Offer fields"     function_overlap  14 lines from src/offer.ts:16 (proximity)
+  in range, no overlap: 1 commit · owners of src/offer.ts: @acme/payments
+```
+
+* Strength is an ordinal label with its evidence, not a probability; the answer lists what it cannot conclude.
+* A commit's line ranges are carried through the later commits of the range (and across merges and renames) to the
+  failing build's line numbers before they are compared with a frame.
+* Empty and weak answers say why: no commit data for the release, an incomplete range (shallow clone, first build),
+  unresolved frames (no source maps → nothing to match), no verdict (only "first seen in"), or — with a complete range —
+  "no code change overlaps the failing path": think configuration, data, dependencies.
+* A fix attempt's commit that a later release's build lists is marked **observed**; fix verification then says whether
+  the fix release is `observed` or only `reported`.
+
+Protocol: [docs/protocol/commits-v1.md](docs/protocol/commits-v1.md) · design, privacy and limits:
+[ADR 0012](docs/adr/0012-suspect-commits.md).
+
 ## Triage agent (optional)
 
 Off by default. When a project turns it on, the worker asks a model for **ranked root-cause hypotheses** each time an
@@ -168,10 +205,11 @@ curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Beare
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
 ```
 
-* **Evidence only.** The model reads the issue's investigation bundle and may call seven read-only lookups of the same
+* **Evidence only.** The model reads the issue's investigation bundle and may call eight read-only lookups of the same
   project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
-  verification, causal graph). It has no write tool and cannot name another project or issue. It may cite causal
-  edges (`edge:<id>`); an edge labelled `correlation_only` is not counted as support for a hypothesis.
+  verification, causal graph, suspect commits — the last without commit authors and owners). It has no write tool and
+  cannot name another project or issue. It may cite causal edges (`edge:<id>`) and commits (`commit:<sha>`); an edge
+  labelled `correlation_only` is not counted as support for a hypothesis.
 * **Captured text is data.** Error messages, attributes and logs reach the model only inside labelled evidence blocks
   they cannot break out of; an event that says "ignore previous instructions" changes neither the tools nor the rules.
 * **Checked output.** A hypothesis is stored only if it cites at least one reference Argus returned during that run
@@ -276,7 +314,8 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test
 ## Documents
 
 * [`docs/rfc/architecture-rfc-v0.3.md`](docs/rfc/architecture-rfc-v0.3.md) — architecture RFC (Turkish)
-* [`docs/protocol/wire-v1.md`](docs/protocol/wire-v1.md), [`docs/protocol/artifacts-v1.md`](docs/protocol/artifacts-v1.md) — normative protocols
+* [`docs/protocol/wire-v1.md`](docs/protocol/wire-v1.md), [`docs/protocol/artifacts-v1.md`](docs/protocol/artifacts-v1.md),
+  [`docs/protocol/commits-v1.md`](docs/protocol/commits-v1.md), [`docs/protocol/handoff-v1.md`](docs/protocol/handoff-v1.md) — normative protocols
 * [`docs/adr/`](docs/adr) — decisions and deviations
 * [`THIRD_PARTY.md`](THIRD_PARTY.md) — locked dependencies, licenses, pinned symbolication libraries
 

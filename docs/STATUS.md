@@ -80,6 +80,31 @@ Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruma
 | Source map yüklemek için build ortamında Rust `argus` binary'si gerekiyordu | `argus-build upload` JS setlerini Node'dan HTTP ile yüklüyor; binary yalnız native semboller için |
 | Yayınlanmamış SDK'yı `file:` tarball ile bağlamak Docker `pnpm fetch` adımını düşürüyor | SNK Dockerfile'larında `vendor/` fetch'ten önce kopyalanıyor (kalıcı çözüm: paketleri bir registry'de yayınlamak) |
 
+## F2 gerçek koşusu: şüpheli commit (2026-11-13)
+
+`examples/next-trpc`, uygulaması `app/` alt dizininde duran geçici bir git deposunda (3 commit, 3 ayrı yazar,
+`.github/CODEOWNERS`) `withArgus` ile iki kez **gerçek `next build`** (Next 15.5.29, webpack) edildi; yerel Argus
+sunucusuna (`argus all`, ayrı Postgres) karşı. İlk release'te `/api/boom` 330 kez 200 döndü; ikinci release'ten önce
+iki commit atıldı: `Docs: mention listing fees` ve `Reject negative fee amounts` (`app/server/fees.ts` 2–5. satırlar);
+ikinci release'te aynı istek 330 kez hata verdi.
+
+| Adım | Sonuç |
+|---|---|
+| 1. build (`ARGUS_RELEASE=next-trpc@1.0.0`) | source map'lerden sonra: `commits of release next-trpc@1.0.0: 1 commit(s), 3 owner rule(s) → recorded` + "aralık eksik: sunucu daha önce build görmedi" uyarısı |
+| 2. build (`next-trpc@1.0.1`) | `2 commit(s) since fed166d42ef1, 3 owner rule(s) → recorded` (taban sunucudan soruldu, HEAD'in atası olarak seçildi); yol öneki `app` kendiliğinden bulundu |
+| Yüklenen | commit başına sha, parent, yazar **adı** (e-posta yok), konu, `app/server/fees.ts modified [[2,4,2,2]]`, `app/README.md modified [[62,2,61,0]]`; içerik yok |
+| `GET …/suspect-commits` | `status: suspects`; hedef `next-trpc@1.0.1`, taban `next-trpc@1.0.0`, aralık tam, 2 commit. 1. şüpheli `Reject negative fee amounts` — **`line_overlap`**: frame `server/fees.ts:3` (`chargeFee`, failure site, source map ile çözülmüş) ↔ depo yolu `app/server/fees.ts`, hunk 2–5. `Docs: …` "aralıkta, kesişim yok". Sahip: `@acme/payments` (kural `/app/server/fees.ts`) |
+| Paket, devir belgesi, MCP | aynı cevap: paket özeti, `code.suspect_commits` (belge `strong`), gerçek `argus mcp` stdio üzerinden `get_suspect_commits` (koşu sırasında 14 araç; F1 ile birlikte 15) |
+
+Koşunun bulduğu ve düzeltilen: ilk release hiç olay göndermedi (Node SDK başarılı isteklerde telemetri üretmiyor), bu yüzden
+release sırası onu tanımıyordu ve cevap "bu ortamda görülen ilk release, aralık eksik" diyordu. Şimdi sırada commit verisi
+olan önceki release yoksa taban, build'in kendi bildirdiği önceki build commit'idir (`baseline_basis: previous_build`);
+aralık tamdır ve cevap "o build bu ortamda görülmedi, hata daha önce yoktu denemez" der. Aynı nedenle bu koşuda karar
+(`introduced`) oluşmadı: dayanak `first_seen` ve cevap bunu **zayıf dayanak** diye yazıyor.
+
+Doğrulanmayan: Turbopack build'i, `output: 'standalone'`, `.git` olmayan Docker bağlamı (yalnız birim testinde), gerçek CI
+(sığ klon birim testinde, gerçek `actions/checkout` ile değil), gerçek büyük depo.
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 

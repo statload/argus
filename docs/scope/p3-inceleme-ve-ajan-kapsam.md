@@ -93,8 +93,8 @@ Tasarım, tehdit modeli, bütçe kuralları ve sağlayıcıya ne gönderildiği:
   model gösterilen kanıt hakkında ne yazacağı konusunda yine yönlendirilebilir; yapamayacağı şey eylemde bulunmak, proje
   dışını okumak ya da referanssız iddia saklatmaktır.
 - Rezervasyon kasıtlı olarak fazla tahmin eder (girdi için 3–4 kat); küçük bütçenin son kısmı kullanılamaz.
-- Commit / kaynak deposu bağlantısı yok: hipotezler stack frame ve release gösterir, diff göstermez (F2). Aynı kanıt için
-  önbellek yok. Ani artış (spike) tetikleyicisi yok. Tur sınırı çalıştırma başınadır; tekrar geri gelen issue yeniden çalışır.
+- Commit kanıtı artık var (F2: `get_suspect_commits` aracı ve `commit:<sha>` referansı); diff gövdesi yine yok, ajan
+  yalnız hangi commit'in hangi satır aralığını değiştirdiğini görür. Aynı kanıt için önbellek yok. Ani artış (spike) tetikleyicisi yok. Tur sınırı çalıştırma başınadır; tekrar geri gelen issue yeniden çalışır.
 - Triage açılınca model sağlayıcısı alt işleyen olur ve veri yurtdışına aktarılır (RFC §20); karar işletmecinindir.
 - Panel ekranı yok (D4).
 
@@ -141,7 +141,8 @@ geri bildirileni kaydeder; kodu, kullanıcının kendi makinesinde/CI'ında kend
 - Kum havuzu yazmayı ve ağı sınırlar, okumayı değil; ajan ağa çıkabiliyorsa (barındırılan model) veri sızdırma kanalı ajanın kendi
   araç izinlerine kalır. Testleri geçen ince bir arka kapıyı çalıştırıcı yakalayamaz: her fark insan tarafından incelenmelidir.
 - Argus depoyu görmez: "merge edildi", "şu release'te" bildirenin beyanıdır (denetim kaydında kimin bildirdiği yazar).
-- Belgede commit / blame / diff kanıtı yok (F2 yapılmadı); şüpheli kapsam yalnız stack frame'lerden gelir.
+- Commit kanıtı F2 ile geldi (`code.suspect_commits`, `code.owners`); build commit verisi yüklemediyse belge
+  `no_commit_data` der ve şüpheli kapsam yine yalnız stack frame'lerden gelir. Blame ve diff gövdesi yok.
 - Başarısız çalıştırma Argus'a kaydedilmez; yoklama durumu yerel dosyadadır (geçici CI'da önbelleğe alınmalı).
 - Panel ekranı yok.
 
@@ -186,6 +187,63 @@ Kurallar, reddedilen çıkarımlar, depolama/hesaplama kararı ve ölçüm: `doc
 - Yük testi yok; ölçümler geliştirme makinesinde (`fsync=off`). Yeni iki kısmi indeksin ingest'e etkisi ayrıca ölçülmedi.
 - Panel ekranı yok (D bölümü). CLI komutu yok (`argus` üzerinden okuma: API/MCP).
 
+## Tamamlanan: F2 — şüpheli commit ve kod sahipliği
+
+Tasarım, gizlilik seçimleri, puanlama kuralları, doğrulanan ve doğrulanmayanlar: `docs/adr/0012-suspect-commits.md`.
+Sözleşme: `docs/protocol/commits-v1.md`. Kanıt: `crates/e2e/tests/commits.rs` (8 test; gerçek ingest + gerçek source map),
+`packages/build-tools/test/commits.test.ts` (22 test; gerçek geçici git depoları), `crates/server/src/commits/` birim testleri.
+
+**Temel kısıt:** Argus sunucusu depoyu görmez ve depo kimlik bilgisi tutmaz (ADR 0010). Gerçekleri, checkout'a sahip olan
+build hattı gönderir; sunucu yalnız bunları çözülmüş stack ile karşılaştırır.
+
+- **Build tarafı.** `argus-build commits --release <r>` ve `withArgus` (yükleme yapan build'de varsayılan açık,
+  `uploadCommits: false` ile kapanır): release'in build edildiği commit ve bir önceki build'den bu yana commit'ler —
+  sha, parent'lar, yazar **görünen adı** (`identity`: `none | name | name+email`, varsayılan `name`; e-posta varsayılan
+  olarak gitmez), zaman, konu satırı (gövde varsayılan kapalı), değişen dosya yolları, değişiklik türü (yeniden adlandırmada
+  eski yol) ve **değişen satır aralıkları**. Dosya içeriği ve diff gövdesi hiç gitmez; protokolde bunun alanı yoktur.
+  Ayrıca o commit'teki `CODEOWNERS` kuralları. Yalnız Node + yereldeki `git` (argüman dizisiyle, kabuk yok). Sınırlar:
+  200 commit, commit başına 300 dosya, dosya başına 100 hunk, 4 MiB; kesilen her şey işaretlenir. Sığ (shallow) klonda
+  hata vermez, aralığı "eksik" diye bildirir. Merge commit'leri, yeniden adlandırma, monorepo alt dizini (`--path-prefix`).
+- **Sunucu.** `POST/GET /v1/releases/{release}/commits` (upload anahtarı), tekrar gönderim güvenli, bir release = bir
+  commit (farklı commit `409`), doğrulanmış ve boyut sınırlı; dört tablo FORCE RLS altında (migration `0012`); saklama
+  release özetleriyle aynı (90 gün).
+- **Sıralama.** Hata hangi release'te çıktı: ADR 0007 kararı (`regressed` → `introduced` → `escalated`); karar yoksa
+  ilk görüldüğü release ve cevap bunun **zayıf dayanak** olduğunu söyler. Taban: aynı ortam + platformda ondan önceki,
+  commit verisi olan en yakın release; sırada böyle bir release yoksa (ilk kurulum, ya da hiç olay göndermemiş temiz bir
+  önceki release) build'in kendi bildirdiği önceki build commit'i (`previous_build`) ve cevap bunu söyler. Aradaki commit'ler güç etiketiyle sıralanır: `line_overlap` (değişen satırlar
+  frame'in satırını içeriyor) > `function_overlap` (20 satır yakınlık; fonksiyon sınırı bilinmediği açıkça yazılır) >
+  `file_overlap` > `in_range_only` (şüpheli değil, "aralıkta, kesişim yok" diye listelenir). En üst frame en ağır basar.
+  Her şüpheli kanıtıyla gelir (hangi frame, hangi hunk, ne tür kesişim); olasılık gibi görünen sayı yoktur. Bir commit'in
+  satır aralığı, sonraki commit'lerin diff'leri üzerinden (merge ve yeniden adlandırma dahil) hatalı build'in satır
+  numaralarına taşınarak karşılaştırılır.
+- **Sahiplik.** Hatalı build'in `CODEOWNERS` kurallarından en üst frame dosyalarının sahipleri (son eşleşen kural;
+  dizgiler olduğu gibi, kimse çözümlenmez) ve bilinen aralıkta dosyayı / satırı son değiştiren commit (blame değildir).
+- **Boş ya da zayıf cevap nedenini söyler:** release için commit verisi yok; aralık eksik (sığ klon, ilk build, arada
+  verisi olmayan release); frame'ler çözülmemiş (source map yok → eşleştirilecek dosya/satır yok); karar yok; iki release
+  aynı commit'ten; geri alma (rollback); ya da tam aralıkta "hiçbir kod değişikliği hata yoluyla kesişmiyor" (yapılandırma,
+  veri, bağımlılık olabilir).
+- **Yüzeyler.** `GET …/issues/{issue}/suspect-commits`, `GET …/releases/{release}/commits`, inceleme paketinde özet,
+  devir belgesinde `code.suspect_commits` + `code.owners` (şema ekleyici biçimde büyüdü, `schema_version` 1 kaldı), MCP
+  `get_suspect_commits`, triage ajanının araç setinde aynı araç ve `commit:<sha>` referansı.
+- **F3 ile bağ.** Bildirilen düzeltme denemesinin commit'i sonraki bir release'in commit aralığında görülürse deneme
+  `observed` diye işaretlenir; düzeltme doğrulaması `fix_release_basis: observed | reported` der. Gözlem denemenin
+  durumunu değiştirmez, issue'yu kendiliğinden çözmez.
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- Kesişim nedensellik değildir: en üstteki şüpheli "ilk bakılacak yer"dir. Commit'i olmayan nedenler (yapılandırma, veri,
+  altyapı, build sırasında çözülen bağımlılık) ve aralıktan eski commit'ler görülmez.
+- Fonksiyon sınırı bilinmez; `function_overlap` yalnız 20 satır yakınlıktır.
+- Satır karşılaştırması yalnız hedef release'in (ya da aynı commit'ten build edilmiş bir release'in) örnek olayıyla yapılır;
+  saklanan örnek başka release'tense kesişim dosya düzeyinde kalır.
+- Yalnız build'in gönderdiği kadar: bu özellikten önceki release'ler için geri doldurma yok, sunucu depodan çekmez.
+  `withArgus` release adı (`ARGUS_RELEASE`) ve git checkout ister; `.git` olmayan Docker build'i bir şey göndermez ve bunu söyler.
+  Native build'ler (EAS / Gradle / Xcode) için kanca yok: CI adımı olarak `argus-build commits`.
+- Bir gerçek koşu yapıldı (`docs/STATUS.md`, "F2 gerçek koşusu": `examples/next-trpc`, iki gerçek `next build`, geçici git
+  deposu). Gerçek dünyada denenmeyenler: gerçek CI checkout'u, uzun ömürlü dallı büyük monorepo, octopus merge, git < 2.30, Windows yolları, GitLab
+  `CODEOWNERS` bölümleri (atlanır ve sayılır), yük. En üst şüphelinin gerçekten neden olma sıklığı ölçülmedi.
+- Yazar adı katkıda bulunanların kişisel verisidir; varsayılan `name`. Commit konu satırları ve yollar da hassas olabilir.
+- Panel ekranı yok (D bölümü).
+
 ## P4'ten öne alınanlar
 
 | # | İş | Not |
@@ -203,8 +261,8 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 | # | Öncelik | Özellik | Mevcut | Kabul |
 |---|---|---|---|---|
 | F1 ✅ | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir. **Yapıldı** (API + MCP + paket + devir belgesi + triage aracı; sınırlar yukarıda, ADR 0011) |
-| F2 | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı |
-| F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı), düzeltme denemeleri (yapıldı: PR/commit → release → doğrulama bağlantısı, ADR 0010) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". Kalan: merge ve release'in depodan/CI'dan otomatik bildirimi (bugün elle ya da CI adımıyla `argus fix-attempt update`) |
+| F2 ✅ | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı. **Yapıldı** (build commit verisini yükler, sunucu depoyu görmez; fonksiyon yerine satır + 20 satır yakınlık, tam blame yerine "bilinen aralıkta son değiştiren"; sınırlar yukarıda, ADR 0012) |
+| F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı), düzeltme denemeleri (yapıldı: PR/commit → release → doğrulama bağlantısı, ADR 0010) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". Kalan: merge ve release'in depodan/CI'dan otomatik bildirimi (bugün elle ya da CI adımıyla `argus fix-attempt update`). F2 ile: bildirilen commit bir release'in commit aralığında görülürse `observed` diye işaretlenir |
 | F4 | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı |
 | F5 | P1 | Otomatik regresyon tespiti | D1 (yapıldı) | Hata oranına ek olarak gecikme ve iş akışı başarısızlık oranı; sürüm benimsenme oranı hesaba katılır; anlamlı artışta otomatik issue |
 | F6 | P1 | Kanıta dayalı kök neden sıralaması | Kaynak gösteren inceleme paketi | Tek ve kesin görünen neden yerine: adaylar, destekleyen kanıt, çelişkiler, eksik veri |

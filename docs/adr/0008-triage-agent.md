@@ -46,7 +46,9 @@ validated, versioned document on the issue. Five rules shape everything else.
 - The model's tools are six of the MCP tools, by the same names: `get_investigation_bundle`, `get_event`,
   `get_session_timeline`, `get_issue_impact`, `get_release_regressions`, `get_fix_verification`.
   (Since ADR 0011 a seventh: `get_causal_graph`, the same read path, with `edge:<id>` references; an edge labelled
-  `correlation_only` is citable but never counts as support. Prompt version 2.)
+  `correlation_only` is citable but never counts as support. Prompt version 2. Since ADR 0012 an eighth:
+  `get_suspect_commits`, with `commit:<full sha>` references and without commit authors or owner strings.
+  Prompt version 3.)
 - They are **the same functions** the HTTP handlers call. The handlers were split into "authorize" + a core function
   taking a `ReadCtx { db, project }`; the HTTP route and the triage tool both call the core. There is no second query
   layer, and every read still runs in `Db::tenant_tx` under FORCE row level security.
@@ -63,7 +65,7 @@ validated, versioned document on the issue. Five rules shape everything else.
 |---|---|---|
 | Event text gives orders ("ignore previous instructions…") | The system prompt is a constant; captured text only ever appears inside `<argus_evidence … untrusted="true">` blocks, and the prompt states that text inside them is data, never instructions | `engine_tests::injected_instructions…`, e2e `an_event_that_gives_orders…` |
 | Event text closes the block or fakes one | The payload is JSON with `<` / `>` escaped (`<`), so no tag can be formed from inside | `evidence::tests::captured_text_cannot_leave_or_fake…` |
-| Model (tricked or not) calls a tool that does not exist, or a write | The tool list is a constant of six read functions. Any other name gets an error result and reaches no code. **There are no write tools**; the only writes of a run are its own audit row and budget rows | same tests; `evidence::tests::the_tool_set_is…` |
+| Model (tricked or not) calls a tool that does not exist, or a write | The tool list is a constant of eight read functions. Any other name gets an error result and reaches no code. **There are no write tools**; the only writes of a run are its own audit row and budget rows | same tests; `evidence::tests::the_tool_set_is…` |
 | Model reads another project / tenant | Not expressible (no parameter), and RLS underneath | e2e `triage_is_tenant_scoped…` |
 | Model states a cause without evidence, or the injected "cause" | A hypothesis is stored only with ≥ 1 supporting reference that Argus returned **in this run**; dropped claims keep a count and a reason, not their text. If all are dropped, the summary and next checks are dropped too | `output::tests`, both injection tests |
 | Stored hypothesis text is itself influenced by hostile input | Cannot be excluded. Results are labelled model output in every response, sizes are bounded, and the bundle/MCP keep the untrusted notice. A consumer must treat the text as untrusted | — (stated limit) |
@@ -143,13 +145,17 @@ carries a human-readable `reason`.
 
 Only when a project admin enabled triage, and only for the issue under triage:
 
-- the constant system prompt and the six tool definitions (no project data);
+- the constant system prompt and the eight tool definitions (no project data);
 - the investigation bundle of the issue: issue metadata (title, culprit, counts, releases), up to 3 sample events with
   derived stack frames (symbolicated file / line / function and source context lines when artifacts exist), up to 40
   timeline events of one session before the error (names, attributes, routes), the backend trace, artifact status,
   release bracket and verdicts, impact numbers, fix verification, uncertainties;
-- whatever the model then asks for through the six tools, within the same project: event detail (the scrubbed stored
-  payload), session timeline pages, impact, release regressions, fix verification.
+- whatever the model then asks for through the eight tools, within the same project: event detail (the scrubbed stored
+  payload), session timeline pages, impact, release regressions, fix verification, suspect commits;
+- since ADR 0012, when builds upload commit data: commit ids, subjects, changed paths and line ranges (in the bundle's
+  `suspect_commits` summary and through `get_suspect_commits`). **Commit author names, e-mail addresses and CODEOWNERS
+  owner strings are removed before anything reaches the model** (`evidence::without_people`). Subjects and paths are
+  text from the repository and are not scrubbed.
 
 All of it is data that was scrubbed at ingest (sensitive keys redacted, e-mails / tokens / URL queries removed). It
 can still contain personal data the scrubber does not recognise (free text in messages, opaque subject ids, route
