@@ -22,6 +22,8 @@ pub const KIND_DELIVER_ALERT: &str = "deliver_alert";
 pub const KIND_EVALUATE_MONITORS: &str = "evaluate_monitors";
 /// Debounced re-evaluation of one release's regression verdicts (docs/adr/0007).
 pub const KIND_EVALUATE_RELEASE: &str = "evaluate_release";
+/// One budgeted triage run for one issue (docs/adr/0008). Payload: `{ "run_id": … }`.
+pub const KIND_TRIAGE_ISSUE: &str = "triage_issue";
 
 #[derive(Debug, Clone)]
 pub struct Job {

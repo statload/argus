@@ -107,6 +107,9 @@ impl Db {
         sqlx::query("DELETE FROM subject_tombstones WHERE expires_at < $1").bind(now).execute(&mut *tx).await?;
         // Drop counters describe the timeline's gaps; they are kept exactly as long as the timeline.
         crate::quota::delete_drops_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
+        // Triage results quote evidence: gone with the errors. The cost rows stay as long as the aggregates.
+        crate::triage::clear_results_before(&mut tx, error_cutoff).await?;
+        crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
         tx.commit().await?;
         Ok(report)
     }
@@ -211,6 +214,8 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
             .map(|r| (r.get("release"), r.get("environment"), r.get("platform")))
             .collect();
     crate::regressions::forget_sessions(tx, project_id, &forgotten).await?;
+    // A triage result may quote this subject's events.
+    let triage_results = crate::triage::clear_results_for_issues(tx, project_id, &affected).await?;
     if !affected.is_empty() {
         sqlx::query(
             "UPDATE issues i SET occurrence_count = (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
@@ -220,7 +225,8 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
         .execute(&mut **tx)
         .await?;
     }
-    let detail = json!({ "events": events, "error_events": errors, "sessions": sessions.len(), "issues_touched": affected.len() });
+    let detail = json!({ "events": events, "error_events": errors, "sessions": sessions.len(), "issues_touched": affected.len(),
+                         "triage_results_removed": triage_results });
     sqlx::query("UPDATE deletion_requests SET state = 'completed', completed_at = now(), detail = $2 WHERE id = $1")
         .bind(request_id)
         .bind(&detail)

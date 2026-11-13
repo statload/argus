@@ -17,6 +17,7 @@ pub mod monitors;
 pub mod query;
 pub mod quota;
 pub mod regressions;
+pub mod triage;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
