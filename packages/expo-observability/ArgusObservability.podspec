@@ -27,6 +27,25 @@ Pod::Spec.new do |s|
 
   s.source_files = 'ios/**/*.swift'
   s.exclude_files = 'ios/Tests/**/*'
+
+  # The Rust mobile core (docs/adr/0009-mobile-rust-core.md) is opt-in. Only an app that asked for
+  # it — `rustCore: true` in the config plugin, which writes `argus.rustCore` into
+  # Podfile.properties.json — links the prebuilt static library. Everybody else adds zero bytes:
+  # the Swift code that calls the core is behind `#if canImport(ArgusCoreFFI)`.
+  podfile_properties =
+    begin
+      JSON.parse(File.read(File.join(Pod::Config.instance.installation_root.to_s, 'Podfile.properties.json')))
+    rescue StandardError
+      {}
+    end
+  if ENV['ARGUS_RUST_CORE'] == '1' || podfile_properties['argus.rustCore'] == 'true'
+    core = 'native-core/ios/ArgusCore.xcframework'
+    unless File.exist?(File.join(__dir__, core, 'Info.plist'))
+      raise "[@getargus/expo] rustCore is enabled but #{core} is missing from the package " \
+            '(a source checkout: run scripts/mobile-core-build.sh ios).'
+    end
+    s.vendored_frameworks = core
+  end
   s.resource_bundles = { 'ArgusObservability_privacy' => ['ios/PrivacyInfo.xcprivacy'] }
 
   s.pod_target_xcconfig = {

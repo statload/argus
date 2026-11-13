@@ -107,9 +107,17 @@ final class KSCrashCollector: ArgusCrashCollector {
 
 /// Entry point shared by the app-launch hook and the JS module.
 public enum ArgusNative {
+  /// Version of this package; reported as the SDK version of batches the core builds.
+  static let sdkVersion = "0.5.0"
+
   @discardableResult
   public static func ensureStarted(origin: ArgusCapture.StartOrigin) -> Bool {
     let config = ArgusNativeConfig.from(info: Bundle.main.infoDictionary, bundleId: Bundle.main.bundleIdentifier)
-    return ArgusCapture.shared.start(config: config, collector: KSCrashCollector(), origin: origin)
+    return ArgusCapture.shared.start(
+      config: config, collector: KSCrashCollector(), origin: origin,
+      coreOpener: { path, config in
+        try ArgusCoreQueue.open(
+          path: path, sdkName: "argus-rn", sdkVersion: ArgusNative.sdkVersion, environment: config.environment)
+      })
   }
 }

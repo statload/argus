@@ -188,6 +188,19 @@ instance works unchanged. It is unit-tested against a fake MMKV (order, restart,
 TTL, torn writes, corrupt entries) and has **not** been run against the real `react-native-mmkv`
 on a device.
 
+### With the Rust core of `@getargus/expo`
+
+An app built with `{ rustCore: true }` in the `@getargus/expo` config plugin has one queue, owned by native code
+(`docs/adr/0009-mobile-rust-core.md`). `init()` detects it and uses it instead of everything in the table above:
+health shows `storage: "native_core"` and `capabilities.native_queue: true`, and the `sqlite`, `mmkv`, `persist`
+and `spool` options are ignored — crash reports that native code queued before JavaScript started are in that
+file, and events put anywhere else would leave them behind. Order, TTL, size cap (`maxSpoolBytes`) and drop
+priority are the same rules, implemented once in the core and checked against this SDK by a shared corpus.
+
+Whether native code queues crash reports itself depends on `beforeSend`: without the hook it does (scrubbed by
+the core, before JS starts); with the hook they are drained by this SDK as always, so the hook runs on them. If
+the native queue fails at run time the SDK falls back to memory (`storage: "memory_fallback"`).
+
 ## Mobile vitals
 
 The mobile counterpart of the browser SDK's Web Vitals, on by default: app start, screen

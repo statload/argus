@@ -485,6 +485,12 @@ export class NativeBridge {
     cap('native_error_count', Array.isArray(h.last_errors) ? h.last_errors.length : undefined);
     if (h.collector?.name) cap('native_collector', `${h.collector.name}@${h.collector.version ?? '?'}`);
     cap('native_api_level', h.api_level);
+    if (h.core) {
+      // The Rust mobile core (ADR 0009): whether this binary has it, and what it did on this launch.
+      cap('native_core', h.core.available === true);
+      cap('native_core_moved_reports', h.core.moved_reports);
+      if (typeof h.core.last_error === 'string' && h.core.last_error) cap('native_core_error', h.core.last_error.slice(0, 120));
+    }
   }
 
   stop(): void {

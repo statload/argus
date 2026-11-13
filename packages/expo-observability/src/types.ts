@@ -205,6 +205,36 @@ export interface CaptureHealth {
   collector?: { name: string; version: string };
   /** Android only. */
   api_level?: number;
+  /** The Rust mobile core (config plugin `rustCore`). Absent in a binary built before it existed. */
+  core?: CoreHealth;
+}
+
+/** State of the Rust mobile core in this binary (docs/adr/0009-mobile-rust-core.md). */
+export interface CoreHealth {
+  /** The app asked for the core (`rustCore: true`). */
+  enabled: boolean;
+  /** The library is in the binary, its ABI matches and the queue file is open. */
+  available: boolean;
+  /** ABI version of the linked library; absent when it is not linked. */
+  abi_version?: number;
+  /** Crash reports of previous runs that native code scrubbed and moved into the queue in THIS run. */
+  moved_reports: number;
+  /** Why the core is not available, or the last failed call. */
+  last_error: string | null;
+  /** Present when available. */
+  queue?: NativeQueueSize;
+}
+
+export interface NativeQueueSize {
+  count: number;
+  bytes: number;
+}
+
+export interface NativeQueuePruneResult {
+  /** Records removed because their TTL passed. */
+  expired: number;
+  /** Records evicted for capacity, per drop priority (`"0"` low … `"3"` crash). */
+  evicted: { [priority: string]: number };
 }
 
 /* ----------------------------------------------------------------- performance */

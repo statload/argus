@@ -173,6 +173,14 @@ class ArgusPaths(val root: File) {
   val runsDir get() = File(root, "runs")
   val exitStateFile get() = File(File(root, "exit"), "state")
   val exitPendingDir get() = File(File(root, "exit"), "pending")
+  /** The Rust core's queue (opt-in, docs/adr/0009-mobile-rust-core.md). */
+  val coreDir get() = File(root, "core")
+  val coreQueueFile get() = File(coreDir, "queue.log")
+  /**
+   * Written when a JS SDK of this installation claims the native queue; says whether crash
+   * reports may be moved into it before JavaScript starts.
+   */
+  val coreClaimedFile get() = File(coreDir, "claimed")
 
   fun runDir(runId: String) = File(runsDir, runId)
   fun runMetaFile(runId: String) = File(runDir(runId), "run.json")

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.util.Base64
 import dev.argus.observability.core.ArgusPaths
 import dev.argus.observability.core.ArgusTime
@@ -12,10 +13,14 @@ import dev.argus.observability.core.Bounded
 import dev.argus.observability.core.ContextSnapshot
 import dev.argus.observability.core.ContextSnapshotCodec
 import dev.argus.observability.core.ContextStore
+import dev.argus.observability.core.CoreException
+import dev.argus.observability.core.CoreOp
 import dev.argus.observability.core.EventId
+import dev.argus.observability.core.EventQueue
 import dev.argus.observability.core.ExitInfoDedup
 import dev.argus.observability.core.ExitInfoPolicy
 import dev.argus.observability.core.ExitRecord
+import dev.argus.observability.core.NativeCore
 import dev.argus.observability.core.ReportFragment
 import dev.argus.observability.core.RunMeta
 import dev.argus.observability.core.RunRetention
@@ -26,6 +31,7 @@ import dev.argus.observability.core.UncaughtRecordCodec
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -51,6 +57,12 @@ object ArgusCapture {
   const val META_ENABLED = "dev.argus.NATIVE_CAPTURE_ENABLED"
   const val META_ARTIFACT_SET_ID = "dev.argus.ARTIFACT_SET_ID"
   const val META_RELEASE = "dev.argus.RELEASE"
+  /** Opt-in: the Rust mobile core owns the event queue (docs/adr/0009-mobile-rust-core.md). */
+  const val META_RUST_CORE = "dev.argus.RUST_CORE_ENABLED"
+  /** Environment stamped on crash reports that native code queues itself (core path only). */
+  const val META_ENVIRONMENT = "dev.argus.ENVIRONMENT"
+  /** Version of this package; reported as the SDK version of batches the core builds. */
+  private const val SDK_VERSION = "0.5.0"
   /** The config plugin prefixes string meta-data so aapt never coerces "1.10" or "0123" to a number. */
   const val META_STRING_PREFIX = "argus:"
 
@@ -96,6 +108,20 @@ object ArgusCapture {
   private val errors = ArrayList<Map<String, Any?>>()
   private val counters = HashMap<String, Int>()
 
+  // The Rust core's queue (opt-in). `coreQueue` and the counters are executor-confined; the
+  // decision whether this run uses the core is read from the JS thread too.
+  private var rustCore = false
+  private var configEnvironment = ""
+  private var coreQueue: EventQueue? = null
+  private var coreError: String? = null
+  private var movedReports = 0
+  private const val CORE_PENDING = 0
+  private const val CORE_ON = 1
+  private const val CORE_OFF = 2
+  private val coreLock = Any()
+  private var coreDecision = CORE_OFF
+  private val coreDecided = CountDownLatch(1)
+
   class CaptureException(val code: String, message: String) : Exception(message)
 
   // ---------------------------------------------------------------------------------------------
@@ -119,6 +145,9 @@ object ArgusCapture {
         val root = File(app.noBackupFilesDir, "argus")
         val p = ArgusPaths(root)
         paths = p
+        // One queue file, one owner: the process that runs JavaScript. Any other process of the
+        // app leaves the core alone and its reports wait for the main process.
+        if (enabled && rustCore && processName == app.packageName) setCoreDecision(CORE_PENDING)
         if (enabled) {
           val runDir = p.runDir(processRunId)
           runDir.mkdirs()
@@ -147,6 +176,8 @@ object ArgusCapture {
       if (meta.containsKey(META_ENABLED)) enabled = meta.getBoolean(META_ENABLED, true)
       configArtifactSetId = metaString(meta.get(META_ARTIFACT_SET_ID))
       configRelease = metaString(meta.get(META_RELEASE))
+      rustCore = meta.getBoolean(META_RUST_CORE, false)
+      configEnvironment = metaString(meta.get(META_ENVIRONMENT))
     }
     if (configRelease.isEmpty()) {
       val pkg = app.packageManager.getPackageInfo(app.packageName, 0)
@@ -212,7 +243,156 @@ object ArgusCapture {
 
     // First run of this installation: exit records that predate the SDK are not ours to report.
     if (RunStore.readLong(p.exitStateFile) == null) RunStore.writeLong(p.exitStateFile, startedAtMs)
+    openCore(p)
+    // Before JavaScript exists: reports of previous runs go into the queue now — but only when
+    // the JS SDK of this installation said so the last time it claimed the queue. Without a claim
+    // nobody would ever send them; with a `beforeSend` hook JavaScript has to see them first.
+    if (coreQueue != null && readClaim(p) == CLAIM_MOVES_REPORTS) guarded("core_move") { moveReportsToCore() }
     pruneRuns()
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Rust core (opt-in)
+  // ---------------------------------------------------------------------------------------------
+
+  private fun setCoreDecision(decision: Int) {
+    synchronized(coreLock) { coreDecision = decision }
+    if (decision != CORE_PENDING) coreDecided.countDown()
+  }
+
+  private fun coreIsOn(): Boolean = synchronized(coreLock) { coreDecision == CORE_ON }
+
+  /** Opens the queue file. Whatever goes wrong, capture continues exactly as without the core. */
+  private fun openCore(p: ArgusPaths) {
+    if (synchronized(coreLock) { coreDecision } != CORE_PENDING) return
+    try {
+      p.coreDir.mkdirs()
+      coreQueue = NativeCore.open(p.coreQueueFile.absolutePath, "argus-rn", SDK_VERSION, configEnvironment)
+      setCoreDecision(CORE_ON)
+    } catch (e: Throwable) {
+      coreError = e.toString().take(300)
+      recordError("core_open", e.toString())
+      setCoreDecision(CORE_OFF)
+    }
+  }
+
+  /** Content of the claim marker: may native code queue crash reports itself, before JS starts? */
+  private const val CLAIM_MOVES_REPORTS = "crash_reports_before_js=1\n"
+  private const val CLAIM_LEAVES_REPORTS = "crash_reports_before_js=0\n"
+
+  private fun readClaim(p: ArgusPaths): String? =
+    try { if (p.coreClaimedFile.isFile) p.coreClaimedFile.readText(Charsets.UTF_8) else null } catch (_: Exception) { null }
+
+  /**
+   * Asked by the JS SDK, synchronously, before it chooses its queue. True means: native code owns
+   * the queue in this run and JS must use it. Waits (bounded) for the open attempt of this start;
+   * an answer of false is final for the run, so both sides always agree.
+   *
+   * [crashReportsBeforeJs]: the SDK has no hook that must see crash reports first, so native code
+   * may scrub and queue them itself — now, and before JavaScript on later launches (remembered in
+   * the claim marker). False keeps them in the local stores for the SDK's drain.
+   */
+  fun claimNativeQueue(crashReportsBeforeJs: Boolean): Boolean {
+    if (synchronized(coreLock) { coreDecision } == CORE_PENDING) {
+      try { coreDecided.await(2, TimeUnit.SECONDS) } catch (_: InterruptedException) {}
+      val timedOut = synchronized(coreLock) {
+        if (coreDecision == CORE_PENDING) { coreDecision = CORE_OFF; true } else false // too slow: this run stays on the JS queue
+      }
+      if (timedOut) coreDecided.countDown()
+    }
+    if (!coreIsOn()) return false
+    executor.execute {
+      guarded("core_move") {
+        val p = paths
+        if (coreQueue != null && p != null) {
+          val marker = if (crashReportsBeforeJs) CLAIM_MOVES_REPORTS else CLAIM_LEAVES_REPORTS
+          if (readClaim(p) != marker) RunStore.atomicWrite(p.coreClaimedFile, marker.toByteArray(Charsets.UTF_8))
+          if (crashReportsBeforeJs) moveReportsToCore()
+        }
+      }
+    }
+    return true
+  }
+
+  /**
+   * Next-launch path with the core: every pending report of a previous run becomes a `crash`
+   * event, is scrubbed and appended to the queue — all inside the core — and only then leaves the
+   * local stores (through the same code as an ACK). A report the core did not take stays where it
+   * is and is drained by JavaScript as before.
+   */
+  private fun moveReportsToCore() {
+    val core = coreQueue ?: return
+    val p = paths ?: return
+    val installation = installationId ?: return
+    if (!coreIsOn() || !enabled) return
+    val done = ArrayList<String>()
+    for (fragment in collectReports(p, installation)) {
+      val id = fragment["event_id"] as? String ?: continue
+      val request = JSONObject()
+      request.put("report", toJson(fragment))
+      request.put("now_ms", System.currentTimeMillis())
+      request.put("mono_ms", SystemClock.elapsedRealtime())
+      try {
+        val result = JSONObject(core.call(CoreOp.ENQUEUE_CRASH_REPORT, request.toString()))
+        val reason = result.optString("reason", "")
+        if (result.optString("status") == "queued") {
+          movedReports++
+        } else if (reason == "spool_error") {
+          bump("core_report_kept:spool_error")
+          continue // the queue could not take it now; it is still in the local store
+        } else {
+          // Not an event, or it cannot be made to fit: no later attempt would end differently.
+          bump("core_report_dropped:$reason")
+        }
+      } catch (e: CoreException) {
+        if (e.status != CoreException.INVALID_EVENT) {
+          coreError = e.toString().take(300)
+          recordError("core_enqueue", e.toString())
+          break
+        }
+        bump("core_report_dropped:invalid_event")
+      }
+      done.add(id)
+    }
+    if (done.isNotEmpty()) removeReports(p, installation, done)
+  }
+
+  /** One queue operation for the JS SDK (`nativeQueue*` of the module), on the capture thread. */
+  fun coreCall(operation: Int, request: String, onResult: (String?, CaptureException?) -> Unit) {
+    executor.execute {
+      val core = coreQueue
+      if (core == null || !coreIsOn()) {
+        onResult(null, CaptureException("ERR_ARGUS_CORE_UNAVAILABLE", "the native queue is not open"))
+        return@execute
+      }
+      try {
+        onResult(core.call(operation, request), null)
+      } catch (e: Throwable) {
+        coreError = e.toString().take(300)
+        bump("error:core_call")
+        onResult(null, CaptureException("ERR_ARGUS_CORE", e.toString()))
+      }
+    }
+  }
+
+  private fun coreHealth(): Map<String, Any?> {
+    val out = linkedMapOf<String, Any?>(
+      "enabled" to rustCore,
+      "available" to (coreQueue != null && coreIsOn()),
+      "moved_reports" to movedReports,
+      "last_error" to coreError
+    )
+    if (rustCore) NativeCore.abiVersion?.let { out["abi_version"] = it }
+    val core = coreQueue
+    if (core != null && coreIsOn()) {
+      try {
+        val size = JSONObject(core.call(CoreOp.QUEUE_SIZE, "{}"))
+        out["queue"] = linkedMapOf<String, Any?>("count" to size.optLong("count"), "bytes" to size.optLong("bytes"))
+      } catch (e: Throwable) {
+        out["last_error"] = e.toString().take(300)
+      }
+    }
+    return out
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -591,26 +771,31 @@ object ArgusCapture {
     }
   }
 
+  /** Every report of a previous run, as wire-v1 crash event fragments (the drain, and the core path). */
+  private fun collectReports(p: ArgusPaths, installation: String): List<Map<String, Any?>> {
+    val out = ArrayList<Map<String, Any?>>()
+    val uncaught = collectUncaught(p, installation)
+    guarded("exit_info") { processExitInfo(p, installation, uncaught) }
+    for (entry in uncaught) out.add(uncaughtFragment(entry, p, installation))
+    for (file in pendingFiles(p).sortedBy { it.name }) {
+      try {
+        @Suppress("UNCHECKED_CAST")
+        out.add(fromJson(JSONObject(file.readText(Charsets.UTF_8))) as Map<String, Any?>)
+      } catch (e: Exception) {
+        file.delete()
+        bump("exit_report_corrupt")
+      }
+    }
+    return out
+  }
+
   fun drainReports(onResult: (List<Map<String, Any?>>) -> Unit) {
     executor.execute {
-      val out = ArrayList<Map<String, Any?>>()
+      var out: List<Map<String, Any?>> = emptyList()
       try {
         val p = paths
         val installation = installationId
-        if (p != null && installation != null && enabled) {
-          val uncaught = collectUncaught(p, installation)
-          guarded("exit_info") { processExitInfo(p, installation, uncaught) }
-          for (entry in uncaught) out.add(uncaughtFragment(entry, p, installation))
-          for (file in pendingFiles(p).sortedBy { it.name }) {
-            try {
-              @Suppress("UNCHECKED_CAST")
-              out.add(fromJson(JSONObject(file.readText(Charsets.UTF_8))) as Map<String, Any?>)
-            } catch (e: Exception) {
-              file.delete()
-              bump("exit_report_corrupt")
-            }
-          }
-        }
+        if (p != null && installation != null && enabled) out = collectReports(p, installation)
       } catch (e: Throwable) {
         recordError("drain", e.toString())
       }
@@ -618,42 +803,47 @@ object ArgusCapture {
     }
   }
 
-  /** The ONLY path that deletes a report from the local stores. */
+  /**
+   * The ONLY code that deletes a report from the local stores: after the server confirmed it
+   * ([ackReports]) or after the core's durable queue took it over ([moveReportsToCore]).
+   */
+  private fun removeReports(p: ArgusPaths, installation: String, ids: List<String>) {
+    val uncaught = collectUncaught(p, installation).associateBy { it.eventId }
+    var deleted = 0
+    for (raw in ids) {
+      val id = raw.lowercase()
+      if (!EventId.isUuid(id)) { // ids become file names
+        bump("ack_invalid_id")
+        continue
+      }
+      val entry = uncaught[id]
+      val pending = File(p.exitPendingDir, "$id.json")
+      if (entry != null) {
+        // Keep a tiny marker so a later exit-info record is still recognised as this crash.
+        val marker = JSONObject()
+        marker.put("event_id", id)
+        marker.put("pid", entry.record.pid)
+        marker.put("process_name", entry.record.processName)
+        marker.put("timestamp_ms", entry.record.timestampMs)
+        RunStore.atomicWrite(p.uncaughtAckedFile(entry.runId), marker.toString().toByteArray(Charsets.UTF_8))
+        p.uncaughtFile(entry.runId).delete()
+        deleted++
+      } else if (pending.isFile) {
+        pending.delete()
+        deleted++
+      } else {
+        bump("ack_unknown_id")
+      }
+    }
+    if (deleted > 0) pruneRuns()
+  }
+
   fun ackReports(ids: List<String>, onResult: () -> Unit) {
     executor.execute {
       try {
         val p = paths
         val installation = installationId
-        if (p != null && installation != null) {
-          val uncaught = collectUncaught(p, installation).associateBy { it.eventId }
-          var deleted = 0
-          for (raw in ids) {
-            val id = raw.lowercase()
-            if (!EventId.isUuid(id)) { // ids become file names
-              bump("ack_invalid_id")
-              continue
-            }
-            val entry = uncaught[id]
-            val pending = File(p.exitPendingDir, "$id.json")
-            if (entry != null) {
-              // Keep a tiny marker so a later exit-info record is still recognised as this crash.
-              val marker = JSONObject()
-              marker.put("event_id", id)
-              marker.put("pid", entry.record.pid)
-              marker.put("process_name", entry.record.processName)
-              marker.put("timestamp_ms", entry.record.timestampMs)
-              RunStore.atomicWrite(p.uncaughtAckedFile(entry.runId), marker.toString().toByteArray(Charsets.UTF_8))
-              p.uncaughtFile(entry.runId).delete()
-              deleted++
-            } else if (pending.isFile) {
-              pending.delete()
-              deleted++
-            } else {
-              bump("ack_unknown_id")
-            }
-          }
-          if (deleted > 0) pruneRuns()
-        }
+        if (p != null && installation != null) removeReports(p, installation, ids)
       } catch (e: Throwable) {
         recordError("ack", e.toString())
       }
@@ -732,6 +922,7 @@ object ArgusCapture {
         out["last_errors"] = ArrayList(errors)
         out["collector"] = linkedMapOf<String, Any?>("name" to "argus-android", "version" to UncaughtRecordCodec.VERSION.toString())
         out["api_level"] = Build.VERSION.SDK_INT
+        out["core"] = coreHealth()
       } catch (e: Throwable) {
         recordError("health", e.toString())
       }

@@ -6,6 +6,8 @@ import type {
   CaptureHealth,
   DrainedReport,
   InstallOptions,
+  NativeQueuePruneResult,
+  NativeQueueSize,
   PersistContextOptions,
   PerformanceSample,
   PersistContextResult,
@@ -27,6 +29,13 @@ interface NativeArgusObservability {
   startHangMonitor?(thresholdMs: number, severeMs: number): boolean;
   stopHangMonitor?(): void;
   takePerformanceSample?(): PerformanceSample;
+  // The queue of the Rust mobile core; absent in a binary built with an older version of this module.
+  isNativeQueueEnabled?(crashReportsBeforeJs: boolean): boolean;
+  nativeQueuePut?(recordsJson: string): Promise<void>;
+  nativeQueuePeek?(maxEvents: number, maxBytes: number): Promise<string>;
+  nativeQueueRemove?(ids: string[]): Promise<void>;
+  nativeQueueSize?(): Promise<NativeQueueSize>;
+  nativeQueuePrune?(now: number, maxBytes: number, maxEvents: number): Promise<NativeQueuePruneResult>;
 }
 
 const CONTEXT_KEYS = ['session_id', 'operation_id', 'subject_id', 'artifact_set_id', 'release'] as const;
@@ -187,4 +196,58 @@ export function takePerformanceSample(): PerformanceSample | null {
   } catch {
     return null;
   }
+}
+
+/* ---------------------------------------------------------------- native queue */
+
+// The durable queue of the Rust mobile core (docs/adr/0009-mobile-rust-core.md). It exists only in
+// an app built with `{ rustCore: true }` in this package's config plugin; `@getargus/react-native`
+// then uses it as its queue, so JS events and the crash reports native code queued before
+// JavaScript started share one file. Apps do not call these functions themselves.
+
+function queue<K extends keyof NativeArgusObservability>(name: K): NonNullable<NativeArgusObservability[K]> {
+  const fn = native()[name];
+  if (typeof fn !== 'function') throw new ArgusNativeUnavailableError();
+  return fn as NonNullable<NativeArgusObservability[K]>;
+}
+
+/**
+ * True when this binary was built with the Rust core, it is switched on, and its queue opened.
+ * Never throws. Calling it claims the queue for the JS SDK of this run.
+ *
+ * `crashReportsBeforeJs: true` allows native code to scrub and queue the crash reports of previous
+ * runs itself — from now on, and on later launches before JavaScript starts. Leave it false when
+ * JavaScript has to see them first (a `beforeSend` hook): they then stay in the native store until
+ * `drainReports()`.
+ */
+export function isNativeQueueEnabled(options: { crashReportsBeforeJs?: boolean } = {}): boolean {
+  try {
+    return native().isNativeQueueEnabled?.(options.crashReportsBeforeJs === true) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** `JSON.stringify(SpoolRecord[])` → appended to the queue (same id again: replaced in place). */
+export function nativeQueuePut(recordsJson: string): Promise<void> {
+  return queue('nativeQueuePut')(recordsJson);
+}
+
+/** `JSON.stringify(SpoolRecord[])`, oldest first, bounded by both limits, at least one record. */
+export function nativeQueuePeek(maxEvents: number, maxBytes: number): Promise<string> {
+  return queue('nativeQueuePeek')(maxEvents, maxBytes);
+}
+
+export function nativeQueueRemove(ids: string[]): Promise<void> {
+  if (ids.length === 0) return Promise.resolve();
+  return queue('nativeQueueRemove')(ids);
+}
+
+export function nativeQueueSize(): Promise<NativeQueueSize> {
+  return queue('nativeQueueSize')();
+}
+
+/** Removes expired records, then evicts lowest drop priority / oldest first down to both bounds. */
+export function nativeQueuePrune(now: number, maxBytes: number, maxEvents: number): Promise<NativeQueuePruneResult> {
+  return queue('nativeQueuePrune')(now, maxBytes, maxEvents);
 }

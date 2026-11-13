@@ -37,6 +37,8 @@ export interface NativeCaptureHealth {
   installed_before_js?: boolean;
   pending_report_count?: number;
   crash_store_bytes?: { total?: number };
+  /** State of the Rust mobile core in this binary, when the module knows about it. */
+  core?: { enabled?: boolean; available?: boolean; moved_reports?: number; last_error?: string | null };
   counters?: object;
   last_errors?: readonly unknown[];
   collector?: { name?: string; version?: string };
@@ -79,8 +81,31 @@ export interface NativePerformanceModule {
   takePerformanceSample?(): NativePerformanceSample | null | undefined;
 }
 
+/**
+ * The durable queue of the Rust mobile core (ADR 0009). All optional: present only in a binary
+ * built with the core, and usable only when `isNativeQueueEnabled()` answers true. Records travel
+ * as JSON text (`SpoolRecord[]`), so an event is stored as exactly the bytes JS serialised.
+ */
+export interface NativeQueueModule {
+  /**
+   * True when native code owns the queue in this binary: the SDK then uses it instead of its own
+   * spool. The call also tells native code what to do with crash reports of previous runs:
+   * `crashReportsBeforeJs: true` lets it scrub and queue them itself, before JavaScript starts on
+   * later launches; `false` leaves them for the SDK's drain — which is what an app with a
+   * `beforeSend` hook needs, because only JavaScript can run that hook.
+   */
+  isNativeQueueEnabled?(options?: { crashReportsBeforeJs?: boolean }): boolean;
+  /** `JSON.stringify(SpoolRecord[])`. Resolves once the records are appended to the queue file. */
+  nativeQueuePut?(recordsJson: string): Promise<void>;
+  /** Resolves with `JSON.stringify(SpoolRecord[])`, oldest first, without removing. */
+  nativeQueuePeek?(maxEvents: number, maxBytes: number): Promise<string>;
+  nativeQueueRemove?(ids: string[]): Promise<void>;
+  nativeQueueSize?(): Promise<{ count: number; bytes: number }>;
+  nativeQueuePrune?(now: number, maxBytes: number, maxEvents: number): Promise<{ expired: number; evicted: object }>;
+}
+
 /** What a native capture module must offer. `@getargus/expo` is the implementation. */
-export interface NativeBridgeModule extends NativePerformanceModule {
+export interface NativeBridgeModule extends NativePerformanceModule, NativeQueueModule {
   /** False where the native code is not in the binary (Expo Go, web). Absent means available. */
   isAvailable?(): boolean;
   install(options?: { contextDebounceMs?: number }): Promise<NativeRunInfo>;

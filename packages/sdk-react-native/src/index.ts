@@ -30,6 +30,7 @@ import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, type Updat
 import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
 import { MmkvSpool, type MmkvLike } from './mmkv-spool';
+import { NativeQueueSpool, nativeQueueOf } from './native-queue-spool';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
 import { installMobileVitals, type MobileVitalsOptions } from './vitals';
@@ -46,6 +47,7 @@ import {
 export const SDK_NAME = 'argus-rn';
 export const SDK_VERSION = '0.5.0';
 export const DEFAULT_DATABASE_NAME = 'argus-spool.db';
+export { NativeQueueSpool, nativeQueueOf, type NativeQueue } from './native-queue-spool';
 
 export type SqliteSource = SqlDriver | ExpoSqliteDatabaseLike | ExpoSqliteModuleLike;
 
@@ -164,6 +166,8 @@ export function init(options: ReactNativeOptions): ArgusClient {
   let ackSpool: AckObservingSpool | undefined;
   let appState: AppStateTracker | undefined;
   let storageError = false;
+  let nativeModule: NativeModuleLike | undefined;
+  let usesNativeQueue = false;
   const runtime = options.runtime ?? {};
   const pick = <T>(override: T | null | undefined, fallback: () => T | undefined): T | undefined =>
     override === null ? undefined : (override ?? fallback());
@@ -207,16 +211,27 @@ export function init(options: ReactNativeOptions): ArgusClient {
       if (original) opts.fetch = markOwnRequests(original);
     }
 
+    const onDegrade = (): void => {
+      storageError = true;
+      getCurrentClient()?.setCapability('durable_spool', false);
+    };
+    // A binary built with the Rust core has ONE queue, owned by native code, and crash reports of
+    // previous runs may already be in it. It therefore wins over every JS queue option: events put
+    // anywhere else would be delivered, but those reports would not.
+    //
+    // Native code queues crash reports itself (scrubbed by the core, before JS starts) only when
+    // nothing in JS has to see them first: with a `beforeSend` hook they keep coming through the
+    // drain below, so the hook runs on them exactly as without the core.
+    nativeModule = options.native === null ? undefined : (options.native ?? loadNativeModule());
+    const nativeQueue = nativeQueueOf(nativeModule, { crashReportsBeforeJs: !options.beforeSend && options.collect?.nativeCrashes !== false });
     let spool: Spool;
-    if (options.spool) spool = options.spool;
+    if (nativeQueue) {
+      usesNativeQueue = true;
+      spool = new FallbackSpool(new NativeQueueSpool(nativeQueue), { onDegrade });
+    } else if (options.spool) spool = options.spool;
     else if (durableWanted) {
       const durable = options.mmkv ? MmkvSpool.open(options.mmkv) : SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME));
-      spool = new FallbackSpool(durable, {
-        onDegrade: () => {
-          storageError = true;
-          getCurrentClient()?.setCapability('durable_spool', false);
-        },
-      });
+      spool = new FallbackSpool(durable, { onDegrade });
     } else spool = new MemorySpool();
     ackSpool = new AckObservingSpool(spool);
     opts.spool = ackSpool;
@@ -283,11 +298,11 @@ export function init(options: ReactNativeOptions): ArgusClient {
     }
   };
 
-  cap('durable_spool', durableWanted ? !storageError : options.spool !== undefined);
+  cap('durable_spool', usesNativeQueue || durableWanted ? !storageError : options.spool !== undefined);
+  cap('native_queue', usesNativeQueue);
   cap('hermes', !!hermes);
 
   // Native bridge first: its run info is stamped on everything that follows.
-  const nativeModule = options.native === null ? undefined : (options.native ?? loadNativeModule());
   bridge = safely('native_module', undefined, () => {
     const b = new NativeBridge(client, {
       module: nativeModule,

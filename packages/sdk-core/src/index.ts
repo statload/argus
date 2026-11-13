@@ -153,6 +153,7 @@ export type { Unsubscribe } from './util';
 export type {
   NativeBridgeModule,
   NativePerformanceModule,
+  NativeQueueModule,
   NativeRunInfo,
   NativeContextPatch,
   NativeCaptureHealth,

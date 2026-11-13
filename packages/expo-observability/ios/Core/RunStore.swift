@@ -86,6 +86,12 @@ public struct ArgusPaths {
   public var identityEpochFile: URL { root.appendingPathComponent("identity_epoch") }
   public var runsDir: URL { root.appendingPathComponent("runs", isDirectory: true) }
   public var collectorDir: URL { root.appendingPathComponent("kscrash", isDirectory: true) }
+  /// The Rust core's queue (opt-in, docs/adr/0009-mobile-rust-core.md).
+  public var coreDir: URL { root.appendingPathComponent("core", isDirectory: true) }
+  public var coreQueueFile: URL { coreDir.appendingPathComponent("queue.log") }
+  /// Written when a JS SDK of this installation claims the native queue; says whether crash
+  /// reports may be moved into it before JavaScript starts (`ArgusCapture.claimMovesReports`).
+  public var coreClaimedFile: URL { coreDir.appendingPathComponent("claimed") }
 
   public func runDir(_ runId: String) -> URL { runsDir.appendingPathComponent(runId, isDirectory: true) }
   public func runMetaFile(_ runId: String) -> URL { runDir(runId).appendingPathComponent("run.json") }

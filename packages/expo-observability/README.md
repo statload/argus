@@ -56,6 +56,8 @@ JavaScript exists*.
 | `release` | `ARGUS_RELEASE` | `ArgusRelease` | `dev.argus.RELEASE` |
 | `enabled` (default `true`) | — | `ArgusNativeCaptureEnabled` | `dev.argus.NATIVE_CAPTURE_ENABLED` |
 | `ios.maxCrashReports` (1–50, default 10) | — | `ArgusMaxCrashReports` | — |
+| `rustCore` (default `false`), see [Rust core](#rust-core-opt-in) | `ARGUS_RUST_CORE` (`1` / `0`) | `ArgusRustCoreEnabled` | `dev.argus.RUST_CORE_ENABLED` |
+| `environment` (only read with `rustCore`) | `ARGUS_ENVIRONMENT` | `ArgusEnvironment` | `dev.argus.ENVIRONMENT` |
 
 - `artifactSetId` must match `docs/protocol/artifacts-v1.md` (`[A-Za-z0-9._:-]`, ≤ 128); the plugin fails the
   prebuild otherwise. It is the id generated at build start (`argus artifacts new-id`), so CI normally injects it
@@ -256,6 +258,53 @@ the report itself (KSCrash `user` section / the Android record), and the report 
 `uncertain_reasons: ["context_missing"]`.
 
 The native `process_run_id` is not the JS runtime id; a JS reload keeps the same process run.
+
+## Rust core (opt-in)
+
+`{ "rustCore": true }` links the **Rust mobile core** into the app and makes native code the owner of the event
+queue. The core is one implementation — instead of one per language — of scrubbing, event fitting and limits, the
+durable queue (order, TTL, size cap, drop priority) and delivery state, proven equal to the TypeScript SDK by a
+shared corpus of 2283 cases (`fixtures/conformance`). Design, numbers and limits: `docs/adr/0009-mobile-rust-core.md`.
+
+**Off by default.** Without the option nothing below applies and the app links none of it (the podspec vendors
+the library and Gradle packages the `.so` files only when the plugin wrote `argus.rustCore` into
+`Podfile.properties.json` / `gradle.properties`).
+
+```jsonc
+["@getargus/expo", { "artifactSetId": "…", "rustCore": true, "environment": "production" }]
+```
+
+What changes with it:
+
+| | Without the core (default) | With `rustCore: true` |
+|---|---|---|
+| Where events wait | the JS SDK's queue (`expo-sqlite` / MMKV) | one file owned by native code, `…/argus/core/queue.log`; `@getargus/react-native` detects it and uses it (`storage: "native_core"`) — its `sqlite`, `mmkv`, `persist` and `spool` options are then ignored |
+| A crash report of a previous run | waits in the collector's store until JS starts, drains it, scrubs it and queues it | **app without a `beforeSend` hook:** on the next launch native code turns it into a `crash` event, scrubs it and queues it — in the core, *before JavaScript starts* — and then deletes it from the collector's store. **App with a `beforeSend` hook:** unchanged, it goes through JavaScript so the hook sees it (and is queued in the same file) |
+| Who sends | JavaScript (`fetch`) | JavaScript (`fetch`), unchanged |
+| Added to the app | — | Android: one `.so`, 0.45–0.65 MB per ABI. iOS: about 0.6 MB of the executable (measured on the example app: see the ADR) |
+
+- `environment` is what native code stamps on a crash report it queues itself; JS events keep the `environment` of
+  `init()`. Set both to the same value.
+- The first launch after enabling it moves nothing before JS: native code waits until a JS SDK that knows the
+  native queue has claimed it once (`isNativeQueueEnabled()`), so an app whose JS bundle predates the feature never
+  strands reports in a queue nobody reads.
+- If the library is missing for the device's ABI (there is no 32-bit x86 build), cannot be opened, or the queue
+  file is held by another process, the module runs exactly as without the core and `getCaptureHealth().core` says
+  why: `{ enabled, available, abi_version, moved_reports, last_error, queue: { count, bytes } }`. Only the app's main
+  process opens the queue.
+- Still true with the core: nothing of it runs at crash time; delivery starts when JavaScript starts.
+
+The JS functions `isNativeQueueEnabled` and `nativeQueuePut / Peek / Remove / Size / Prune` are the bridge
+`@getargus/react-native` uses; apps do not call them.
+
+Verification status of the core path: Release builds of `examples/rn-expo` on the iOS 26.4 simulator and an
+Android 14 (API 34) emulator — the crash matrix gives the same result with the core on and off, and
+`scripts/mobile-core-device-check.sh` passes on both (scrubbed in the queue before JavaScript, survives kills while
+offline, delivered once, drop priority under a full queue). It has **not** run on a physical device.
+
+The binaries are prebuilt and inside the npm package (`native-core/`, with `manifest.json`: sizes, sha256 and the
+hash of the sources they were built from). A consumer app needs no Rust toolchain. Working from a source
+checkout, build them with `scripts/mobile-core-build.sh`.
 
 ## iOS
 

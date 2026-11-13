@@ -32,6 +32,10 @@ public struct ArgusNativeConfig {
   public var release = ""
   public var maxReports = 10
   public var debounceMs = 500
+  /// Opt-in: the Rust mobile core owns the event queue (docs/adr/0009-mobile-rust-core.md).
+  public var rustCore = false
+  /// Environment stamped on crash reports that native code queues itself (core path only).
+  public var environment = ""
 
   public init() {}
 
@@ -39,6 +43,8 @@ public struct ArgusNativeConfig {
   public static let plistArtifactSetId = "ArgusArtifactSetId"
   public static let plistRelease = "ArgusRelease"
   public static let plistMaxReports = "ArgusMaxCrashReports"
+  public static let plistRustCore = "ArgusRustCoreEnabled"
+  public static let plistEnvironment = "ArgusEnvironment"
 
   /// Reads the keys the config plugin writes into Info.plist.
   public static func from(info: [String: Any]?, bundleId: String?) -> ArgusNativeConfig {
@@ -54,6 +60,8 @@ public struct ArgusNativeConfig {
       config.release = "\(bundleId ?? "app")@\(version)+\(build)"
     }
     if let limit = info[plistMaxReports] as? NSNumber { config.maxReports = min(max(limit.intValue, 1), 50) }
+    if let core = info[plistRustCore] as? NSNumber { config.rustCore = core.boolValue }
+    config.environment = (info[plistEnvironment] as? String) ?? ""
     return config
   }
 }
@@ -99,6 +107,18 @@ public final class ArgusCapture {
   private var errors = [[String: Any]]()
   private var counters = [String: Int]()
 
+  // The Rust core's queue (opt-in). `coreQueue` and the counters are queue-confined; the decision
+  // whether this run uses the core is read from the JS thread too and has its own lock.
+  public typealias CoreOpener = (_ path: String, _ config: ArgusNativeConfig) throws -> ArgusEventQueue
+  private var coreOpener: CoreOpener?
+  private var coreQueue: ArgusEventQueue?
+  private var coreError: String?
+  private var movedReports = 0
+  private enum CoreDecision { case pending, on, off }
+  private let coreLock = NSLock()
+  private var coreDecision = CoreDecision.off
+  private let coreDecided = DispatchSemaphore(value: 0)
+
   public init(now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
     self.now = now
     self.current = ContextSnapshot(processRunId: processRunId)
@@ -118,7 +138,7 @@ public final class ArgusCapture {
   @discardableResult
   public func start(
     config: ArgusNativeConfig, collector: ArgusCrashCollector?, root: URL = ArgusCapture.defaultRoot(),
-    origin: StartOrigin
+    origin: StartOrigin, coreOpener: CoreOpener? = nil
   ) -> Bool {
     startLock.lock()
     if started {
@@ -128,6 +148,8 @@ public final class ArgusCapture {
     started = true
     self.origin = origin
     self.config = config
+    self.coreOpener = coreOpener
+    if config.enabled, config.rustCore, coreOpener != nil { setCoreDecision(.pending) }
     self.paths = ArgusPaths(root: root)
     self.startedAtMs = now()
     var collectorRunId: String?
@@ -190,7 +212,153 @@ public final class ArgusCapture {
     } catch {
       recordError("bootstrap", String(describing: error))
     }
+    openCore()
+    // Before JavaScript exists: reports of previous runs go into the queue now — but only when
+    // the JS SDK of this installation said so the last time it claimed the queue. Without a claim
+    // nobody would ever send them; with a `beforeSend` hook JavaScript has to see them first.
+    if coreQueue != nil, (try? Data(contentsOf: paths.coreClaimedFile)) == ArgusCapture.claimMovesReports {
+      moveReportsToCore()
+    }
     pruneRuns()
+  }
+
+  // MARK: - Rust core (opt-in)
+
+  private func setCoreDecision(_ decision: CoreDecision) {
+    coreLock.lock()
+    let wasPending = coreDecision == .pending
+    coreDecision = decision
+    coreLock.unlock()
+    if wasPending && decision != .pending { coreDecided.signal() }
+  }
+
+  /// Opens the queue file. Whatever goes wrong, capture continues exactly as without the core.
+  private func openCore() {
+    guard config.enabled, config.rustCore, let opener = coreOpener, let paths = paths else { return }
+    do {
+      try FileManager.default.createDirectory(at: paths.coreDir, withIntermediateDirectories: true)
+      coreQueue = try opener(paths.coreQueueFile.path, config)
+      setCoreDecision(.on)
+    } catch {
+      coreError = String(String(describing: error).prefix(300))
+      recordError("core_open", String(describing: error))
+      setCoreDecision(.off)
+    }
+  }
+
+  /// Content of the claim marker: may native code queue crash reports itself, before JS starts?
+  static let claimMovesReports = Data("crash_reports_before_js=1\n".utf8)
+  static let claimLeavesReports = Data("crash_reports_before_js=0\n".utf8)
+
+  /// Asked by the JS SDK, synchronously, before it chooses its queue. True means: native code owns
+  /// the queue in this run and JS must use it. Waits (bounded) for the open attempt of this start;
+  /// an answer of false is final for the run, so both sides always agree.
+  ///
+  /// `crashReportsBeforeJs`: the SDK has no hook that must see crash reports first, so native code
+  /// may scrub and queue them itself — now, and before JavaScript on later launches (remembered in
+  /// the claim marker). False keeps them in the collector's store for the SDK's drain.
+  public func claimNativeQueue(crashReportsBeforeJs: Bool) -> Bool {
+    coreLock.lock()
+    var decision = coreDecision
+    coreLock.unlock()
+    if decision == .pending {
+      _ = coreDecided.wait(timeout: .now() + .seconds(2))
+      coreLock.lock()
+      if coreDecision == .pending { coreDecision = .off }  // too slow: this run stays on the JS queue
+      decision = coreDecision
+      coreLock.unlock()
+      if decision != .pending { coreDecided.signal() }  // let a later caller through as well
+    }
+    guard decision == .on else { return false }
+    queue.async { [self] in
+      guard coreQueue != nil, let paths = paths else { return }
+      let marker = crashReportsBeforeJs ? ArgusCapture.claimMovesReports : ArgusCapture.claimLeavesReports
+      if (try? Data(contentsOf: paths.coreClaimedFile)) != marker {
+        do { try marker.write(to: paths.coreClaimedFile, options: .atomic) } catch { recordError("core_claim", String(describing: error)) }
+      }
+      if crashReportsBeforeJs { moveReportsToCore() }
+    }
+    return true
+  }
+
+  private func coreIsOn() -> Bool {
+    coreLock.lock()
+    defer { coreLock.unlock() }
+    return coreDecision == .on
+  }
+
+  /// Next-launch path with the core: every pending report of a previous run becomes a `crash`
+  /// event, is scrubbed and appended to the queue — all inside the core — and only then leaves
+  /// the collector's store. A report the core did not take stays where it is and is drained by
+  /// JavaScript as before.
+  private func moveReportsToCore() {
+    guard let core = coreQueue, coreIsOn() else { return }
+    var removed = 0
+    for item in collectPending() {
+      let request: [String: Any] = [
+        "report": item.fragment, "now_ms": now(), "mono_ms": Int64(ProcessInfo.processInfo.systemUptime * 1000),
+      ]
+      do {
+        let result = try core.call(ArgusCoreOp.enqueueCrashReport, object: request)
+        let status = result["status"] as? String
+        let reason = (result["reason"] as? String) ?? ""
+        if status == "queued" {
+          movedReports += 1
+        } else if reason == "spool_error" {
+          bump("core_report_kept:spool_error")
+          continue  // the queue could not take it now; it is still in the collector's store
+        } else {
+          // Not an event, or it cannot be made to fit: no later attempt would end differently.
+          bump("core_report_dropped:\(reason)")
+        }
+      } catch let error as ArgusCoreError where error.status == ArgusCoreError.invalidEvent {
+        bump("core_report_dropped:invalid_event")
+      } catch {
+        coreError = String(String(describing: error).prefix(300))
+        recordError("core_enqueue", String(describing: error))
+        break
+      }
+      collector?.deleteReport(storeId: item.storeId)
+      if let id = item.fragment["event_id"] as? String { eventIdToStoreId.removeValue(forKey: id) }
+      removed += 1
+    }
+    if removed > 0 {
+      collector?.cleanupAfterAck()
+      pruneRuns()
+    }
+  }
+
+  /// One queue operation for the JS SDK (`nativeQueue*` of the module), on the capture queue.
+  public func coreCall(
+    _ operation: UInt32, _ request: Data, completion: @escaping (Result<Data, ArgusCaptureError>) -> Void
+  ) {
+    queue.async { [self] in
+      guard let core = coreQueue, coreIsOn() else {
+        completion(.failure(ArgusCaptureError(code: "ERR_ARGUS_CORE_UNAVAILABLE", message: "the native queue is not open")))
+        return
+      }
+      do {
+        completion(.success(try core.call(operation, request)))
+      } catch {
+        coreError = String(String(describing: error).prefix(300))
+        bump("error:core_call")
+        completion(.failure(ArgusCaptureError(code: "ERR_ARGUS_CORE", message: String(describing: error))))
+      }
+    }
+  }
+
+  private func coreHealth() -> [String: Any] {
+    var out: [String: Any] = [
+      "enabled": config.rustCore,
+      "available": coreQueue != nil && coreIsOn(),
+      "moved_reports": movedReports,
+      "last_error": coreError ?? NSNull(),
+    ]
+    if let abi = ArgusCoreQueue.linkedAbiVersion { out["abi_version"] = Int(abi) }
+    if let core = coreQueue, coreIsOn(), let size = try? core.call(ArgusCoreOp.queueSize, object: [:]) {
+      out["queue"] = ["count": size["count"] ?? 0, "bytes": size["bytes"] ?? 0]
+    }
+    return out
   }
 
   // MARK: - context
@@ -465,6 +633,7 @@ public final class ArgusCapture {
         "last_context_persist_at": lastPersistAtMs.map { ArgusTime.iso8601(ms: $0) as Any } ?? NSNull(),
         "counters": counters,
         "last_errors": errors,
+        "core": coreHealth(),
       ]
       if let collector = collector {
         out["collector"] = ["name": collector.collectorName, "version": collector.collectorVersion]

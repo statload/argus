@@ -54,3 +54,45 @@ test('Android meta-data is prefixed, idempotent and keeps foreign entries', () =
   const disabled = plugin.applyAndroidApplication({ $: {} }, { artifactSetId: '', release: '', enabled: false });
   assert.deepEqual(disabled['meta-data'], [{ $: { 'android:name': 'dev.argus.NATIVE_CAPTURE_ENABLED', 'android:value': 'false' } }]);
 });
+
+test('rustCore is off by default and writes nothing', () => {
+  const resolved = plugin.resolveProps({ artifactSetId: 'a' }, 'ios', {});
+  assert.equal(resolved.rustCore, false);
+  assert.deepEqual(plugin.applyInfoPlist({}, resolved), { ArgusArtifactSetId: 'a' });
+  assert.deepEqual(plugin.applyPodfileProperties({ 'expo.jsEngine': 'hermes' }, resolved), { 'expo.jsEngine': 'hermes' });
+  assert.deepEqual(plugin.applyGradleProperties([{ type: 'property', key: 'newArchEnabled', value: 'true' }], resolved), [
+    { type: 'property', key: 'newArchEnabled', value: 'true' },
+  ]);
+  assert.equal(plugin.applyAndroidApplication({ $: {} }, plugin.resolveProps({}, 'android', {}))['meta-data'], undefined);
+});
+
+test('rustCore switches the runtime flag and the build-time property on, and off again', () => {
+  const on = plugin.resolveProps({ rustCore: true, environment: 'production' }, 'ios', {});
+  assert.deepEqual(plugin.applyInfoPlist({}, on), { ArgusRustCoreEnabled: true, ArgusEnvironment: 'production' });
+  assert.deepEqual(plugin.applyPodfileProperties({}, on), { 'argus.rustCore': 'true' });
+  assert.deepEqual(plugin.applyGradleProperties([], on), [{ type: 'property', key: 'argus.rustCore', value: 'true' }]);
+  assert.deepEqual(plugin.applyAndroidApplication({ $: {} }, on)['meta-data'], [
+    { $: { 'android:name': 'dev.argus.RUST_CORE_ENABLED', 'android:value': 'true' } },
+    { $: { 'android:name': 'dev.argus.ENVIRONMENT', 'android:value': 'argus:production' } },
+  ]);
+
+  // Prebuild again without the option: every trace of it is removed.
+  const off = plugin.resolveProps({}, 'ios', {});
+  assert.deepEqual(plugin.applyInfoPlist({ ArgusRustCoreEnabled: true, ArgusEnvironment: 'production' }, off), {});
+  assert.deepEqual(plugin.applyPodfileProperties({ 'argus.rustCore': 'true', other: '1' }, off), { other: '1' });
+  assert.deepEqual(
+    plugin.applyGradleProperties([{ type: 'property', key: 'argus.rustCore', value: 'true' }, { type: 'comment', value: 'x' }], off),
+    [{ type: 'comment', value: 'x' }],
+  );
+});
+
+test('the environment decides rustCore over the props; a disabled module never links the core', () => {
+  assert.equal(plugin.resolveProps({}, 'ios', { ARGUS_RUST_CORE: '1' }).rustCore, true);
+  assert.equal(plugin.resolveProps({ rustCore: true }, 'android', { ARGUS_RUST_CORE: '0' }).rustCore, false);
+  assert.equal(plugin.resolveProps({ rustCore: 'yes' }, 'ios', {}).rustCore, false);
+  assert.equal(plugin.resolveProps({}, 'ios', { ARGUS_ENVIRONMENT: 'staging' }).environment, 'staging');
+  assert.throws(() => plugin.resolveProps({ environment: 'e'.repeat(65) }, 'ios', {}), /environment/);
+  const disabled = plugin.resolveProps({ rustCore: true, enabled: false }, 'ios', {});
+  assert.deepEqual(plugin.applyPodfileProperties({}, disabled), {});
+  assert.deepEqual(plugin.applyInfoPlist({}, disabled), { ArgusNativeCaptureEnabled: false });
+});

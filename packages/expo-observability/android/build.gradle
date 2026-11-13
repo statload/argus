@@ -17,9 +17,24 @@ android {
   }
 }
 
+// The Rust mobile core (docs/adr/0009-mobile-rust-core.md) is opt-in. Only an app that asked for
+// it — `rustCore: true` in the config plugin, which writes `argus.rustCore=true` into
+// gradle.properties — packages the prebuilt libargus_core.so files (16 KiB page aligned).
+// Everybody else ships no native library from this module: `System.loadLibrary` then fails, is
+// caught, and the module runs as it always has.
+def argusRustCore = (findProperty('argus.rustCore') ?: System.getenv('ARGUS_RUST_CORE') ?: 'false').toString()
+if (argusRustCore == 'true' || argusRustCore == '1') {
+  def argusCoreLibs = file("${projectDir}/../native-core/android/jniLibs")
+  if (!new File(argusCoreLibs, 'arm64-v8a/libargus_core.so').exists()) {
+    throw new GradleException("[@getargus/expo] rustCore is enabled but ${argusCoreLibs} is missing from the package " +
+      "(a source checkout: run scripts/mobile-core-build.sh android).")
+  }
+  android.sourceSets.main.jniLibs.srcDirs += [argusCoreLibs]
+}
+
 dependencies {
-  // Pure Kotlin/JVM + Android framework only. No vendor telemetry SDK, no NDK code, no .so:
-  // nothing in this module is affected by the 16 KB page-size requirement.
+  // Pure Kotlin/JVM + Android framework only. No vendor telemetry SDK. The only native code is
+  // the opt-in Rust core above.
   implementation 'androidx.annotation:annotation:1.9.1'
 
   testImplementation 'junit:junit:4.13.2'

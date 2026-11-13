@@ -32,5 +32,11 @@ export const sample: Assignable<PerformanceSample, NativePerformanceSample> = tr
 type Required_ = { [K in keyof NativeBridgeModule as undefined extends NativeBridgeModule[K] ? never : K]: NativeBridgeModule[K] };
 export const complete: Assignable<keyof Required_, keyof typeof ArgusNative> = true;
 
+// The queue of the Rust mobile core, optional in the contract, is present in this version too.
+export const nativeQueue: Assignable<
+  'isNativeQueueEnabled' | 'nativeQueuePut' | 'nativeQueuePeek' | 'nativeQueueRemove' | 'nativeQueueSize' | 'nativeQueuePrune',
+  keyof typeof ArgusNative
+> = true;
+
 // And the performance functions, optional in the contract, are present in this version.
 export const performance: Assignable<'getAppStartTiming' | 'startHangMonitor' | 'stopHangMonitor' | 'takePerformanceSample', keyof typeof ArgusNative> = true;
