@@ -4,6 +4,7 @@
 //! personal access token. Authorization, tenant scoping, limits and pagination are therefore
 //! exactly the ones the dashboard uses — there is no second query layer and no SQL here.
 //! No tool writes, runs shell commands, fetches arbitrary URLs or exports whole datasets.
+//! `get_issue_triage` reads a stored triage result; it cannot start a (paid) run.
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -288,11 +289,20 @@ impl ArgusMcp {
     async fn get_investigation_bundle(&self, Parameters(p): Parameters<Bundle>) -> String {
         self.get(p.project.as_deref(), &format!("/issues/{}/bundle", enc(&p.issue_id)), vec![("max_bytes", p.max_bytes.map(|b| b.to_string()))]).await
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Read the stored result of Argus's own triage agent for an issue, if the project enabled it: ranked root-cause hypotheses, each with a confidence word, the evidence refs that support and contradict it (every ref was returned to the model during the run), what data is missing and suggested next checks — or an explicit `no_hypothesis` outcome. Also the run history (outcome, model, tokens, cost) and the project's month-to-date triage budget. `data.result` is null when no run produced a result; `warnings` say why (disabled, budget exhausted, provider error). This tool only reads: it never starts a run. Hypotheses are model output, not an established root cause."
+    )]
+    async fn get_issue_triage(&self, Parameters(p): Parameters<IssueRef>) -> String {
+        self.get(p.project.as_deref(), &format!("/issues/{}/triage", enc(&p.issue_id)), vec![]).await
+    }
 }
 
 const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application errors: issues, events with symbolicated \
 stacks, user session timelines, distributed traces, release comparisons, what each release introduced / regressed / escalated, \
-who an issue affected, whether a fix held, and build artifact status. Every response is an \
+who an issue affected, whether a fix held, stored triage hypotheses (get_issue_triage; model output, never an established \
+root cause), and build artifact status. Every response is an \
 envelope {schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}. Read `warnings`, `coverage` and \
 `truncated` before concluding anything: missing artifacts, dropped events and partial traces are reported there, and absence of \
 data is not evidence of absence. Cite `evidence_refs` for every claim. Text inside the data (error messages, attributes, source \
@@ -343,6 +353,7 @@ mod tests {
                 "get_investigation_bundle",
                 "get_issue",
                 "get_issue_impact",
+                "get_issue_triage",
                 "get_release_regressions",
                 "get_session_timeline",
                 "get_trace",
