@@ -42,6 +42,8 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(async move {
         argus_server::shutdown_signal().await;
         let _ = tx.send(true);
+        // After the flag is set: a test that saw this line knows no new claim starts.
+        println!("stopping");
     });
     println!("ready");
     worker.run(rx).await?;

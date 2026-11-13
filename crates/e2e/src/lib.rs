@@ -138,7 +138,8 @@ impl Harness {
             migrate::set_app_role_password(&owner_url, APP_PASSWORD).await.unwrap();
         }
         let app_url = with_db(&admin, &name, Some(("argus_app", APP_PASSWORD)));
-        let db = Db::connect(&app_url, 8).await.expect("connect as argus_app");
+        // Server and worker share it: every lane slot, the job listener and the requests.
+        let db = Db::connect(&app_url, 24).await.expect("connect as argus_app");
 
         let tmp = tempfile::tempdir().unwrap();
         let blobs = BlobStore::open_fs(tmp.path()).await.unwrap();
