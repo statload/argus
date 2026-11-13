@@ -61,6 +61,10 @@ struct ServerArgs {
     /// Allow session cookies over plain HTTP (local development only).
     #[arg(long, env = "ARGUS_INSECURE_COOKIES")]
     insecure_cookies: bool,
+    /// Serve the remote MCP endpoint `/mcp` (Streamable HTTP) and its OAuth authorization server
+    /// under ARGUS_PUBLIC_URL, for claude.ai connectors and Claude Code (docs/adr/0017).
+    #[arg(long, env = "ARGUS_MCP_REMOTE")]
+    mcp_remote: bool,
 }
 
 #[derive(Args, Clone)]
@@ -432,8 +436,9 @@ async fn open(db: &DbArgs) -> anyhow::Result<Db> {
     Ok(db)
 }
 
-fn server_config(a: &ServerArgs, email_enabled: bool, triage: argus_server::triage::Availability) -> ServerConfig {
+fn server_config(a: &ServerArgs, email_enabled: bool, triage: argus_server::triage::Availability, mcp_public_url: Option<String>) -> ServerConfig {
     ServerConfig {
+        mcp_public_url,
         email_enabled,
         triage,
         bind: a.bind,
@@ -464,7 +469,20 @@ fn worker_config(a: &WorkerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> any
 }
 
 async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> anyhow::Result<()> {
-    let state = argus_server::build_state(db, blobs, server_config(args, alerts.smtp()?.is_some(), triage.config()?.availability));
+    let mcp_public_url = if args.mcp_remote {
+        let url = alerts
+            .public_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .context("ARGUS_MCP_REMOTE needs ARGUS_PUBLIC_URL (the https URL clients reach this server at)")?;
+        argus_server::mcp::parse_public_url(url).map_err(|e| anyhow::anyhow!("ARGUS_PUBLIC_URL {e}"))?;
+        tracing::info!(endpoint = %format!("{}/mcp", url.trim_end_matches('/')), "remote MCP endpoint enabled");
+        Some(url.to_string())
+    } else {
+        None
+    };
+    let state = argus_server::build_state(db, blobs, server_config(args, alerts.smtp()?.is_some(), triage.config()?.availability, mcp_public_url));
     // Queue depth for ingest backpressure is refreshed off the request path.
     let bp = state.clone();
     tokio::spawn(async move {

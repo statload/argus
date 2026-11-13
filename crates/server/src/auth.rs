@@ -6,6 +6,8 @@
 //! * fix         — reads like a read key and may report fix attempts (docs/adr/0010): the key a
 //!   fix runner holds next to a coding agent, so it can do nothing an admin key can.
 //! * dashboard   — HttpOnly session cookie + CSRF header for mutations.
+//! * MCP access token — OAuth token of one remote MCP connection: reads one project, and only
+//!   through `/mcp` (docs/adr/0017).
 //!
 //! The tenant always comes from the credential. A project reference in a URL is only ever looked
 //! up *inside* that tenant, so another tenant's project is indistinguishable from a missing one.
@@ -108,6 +110,11 @@ pub enum Principal {
 
 pub async fn principal(state: &AppState, headers: &HeaderMap) -> ApiResult<Principal> {
     if let Some(token) = bearer(headers) {
+        if token.starts_with(crate::mcp::ACCESS_TOKEN_PREFIX) {
+            // An MCP access token is for the `/mcp` resource only (its RFC 8707 audience): the
+            // query API honours it only on the in-process requests the MCP endpoint makes.
+            return crate::mcp::internal_principal(state, headers, token).await.map(Principal::Key);
+        }
         let key = require_key(state, Some(token), &[KeyKind::Read, KeyKind::Admin, KeyKind::Fix]).await?;
         return Ok(Principal::Key(key));
     }

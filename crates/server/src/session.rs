@@ -66,30 +66,39 @@ async fn login(State(state): State<SharedState>, req: Request) -> ApiResult<Resp
     let body = axum::body::to_bytes(req.into_body(), 4096).await.map_err(|_| ApiError::too_large("login body too large"))?;
     let login: Login = serde_json::from_slice(&body).map_err(|e| ApiError::bad_request("invalid_body", e.to_string()))?;
     let email = login.email.trim().to_ascii_lowercase();
+    let user_id = check_credentials(&state, &ip, &email, login.password).await?;
+    let (cookie, csrf, _) = start_session(&state, user_id).await?;
+    let mut res = Json(json!({ "email": email, "csrf_token": csrf })).into_response();
+    res.headers_mut().insert(header::SET_COOKIE, cookie);
+    Ok(res)
+}
 
+/// Checks an e-mail + password under the login rate limits. The MCP consent page signs in
+/// through this too (docs/adr/0017), so there is exactly one way to prove a dashboard login.
+pub(crate) async fn check_credentials(state: &SharedState, ip: &str, email: &str, password: String) -> ApiResult<Uuid> {
     state.login_limiter.take(&format!("ip:{ip}"), 1.0).map_err(ApiError::throttled)?;
     state.login_limiter.take(&format!("email:{email}"), 1.0).map_err(ApiError::throttled)?;
 
-    let user = state.db.find_user_by_email(&email).await?;
+    let user = state.db.find_user_by_email(email).await?;
     let (user_id, hash) = match user {
         Some((id, hash)) => (Some(id), hash),
         None => (None, decoy_hash().to_string()),
     };
-    let password = login.password;
     let ok = tokio::task::spawn_blocking(move || verify_password(&hash, &password)).await.unwrap_or(false);
     let Some(user_id) = user_id.filter(|_| ok) else {
         state.metrics.inc("argus_logins_total{result=\"failed\"}");
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_credentials", "wrong e-mail or password"));
     };
+    state.metrics.inc("argus_logins_total{result=\"ok\"}");
+    Ok(user_id)
+}
 
+/// Opens a dashboard session: the `Set-Cookie` value, the CSRF token and the session token.
+pub(crate) async fn start_session(state: &SharedState, user_id: Uuid) -> ApiResult<(HeaderValue, String, String)> {
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     let csrf = Uuid::new_v4().simple().to_string();
     state.db.create_user_session(user_id, &token, &csrf, Utc::now() + Duration::hours(SESSION_HOURS)).await?;
-    state.metrics.inc("argus_logins_total{result=\"ok\"}");
-
-    let mut res = Json(json!({ "email": email, "csrf_token": csrf })).into_response();
-    res.headers_mut().insert(header::SET_COOKIE, session_cookie(&state, &token, SESSION_HOURS * 3600));
-    Ok(res)
+    Ok((session_cookie(state, &token, SESSION_HOURS * 3600), csrf, token))
 }
 
 async fn logout(State(state): State<SharedState>, headers: HeaderMap) -> ApiResult<Response> {

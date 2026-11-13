@@ -12,6 +12,7 @@ pub mod flows;
 pub mod handoff;
 pub mod ingest;
 pub mod insight;
+pub mod mcp;
 pub mod metrics;
 pub mod query;
 pub mod quota;
@@ -60,6 +61,9 @@ pub struct ServerConfig {
     /// between are counted in memory (`traffic`). Zero writes with every batch: exact at every
     /// commit, but concurrent batches of one release then wait for each other.
     pub release_traffic_interval_secs: f64,
+    /// Public base URL (`https://argus.example.com`). When set, the server also serves the
+    /// remote MCP endpoint `/mcp` and the OAuth authorization server for it (docs/adr/0017).
+    pub mcp_public_url: Option<String>,
 }
 
 impl Default for ServerConfig {
@@ -77,6 +81,7 @@ impl Default for ServerConfig {
             email_enabled: false,
             triage: triage::Availability::default(),
             release_traffic_interval_secs: 1.0,
+            mcp_public_url: None,
         }
     }
 }
@@ -94,6 +99,8 @@ pub struct AppState {
     pub quota: quota::Quota,
     /// Release traffic counted by ingest and not yet written to `release_scopes`.
     pub traffic: traffic::ReleaseTraffic,
+    /// Remote MCP endpoint and its OAuth state; `None` when it is off.
+    pub mcp: Option<mcp::Remote>,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -107,6 +114,7 @@ pub fn build_state(db: Db, blobs: BlobStore, config: ServerConfig) -> SharedStat
         quota: quota::Quota::default(),
         // Negative or non-finite settings mean "no deferral".
         traffic: traffic::ReleaseTraffic::new(std::time::Duration::try_from_secs_f64(config.release_traffic_interval_secs).unwrap_or_default()),
+        mcp: config.mcp_public_url.as_deref().map(|url| mcp::Remote::new(url).unwrap_or_else(|e| panic!("invalid public URL for remote MCP: {e}"))),
         db,
         blobs,
         config,
@@ -133,7 +141,8 @@ pub fn router(state: SharedState) -> Router {
         .merge(ingest)
         .merge(artifacts)
         .merge(commits::api::upload_router())
-        .nest("/api/v1", query::router().merge(session::router()));
+        .nest("/api/v1", query::router().merge(session::router()).merge(mcp::connections::router()))
+        .merge(mcp::router(&state));
 
     if let Some(dir) = &state.config.dashboard_dir {
         let index = dir.join("index.html");
