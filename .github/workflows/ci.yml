@@ -49,6 +49,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # One version for all six packages; every SDK source change since the last cut has a change
+      # record (docs/releases/README.md).
+      - run: node scripts/sdk-release/release.mjs check
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
@@ -95,3 +98,32 @@ jobs:
           path: packages/expo-observability/native-core
           if-no-files-found: error
           retention-days: 14
+
+  # The SDKs as npm receives them, packed exactly as the publish job packs them (with the Rust core
+  # built above): static checks of the tarballs, then a local registry, the tarballs published to it
+  # under `next` and installed with npm into clean projects (Node ESM / CJS, TypeScript bundler /
+  # node16, browser bundle size + tree shaking, Expo app under Metro + prebuild with the core off and
+  # on); then the publish flow itself with injected failures, resume and promotion.
+  # docs/releases/README.md.
+  packages:
+    needs: mobile-core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-core
+          path: packages/expo-observability/native-core
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: CocoaPods (podspec evaluation in the clean Expo project)
+        run: sudo gem install cocoapods -v 1.16.2 --no-document
+      - name: Packed-artefact suite
+        run: node scripts/sdk-release/test-packages.mjs --require-native-core
+      - name: Publish flow against a local registry (failure, resume, candidate, promotion)
+        run: node scripts/sdk-release/test-publish-flow.mjs

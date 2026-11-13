@@ -1,7 +1,16 @@
-# Publishes the SDK packages to npm when a tag `sdk-v<version>` is pushed.
-# Authentication is npm Trusted Publishing (OIDC): no token is stored anywhere. Each package needs
-# this workflow registered once as its trusted publisher on npmjs.com. Packages are built and
-# tested from the tagged commit first.
+# Publishes the SDK packages to npm. Owner's page: docs/releases/PUBLISHING.md; how versions move:
+# docs/releases/README.md.
+#
+#   tag sdk-v<x.y.z>-rc.<n>   release candidate: the cut x.y.z, stamped x.y.z-rc.n, published under
+#                             `next`, then installed from npm into clean projects
+#   tag sdk-v<x.y.z>          final: published under `next` only if it is, version strings aside, the
+#                             candidate that was tested; installed from npm into clean projects; then
+#                             `latest` moves to it
+#
+# Authentication is npm Trusted Publishing (OIDC): no token is stored anywhere. Each package needs this
+# workflow registered once as its trusted publisher on npmjs.com, allowed to `npm publish` and
+# `npm dist-tag`. A failed run is resumed with "Re-run failed jobs": everything already on npm is
+# verified and skipped (scripts/sdk-release/publish.mjs), and the job summary says what went out.
 name: publish-sdk
 
 on:
@@ -11,6 +20,10 @@ on:
 permissions:
   contents: read
   id-token: write # OIDC for npm trusted publishing (and provenance once the repository is public)
+
+concurrency:
+  group: publish-sdk
+  cancel-in-progress: false
 
 jobs:
   # @getargus/expo ships the prebuilt Rust mobile core (docs/adr/0009). It is build output, not
@@ -27,13 +40,14 @@ jobs:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Android NDK (the version the build script pins)
         run: |
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
       - run: scripts/mobile-core-build.sh
       - run: node packages/expo-observability/scripts/native-core.js report --budget
+      - run: node packages/expo-observability/scripts/native-core.js check
       - uses: actions/upload-artifact@v4
         with:
           name: mobile-core
@@ -42,8 +56,8 @@ jobs:
 
   publish:
     needs: mobile-core
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -53,33 +67,37 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm >= 11.5.1; dist-tag changes through OIDC need >= 11.21.0.
+      - run: npm install -g npm@11.21.1
+      - name: The tag names a cut of exactly this commit's sources
+        id: tag
+        run: node scripts/sdk-release/release.mjs verify-tag "$GITHUB_REF_NAME"
       - run: pnpm install --frozen-lockfile
-      - name: Tag must match every package version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          want="${TAG#sdk-v}"
-          for f in packages/*/package.json; do
-            got="$(node -p "require('./$f').version")"
-            [ "$got" = "$want" ] || { echo "::error::$f is $got, tag says $want"; exit 1; }
-          done
-      - run: pnpm --filter "./packages/*" build
       - run: pnpm --filter "./packages/*" typecheck
+      - run: pnpm --filter "./packages/*" build
       - run: pnpm --filter "./packages/*" test
-      - name: Publish
-        # No token: npm trusts this workflow through OIDC ("Trusted Publisher", configured once
-        # per package on npmjs.com: organisation Saati-Ne-Kadar, repository argus, workflow
-        # publish.yml). Packed with pnpm so `workspace:*` ranges become real versions. Packing
-        # @getargus/expo runs its `prepack`: the mobile core downloaded above must be complete and
-        # built from exactly this commit, or nothing is published.
-        run: |
-          npm install -g npm@latest   # trusted publishing needs npm 11.5.1 or newer
-          mkdir -p "$RUNNER_TEMP/pack"
-          pnpm --filter "./packages/*" exec pnpm pack --pack-destination "$RUNNER_TEMP/pack"
-          # Dependencies first: core, then the rest.
-          for f in "$RUNNER_TEMP"/pack/getargus-core-*.tgz $(ls "$RUNNER_TEMP"/pack/*.tgz | grep -v getargus-core-); do
-            npm publish "$f" --access public
-          done
+      - name: Pack (version ${{ steps.tag.outputs.version }})
+        run: node scripts/sdk-release/pack.mjs --out "$RUNNER_TEMP/packs" --version "${{ steps.tag.outputs.version }}"
+      - name: Static checks of the tarballs
+        run: node scripts/sdk-release/check-tarballs.mjs "$RUNNER_TEMP/packs" --require-native-core
+      - name: CocoaPods (podspec evaluation in the clean Expo project)
+        run: sudo gem install cocoapods -v 1.16.2 --no-document
+      # The whole publish, rehearsed against a local registry before npm is touched.
+      - name: Rehearsal on a local registry
+        run: node scripts/sdk-release/test-packages.mjs --packs "$RUNNER_TEMP/packs"
+      - name: Publish to npm under `next`
+        env:
+          PROVENANCE: ${{ github.event.repository.private == false && '--provenance' || '' }}
+          REQUIRE_CANDIDATE: ${{ steps.tag.outputs.candidate == 'false' && '--require-candidate' || '' }}
+        run: node scripts/sdk-release/publish.mjs publish --dir "$RUNNER_TEMP/packs" --registry https://registry.npmjs.org/ --tag next $REQUIRE_CANDIDATE $PROVENANCE
+      - name: Clean projects against the copy on npm
+        run: node scripts/sdk-release/clean-projects.mjs --registry https://registry.npmjs.org/ --spec "${{ steps.tag.outputs.version }}"
+      - name: Promote to `latest`
+        if: steps.tag.outputs.candidate == 'false'
+        run: node scripts/sdk-release/publish.mjs promote --version "${{ steps.tag.outputs.version }}" --dir "$RUNNER_TEMP/packs" --registry https://registry.npmjs.org/
+      - name: State on npm
+        if: always()
+        run: node scripts/sdk-release/publish.mjs status --version "${{ steps.tag.outputs.version }}" --dir "$RUNNER_TEMP/packs" --registry https://registry.npmjs.org/ || true
