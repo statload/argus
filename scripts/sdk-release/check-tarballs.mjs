@@ -5,8 +5,8 @@
 //
 // * manifests: no `workspace:` range left, our own packages pinned to the exact version, all six
 //   on one version, the version constants in the built code equal to it, license MIT;
-// * contents: LICENSE + README; no source maps, tests, build configs, secrets or paths of the
-//   build machine; every file `main` / `module` / `types` / `react-native` / `bin` / `exports`
+// * contents: LICENSE + README; no source maps, tests, fixtures, build configs, local files, secrets,
+//   personal-data-shaped values or paths of the build machine (content-scan.mjs); every file `main` / `module` / `types` / `react-native` / `bin` / `exports`
 //   names is in the tarball, every `exports` condition lists `types` first and the ESM / CJS
 //   targets have the matching declaration flavour;
 // * @getargus/expo: with --require-native-core, every iOS slice (device arm64; simulator arm64 +
@@ -19,6 +19,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { scanEntry } from './content-scan.mjs';
 import { ROOT, SCOPE, kib, parseArgs, readTarball } from './lib.mjs';
 
 const args = parseArgs(process.argv.slice(2), { 'require-native-core': 'bool' });
@@ -37,24 +38,6 @@ const versions = new Set(packs.map((p) => p.version));
 if (versions.size !== 1) problems.push(`packages are on different versions: ${packs.map((p) => `${p.name}@${p.version}`).join(', ')}`);
 const names = new Set(packs.map((p) => p.name));
 
-const FORBIDDEN = [
-  [/\.map$/, 'source map'],
-  [/(^|\/)(test|tests|Tests|__tests__|__mocks__|typetest)\//, 'test file'],
-  [/\.(test|spec)\.[cm]?[jt]sx?$/, 'test file'],
-  [/(^|\/)(tsconfig[^/]*\.json|tsup\.config\.[cm]?[jt]s|vitest\.config\.[cm]?[jt]s|\.eslintrc[^/]*)$/, 'build configuration'],
-  [/(^|\/)\.(env|npmrc|DS_Store|git)([./]|$)/, 'local file'],
-  [/\.(pem|key|p12|keystore|jks|mobileprovision)$/, 'key material'],
-  [/(^|\/)\.parked-by-pack/, 'leftover of an interrupted pack'],
-];
-const SECRET_CONTENT = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
-  [/\bnpm_[A-Za-z0-9]{36}\b/, 'npm token'],
-  [/\bgh[pousr]_[A-Za-z0-9]{36,}\b/, 'GitHub token'],
-  [/\bAKIA[0-9A-Z]{16}\b/, 'AWS access key id'],
-  [/\bsk-ant-[A-Za-z0-9_-]{20,}/, 'Anthropic API key'],
-  [/\/Users\/[a-z][\w.-]*\/|\/home\/runner\/|\/private\/var\/folders\//, 'path of the build machine'],
-];
-const TEXT = /\.(json|[cm]?js|[cm]?ts|d\.[cm]?ts|swift|kt|gradle|podspec|md|h|modulemap|plist|xcprivacy|xml)$|LICENSE$/;
 
 function exportTargets(exp, trail = []) {
   // [{ conditions: [...], target }]
@@ -212,13 +195,8 @@ for (const rec of packs) {
   if (!files.has('README.md')) fail(pkg, 'README.md is missing');
 
   // ---- forbidden files and content
-  for (const e of entries) {
-    for (const [re, what] of FORBIDDEN) if (re.test(e.path)) fail(pkg, `${what} shipped: ${e.path}`);
-    if (TEXT.test(e.path)) {
-      const text = e.data.toString('utf8');
-      for (const [re, what] of SECRET_CONTENT) if (re.test(text)) fail(pkg, `${what} in ${e.path}: ${text.match(re)[0].slice(0, 40)}`);
-    }
-  }
+  //      (rules in content-scan.mjs: paths, secret-shaped and personal-data-shaped content)
+  for (const e of entries) for (const problem of scanEntry(rec.name, e.path, e.data)) fail(pkg, problem);
 
   // ---- entry points
   const referenced = [];

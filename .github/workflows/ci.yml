@@ -52,6 +52,9 @@ jobs:
       # One version for all six packages; every SDK source change since the last cut has a change
       # record (docs/releases/README.md).
       - run: node scripts/sdk-release/release.mjs check
+      # The tarball content rules (no .env, fixtures, tokens or personal-data-shaped values) and
+      # check-tarballs.mjs failing on planted ones.
+      - run: node --test scripts/sdk-release/content-scan.test.mjs
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
