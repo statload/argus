@@ -41,10 +41,19 @@ pub struct Harness {
     pub server: argus_server::SharedState,
     pub http: reqwest::Client,
     pub a: Tenant,
+    /// The test database, as the runtime role (what a worker process connects with).
+    pub app_url: String,
+    /// The test database, as the cluster's superuser: fault injection (row locks held on
+    /// purpose, backends terminated, connections refused) acts through it.
+    pub owner_url: String,
+    /// Name of the test database.
+    pub db_name: String,
+    /// Root of the filesystem blob store, for a worker in another process.
+    pub blob_dir: PathBuf,
     _tmp: tempfile::TempDir,
 }
 
-fn admin_url() -> String {
+pub fn admin_url() -> String {
     std::env::var("ARGUS_TEST_PG").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:54329/postgres".into())
 }
 
@@ -165,7 +174,8 @@ impl Harness {
                 ..worker_config
             },
         );
-        Harness { base, db, blobs, worker, server, http: reqwest::Client::new(), a, _tmp: tmp }
+        let blob_dir = tmp.path().to_path_buf();
+        Harness { base, db, blobs, worker, server, http: reqwest::Client::new(), a, app_url, owner_url, db_name: name, blob_dir, _tmp: tmp }
     }
 
     pub async fn make_tenant(db: &Db, name: &str, slug: &str) -> Tenant {

@@ -56,6 +56,13 @@ pub struct WorkerConfig {
     /// written with the next one, or by the periodic flush (`flows::fold`). Zero writes with
     /// every event. A hard kill loses at most this much of the bucket deltas (docs/adr/0013).
     pub rollup_flush_interval: Duration,
+    /// How often expired leases are looked for (a worker that died mid-job): with the lease
+    /// this bounds how long a killed worker's job waits.
+    pub recover_interval: Duration,
+    /// On shutdown, how long in-flight jobs may run on.
+    pub shutdown_grace: Duration,
+    /// First retry delay of a failed job; doubled per attempt, capped at one hour.
+    pub retry_base_secs: f64,
 }
 
 impl Default for WorkerConfig {
@@ -75,6 +82,9 @@ impl Default for WorkerConfig {
             triage_delay_secs: 30.0,
             causal_link_delay_secs: 30.0,
             rollup_flush_interval: Duration::from_secs(1),
+            recover_interval: Duration::from_secs(15),
+            shutdown_grace: Duration::from_secs(8),
+            retry_base_secs: 5.0,
         }
     }
 }
@@ -184,7 +194,7 @@ impl Worker {
             Err(e) => {
                 let msg = format!("{e:#}");
                 // Exponential backoff, capped at 1 h; dead-lettered by storage after max_attempts.
-                let retry_in = (5.0 * 2f64.powi(job.attempts.clamp(1, 10) - 1)).min(3600.0);
+                let retry_in = (self.config.retry_base_secs * 2f64.powi(job.attempts.clamp(1, 10) - 1)).min(3600.0);
                 tracing::warn!(job = job.id, kind = %job.kind, attempt = job.attempts, error = %msg, retry_in, "job failed");
                 if let Err(e) = self.db.fail_job(&job, &self.config.owner, &msg, retry_in).await {
                     tracing::error!(job = job.id, error = %e, "could not record job failure; lease expiry will retry it");
@@ -211,7 +221,7 @@ impl Worker {
                     tracing::warn!(error = %e, "flushing rollup deltas failed; kept for the next flush");
                 }
             }
-            if last_recover.elapsed() > Duration::from_secs(15) {
+            if last_recover.elapsed() > self.config.recover_interval {
                 last_recover = tokio::time::Instant::now();
                 match self.db.recover_stale_jobs().await {
                     Ok(n) if n > 0 => tracing::warn!(jobs = n, "recovered jobs with expired leases"),
