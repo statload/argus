@@ -306,7 +306,11 @@ async function metroProject() {
     try {
       const r = await run('pod', ['ipc', 'spec', path.join(dir, 'node_modules/@getargus/expo/ArgusObservability.podspec')], { cwd: dir, timeoutMs: 120_000 });
       if (r.code !== 0) throw new Error(`pod ipc spec: ${(r.stdout + r.stderr).slice(-600)}`);
-      return JSON.parse(r.stdout).vendored_frameworks ?? null;
+      // CocoaPods may print lines before the JSON (on Linux CI: "[in /tmp/…]"); the spec is the object that
+      // starts at the beginning of a line.
+      const at = r.stdout.search(/^\{/m);
+      if (at < 0) throw new Error(`pod ipc spec printed no JSON: ${r.stdout.slice(0, 300)}`);
+      return JSON.parse(r.stdout.slice(at)).vendored_frameworks ?? null;
     } finally {
       fs.rmSync(podfile, { force: true });
       fs.rmSync(props, { force: true });
