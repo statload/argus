@@ -294,10 +294,16 @@ ARGUS_WORKER_CONCURRENCY=2
 ENV
 }
 
+# put SRC DEST MODE: replace DEST by a new file (rename, never rewrite in place: DEST may be the
+# script bash is executing right now, and bash reads its script as it goes).
+put() {
+  install -m "$3" "$1" "$2.new.$$" && mv -f "$2.new.$$" "$2"
+}
+
 copy_release_files() {
   local src="$1" f
   for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh; do
-    [ "$src/$f" -ef "$DIR/$f" ] || install -m "$( [ "${f##*.}" = sh ] && echo 700 || echo 600)" "$src/$f" "$DIR/$f"
+    [ "$src/$f" -ef "$DIR/$f" ] || put "$src/$f" "$DIR/$f" "$( [ "${f##*.}" = sh ] && echo 700 || echo 600)"
   done
 }
 
@@ -546,7 +552,9 @@ cmd_rollback() {
     ok "the upgrade changed no schema: database kept as it is"
   fi
   local f
-  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do [ -f "$DIR/state/previous/$f" ] && cp -p "$DIR/state/previous/$f" "$DIR/$f"; done
+  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do
+    [ -f "$DIR/state/previous/$f" ] && put "$DIR/state/previous/$f" "$DIR/$f" "$(stat -c %a "$DIR/state/previous/$f")"
+  done
   dc up -d --no-build --remove-orphans
   wait_healthy || die "the previous version did not become healthy either (logs above)"
   [ -n "${csv:-}" ] && replay_deletions "$csv"
