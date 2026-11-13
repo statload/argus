@@ -120,6 +120,22 @@
           }
         },
         "at_note": { "type": ["string", "null"] },
+        "dependency_calls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ref", "system", "error_class", "link"],
+            "properties": {
+              "ref": { "type": "string", "minLength": 39, "maxLength": 39 },
+              "system": { "type": ["string", "null"] },
+              "operation": { "type": ["string", "null"] },
+              "target": { "type": ["string", "null"] },
+              "shape": { "type": ["string", "null"] },
+              "error_class": { "type": ["string", "null"] },
+              "link": { "enum": ["proven", "inferred", null] }
+            }
+          }
+        },
         "operation": { "type": ["string", "null"] },
         "request": {
           "type": ["object", "null"],

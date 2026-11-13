@@ -558,3 +558,99 @@ async fn dependency_context_is_tenant_scoped_and_goes_with_the_errors_it_describ
     let after = h.get(&format!("/issues/{issue}/dependencies")).await;
     assert_eq!((after["data"]["status"].as_str(), after["data"]["on_causal_path"].as_array().unwrap().len()), (Some("not_examined"), 0));
 }
+
+/// A browser session whose request reaches the backend, where a statement times out: the same
+/// facts read by the dependency context, the coverage model (ADR 0014) and the reproduction recipe.
+#[tokio::test]
+async fn a_browser_error_behind_a_backend_statement_timeout_coverage_and_the_recipe_agree() {
+    let h = start().await;
+    let api = Runtime::new("api@2.0.0");
+    let browser = Runtime::new("web@5.0.0");
+    let session = Uuid::now_v7();
+    let (t, req, handling, q) = (trace(500), sid(5000), sid(5001), sid(5002));
+    let web = |mut v: Value| {
+        v["session_id"] = json!(session);
+        v
+    };
+    let navigation = browser.ev(0, web(json!({ "kind": "navigation", "name": "navigation", "attributes": { "to": "/offers/new" } })));
+    let request = browser.ev(
+        1_000,
+        web(json!({ "kind": "network", "name": "http.client", "trace_id": t, "span_id": req, "duration_ms": 5100, "outcome": "error",
+                    "attributes": { "method": "POST", "host": "app.example.com", "route": "/api/offers", "status_code": 500 } })),
+    );
+    // The browser SDK stamps the error with the request it came from (ADR 0011, addendum 1).
+    let ui = browser.ev(6_200, web(with(error("OfferFormFailed", "The offer could not be submitted"), json!({ "trace_id": t, "span_id": req }))));
+    let mut browser_defaults = browser.defaults();
+    browser_defaults["platform"] = json!("web");
+    h.ingest(vec![navigation, request, ui.clone()], browser_defaults).await;
+    let server_error =
+        api.ev(6_050, with(error("OfferLoadFailed", "could not load the offer"), json!({ "trace_id": t, "span_id": handling, "parent_span_id": req })));
+    h.ingest(
+        vec![
+            api.ev(1_010, span(&t, &handling, Some(&req), "server", "error", "POST /api/offers")),
+            api.ev(1_020, query(&t, &q, &handling, Some(("57014", "timeout")), 5003.0)),
+            server_error.clone(),
+        ],
+        api.defaults(),
+    )
+    .await;
+    drain_all(&h).await;
+    let fp = offers_fingerprint();
+    let issue = issue_of(&h, &id(&ui)).await;
+
+    // The dependency context of the BROWSER issue reaches across runtimes: the statement is on
+    // its causal path, three proven hops up (query → handling → request → the error in it).
+    let deps = h.get(&format!("/issues/{issue}/dependencies")).await;
+    let c = &deps["data"]["on_causal_path"][0];
+    assert_eq!(deps["data"]["status"], "on_causal_path", "{deps:#}");
+    assert_eq!(
+        (c["ref"].as_str(), c["error_class"].as_str(), c["strength"]["proven"].as_i64()),
+        (Some(format!("dep:{fp}").as_str()), Some("57014 query_canceled"), Some(1))
+    );
+
+    // Coverage reuses the causal graph, so it agrees with it: the request HAS its backend
+    // handling, and the failed statement below that handling is not a missing one.
+    let coverage = h.get(&format!("/issues/{issue}/coverage")).await;
+    let linkage = &coverage["data"]["dimensions"]["backend_linkage"];
+    assert_eq!(linkage["status"], "complete", "{linkage:#}");
+    assert_eq!(linkage["gaps"], json!([]), "{linkage:#}");
+    let causal_gaps = linkage["evidence"]["causal_gaps"].as_array().cloned().unwrap_or_default();
+    assert!(causal_gaps.iter().all(|g| g["kind"] != "no_backend_handling" && g["kind"] != "request_not_propagated"), "{causal_gaps:?}");
+    assert_eq!(
+        (linkage["evidence"]["requests"]["with_trace_context"].as_u64(), linkage["evidence"]["requests"]["with_backend_handling"].as_u64()),
+        (Some(1), Some(1))
+    );
+    // …for the server's own issue too: nothing about its query reads as an unanswered request.
+    let server_issue = issue_of(&h, &id(&server_error)).await;
+    let server_coverage = h.get(&format!("/issues/{server_issue}/coverage")).await;
+    let server_linkage = &server_coverage["data"]["dimensions"]["backend_linkage"];
+    assert_eq!(
+        (server_linkage["status"].as_str(), server_linkage["gaps"].clone(), server_linkage["evidence"]["causal_gaps"].clone()),
+        (Some("complete"), json!([]), json!([])),
+        "{server_linkage:#}"
+    );
+    // The proven hop from the statement to the error is what coverage shows for the chain.
+    assert_eq!(
+        (server_linkage["evidence"]["hops"][0]["rule"].as_str(), server_linkage["evidence"]["hops"][0]["strength"].as_str()),
+        (Some("span_parentage"), Some("proven"))
+    );
+    // A `dep:` reference rests on backend linkage, as the answer's own map says.
+    assert_eq!(coverage["data"]["depends"]["by_reference_kind"]["dep:"], json!(["backend_linkage"]));
+
+    // The recipe of the browser issue names the backend's failed statement as part of the observed failure.
+    let recipe = h.get(&format!("/issues/{issue}/repro")).await;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/protocol/repro-v1.schema.json");
+    let repro_schema: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(schema::violations(&repro_schema, &recipe["data"]), Vec::<String>::new());
+    let failure = &recipe["data"]["failure"];
+    assert_eq!(
+        failure["dependency_calls"],
+        json!([{ "ref": format!("dep:{fp}"), "system": "postgresql", "operation": "SELECT", "target": "offers", "shape": OFFERS_SHAPE,
+                 "error_class": "57014 query_canceled", "link": "proven" }]),
+        "{failure:#}"
+    );
+    assert!(recipe["data"]["evidence_refs"].as_array().unwrap().contains(&json!(format!("dep:{fp}"))));
+    assert!(recipe["data"]["test_skeleton"]["text"].as_str().unwrap().contains("// Behind it, on the server: a failed postgresql call (57014 query_canceled)"));
+    // A recipe of an issue without any such call says so with an empty list.
+    assert_eq!(h.get(&format!("/sessions/{session}/repro")).await["data"]["failure"]["dependency_calls"].as_array().map(Vec::len), Some(1));
+}

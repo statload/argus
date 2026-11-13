@@ -34,6 +34,7 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "failure.at",
     "failure.request",
     "failure.operation",
+    "failure.dependency_calls[]",
     "expected.statement",
     "data_requirements[]",
     "variation.common_steps[]",
@@ -43,6 +44,7 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
 ];
 
 const MAX_PRIOR_ROUTES: usize = 12;
+const MAX_DEPENDENCY_CALLS: usize = 5;
 const MAX_REASONS_FROM_COVERAGE: usize = 5;
 
 pub(crate) struct Inputs<'a> {
@@ -66,6 +68,9 @@ pub(crate) struct Inputs<'a> {
     pub identified: Option<bool>,
     /// Other failing sessions of the issue: `(session id, step keys)`.
     pub others: &'a [(String, BTreeSet<String>)],
+    /// Failed dependency calls the worker found on the causal path of the failing event
+    /// (`storage::dependencies::event_calls`, relation `causal_path`; docs/adr/0016).
+    pub dependency_calls: &'a [Value],
     /// Why there can be no recipe at all, when the loader already knows.
     pub unusable: Option<String>,
     pub generated_at: DateTime<Utc>,
@@ -139,8 +144,28 @@ fn failure_block(i: &Inputs<'_>, d: &Distilled) -> Value {
         "at_note": if site.is_some() { Value::Null } else { json!("No usable source location: the stack is not symbolicated or carries no in-app frame.") },
         "operation": d.failure_operation,
         "request": d.failed_request,
+        "dependency_calls": dependency_calls(i.dependency_calls),
         "evidence_ref": f["event_id"].as_str().map(|id| format!("event:{id}")),
     })
+}
+
+/// The backend's failed dependency calls behind the observed failure: what a reproduction has to
+/// provoke on the server side (a statement timeout, a cache that does not answer), by shape —
+/// there is no parameter value to copy. Only calls the causal graph links to the failure.
+fn dependency_calls(rows: &[Value]) -> Vec<Value> {
+    rows.iter()
+        .filter(|c| c["relation"] == "causal_path" && c["failed"] == true)
+        .filter_map(|c| {
+            let fingerprint = c["fingerprint"].as_str().filter(|f| crate::dependencies::model::fingerprint_ok(f))?;
+            Some(json!({
+                "ref": crate::dependencies::model::reference(fingerprint),
+                "system": captured(&c["system"], 32), "operation": captured(&c["operation"], 64),
+                "target": captured(&c["target"], 300), "shape": captured(&c["shape"], 400), "error_class": captured(&c["error_class"], 100),
+                "link": c["strength"],
+            }))
+        })
+        .take(MAX_DEPENDENCY_CALLS)
+        .collect()
 }
 
 fn expected(d: &Distilled) -> Value {
@@ -337,6 +362,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
     refs.extend(i.others.iter().map(|(s, _)| format!("session:{s}")));
     refs.extend(i.issue.as_ref().map(|(id, _)| format!("issue:{id}")));
     refs.extend(d.failed_request.as_ref().and_then(|r| r["evidence_ref"].as_str()).map(str::to_string));
+    refs.extend(failure["dependency_calls"].as_array().into_iter().flatten().filter_map(|c| c["ref"].as_str().map(str::to_string)));
     refs.extend(d.completed_before.clone());
     refs.extend(f["artifact_set_id"].as_str().map(|s| format!("artifact_set:{s}")));
     refs.sort();
@@ -445,9 +471,35 @@ mod tests {
             artifact: None,
             identified: Some(true),
             others,
+            dependency_calls: &[],
             unusable: None,
             generated_at: "2026-11-13T12:00:00Z".parse().unwrap(),
         }
+    }
+
+    #[test]
+    fn failed_dependency_calls_on_the_causal_path_are_part_of_the_observed_failure() {
+        let (f, t, links) = (failure(), tail(), HashMap::new());
+        let fp = "dp1abcdefghijklmnopabcdefghijklmnop";
+        let calls = vec![
+            json!({ "fingerprint": fp, "relation": "causal_path", "strength": "proven", "failed": true, "system": "postgresql", "operation": "SELECT",
+                    "target": "offers", "shape": "SELECT … FROM offers WHERE id = ?", "error_class": "57014 query_canceled", "duration_ms": 5003.0 }),
+            // Merely in the trace, or not a failure: context, not part of what failed.
+            json!({ "fingerprint": fp, "relation": "same_trace", "failed": true, "system": "redis", "shape": "GET cart:*" }),
+            json!({ "fingerprint": fp, "relation": "causal_path", "strength": "proven", "failed": false, "system": "http" }),
+            // Not a fingerprint: nothing to cite, so nothing is shown.
+            json!({ "fingerprint": "5555555555554444", "relation": "causal_path", "strength": "proven", "failed": true, "system": "postgresql" }),
+        ];
+        let doc = build(&Inputs { dependency_calls: &calls, ..inputs(&f, &t, &links, &[]) });
+        assert_eq!(
+            doc["failure"]["dependency_calls"],
+            json!([{ "ref": format!("dep:{fp}"), "system": "postgresql", "operation": "SELECT", "target": "offers",
+                     "shape": "SELECT … FROM offers WHERE id = ?", "error_class": "57014 query_canceled", "link": "proven" }])
+        );
+        assert!(doc["evidence_refs"].as_array().unwrap().contains(&json!(format!("dep:{fp}"))));
+        assert!(doc["untrusted"]["fields"].as_array().unwrap().contains(&json!("failure.dependency_calls[]")));
+        // Without any, the field is an empty list — and a recipe without a failure has none.
+        assert_eq!(build(&inputs(&f, &t, &links, &[]))["failure"]["dependency_calls"], json!([]));
     }
 
     #[test]

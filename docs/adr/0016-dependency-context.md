@@ -8,7 +8,7 @@ Code: `packages/sdk-node/src/` (`sql-normalize.ts`, `dependency.ts`, `pg.ts`, `r
 `crates/server/src/triage/` (tool, `dep:` references)
 Contract: `docs/protocol/wire-v1.md` §3 "Dependency calls", §10.1 · Proof: `packages/sdk-node/test/sql-normalize.test.ts`,
 `dependencies.test.ts`, `dependencies.real.test.ts` (real PostgreSQL, real `redis-server`, a local HTTP server),
-`crates/e2e/tests/dependencies.rs`, unit tests in `crates/server/src/dependencies/`, and the real run
+`crates/e2e/tests/dependencies.rs` (5 tests, one of them with the coverage model and the reproduction recipe of ADR 0014), unit tests in `crates/server/src/dependencies/`, and the real run
 (`scripts/p1-real-e2e.sh`)
 
 ## The question
@@ -162,6 +162,7 @@ effect is cosmetic and documented: a shape that happens to read like a rule's in
 | bundle `data.dependencies` | the strongest five + three, counts, `full`; one word under byte pressure |
 | handoff `evidence.dependencies` | the same, labelled (additive in v1; schema and Markdown updated) |
 | MCP `get_dependency_context { issue_id }` | the issue GET |
+| reproduction recipe `failure.dependency_calls[]` (ADR 0014) | the failed calls on the causal path of the recipe's failing event, by shape and error class (additive in `argus.repro` v1; a comment line in the Playwright skeleton) |
 | triage tool `get_dependency_context {}` | the same function through `ReadCtx`; the ninth tool, prompt version 5 |
 
 A call is citable as `dep:<fingerprint>`. Like every reference it resolves only if an answer of the run listed it

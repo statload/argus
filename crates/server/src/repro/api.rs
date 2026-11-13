@@ -98,6 +98,7 @@ fn document(
     issue: Option<(&str, Value)>,
     selected_by: &str,
     others: &[(String, BTreeSet<String>)],
+    dependency_calls: &[Value],
     unusable: Option<String>,
 ) -> Value {
     let session = a.session_id.map(|s| s.to_string());
@@ -116,9 +117,18 @@ fn document(
         artifact: a.artifact.as_ref(),
         identified,
         others,
+        dependency_calls,
         unusable,
         generated_at: Utc::now(),
     })
+}
+
+/// The dependency calls the worker stored for the failing event (docs/adr/0016): a statement
+/// timeout or a cache failure behind the error is part of what has to be reproduced.
+async fn dependency_calls(tx: &mut Tx, project: &Project, a: &Assessment) -> ApiResult<Vec<Value>> {
+    let Some(event) = a.primary.as_ref().and_then(|p| p["event_id"].as_str()).and_then(|s| Uuid::parse_str(s).ok()) else { return Ok(Vec::new()) };
+    let stored = argus_storage_postgres::dependencies::event_calls(tx, project.id, event).await?;
+    Ok(stored.and_then(|s| s["calls"].as_array().cloned()).unwrap_or_default())
 }
 
 fn request(scope: Value, focus: Vec<Value>, session: Option<Uuid>) -> Request {
@@ -152,7 +162,8 @@ pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Va
         };
         let scope = json!({ "kind": "event", "event_id": ids.first() });
         let a = load::assess(tx, project, request(scope, focus, None)).await?;
-        return Ok(document(project, &a, issue_ref(), "no_failing_session_available", &[], Some(reason.to_string())));
+        let calls = dependency_calls(tx, project, &a).await?;
+        return Ok(document(project, &a, issue_ref(), "no_failing_session_available", &[], &calls, Some(reason.to_string())));
     }
 
     // What each candidate session did before its failure, as step keys.
@@ -170,7 +181,8 @@ pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Va
     let scope = json!({ "kind": "session", "session_id": session_id, "failure_event": event_id });
     let a = load::assess(tx, project, request(scope, focus, Some(session_id))).await?;
     let selected_by = if session.is_some() { "requested_session" } else { "richest_of_newest_failing_sessions" };
-    Ok(document(project, &a, issue_ref(), selected_by, &others, None))
+    let calls = dependency_calls(tx, project, &a).await?;
+    Ok(document(project, &a, issue_ref(), selected_by, &others, &calls, None))
 }
 
 pub(crate) fn issue_path(project_slug: &str, issue_id: Uuid) -> String {
@@ -204,7 +216,8 @@ pub(crate) async fn session_envelope(ctx: &ReadCtx<'_>, session_id: &str) -> Api
     if a.primary.is_none() && a.tail.is_empty() && q::get_session(&mut tx, ctx.project.id, id).await?.is_none() {
         return Err(ApiError::not_found("session"));
     }
-    let mut env = envelope(document(ctx.project, &a, None, "session", &[], unusable));
+    let calls = dependency_calls(&mut tx, ctx.project, &a).await?;
+    let mut env = envelope(document(ctx.project, &a, None, "session", &[], &calls, unusable));
     env.warnings.extend(ctx.flush_warning.clone());
     Ok(env)
 }

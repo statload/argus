@@ -316,7 +316,7 @@ ve `crates/server/src/repro/` birim testleri (boyut başına + puanlama kurallar
 Tasarım, normalleştiricinin garantileri ve bilinen boşlukları, örnekleme ve hacim kuralları, ölçüm, doğrulanan ve
 doğrulanmayanlar: `docs/adr/0016-dependency-context.md`. Sözleşme: `docs/protocol/wire-v1.md` §3 "Dependency calls".
 Kanıt: `packages/sdk-node/test/{sql-normalize,dependencies,dependencies.real}.test.ts` (71 test; gerçek PostgreSQL,
-gerçek `redis-server`, yerel HTTP sunucusu), `crates/e2e/tests/dependencies.rs` (4 test), `crates/server/src/dependencies/`
+gerçek `redis-server`, yerel HTTP sunucusu), `crates/e2e/tests/dependencies.rs` (5 test), `crates/server/src/dependencies/`
 birim testleri (12), gerçek koşu (`scripts/p1-real-e2e.sh`).
 
 - **SDK (Node), bağımlılık başına açılır, kütüphaneye bağımlılık yok.** `@getargus/node/pg` (`pg` sürücüsü: Pool ve
@@ -346,8 +346,9 @@ birim testleri (12), gerçek koşu (`scripts/p1-real-e2e.sh`).
   `57014 query_canceled` çağrısını izliyor", süre ve o parmak izinin 14 günlük p50/p95'i (release'e göre ayrık), kuyruk
   denemeleri (yeniden deneme mi, son deneme mi; `retries_exhausted` olayı varsa kanıtlı, yoksa sayaç tahmini).
 - **Yüzeyler.** `GET …/issues/{issue}/dependencies`, olay detayında `data.dependencies`, paket `data.dependencies`,
-  devir belgesi `evidence.dependencies`, MCP `get_dependency_context`, triage aracı (dokuzuncu araç, istem sürümü 5; `dep:` referansı kapsama modelinde `backend_linkage` boyutuna dayanır,
-  `dep:<parmak izi>` referansı).
+  devir belgesi `evidence.dependencies`, MCP `get_dependency_context`, triage aracı (dokuzuncu araç, istem sürümü 5,
+  `dep:<parmak izi>` referansı — kapsama modelinde `backend_linkage` boyutuna dayanır), yeniden üretme tarifinde
+  `failure.dependency_calls[]` (nedensel yoldaki başarısız çağrılar, şekliyle).
 - **Temizleyici değişmedi.** Parmak izi yalnız harf, şekilde tırnak ve tanımlayıcı dışı rakam yok: hiçbir kural
   eşleşmez. `crates/mobile-core` ve `fixtures/conformance` dokunulmadı.
 - **Ölçüm** (geliştirme makinesi, yerel Postgres, `scripts/bench-dependency-overhead.mjs`): istek içindeki başarılı

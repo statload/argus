@@ -78,6 +78,9 @@ pub(crate) fn skeleton(platform: Option<&str>, steps: &[Value], failure: &Value,
                 let r = &failure["request"];
                 let _ = writeln!(t, "  // Failed request: {} {} -> {}", plain(&r["method"]), plain(&r["route"]), plain(&r["status_code"]));
             }
+            for c in failure["dependency_calls"].as_array().into_iter().flatten() {
+                let _ = writeln!(t, "  // Behind it, on the server: a failed {} call ({})", plain(&c["system"]), plain(&c["error_class"]));
+            }
             let _ = writeln!(
                 t,
                 "  // TODO: assert that the failure is reproduced (page error, failed response, error UI); once fixed, assert the expected result instead."
