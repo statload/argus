@@ -48,6 +48,8 @@ noted, and is not production).
 | REC-DEV | `scripts/mobile-recorder-crash.sh ios\|android` | STATUS "F7 / F10", 2026-11-13 |
 | METRO | `scripts/rn-metro-bundle-check.sh`: packed `@getargus/react-native` under real Metro (`expo export`), both platforms | STATUS "F7 / F10" (branch verification at `f94e27d`) |
 | STAGING | Argus staging: AWS t4g.small, Amazon Linux 2023 arm64, Compose profile (`deploy/aws/*`) | measurement 2026-11-12 (STATUS "Gerçek donanımda ölçüm"); runs `main` at `8f118c8` since 2026-11-13 (reported by the integration session) |
+| SETUP | `scripts/setup-real-e2e.sh`: clean `examples/setup-next-trpc` (Next 15.5.29, tRPC 11.28.0, BullMQ 6.7.5, ioredis 5.11.1, npm) → `argus-build discover` → `setup --yes` (SDKs packed from the checkout) → real `next build` (maps uploaded by withArgus) → `next start` + worker (Node 24 type stripping) → `argus-build verify` with headless Chrome → `setup --undo`; real `argus all`, Postgres 18, `redis-server`, macOS | 2026-11-13, local run on the `G2/G19` branch: 18 / 18 checks passed, undo restored every file |
+| SETUP-EXPO | `scripts/setup-expo-e2e.sh`: clean `examples/setup-expo-router` → discover → setup → real `expo export --dump-sourcemap` (ios + android) → ids in both bundles → `argus-build upload expo-export --dry-run` → undo; Expo 57.0.33, RN 0.86.3, npm. `@getargus/expo` packed without the prebuilt Rust core. No native build, no device | 2026-11-13, local run on the `G2/G19` branch: passed (both bundles carry their set id; dry run lists Hermes bundle + map per platform; undo restored every file) |
 | SNK | reported by the SNK integration session on 2026-11-13; **not verified from this repository** | see [SNK integration](#snk-integration) |
 
 ## Packages: what is on npm and what is on `main`
@@ -201,7 +203,8 @@ the cell says otherwise.
 | Dashboard | `apps/dashboard` | `apps/dashboard` tests (mock server), `e2e product.rs` (`dashboard_login_cookie_and_csrf`) | n/a | n/a | no — against a live server never recorded |
 | Docker image + Compose profile | `deploy/` | CI-image (amd64 + arm64) | n/a | n/a | STAGING runs it (not production traffic) |
 | Backup and restore drill | `deploy/backup.sh`, `deploy/restore-drill.sh`, `deploy/aws/backup.sh` | none | n/a | n/a | `deploy/aws/backup.sh` runs a drill at setup (`bb0c1b3`), but no drill result is recorded anywhere |
-| `argus-build init` | `packages/build-tools/src/init.ts` | CI-js | real `next build` of the generated files; first event to a real server never (p2.5 A4) | n/a | no |
+| `argus-build init` | `packages/build-tools/src/init.ts` | CI-js | real `next build` of the generated files; first event to a real server never (p2.5 A4); superseded by `setup` | n/a | no |
+| `argus-build discover / setup / verify` | `packages/build-tools/src/setup/` | `packages/build-tools/test/setup.test.ts` (config shapes, idempotency, undo, write boundary, discovery counts) | SETUP: clean Next + tRPC + BullMQ app to errors resolved to `server/offer.ts`, `app/argus-verify/*` and `worker/mail.ts` lines, browser → server trace joined; SETUP-EXPO: up to `expo export` + upload dry run. Discovery run read-only on the SNK monorepo (hand-checked) | Expo: never (no native build of a set-up app) | no |
 
 ## SNK integration
 

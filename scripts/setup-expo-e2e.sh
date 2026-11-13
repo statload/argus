@@ -24,7 +24,11 @@ fail() { echo "FAIL: $*"; exit 1; }
 
 echo "== build and pack the SDKs from this checkout"
 (cd "$ROOT" && pnpm --filter "./packages/*" build > "$WORK/sdk-build.log" 2>&1) || { tail -20 "$WORK/sdk-build.log"; fail "SDK build"; }
-for p in sdk-core sdk-react-native expo-observability build-tools; do (cd "$ROOT/packages/$p" && pnpm pack --pack-destination "$WORK/tgz" > /dev/null); done
+for p in sdk-core sdk-react-native build-tools; do (cd "$ROOT/packages/$p" && pnpm pack --pack-destination "$WORK/tgz" > /dev/null); done
+# Its prepack refuses to pack without the prebuilt Rust core (scripts/mobile-core-build.sh). This run
+# builds no native app, so the JS side and the config plugin are what is exercised: pack without it
+# unless the core is there.
+(cd "$ROOT/packages/expo-observability" && { pnpm pack --pack-destination "$WORK/tgz" > /dev/null 2>&1 || { echo "  (@getargus/expo packed without the prebuilt Rust core: no native build in this run)"; pnpm pack --ignore-scripts --pack-destination "$WORK/tgz" > /dev/null; }; })
 ls "$WORK/tgz"
 
 echo "== clean copy of examples/setup-expo-router"
