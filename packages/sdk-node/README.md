@@ -87,6 +87,14 @@ new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeat
 
 // Spans (kind: "span" events with W3C context)
 import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
+
+// Dependencies: PostgreSQL (pg), Redis (ioredis), outgoing HTTP — each opt-in
+import { instrumentPg, traceQuery } from '@getargus/node/pg';
+import { instrumentRedis } from '@getargus/node/redis';
+import { instrumentHttp } from '@getargus/node/http';
+instrumentPg(pg);          // or a Pool / Client; { slowMs: 500, sampleRate: 0, maxSentPerMinute: 30 }
+instrumentRedis(Redis);    // or one connection; { slowMs: 100, keyPattern: 'prefix' | 'hash' | (key) => string }
+instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ignoreUrls, host: (h) => string }
 ```
 
 * Next.js artifact set id: `register()` (`/next` and `/next-edge`) defaults `artifactSetId` to
@@ -102,6 +110,22 @@ import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
   escaped string form, `argusBrowserConfig()` the plain object, `argusConnectSrc()` the Argus
   origin for a CSP `connect-src`. Pure functions, no React. On a statically prerendered page the
   values are those of the build — see the `@getargus/browser` README for the trade-off.
+* Dependencies: one span per PostgreSQL statement / Redis command, one `http.client` event per outgoing
+  request, each a child of the request or job span it ran in — so a failed call is, to the server, the proven
+  cause of the error that surfaced there. **Statements are sent as a literal-free shape and a fingerprint**
+  (`SELECT … FROM offers WHERE id = ?`): the shape is assembled from keywords, identifiers and operators only,
+  the lexer stops wherever it cannot tell where a literal ends, and non-DML statements are reduced to their
+  first keyword. Bind parameters, rows, Redis values and arguments (a key is reduced to a pattern: `cart:*`),
+  HTTP query strings, headers, bodies and every error *message* stay in the process. A failed or slow call is
+  sent (30 a minute per statement at most); a successful one waits in the ring and is sent only with an error
+  of its trace, or when its trace falls into `sampleRate`; outside a request it produces no event. Every call
+  is counted into a histogram per statement and sent once a minute (`argus.dependency.stats`) — call
+  `flushDependencyStats()` before `flush()` in a process that does not live that long. Known gaps: an
+  identifier that application code builds from a value (a per-tenant table name) is part of the shape; a name
+  in the *middle* of a Redis key survives the default pattern (`user:alice:profile` → `user:alice:*`; use
+  `keyPattern: 'hash'`); `pg-cursor` / `pg-query-stream` and the `postgres` (porsager) client are not patched
+  (`traceQuery(text, run)` records one call of any driver). Call `instrument*` before the modules that keep
+  their own reference to `fetch` / `http.request` are loaded.
 * tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
   downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
   capture in its own span; adapter, middleware and Next hook share one capture id.

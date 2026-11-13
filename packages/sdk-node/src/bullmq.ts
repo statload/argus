@@ -27,8 +27,12 @@ export interface JobLike {
   /** Creation time of this job instance (ms). */
   timestamp?: number;
   finishedOn?: number | null;
+  /** How often BullMQ found this job stalled (its worker stopped renewing the lock) and re-queued it. */
+  stalledCounter?: number;
   opts?: {
     attempts?: number;
+    /** Retry delay: milliseconds, or `{ type, delay }`. */
+    backoff?: number | { type?: string; delay?: number } | undefined;
     telemetry?: { metadata?: string } | undefined;
     /** Present on instances of a repeatable job / job scheduler. */
     repeat?: { pattern?: string; cron?: string; tz?: string; every?: number; [key: string]: unknown } | undefined;
@@ -103,7 +107,7 @@ export function executionId(job: JobLike, ns: string): string {
 }
 
 function identity(job: JobLike, ns: string, attempt: number): Record<string, unknown> {
-  return {
+  const out: Record<string, unknown> = {
     queue_namespace: ns,
     job_id: job.id,
     job_name: job.name,
@@ -111,6 +115,14 @@ function identity(job: JobLike, ns: string, attempt: number): Record<string, unk
     attempt,
     max_attempts: job.opts?.attempts ?? 1,
   };
+  // The retry policy and a stall are part of what an attempt is: "attempt 3 of 5, exponential
+  // backoff from 1 s, re-queued once after a stall" (wire-v1 §3). Only when they apply.
+  const backoff = job.opts?.backoff;
+  const delay = typeof backoff === 'number' ? backoff : backoff?.delay;
+  if (typeof delay === 'number' && Number.isFinite(delay) && delay >= 0) out.backoff_delay_ms = delay;
+  if (typeof backoff === 'object' && backoff && typeof backoff.type === 'string' && /^[a-z_-]{1,24}$/i.test(backoff.type)) out.backoff_type = backoff.type;
+  if (typeof job.stalledCounter === 'number' && job.stalledCounter > 0) out.stalled_count = job.stalledCounter;
+  return out;
 }
 
 /** The schedule BullMQ itself runs the job on. `every` is milliseconds. */

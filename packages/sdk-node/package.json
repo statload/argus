@@ -1,7 +1,7 @@
 {
   "name": "@getargus/node",
   "version": "0.5.0",
-  "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations.",
+  "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations, PostgreSQL / Redis / outgoing HTTP dependency context.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -62,6 +62,36 @@
         "default": "./dist/bullmq.cjs"
       }
     },
+    "./pg": {
+      "import": {
+        "types": "./dist/pg.d.ts",
+        "default": "./dist/pg.js"
+      },
+      "require": {
+        "types": "./dist/pg.d.cts",
+        "default": "./dist/pg.cjs"
+      }
+    },
+    "./redis": {
+      "import": {
+        "types": "./dist/redis.d.ts",
+        "default": "./dist/redis.js"
+      },
+      "require": {
+        "types": "./dist/redis.d.cts",
+        "default": "./dist/redis.cjs"
+      }
+    },
+    "./http": {
+      "import": {
+        "types": "./dist/http.d.ts",
+        "default": "./dist/http.js"
+      },
+      "require": {
+        "types": "./dist/http.d.cts",
+        "default": "./dist/http.cjs"
+      }
+    },
     "./compat": {
       "import": {
         "types": "./dist/compat.d.ts",
@@ -95,5 +125,10 @@
   "homepage": "https://github.com/Saati-Ne-Kadar/argus/tree/main/packages/sdk-node",
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "ioredis": "5.11.1",
+    "pg": "^8.23.1"
   }
 }

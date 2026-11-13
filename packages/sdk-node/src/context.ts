@@ -45,6 +45,15 @@ export function getErrorContext(error: unknown): Readonly<ArgusContext> | undefi
   return typeof error === 'object' && error !== null ? errorContexts().get(error) : undefined;
 }
 
+/**
+ * Runs `fn` with exactly `ctx` as the context — no layering, and `undefined` means none. For
+ * telemetry that is emitted after the fact from a callback (a driver's socket handler, a
+ * response event) that fires in some other request's context or in none.
+ */
+export function runInContext<T>(ctx: Readonly<ArgusContext> | undefined, fn: () => T): T {
+  return storage().run(ctx as ArgusContext, fn);
+}
+
 export function getContext(): Readonly<ArgusContext> | undefined {
   return storage().getStore();
 }
