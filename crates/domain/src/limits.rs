@@ -40,3 +40,11 @@ pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 pub const MAX_FINGERPRINT_PARTS: usize = 8;
 pub const MAX_FINGERPRINT_PART_LEN: usize = 128;
+
+/// `flags` (wire-v1 §3.2): entries per event, key and string-variant length in characters.
+pub const MAX_FLAGS: usize = 64;
+pub const MAX_FLAG_KEY_CHARS: usize = 64;
+pub const MAX_FLAG_VARIANT_CHARS: usize = 64;
+/// `recorder` (wire-v1 §3.1): record classes in one account, and the length of a class name.
+pub const MAX_RECORDER_CLASSES: usize = 16;
+pub const MAX_RECORDER_CLASS_NAME_LEN: usize = 32;

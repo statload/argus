@@ -134,6 +134,13 @@ pub struct Event {
     /// Application-chosen grouping key (error/crash kinds). Replaces the computed fingerprint.
     #[serde(default)]
     pub fingerprint: Option<Vec<String>>,
+    /// Feature flag / experiment evaluations in effect: `{ key: string | bool | number }`,
+    /// bounded and scrubbed by `validate` (wire-v1 §3.2).
+    #[serde(default)]
+    pub flags: Option<serde_json::Map<String, Value>>,
+    /// The flight recorder's account of what it flushed with this event (wire-v1 §3.1).
+    #[serde(default)]
+    pub recorder: Option<RecorderSummary>,
     #[serde(default)]
     pub exception: Option<Exception>,
     #[serde(default)]
@@ -266,6 +273,58 @@ pub struct CrashContext {
     pub installation_id: Option<String>,
     #[serde(default)]
     pub uncertain: Option<bool>,
+}
+
+/// What the SDK's flight recorder held and had evicted when an error flushed it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RecorderSummary {
+    /// Time between the oldest flushed entry and the error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_ms: Option<u64>,
+    /// `process` (everything the runtime held) or `trace` (the error's own trace, servers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub classes: std::collections::BTreeMap<String, RecorderClassSummary>,
+    /// `false`: evictions of this trace could no longer be told apart from other traces'.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evicted_exact: Option<bool>,
+    /// The entries were read back from a store after the run died.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecorderClassSummary {
+    /// Entries flushed with the event.
+    #[serde(default)]
+    pub count: u64,
+    /// Their size as the recorder accounted it.
+    #[serde(default)]
+    pub bytes: u64,
+    /// Older entries of the class evicted before the flush.
+    #[serde(default)]
+    pub evicted: u64,
+}
+
+impl Event {
+    /// Flag evaluations as text: `true` / `false` for booleans, the shortest decimal form for
+    /// numbers. A string variant `"true"` and the boolean are deliberately the same variant.
+    pub fn flag_variants(&self) -> Vec<(String, String)> {
+        let Some(flags) = &self.flags else { return Vec::new() };
+        flags
+            .iter()
+            .filter_map(|(k, v)| {
+                let variant = match v {
+                    Value::String(s) => s.clone(),
+                    Value::Bool(b) => b.to_string(),
+                    Value::Number(n) => n.to_string(),
+                    _ => return None,
+                };
+                Some((k.clone(), variant))
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

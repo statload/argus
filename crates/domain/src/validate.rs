@@ -170,6 +170,93 @@ fn sanitize_exception(exc: &mut Map<String, Value>, stats: &mut ScrubStats) {
     }
 }
 
+fn truncate_chars(s: &mut String, max: usize, stats: &mut ScrubStats) {
+    if let Some((cut, _)) = s.char_indices().nth(max) {
+        s.truncate(cut);
+        stats.truncations += 1;
+    }
+}
+
+/// `flags` (wire-v1 §3.2): `{ key: string | boolean | number }`, at most `MAX_FLAGS` entries.
+/// An entry with an empty or over-long key, or a variant of another type, is removed — the event
+/// is kept: a flag set is context, and an error must not be lost over it.
+///
+/// Keys are NOT matched against the sensitive-key list. They are configuration names
+/// (`new_token_flow`), and redacting such a flag's variant would hide exactly what the flag
+/// correlation asks about. String variants do go through the value rules: a secret or an e-mail
+/// passed as a variant by mistake is not stored.
+fn sanitize_flags(flags: &mut Map<String, Value>, stats: &mut ScrubStats) {
+    let before = flags.len();
+    flags.retain(|key, variant| {
+        !key.is_empty() && key.chars().count() <= limits::MAX_FLAG_KEY_CHARS && matches!(variant, Value::String(_) | Value::Bool(_) | Value::Number(_))
+    });
+    while flags.len() > limits::MAX_FLAGS {
+        let Some(last) = flags.keys().next_back().cloned() else { break };
+        flags.remove(&last);
+    }
+    if flags.len() != before {
+        stats.truncations += 1;
+    }
+    for variant in flags.values_mut() {
+        if let Value::String(s) = variant {
+            let mut out = scrub::scrub_text(s, stats);
+            truncate_chars(&mut out, limits::MAX_FLAG_VARIANT_CHARS, stats);
+            *s = out;
+        }
+    }
+}
+
+fn recorder_class_name_ok(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && name.len() <= limits::MAX_RECORDER_CLASS_NAME_LEN
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// A count as the SDK sends it: a non-negative whole number that a double holds exactly.
+fn recorder_count(v: Option<&Value>) -> Option<u64> {
+    let n = v?.as_f64()?;
+    (n.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&n)).then_some(n.trunc() as u64)
+}
+
+/// `recorder` (wire-v1 §3.1) is the SDK's own account of its flight recorder: numbers and two
+/// flags. It is rebuilt from exactly the fields the protocol names, so nothing else — free text
+/// in particular — can ride along unscrubbed. Class names are a grammar, not a closed list: a
+/// newer SDK may record a class this server does not know yet.
+fn sanitize_recorder(recorder: &mut Map<String, Value>, stats: &mut ScrubStats) {
+    let mut out = Map::new();
+    if let Some(ms) = recorder_count(recorder.get("window_ms")) {
+        out.insert("window_ms".into(), ms.into());
+    }
+    if let Some(scope @ ("process" | "trace")) = recorder.get("scope").and_then(Value::as_str) {
+        out.insert("scope".into(), scope.into());
+    }
+    let mut classes = Map::new();
+    if let Some(Value::Object(given)) = recorder.get("classes") {
+        for (name, class) in given {
+            if classes.len() >= limits::MAX_RECORDER_CLASSES || !recorder_class_name_ok(name) {
+                continue;
+            }
+            let Some(class) = class.as_object() else { continue };
+            let mut c = Map::new();
+            for field in ["count", "bytes", "evicted"] {
+                c.insert(field.into(), recorder_count(class.get(field)).unwrap_or(0).into());
+            }
+            classes.insert(name.clone(), Value::Object(c));
+        }
+    }
+    out.insert("classes".into(), Value::Object(classes));
+    for flag in ["evicted_exact", "recovered"] {
+        if let Some(Value::Bool(b)) = recorder.get(flag) {
+            out.insert(flag.into(), (*b).into());
+        }
+    }
+    if out != *recorder {
+        stats.truncations += 1;
+    }
+    *recorder = out;
+}
+
 /// Validates + sanitizes one raw event. `now` is the server receive time.
 pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now: DateTime<Utc>) -> Result<Prepared, Reject> {
     let Some(obj) = raw.as_object_mut() else {
@@ -231,6 +318,21 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
         Some(Value::Object(attrs)) => scrub::scrub_attributes_with(attrs, identifiers, &mut stats),
         Some(Value::Null) | None => {}
         Some(_) => return Err(reject(eid, "invalid_schema", "attributes must be an object")),
+    }
+    match obj.get_mut("flags") {
+        Some(Value::Object(flags)) => {
+            sanitize_flags(flags, &mut stats);
+            if flags.is_empty() {
+                obj.remove("flags");
+            }
+        }
+        Some(Value::Null) | None => {}
+        Some(_) => return Err(reject(eid, "invalid_schema", "flags must be an object")),
+    }
+    match obj.get_mut("recorder") {
+        Some(Value::Object(recorder)) => sanitize_recorder(recorder, &mut stats),
+        Some(Value::Null) | None => {}
+        Some(_) => return Err(reject(eid, "invalid_schema", "recorder must be an object")),
     }
     for key in ["device", "app"] {
         match obj.get_mut(key) {
@@ -466,6 +568,118 @@ mod tests {
         let st = v.stack.as_ref().unwrap();
         assert_eq!(st.frames.len(), limits::MAX_FRAMES);
         assert_eq!(st.frames[0].file.as_deref(), Some("https://a/b.js"));
+    }
+
+    fn error_event(extra: Value) -> Value {
+        let mut e = json!({
+            "event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f", "kind": "error", "occurred_at": "2026-11-12T10:00:00.000Z",
+            "exception": {"values": [{"type": "Error", "message": "boom"}]}
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            e[k.as_str()] = v.clone();
+        }
+        e
+    }
+
+    #[test]
+    fn flags_are_bounded_and_value_scrubbed_but_keys_are_not_secrets() {
+        let p = prepare_event(
+            error_event(json!({"flags": {
+                "checkout_v2": "on", "new_nav": true, "price_test": 2, "ratio": 0.25,
+                "new_token_flow": true, "password_reset_v2": "treatment",
+                "owner": "ali@example.com", "auth": "Bearer abcdefgh12345678",
+                "long": "v".repeat(100), "astral": format!("a{}", "😀".repeat(80)),
+                "": "empty key", "k".repeat(65): "key too long", "obj": {"a": 1}, "list": ["a"], "nil": null
+            }})),
+            None,
+            now(),
+        )
+        .unwrap();
+        let flags = p.payload["flags"].as_object().unwrap();
+        assert_eq!(flags["checkout_v2"], "on");
+        assert_eq!(flags["new_nav"], true);
+        assert_eq!(flags["price_test"], 2);
+        // Flag names that contain a sensitive word are still flag names.
+        assert_eq!(flags["new_token_flow"], true);
+        assert_eq!(flags["password_reset_v2"], "treatment");
+        // Variants are scrubbed like any text and cut to 64 characters.
+        assert_eq!(flags["owner"], "[email]");
+        assert_eq!(flags["auth"], "Bearer [redacted]");
+        assert_eq!(flags["long"], "v".repeat(64));
+        assert_eq!(flags["astral"].as_str().unwrap().chars().count(), 64);
+        for gone in ["", "obj", "list", "nil"] {
+            assert!(!flags.contains_key(gone), "{gone}");
+        }
+        assert!(!flags.keys().any(|k| k.len() > 64));
+        assert_eq!(flags.len(), 10);
+        // The typed view gives variants as text.
+        let variants = p.event.flag_variants();
+        assert!(variants.contains(&("new_nav".into(), "true".into())));
+        assert!(variants.contains(&("price_test".into(), "2".into())));
+        assert!(variants.contains(&("ratio".into(), "0.25".into())));
+
+        // More than 64 flags: 64 are kept, the event is accepted.
+        let many: Map<String, Value> = (0..200).map(|i| (format!("flag_{i:03}"), json!(i % 2 == 0))).collect();
+        let p = prepare_event(error_event(json!({"flags": many})), None, now()).unwrap();
+        let kept = p.payload["flags"].as_object().unwrap();
+        assert_eq!(kept.len(), limits::MAX_FLAGS);
+        assert!(kept.contains_key("flag_000") && kept.contains_key("flag_063") && !kept.contains_key("flag_064"));
+        assert!(p.stats.truncations >= 1);
+
+        // Nothing usable left: the field is removed. Null is absent. Another type is a schema error.
+        let p = prepare_event(error_event(json!({"flags": {"a": null, "b": [1]}})), None, now()).unwrap();
+        assert!(p.payload.get("flags").is_none() && p.event.flags.is_none());
+        assert!(prepare_event(error_event(json!({"flags": null})), None, now()).unwrap().event.flags.is_none());
+        for bad in [json!("checkout_v2=on"), json!(["a"]), json!(5), json!(true)] {
+            let r = prepare_event(error_event(json!({"flags": bad})), None, now()).unwrap_err();
+            assert_eq!((r.reason, r.detail.as_str()), ("invalid_schema", "flags must be an object"));
+        }
+        // Flags on a session event (exposure) are handled the same way.
+        let session = json!({"event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f", "kind": "session", "name": "session.flags",
+                             "occurred_at": "2026-11-12T10:00:00.000Z", "flags": {"a": "ali@example.com"}});
+        assert_eq!(prepare_event(session, None, now()).unwrap().payload["flags"], json!({"a": "[email]"}));
+    }
+
+    #[test]
+    fn recorder_account_is_rebuilt_from_the_named_fields_only() {
+        let p = prepare_event(
+            error_event(json!({"recorder": {
+                "window_ms": 41200, "scope": "process", "recovered": true, "evicted_exact": false,
+                "classes": {
+                    "network": {"count": 40, "bytes": 18230, "evicted": 340, "note": "ali@example.com"},
+                    "breadcrumb": {"count": 3},
+                    "future_class": {"count": 1, "bytes": 2, "evicted": 0},
+                    "Bad Name": {"count": 1}, "negative": {"count": -1, "bytes": 1.5, "evicted": "7"}, "text": "x"
+                },
+                "note": "ali@example.com", "token": "abc"
+            }})),
+            None,
+            now(),
+        )
+        .unwrap();
+        assert_eq!(
+            p.payload["recorder"],
+            json!({"window_ms": 41200, "scope": "process", "recovered": true, "evicted_exact": false, "classes": {
+                "network": {"count": 40, "bytes": 18230, "evicted": 340},
+                "breadcrumb": {"count": 3, "bytes": 0, "evicted": 0},
+                "future_class": {"count": 1, "bytes": 2, "evicted": 0},
+                "negative": {"count": 0, "bytes": 1, "evicted": 0}
+            }})
+        );
+        let r = p.event.recorder.unwrap();
+        assert_eq!(r.classes["network"], crate::wire::RecorderClassSummary { count: 40, bytes: 18230, evicted: 340 });
+        assert_eq!((r.window_ms, r.scope.as_deref(), r.recovered), (Some(41200), Some("process"), Some(true)));
+        assert!(p.stats.truncations >= 1);
+
+        // Odd values are dropped field by field; the error is kept.
+        let p = prepare_event(error_event(json!({"recorder": {"window_ms": -5, "scope": "galaxy", "classes": "none", "recovered": "yes"}})), None, now()).unwrap();
+        assert_eq!(p.payload["recorder"], json!({"classes": {}}));
+        // At most 16 classes.
+        let many: Map<String, Value> = (0..40).map(|i| (format!("class_{i:02}"), json!({"count": 1}))).collect();
+        let p = prepare_event(error_event(json!({"recorder": {"classes": many}})), None, now()).unwrap();
+        assert_eq!(p.event.recorder.unwrap().classes.len(), limits::MAX_RECORDER_CLASSES);
+        assert_eq!(prepare_event(error_event(json!({"recorder": [1]})), None, now()).unwrap_err().detail, "recorder must be an object");
+        assert!(prepare_event(error_event(json!({"recorder": null})), None, now()).unwrap().event.recorder.is_none());
     }
 
     #[test]
