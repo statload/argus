@@ -6,6 +6,7 @@
 #
 #   AWS_PROFILE=… deploy/aws/deploy.sh [name]                  # default: argus-staging, newest green image build
 #   ARGUS_DOMAIN=argus.example.com deploy/aws/deploy.sh        # real hostname instead of sslip.io
+#   ARGUS_MCP_REMOTE=true deploy/aws/deploy.sh                 # turn the remote MCP endpoint on (or false: off); unset keeps the server's setting
 #
 # Image: the CI artifact is pushed to the account's ECR with your credentials; the server pulls
 # with its instance role and holds no registry token.
@@ -64,6 +65,8 @@ ENV
 fi
 sed -i "/^ARGUS_IMAGE=/d;/^ARGUS_DOMAIN=/d" .env
 { echo "ARGUS_IMAGE=$IMAGE"; echo "ARGUS_DOMAIN=$DOMAIN"; } >> .env
+# Remote MCP endpoint (ADR 0018): only changed when the caller says so; otherwise the server keeps its setting.
+if [ -n "$MCP_REMOTE" ]; then sed -i "/^ARGUS_MCP_REMOTE=/d" .env; echo "ARGUS_MCP_REMOTE=$MCP_REMOTE" >> .env; fi
 # compose never pulls the Argus image itself (pull_policy: never): it is pulled here, by digest.
 docker pull -q "$IMAGE" >/dev/null
 docker compose pull -q postgres caddy
@@ -81,7 +84,9 @@ fi
 docker image prune -f >/dev/null
 SH
 )"
-ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' IMAGE='$IMAGE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")'"
+MCP_REMOTE="${ARGUS_MCP_REMOTE:-}"
+case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true or false"; exit 1 ;; esac
+ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
 for i in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
