@@ -235,7 +235,7 @@ pub fn binomial_tail(k: i64, n: i64, p: f64) -> f64 {
 }
 
 /// ln Γ(x) for x > 0 (Lanczos, g = 7). Accurate to ~1e-14, far below any threshold used here.
-fn ln_gamma(x: f64) -> f64 {
+pub(crate) fn ln_gamma(x: f64) -> f64 {
     const G: f64 = 7.0;
     const C: [f64; 9] = [
         0.999_999_999_999_809_9,
