@@ -1,0 +1,31 @@
+[package]
+name = "argus-fix-runner"
+description = "Runs a coding agent on an Argus handoff inside the customer's own checkout: isolated worktree, limits, tests as a gate, draft pull request."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "argus-fix-runner"
+path = "src/main.rs"
+
+# Deliberately no dependency on any other Argus crate: this program runs where the code and the
+# repository credentials are, the server runs where the data is, and neither contains the other
+# (docs/adr/0010). It speaks to Argus only through the documented HTTP API.
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+# Parser for `argus-fix.toml`. Exact pin; read-only use (no `display` feature).
+toml = { version = "=1.2.1", default-features = false, features = ["std", "parse", "serde"] }

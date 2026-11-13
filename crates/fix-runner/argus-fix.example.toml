@@ -1,0 +1,58 @@
+# argus-fix.toml — what argus-fix-runner may do in this checkout. Reference: docs/fix-runner.md.
+# Unknown keys are refused. Relative paths are resolved against this file's directory.
+
+[argus]
+url = "https://argus.example.com"
+project = "app"
+# NAME of the environment variable holding a `fix` key (argus key --kind fix). Never the key.
+api_key_env = "ARGUS_FIX_KEY"
+
+[repo]
+path = "."
+# The fix branch starts here. Fetch first if you want the remote's state.
+base = "origin/main"
+remote = "origin"
+default_branch = "main"
+branch_prefix = "argus/fix-"
+
+[agent]
+# Any program that follows the agent interface. This is the shipped Claude Code adapter.
+command = ["argus-fix-runner", "adapter", "claude-code", "--model", "sonnet", "--max-budget-usd", "2.00"]
+timeout_secs = 900
+# A hosted model needs the network. The tests below still run without it.
+network = true
+pass_env = []
+
+[limits]
+max_changed_files = 10
+max_changed_lines = 400
+allowed_paths = ["src/**", "tests/**"]
+denied_paths = ["src/generated/**", "**/*.lock"]
+allow_binary = false
+min_strength = "partial"
+
+[tests]
+commands = [["npm", "test"]]
+timeout_secs = 1200
+network = false
+pass_env = []
+
+[sandbox]
+mode = "os"
+# Claude Code keeps its session state here; without these it cannot start inside the sandbox.
+extra_write_paths = ["~/.claude", "~/.claude.json"]
+
+[pull_request]
+# none: commit on a local branch · push: also push it · draft: also open a DRAFT pull request.
+mode = "draft"
+command = ["gh"]
+
+[poll]
+enabled = false
+state = "new"
+max_issues_per_run = 1
+max_attempts_per_issue = 1
+
+[logs]
+# Outside the checkout: a log directory inside it would make the tree dirty.
+dir = "../argus-fix-logs"

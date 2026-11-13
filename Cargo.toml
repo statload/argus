@@ -9,6 +9,7 @@ members = [
   "crates/worker",
   "crates/mcp",
   "crates/cli",
+  "crates/fix-runner",
   "crates/e2e",
 ]
 
@@ -27,6 +28,7 @@ argus-blobstore = { path = "crates/blobstore" }
 argus-server = { path = "crates/server" }
 argus-worker = { path = "crates/worker" }
 argus-mcp = { path = "crates/mcp" }
+argus-fix-runner = { path = "crates/fix-runner" }
 
 anyhow = "1"
 thiserror = "2"
