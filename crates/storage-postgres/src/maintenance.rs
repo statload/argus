@@ -110,6 +110,8 @@ impl Db {
         // Triage results quote evidence: gone with the errors. The cost rows stay as long as the aggregates.
         crate::triage::clear_results_before(&mut tx, error_cutoff).await?;
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
+        // Causal links name error events: gone with the errors.
+        crate::causal::delete_before(&mut tx, error_cutoff).await?;
         tx.commit().await?;
         Ok(report)
     }
@@ -216,6 +218,7 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
     crate::regressions::forget_sessions(tx, project_id, &forgotten).await?;
     // A triage result may quote this subject's events.
     let triage_results = crate::triage::clear_results_for_issues(tx, project_id, &affected).await?;
+    crate::causal::forget_deleted_occurrences(tx, project_id, &affected).await?;
     if !affected.is_empty() {
         sqlx::query(
             "UPDATE issues i SET occurrence_count = (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
