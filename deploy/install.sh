@@ -1,58 +1,730 @@
 #!/usr/bin/env bash
-# One-command install of the Argus "Lite" profile (Caddy + server + worker + Postgres) on a
-# fresh Linux host with Docker and the compose plugin:
+# Argus server installer and operator tool for the single-host "Lite" profile (Caddy + server +
+# worker + Postgres). Run it from an unpacked release bundle; it installs itself as
+# /opt/argus/install.sh and every later operation goes through that copy. docs/operations.md.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Saati-Ne-Kadar/argus/main/deploy/install.sh \
-#     | ARGUS_DOMAIN=argus.example.com ARGUS_ADMIN_EMAIL=you@example.com bash
+#   tar xzf argus-<version>-linux-<arch>.tar.gz && cd argus-<version>
+#   sudo ARGUS_DOMAIN=argus.example.com ARGUS_ADMIN_EMAIL=you@example.com ./install.sh
 #
-# ARGUS_DOMAIN must already resolve to this host (ports 80 and 443 open): Caddy obtains the
-# certificate for it. Secrets are generated here and stay in $ARGUS_DIR/.env (mode 600).
-# Re-running upgrades to ARGUS_IMAGE and never regenerates secrets or bootstraps twice.
+# Commands (default: install):
+#   check            pre-install checks only (Docker / Compose, DNS + ports, disk, memory, files)
+#   install          fresh install, or nothing to do if this version is already installed and
+#                    healthy; a newer bundle upgrades (same as `upgrade`)
+#   upgrade          compatibility report + migration pre-check, backup with the service stopped,
+#                    switch to this bundle's version, verify; prints the way back if it fails
+#   rollback         back to the version before the last upgrade, from that upgrade's backup
+#   verify           end-to-end check through the public URL (argus selftest)
+#   status           versions, schema, containers, disk, backups
+#   backup           one backup now (deploy/backup.sh)
+#   restore <dir>    restore a backup into THIS installation (a separate machine is the test)
+#   enable-backups   nightly backup (optionally to S3) + disk alarm, as systemd timers
+#   disk-check       the disk alarm itself (run by the timer)
+#
+# The release is pinned as a whole: release.env names one version, the image (registry digest
+# and layer digest per architecture, git revision) and compose.yaml carries the same version.
+# Nothing is fetched from a branch and no image is resolved through `latest`.
 set -euo pipefail
+
 DIR="${ARGUS_DIR:-/opt/argus}"
-REF="${ARGUS_REF:-main}"
-RAW="${ARGUS_RAW_BASE:-https://raw.githubusercontent.com/Saati-Ne-Kadar/argus/$REF/deploy}"
-IMAGE="${ARGUS_IMAGE:-ghcr.io/saati-ne-kadar/argus:latest}"
-PROJECT="${ARGUS_PROJECT:-app}"
-: "${ARGUS_DOMAIN:?set ARGUS_DOMAIN to the public hostname of this server}"
-ADMIN_EMAIL="${ARGUS_ADMIN_EMAIL:-admin@$ARGUS_DOMAIN}"
+BACKUP_DIR="${ARGUS_BACKUP_DIR:-/var/backups/argus}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECK_FAILED=0
 
-command -v docker >/dev/null || { echo "docker is not installed (https://docs.docker.com/engine/install/)"; exit 1; }
-docker compose version >/dev/null 2>&1 || { echo "the docker compose plugin is not installed"; exit 1; }
+say() { printf '%s\n' "$*"; }
+ok() { printf 'ok    %s\n' "$*"; }
+warn() { printf 'WARN  %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; CHECK_FAILED=1; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-mkdir -p "$DIR" && cd "$DIR"
-curl -fsSL "$RAW/compose.yaml" -o compose.yaml
-curl -fsSL "$RAW/Caddyfile" -o Caddyfile
-if [ ! -f .env ]; then
+# ---------------------------------------------------------------------------------------------
+# Pure helpers (tested by deploy/test/install_test.sh)
+
+# version_ge A B: A >= B for dotted numeric versions (pre-release suffixes are ignored).
+version_ge() {
+  local a b i x y
+  IFS=. read -r -a a <<<"${1%%[-+]*}"
+  IFS=. read -r -a b <<<"${2%%[-+]*}"
+  for i in 0 1 2; do
+    x="${a[$i]:-0}"; y="${b[$i]:-0}"
+    x="${x//[^0-9]/}"; y="${y//[^0-9]/}"
+    [ "${x:-0}" -gt "${y:-0}" ] && return 0
+    [ "${x:-0}" -lt "${y:-0}" ] && return 1
+  done
+  return 0
+}
+
+# Machine architecture in Docker's naming.
+docker_arch() {
+  case "${1:-$(uname -m)}" in
+    x86_64 | amd64) echo amd64 ;;
+    aarch64 | arm64) echo arm64 ;;
+    *) echo "unsupported:${1:-$(uname -m)}" ;;
+  esac
+}
+
+# env_get FILE KEY: value of KEY=… in an env file (last one wins), empty if absent.
+env_get() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | tail -1
+}
+
+# env_set FILE KEY VALUE: replace or append KEY=VALUE, keeping every other line and the mode.
+env_set() {
+  local tmp
+  tmp="$(mktemp "$1.XXXXXX")"
+  chmod 600 "$tmp"
+  grep -v "^$2=" "$1" >"$tmp" 2>/dev/null || true
+  printf '%s=%s\n' "$2" "$3" >>"$tmp"
+  mv "$tmp" "$1"
+}
+
+# Percentage of the filesystem holding PATH that is used, and free MiB.
+disk_used_pct() { df -P "$1" | awk 'NR==2 {gsub("%","",$5); print $5}'; }
+disk_free_mb() { df -Pm "$1" | awk 'NR==2 {print $4}'; }
+
+# Classifies free space: ok, warn or fail, against thresholds in MiB.
+disk_verdict() {
+  local free="$1" fail_below="${2:-5120}" warn_below="${3:-20480}"
+  if [ "$free" -lt "$fail_below" ]; then echo fail; elif [ "$free" -lt "$warn_below" ]; then echo warn; else echo ok; fi
+}
+
+# Classifies total memory (MiB): fail below 1800 (the profile does not fit), warn below 3800.
+memory_verdict() {
+  if [ "$1" -lt 1800 ]; then echo fail; elif [ "$1" -lt 3800 ]; then echo warn; else echo ok; fi
+}
+
+# What going back to the old version means, from `argus migrate --plan` JSON on stdin.
+reversibility() {
+  local plan
+  plan="$(cat)"
+  case "$plan" in
+    *'"action":"none"'*) echo "no schema change: the previous version runs on this database; going back needs no restore" ;;
+    *'"action":"migrate"'*) echo "schema changes (pending: $(printf '%s' "$plan" | sed -n 's/.*"pending":\[\([^]]*\)\].*/\1/p' | tr -d '"')): after the upgrade the previous version refuses this database; going back = restoring the backup taken now (install.sh rollback)" ;;
+    *) echo "refused: $(printf '%s' "$plan" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------------------------
+# Release and compose
+
+load_release() {
+  local src="$1"
+  [ -f "$src/release.env" ] || die "no release.env next to $src/install.sh: run the installer from an unpacked release bundle (docs/operations.md)"
+  # A bundle carries SHA256SUMS; the installed copy in $DIR does not (it holds .env and keys).
+  if [ -f "$src/SHA256SUMS" ] && [ ! "$src" -ef "$DIR" ]; then
+    (cd "$src" && sha256sum -c --quiet SHA256SUMS) || die "the bundle in $src fails its checksums (incomplete download?)"
+  fi
+  REL_VERSION="$(env_get "$src/release.env" ARGUS_VERSION)"
+  REL_REPO="$(env_get "$src/release.env" ARGUS_IMAGE_REPO)"
+  REL_DIGEST="$(env_get "$src/release.env" ARGUS_IMAGE_DIGEST)"
+  REL_GIT_SHA="$(env_get "$src/release.env" ARGUS_GIT_SHA)"
+  ARCH="$(docker_arch)"
+  REL_LAYERS="$(env_get "$src/release.env" "ARGUS_IMAGE_LAYERS_$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')")"
+  [ -n "$REL_VERSION" ] && [ -n "$REL_REPO" ] || die "$src/release.env is incomplete"
+  local stamp
+  stamp="$(sed -n 's/^# argus-release: //p' "$src/compose.yaml" | head -1)"
+  [ "$stamp" = "$REL_VERSION" ] || die "$src/compose.yaml belongs to release '${stamp:-none}', release.env to '$REL_VERSION': do not mix files of different releases"
+  REL_IMAGE="$REL_REPO:$REL_VERSION"
+}
+
+dc() { docker compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"; }
+
+# Layer digest of a local image: identical across registries, `docker save` / `load` and image
+# stores (the image id is not: the containerd store reports the manifest digest instead).
+image_layers() { docker image inspect -f '{{json .RootFS.Layers}}' "$1" 2>/dev/null | sha256sum | cut -c1-64; }
+image_revision() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null; }
+
+# Puts this release's image into the local store as $REL_IMAGE and proves it is the pinned one.
+obtain_image() {
+  local src="$1" tar="$1/images/argus-$ARCH.tar.gz" loaded
+  if [ -f "$tar" ]; then
+    say "== image: loading $tar"
+    loaded="$(gunzip -c "$tar" | docker load | sed -n 's/^Loaded image: //p' | tail -1)"
+    [ -n "$loaded" ] || die "docker load of $tar printed no image name"
+    [ "$loaded" = "$REL_IMAGE" ] || docker tag "$loaded" "$REL_IMAGE"
+  elif docker image inspect "$REL_IMAGE" >/dev/null 2>&1 && [ -n "$REL_LAYERS" ] && [ "$(image_layers "$REL_IMAGE")" = "$REL_LAYERS" ]; then
+    :
+  else
+    [ -n "$REL_DIGEST" ] || die "bundle has no image for $ARCH and release.env names no registry digest"
+    say "== image: pulling $REL_REPO@$REL_DIGEST"
+    docker pull -q "$REL_REPO@$REL_DIGEST" >/dev/null || die "cannot pull $REL_REPO@$REL_DIGEST (private registry? use a bundle with images/)"
+    docker tag "$REL_REPO@$REL_DIGEST" "$REL_IMAGE"
+  fi
+  if [ -n "$REL_LAYERS" ]; then
+    [ "$(image_layers "$REL_IMAGE")" = "$REL_LAYERS" ] || die "image $REL_IMAGE is not the one release $REL_VERSION pins for $ARCH (layer digest differs)"
+  else
+    warn "release.env pins no layer digest for $ARCH; image identity not verified"
+  fi
+  if [ -n "$REL_GIT_SHA" ] && [ "$(image_revision "$REL_IMAGE")" != "$REL_GIT_SHA" ]; then
+    die "image $REL_IMAGE was built from $(image_revision "$REL_IMAGE"), release $REL_VERSION from $REL_GIT_SHA"
+  fi
+  ok "image $REL_IMAGE ($ARCH, revision ${REL_GIT_SHA:-unknown}) matches the release"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Pre-install checks
+
+install_docker() {
+  command -v apt-get >/dev/null || die "--install-docker supports Debian and Ubuntu (apt); install Docker Engine + the compose plugin yourself"
+  say "== installing Docker from the distribution packages"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq docker.io curl >/dev/null
+  # Ubuntu ships the v2 plugin as docker-compose-v2, Debian as docker-compose (2.x).
+  apt-get install -y -qq docker-compose-v2 >/dev/null 2>&1 || apt-get install -y -qq docker-compose >/dev/null
+  systemctl enable --now docker >/dev/null 2>&1 || true
+}
+
+installed_caddy_holds() {
+  [ -f "$DIR/.env" ] && [ -n "$(dc ps -q caddy 2>/dev/null)" ]
+}
+
+# Checks the domain reaches THIS machine on 80 and 443 (what Caddy needs for the certificate):
+# a throwaway container answers a random token on both ports and we ask for it by name.
+reach_check() {
+  local domain="$1" token cid p body
+  token="argus-preflight-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  cid="$(docker run -d --rm -p 80:8080 -p 443:8080 "$(caddy_image)" caddy respond --listen :8080 --body "$token" 2>/dev/null)" || {
+    fail "cannot start the port probe (are 80/443 free?)"
+    return
+  }
+  sleep 2
+  for p in 80 443; do
+    body="$(curl -s --max-time 8 "http://$domain:$p/" 2>/dev/null || true)"
+    if [ "$body" = "$token" ]; then ok "http://$domain:$p reaches this machine"; else fail "port $p of $domain does not reach this machine (DNS record, firewall / security group, or NAT without hairpin: ARGUS_PREFLIGHT_SKIP=reach)"; fi
+  done
+  docker rm -f "$cid" >/dev/null 2>&1 || true
+}
+
+caddy_image() { sed -n 's/^ *image: *\(caddy:[^ ]*\).*/\1/p' "$HERE/compose.yaml" | head -1; }
+
+preflight() {
+  local domain="$1" mode="$2" # mode: fresh | installed
+  CHECK_FAILED=0
+  say "== pre-install checks"
+  [ "$(uname -s)" = Linux ] && ok "Linux $(uname -r)" || fail "Linux is required (this is $(uname -s))"
+  case "$ARCH" in unsupported:*) fail "architecture ${ARCH#unsupported:} (amd64 and arm64 are supported)" ;; *) ok "architecture $ARCH" ;; esac
+  [ "$(id -u)" = 0 ] && ok "running as root" || fail "run as root (sudo): the installer writes $DIR and systemd units"
+
+  command -v curl >/dev/null && ok "curl $(curl --version | head -1 | cut -d' ' -f2)" || fail "curl is missing (apt install curl; --install-docker installs it)"
+  if command -v docker >/dev/null; then
+    local dv cv
+    if dv="$(docker version -f '{{.Server.Version}}' 2>/dev/null)"; then
+      if version_ge "$dv" 24.0.0; then ok "Docker Engine $dv"; else fail "Docker Engine $dv is older than 24.0"; fi
+    else
+      fail "Docker is installed but the daemon is not reachable (systemctl start docker)"
+    fi
+    if cv="$(docker compose version --short 2>/dev/null)"; then
+      if version_ge "${cv#v}" 2.20.0; then ok "Docker Compose $cv"; else fail "Docker Compose $cv is older than 2.20"; fi
+    else
+      fail "the docker compose plugin is missing (Debian: apt install docker-compose, Ubuntu: docker-compose-v2)"
+    fi
+  else
+    fail "Docker is not installed (re-run with --install-docker, or https://docs.docker.com/engine/install/)"
+  fi
+
+  if [ -z "$domain" ]; then
+    fail "ARGUS_DOMAIN is not set (the public hostname; Caddy obtains its certificate)"
+  elif ! getent ahostsv4 "$domain" >/dev/null 2>&1 && ! getent ahosts "$domain" >/dev/null 2>&1; then
+    fail "$domain does not resolve (create the DNS record first)"
+  else
+    ok "$domain resolves to $(getent ahosts "$domain" | awk '{print $1}' | sort -u | tr '\n' ' ')"
+    if [ "$mode" = fresh ]; then
+      local port busy=0
+      for port in 80 443; do
+        if ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; then fail "port $port is already in use: $(ss -ltnpH "sport = :$port" 2>/dev/null | sed 's/.*users:((\("[^"]*"\).*/\1/' | head -1)"; busy=1; fi
+      done
+      if [ "$busy" = 0 ] && [ "$CHECK_FAILED" = 0 ]; then
+        case ",${ARGUS_PREFLIGHT_SKIP:-}," in *,reach,*) warn "reachability of 80/443 not checked (ARGUS_PREFLIGHT_SKIP=reach)" ;; *) reach_check "$domain" ;; esac
+      fi
+    elif installed_caddy_holds; then
+      ok "ports 80/443 are held by this installation's Caddy"
+    fi
+  fi
+
+  local mem root free v
+  mem="$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)"
+  case "$(memory_verdict "$mem")" in
+    ok) ok "memory ${mem} MiB" ;;
+    warn) if awk '/^SwapTotal:/ {exit !($2 > 0)}' /proc/meminfo; then ok "memory ${mem} MiB + swap (small: keep the worker concurrency at 2)"; else warn "memory ${mem} MiB and no swap: add swap or use a 4 GiB machine"; fi ;;
+    fail) fail "memory ${mem} MiB: at least 2 GiB is needed" ;;
+  esac
+  root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+  [ -d "$root" ] || root=/
+  for v in "$root" "$(dirname "$DIR")" "$(dirname "$BACKUP_DIR")"; do
+    [ -d "$v" ] || continue
+    free="$(disk_free_mb "$v")"
+    case "$(disk_verdict "$free")" in
+      ok) ok "disk: $((free / 1024)) GiB free for $v" ;;
+      warn) warn "disk: only $((free / 1024)) GiB free for $v (database, artifacts and local backups grow; 20 GiB+ recommended)" ;;
+      fail) fail "disk: $free MiB free for $v; at least 5 GiB is needed" ;;
+    esac
+  done
+
+  if [ -e "$DIR" ]; then
+    local owner perm
+    owner="$(stat -c %u "$DIR")"; perm="$(stat -c %a "$DIR")"
+    if [ "$owner" != 0 ]; then fail "$DIR is owned by uid $owner, not root"; elif [ $((8#$perm & 8#022)) -ne 0 ]; then fail "$DIR is writable by group/others (mode $perm): it holds the secrets"; else ok "$DIR owned by root, mode $perm"; fi
+    if [ -f "$DIR/.env" ]; then
+      perm="$(stat -c %a "$DIR/.env")"
+      if [ $((8#$perm & 8#077)) -ne 0 ]; then fail "$DIR/.env is readable by others (mode $perm): chmod 600"; else ok "$DIR/.env mode $perm"; fi
+    fi
+  else
+    ok "$DIR will be created (root, mode 700)"
+  fi
+  if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)" = no ]; then warn "the clock is not NTP-synchronized (TLS and event times depend on it)"; fi
+  return "$CHECK_FAILED"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Install steps
+
+secret() { head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+write_env() {
   umask 077
-  r() { head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
-  cat > .env <<ENV
-ARGUS_OWNER_DB_PASSWORD=$(r)
-ARGUS_APP_DB_PASSWORD=$(r)
-ARGUS_PROJECT=$PROJECT
-ARGUS_ADMIN_EMAIL=$ADMIN_EMAIL
-ARGUS_ADMIN_PASSWORD=$(r)
+  cat >"$DIR/.env" <<ENV
+ARGUS_OWNER_DB_PASSWORD=$(secret)
+ARGUS_APP_DB_PASSWORD=$(secret)
+ARGUS_PROJECT=${ARGUS_PROJECT:-app}
+ARGUS_ADMIN_EMAIL=${ARGUS_ADMIN_EMAIL:-admin@$1}
+ARGUS_ADMIN_PASSWORD=$(secret)
 ARGUS_WORKER_CONCURRENCY=2
 ENV
-fi
-sed -i.bak '/^ARGUS_IMAGE=/d;/^ARGUS_DOMAIN=/d' .env && rm -f .env.bak
-{ echo "ARGUS_IMAGE=$IMAGE"; echo "ARGUS_DOMAIN=$ARGUS_DOMAIN"; } >> .env
+}
 
-docker compose pull -q postgres caddy server
-docker compose up -d --no-build --remove-orphans
-for i in $(seq 1 60); do [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3; done
-if [ "$(docker compose ps server --format '{{.Health}}')" != healthy ]; then
-  docker compose logs --tail 40 migrate server worker
-  echo "the server did not become healthy"; exit 1
-fi
+copy_release_files() {
+  local src="$1" f
+  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh; do
+    [ "$src/$f" -ef "$DIR/$f" ] || install -m "$( [ "${f##*.}" = sh ] && echo 700 || echo 600)" "$src/$f" "$DIR/$f"
+  done
+}
 
-if [ ! -f .bootstrapped ]; then
-  ( umask 077; docker compose run --rm -T bootstrap bootstrap --project "$PROJECT" --admin-email "$ADMIN_EMAIL" --public-url "https://$ARGUS_DOMAIN" --json | tail -1 > bootstrap.json )
-  touch .bootstrapped
-  echo
-  echo "Argus is running at https://$ARGUS_DOMAIN"
-  echo "  dashboard login : $ADMIN_EMAIL / password in $DIR/.env (ARGUS_ADMIN_PASSWORD)"
-  echo "  DSN and keys    : $DIR/bootstrap.json (mode 600) — put \"dsn\" into ARGUS_DSN in your app"
-else
-  echo "Argus upgraded to $IMAGE at https://$ARGUS_DOMAIN"
-fi
+wait_healthy() {
+  local i
+  for i in $(seq 1 80); do
+    [ "$(dc ps server --format '{{.Health}}' 2>/dev/null)" = healthy ] && [ "$(dc ps worker --format '{{.State}}' 2>/dev/null)" = running ] && return 0
+    sleep 3
+  done
+  dc ps -a
+  dc logs --tail 40 migrate server worker
+  return 1
+}
+
+wait_https() {
+  local domain="$1" i
+  for i in $(seq 1 60); do
+    curl -fsS --max-time 10 "https://$domain/health" >/dev/null 2>&1 && return 0
+    sleep 3
+  done
+  curl -sS --max-time 10 "https://$domain/health" || true
+  return 1
+}
+
+bootstrap_projects() {
+  local domain="$1"
+  if [ ! -f "$DIR/.bootstrapped" ]; then
+    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project "$(env_get "$DIR/.env" ARGUS_PROJECT)" --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" --public-url "https://$domain" --json | tail -1 >"$DIR/bootstrap.json")
+    touch "$DIR/.bootstrapped"
+    ok "bootstrapped project $(env_get "$DIR/.env" ARGUS_PROJECT)"
+  fi
+  # The selftest works in a project of its own (installs from before 2026-11 get it on upgrade).
+  if [ ! -s "$DIR/selftest.json" ]; then
+    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project argus-selftest --public-url "https://$domain" --json | tail -1 >"$DIR/selftest.json")
+    ok "bootstrapped project argus-selftest (used by install.sh verify)"
+  fi
+}
+
+supports_selftest() { dc run --rm --no-deps -T bootstrap selftest --help >/dev/null 2>&1; }
+
+cmd_verify() {
+  local domain extra=("$@")
+  domain="$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  say "== verification through https://$domain"
+  wait_https "$domain" || die "https://$domain/health does not answer with a valid certificate"
+  ok "TLS certificate for $domain accepted by the system trust store (curl)"
+  if ! supports_selftest; then
+    warn "version $(env_get "$DIR/.env" ARGUS_VERSION) has no selftest; checked TLS + health only"
+    dc run --rm --no-deps -T bootstrap doctor
+    return
+  fi
+  dc run --rm --no-deps -T bootstrap selftest --url "https://$domain" --keys - --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" "${extra[@]}" <"$DIR/selftest.json"
+}
+
+# Long-running containers of this installation: a re-run that changes nothing keeps all of them.
+container_fingerprint() { docker ps --filter "label=com.docker.compose.project=argus" --format '{{.ID}} {{.Names}} {{.Image}} {{.CreatedAt}}' | sort; }
+
+cmd_install() {
+  local domain installed_version
+  if [ "${INSTALL_DOCKER:-0}" = 1 ] && { ! command -v docker >/dev/null || ! command -v curl >/dev/null; }; then install_docker; fi
+  load_release "$HERE"
+  installed_version="$(env_get "$DIR/.env" ARGUS_VERSION)"
+  if [ -f "$DIR/.env" ]; then
+    domain="${ARGUS_DOMAIN:-$(env_get "$DIR/.env" ARGUS_DOMAIN)}"
+    [ "$domain" = "$(env_get "$DIR/.env" ARGUS_DOMAIN)" ] || die "this host is installed for $(env_get "$DIR/.env" ARGUS_DOMAIN); changing the domain is not an install (edit $DIR/.env)"
+    if [ "$installed_version" != "$REL_VERSION" ]; then
+      cmd_upgrade
+      return
+    fi
+    preflight "$domain" installed || die "pre-install checks failed"
+    say "== release $REL_VERSION is already installed: checking it is complete"
+    obtain_image "$HERE"
+    copy_release_files "$HERE"
+    local before after
+    before="$(container_fingerprint)"
+    dc up -d --no-build --remove-orphans
+    wait_healthy || die "the server did not become healthy"
+    bootstrap_projects "$domain"
+    after="$(container_fingerprint)"
+    if [ "$before" = "$after" ]; then ok "nothing changed: same containers, secrets and keys"; else say "containers changed:"; diff <(echo "$before") <(echo "$after") || true; fi
+    cmd_verify
+    return
+  fi
+
+  domain="${ARGUS_DOMAIN:-}"
+  preflight "$domain" fresh || die "pre-install checks failed; nothing was changed"
+  say "== installing Argus $REL_VERSION for https://$domain"
+  install -d -m 700 "$DIR"
+  obtain_image "$HERE"
+  copy_release_files "$HERE"
+  write_env "$domain"
+  env_set "$DIR/.env" ARGUS_DOMAIN "$domain"
+  env_set "$DIR/.env" ARGUS_IMAGE "$REL_IMAGE"
+  env_set "$DIR/.env" ARGUS_VERSION "$REL_VERSION"
+  dc pull -q postgres caddy
+  dc up -d --no-build --remove-orphans
+  wait_healthy || die "the server did not become healthy (logs above)"
+  bootstrap_projects "$domain"
+  cmd_verify
+  say
+  say "Argus $REL_VERSION is running at https://$domain"
+  say "  dashboard login : $(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL) / password in $DIR/.env (ARGUS_ADMIN_PASSWORD)"
+  say "  DSN and keys    : $DIR/bootstrap.json (mode 600): put \"dsn\" into ARGUS_DSN in your app"
+  say "  next            : sudo $DIR/install.sh enable-backups [--s3 s3://bucket/prefix]"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Upgrade, rollback
+
+cmd_upgrade() {
+  local domain from_version from_image plan stamp backup
+  load_release "$HERE"
+  [ -f "$DIR/.env" ] || die "nothing installed in $DIR; run install"
+  domain="$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  from_version="$(env_get "$DIR/.env" ARGUS_VERSION)"
+  from_image="$(env_get "$DIR/.env" ARGUS_IMAGE)"
+  [ "$from_version" = "$REL_VERSION" ] && { say "release $REL_VERSION is already installed"; cmd_install; return; }
+  preflight "$domain" installed || die "pre-install checks failed; nothing was changed"
+  obtain_image "$HERE"
+
+  say "== compatibility report"
+  say "   installed : ${from_version:-unknown (installed before versioned releases)} ($from_image)"
+  say "   target    : $REL_VERSION ($REL_IMAGE, revision ${REL_GIT_SHA:-unknown})"
+  if [ -n "$from_version" ] && ! version_ge "$REL_VERSION" "$from_version"; then
+    say "   direction : DOWNGRADE (only possible when the schema allows it; see below)"
+  fi
+  plan="$(ARGUS_IMAGE="$REL_IMAGE" dc run --rm -T migrate migrate --plan 2>/dev/null | tail -1)" || true
+  [ -n "$plan" ] || die "the migration pre-check of $REL_VERSION did not run (is postgres up? docker compose logs postgres)"
+  say "   schema    : $plan"
+  say "   going back: $(printf '%s' "$plan" | reversibility)"
+  case "$plan" in *'"action":"refuse"'*) die "upgrade refused by the migration pre-check; nothing was changed" ;; esac
+  [ "${ARGUS_YES:-0}" = 1 ] || [ ! -t 0 ] || { read -r -p "continue? [y/N] " a; [ "$a" = y ] || die "aborted"; }
+
+  # Stop intake for the backup + migration window: the backup is then exactly the state the old
+  # version left. SDKs retry while the server is away.
+  say "== backup before the upgrade (server and worker stopped)"
+  dc stop server worker >/dev/null
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  backup="$BACKUP_DIR/$stamp-pre-$REL_VERSION"
+  BACKUP_OUT="$backup" BACKUP_DIR="$BACKUP_DIR" "$DIR/backup.sh" >/dev/null || { dc start server worker >/dev/null; die "backup failed; the old version keeps running"; }
+  ok "backup $backup"
+  install -d -m 700 "$DIR/state/previous"
+  local f
+  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do [ -f "$DIR/$f" ] && cp -p "$DIR/$f" "$DIR/state/previous/$f"; done
+  {
+    echo "FROM_VERSION=$from_version"
+    echo "FROM_IMAGE=$from_image"
+    echo "TO_VERSION=$REL_VERSION"
+    echo "BACKUP=$backup"
+    echo "PLAN_ACTION=$(printf '%s' "$plan" | sed -n 's/.*"action":"\([a-z]*\)".*/\1/p')"
+  } >"$DIR/state/last-upgrade.env"
+  chmod 600 "$DIR/state/last-upgrade.env"
+
+  say "== switching to $REL_VERSION"
+  copy_release_files "$HERE"
+  env_set "$DIR/.env" ARGUS_IMAGE "$REL_IMAGE"
+  env_set "$DIR/.env" ARGUS_VERSION "$REL_VERSION"
+  if ! { dc up -d --no-build --remove-orphans && wait_healthy; }; then
+    say
+    say "The upgrade to $REL_VERSION did not come up. The way back:"
+    say "  sudo $DIR/install.sh rollback      # restores $backup and $from_version"
+    exit 1
+  fi
+  bootstrap_projects "$domain"
+  if ! cmd_verify; then
+    say
+    say "$REL_VERSION runs but did not pass verification. To go back: sudo $DIR/install.sh rollback"
+    exit 1
+  fi
+  ok "upgraded $from_version -> $REL_VERSION; backup kept at $backup"
+}
+
+# CSV of deletion requests made since TIME (with their tombstone expiry), from the live database.
+export_deletions_since() {
+  dc exec -T postgres psql -U argus_owner -d argus -v ON_ERROR_STOP=1 -q -c "\\copy (SELECT r.id, r.tenant_id, r.project_id, r.subject_id, r.requested_by, COALESCE(t.expires_at, now() + interval '30 days') FROM deletion_requests r LEFT JOIN subject_tombstones t ON t.project_id = r.project_id AND t.subject_id = r.subject_id WHERE r.requested_at >= '$1') TO STDOUT WITH (FORMAT csv)"
+}
+
+# Re-applies exported deletion requests: same ids (idempotent), tombstone first, then the job
+# that deletes the data — what the API does, so a restore cannot bring a deleted person back.
+replay_deletions() {
+  local csv="$1"
+  [ -s "$csv" ] || return 0
+  {
+    printf '%s\n' "BEGIN;" "CREATE TEMP TABLE replay (id uuid, tenant_id uuid, project_id uuid, subject_id text, requested_by text, expires_at timestamptz);" "COPY replay FROM STDIN WITH (FORMAT csv);"
+    cat "$csv"
+    printf '%s\n' '\.' \
+      "INSERT INTO subject_tombstones (tenant_id, project_id, subject_id, expires_at) SELECT tenant_id, project_id, subject_id, expires_at FROM replay ON CONFLICT (project_id, subject_id) DO UPDATE SET expires_at = GREATEST(subject_tombstones.expires_at, EXCLUDED.expires_at);" \
+      "WITH added AS (INSERT INTO deletion_requests (id, tenant_id, project_id, subject_id, requested_by) SELECT id, tenant_id, project_id, subject_id, requested_by FROM replay ON CONFLICT (id) DO NOTHING RETURNING id, tenant_id, project_id, subject_id)" \
+      "INSERT INTO jobs (tenant_id, project_id, kind, payload) SELECT tenant_id, project_id, 'delete_subject', jsonb_build_object('request_id', id, 'subject_id', subject_id) FROM added;" \
+      "COMMIT;"
+  } | dc exec -T postgres psql -U argus_owner -d argus -v ON_ERROR_STOP=1 -q
+  ok "re-applied $(wc -l <"$csv" | tr -d ' ') deletion request(s) made after the backup"
+}
+
+# Replaces the database (and adds the artifact blobs) with a backup. Server and worker must be stopped.
+load_backup() {
+  local src="$1"
+  dc exec -T postgres psql -U argus_owner -d postgres -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS argus WITH (FORCE)" -c "CREATE DATABASE argus OWNER argus_owner"
+  dc exec -T postgres pg_restore -U argus_owner -d argus --no-owner --exit-on-error <"$src/argus.pgdump"
+  # Blobs are content-addressed: extracting over existing ones changes nothing.
+  dc run --rm --no-deps -T --entrypoint tar server -C /var/lib/argus/data -xf - <"$src/blobs.tar"
+}
+
+cmd_rollback() {
+  [ -f "$DIR/state/last-upgrade.env" ] || die "no upgrade to roll back (no $DIR/state/last-upgrade.env)"
+  local backup from_version action started csv
+  backup="$(env_get "$DIR/state/last-upgrade.env" BACKUP)"
+  from_version="$(env_get "$DIR/state/last-upgrade.env" FROM_VERSION)"
+  action="$(env_get "$DIR/state/last-upgrade.env" PLAN_ACTION)"
+  [ -f "$backup/argus.pgdump" ] || die "the pre-upgrade backup $backup is missing"
+  (cd "$backup" && sha256sum -c --quiet SHA256SUMS) || die "the pre-upgrade backup $backup is damaged"
+  say "== rolling back $(env_get "$DIR/.env" ARGUS_VERSION) -> ${from_version:-previous} from $backup"
+  dc stop server worker >/dev/null 2>&1 || true
+  if [ "$action" != none ]; then
+    # The upgrade changed the schema: the old binary only runs on the backup. Deletions made in
+    # between are carried over; everything else written since the upgrade is lost (said plainly).
+    started="$(env_get "$backup/MANIFEST" started_at)"
+    csv="$DIR/state/deletions-since-upgrade.csv"
+    (umask 077; export_deletions_since "$started" >"$csv")
+    load_backup "$backup"
+    ok "database restored to the state before the upgrade ($started)"
+  else
+    ok "the upgrade changed no schema: database kept as it is"
+  fi
+  local f
+  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do [ -f "$DIR/state/previous/$f" ] && cp -p "$DIR/state/previous/$f" "$DIR/$f"; done
+  dc up -d --no-build --remove-orphans
+  wait_healthy || die "the previous version did not become healthy either (logs above)"
+  [ -n "${csv:-}" ] && replay_deletions "$csv"
+  mv "$DIR/state/last-upgrade.env" "$DIR/state/rolled-back-$(date -u +%Y%m%dT%H%M%SZ).env"
+  cmd_verify
+  ok "rolled back to ${from_version:-the previous version}"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Backup, restore, alarms
+
+cmd_backup() { BACKUP_DIR="$BACKUP_DIR" "$DIR/backup.sh"; }
+
+cmd_restore() {
+  local src="${1:-}" replay="${2:-}"
+  [ -n "$src" ] && [ -f "$src/argus.pgdump" ] || die "usage: install.sh restore <backup dir> [deletions.csv]"
+  [ -f "$DIR/.env" ] || die "install this release first (same or newer version than the backup), then restore into it"
+  (cd "$src" && sha256sum -c --quiet SHA256SUMS) || die "$src fails its checksums"
+  say "== restoring $src (taken $(env_get "$src/MANIFEST" started_at) by $(env_get "$src/MANIFEST" version)) into this installation"
+  dc stop server worker >/dev/null
+  load_backup "$src"
+  local plan
+  plan="$(dc run --rm -T migrate migrate --plan 2>/dev/null | tail -1)" || true
+  case "$plan" in
+    *'"action":"refuse"'*) die "the backup comes from a newer version than this installation ($plan): install that version first" ;;
+    *'"action":"migrate"'*) say "   the backup is from an older version; its schema is migrated on start: $plan" ;;
+  esac
+  if [ -f "$src/config.tar" ]; then
+    # Keep this machine's database passwords and domain; take over the dashboard login and keys.
+    local tmp k
+    tmp="$(mktemp -d)"
+    tar -xf "$src/config.tar" -C "$tmp"
+    for k in ARGUS_PROJECT ARGUS_ADMIN_EMAIL ARGUS_ADMIN_PASSWORD; do
+      [ -n "$(env_get "$tmp/.env" "$k")" ] && env_set "$DIR/.env" "$k" "$(env_get "$tmp/.env" "$k")"
+    done
+    [ -f "$tmp/bootstrap.json" ] && install -m 600 "$tmp/bootstrap.json" "$DIR/bootstrap.json"
+    rm -rf "$tmp"
+    ok "dashboard login and project keys taken from the backup"
+  fi
+  rm -f "$DIR/selftest.json" # its keys belong to the replaced database
+  touch "$DIR/.bootstrapped"
+  dc up -d --no-build --remove-orphans
+  wait_healthy || die "the server did not become healthy on the restored database"
+  [ -n "$replay" ] && replay_deletions "$replay"
+  bootstrap_projects "$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  say "== consistency"
+  restore_counts | sed 's/^/   restored : /'
+  sed -n 's/^count_/   backup   : /p' "$src/MANIFEST"
+  local missing
+  missing="$(missing_blobs)"
+  [ "$missing" = 0 ] && ok "every uploaded artifact has its blob" || fail "$missing artifact blob(s) missing"
+  [ "$(restore_counts)" = "$(sed -n 's/^count_//p' "$src/MANIFEST")" ] && ok "row counts equal the backup's" || fail "row counts differ from the backup's (a backup taken while the server ran may lag by the last seconds)"
+  cmd_verify
+  [ "$CHECK_FAILED" = 0 ] || exit 1
+}
+
+# Same queries as backup.sh writes into MANIFEST (count_<name>=<n>, sorted).
+restore_counts() {
+  dc exec -T postgres psql -U argus_owner -d argus -At -F= -c "$(counts_sql)"
+}
+counts_sql() {
+  echo "SELECT * FROM (VALUES ('artifacts_uploaded', (SELECT count(*) FROM artifacts WHERE state = 'uploaded')), ('deletions_completed', (SELECT count(*) FROM deletion_requests WHERE state = 'completed')), ('events', (SELECT count(*) FROM events)), ('issues', (SELECT count(*) FROM issues)), ('projects', (SELECT count(*) FROM projects)), ('tombstones', (SELECT count(*) FROM subject_tombstones)), ('users', (SELECT count(*) FROM users))) c(name, n) ORDER BY name"
+}
+
+missing_blobs() {
+  comm -23 \
+    <(dc exec -T postgres psql -U argus_owner -d argus -At -c "SELECT DISTINCT sha256 FROM artifacts WHERE state = 'uploaded'" | sort) \
+    <(dc run --rm --no-deps -T --entrypoint find server /var/lib/argus/data/blobs -type f | awk -F/ 'length($NF)==64 {print $NF}' | sort -u) | wc -l | tr -d ' '
+}
+
+cmd_enable_backups() {
+  local s3="" at="02:30" pct="${ARGUS_DISK_ALARM_PCT:-85}" webhook="${ARGUS_ALERT_WEBHOOK:-}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --s3) s3="$2"; shift 2 ;;
+      --at) at="$2"; shift 2 ;;
+      --disk-alarm-pct) pct="$2"; shift 2 ;;
+      --webhook) webhook="$2"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  command -v systemctl >/dev/null || die "systemd is required for the timers"
+  install -d -m 700 "$BACKUP_DIR"
+  umask 077
+  cat >"$DIR/backup.env" <<ENV
+BACKUP_DIR=$BACKUP_DIR
+KEEP_DAYS=${KEEP_DAYS:-14}
+BACKUP_S3_URI=$s3
+ARGUS_DISK_ALARM_PCT=$pct
+ARGUS_ALERT_WEBHOOK=$webhook
+ENV
+  cat >/etc/systemd/system/argus-backup.service <<UNIT
+[Unit]
+Description=Argus backup (database + artifact blobs + configuration)
+After=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=$DIR
+EnvironmentFile=$DIR/backup.env
+ExecStart=$DIR/backup.sh
+UNIT
+  cat >/etc/systemd/system/argus-backup.timer <<UNIT
+[Unit]
+Description=Nightly Argus backup
+[Timer]
+OnCalendar=*-*-* $at:00 UTC
+RandomizedDelaySec=600
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+  cat >/etc/systemd/system/argus-disk-check.service <<UNIT
+[Unit]
+Description=Argus disk alarm
+[Service]
+Type=oneshot
+EnvironmentFile=$DIR/backup.env
+ExecStart=$DIR/install.sh disk-check
+UNIT
+  cat >/etc/systemd/system/argus-disk-check.timer <<UNIT
+[Unit]
+Description=Argus disk alarm every 10 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now argus-backup.timer argus-disk-check.timer >/dev/null 2>&1
+  say "== first backup now"
+  systemctl start argus-backup.service || { journalctl -u argus-backup.service -n 20 --no-pager; die "the first backup failed"; }
+  journalctl -u argus-backup.service -n 3 --no-pager -o cat
+  local latest
+  latest="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
+  "$DIR/restore-drill.sh" "$latest" | tail -3
+  systemctl start argus-disk-check.service || true
+  systemctl list-timers argus-backup.timer argus-disk-check.timer --no-pager | sed -n '1,3p'
+  ok "nightly backup at $at UTC${s3:+ to $s3}; disk alarm at ${pct}% (journal${webhook:+ + webhook})"
+}
+
+cmd_disk_check() {
+  local pct="${ARGUS_DISK_ALARM_PCT:-85}" path used worst=0 msg="" root
+  root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+  for path in "$root" "$DIR" "$BACKUP_DIR"; do
+    [ -d "$path" ] || continue
+    used="$(disk_used_pct "$path")"
+    [ "$used" -gt "$worst" ] && worst="$used"
+    [ "$used" -ge "$pct" ] && msg="$msg $path=${used}%"
+  done
+  if [ -z "$msg" ]; then
+    say "disk ok (highest ${worst}%, alarm at ${pct}%)"
+    return 0
+  fi
+  logger -t argus -p user.warning "Argus disk alarm on $(hostname):$msg (threshold ${pct}%)" 2>/dev/null || true
+  say "DISK ALARM:$msg (threshold ${pct}%)"
+  if [ -n "${ARGUS_ALERT_WEBHOOK:-}" ]; then
+    curl -fsS --max-time 10 -H 'content-type: application/json' \
+      -d "{\"text\":\"Argus disk alarm on $(hostname):$msg (threshold ${pct}%)\",\"host\":\"$(hostname)\",\"kind\":\"argus.disk\"}" "$ARGUS_ALERT_WEBHOOK" >/dev/null || say "webhook delivery failed"
+  fi
+  return 1 # a failed unit is visible in `systemctl --failed` and monitoring
+}
+
+cmd_status() {
+  [ -f "$DIR/.env" ] || die "nothing installed in $DIR"
+  say "version   : $(env_get "$DIR/.env" ARGUS_VERSION) ($(env_get "$DIR/.env" ARGUS_IMAGE))"
+  say "domain    : https://$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  say "schema    : $(dc run --rm -T migrate migrate --plan 2>/dev/null | tail -1)"
+  dc ps --format '            {{.Service}} {{.State}} {{.Health}}'
+  say "backups   : $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ') in $BACKUP_DIR, newest $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1)"
+  say "timers    : $(systemctl is-active argus-backup.timer 2>/dev/null || true) backup, $(systemctl is-active argus-disk-check.timer 2>/dev/null || true) disk alarm"
+  cmd_disk_check || true
+}
+
+main() {
+  local cmd="install"
+  INSTALL_DOCKER=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --install-docker) INSTALL_DOCKER=1; shift ;;
+      -y | --yes) export ARGUS_YES=1; shift ;;
+      -h | --help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+      *) cmd="$1"; shift; break ;;
+    esac
+  done
+  case "$cmd" in
+    check)
+      if [ "$INSTALL_DOCKER" = 1 ] && { ! command -v docker >/dev/null || ! command -v curl >/dev/null; }; then install_docker; fi
+      load_release "$HERE"
+      if [ -f "$DIR/.env" ]; then preflight "$(env_get "$DIR/.env" ARGUS_DOMAIN)" installed; else preflight "${ARGUS_DOMAIN:-}" fresh; fi
+      ;;
+    install) cmd_install ;;
+    upgrade) cmd_upgrade ;;
+    rollback) cmd_rollback ;;
+    verify) cmd_verify "$@" ;;
+    status) cmd_status ;;
+    backup) cmd_backup ;;
+    restore) cmd_restore "$@" ;;
+    enable-backups) cmd_enable_backups "$@" ;;
+    disk-check) cmd_disk_check ;;
+    *) die "unknown command $cmd (install.sh --help)" ;;
+  esac
+}
+
+[ "${ARGUS_INSTALL_LIB:-0}" = 1 ] || main "$@"
