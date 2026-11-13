@@ -187,12 +187,16 @@ export function withJobTrace<T extends object>(opts?: T): T & { telemetry?: { me
  * producer's trace when present). A failure is captured ONCE here with the real stack and then
  * re-thrown unchanged, so BullMQ's retry/backoff behaviour is exactly as without the wrapper.
  */
-export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
+// `J` is unconstrained on purpose: the wrapper keeps the processor's own job type (BullMQ's
+// `Job<Data>`, or a narrower one the app wrote), so `new Worker(name, wrapProcessor(fn))` type-checks
+// exactly like `new Worker(name, fn)`. Internally the job is read through the structural JobLike.
+export function wrapProcessor<J, R, Rest extends unknown[]>(
   processor: (job: J, ...rest: Rest) => Promise<R> | R,
   options: BullmqOptions = {},
 ): (job: J, ...rest: Rest) => Promise<R> {
-  return async (job, ...rest) => {
-    if (!getClient()?.enabled) return processor(job, ...rest);
+  return async (typedJob, ...rest) => {
+    const job = typedJob as unknown as JobLike;
+    if (!getClient()?.enabled) return processor(typedJob, ...rest);
     let ns: string;
     let attempt: number;
     let span: ReturnType<typeof startSpan>;
@@ -209,13 +213,13 @@ export function wrapProcessor<J extends JobLike, R, Rest extends unknown[]>(
         attributes: identity(job, ns, attempt),
       });
     } catch {
-      return processor(job, ...rest);
+      return processor(typedJob, ...rest);
     }
     return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
       const started = Date.now();
       if (mon) checkIn(mon.slug, 'in_progress', { checkInId: mon.checkInId, schedule: mon.schedule });
       try {
-        const result = await processor(job, ...rest);
+        const result = await processor(typedJob, ...rest);
         span.end('ok');
         if (mon) checkIn(mon.slug, 'ok', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
         return result;
