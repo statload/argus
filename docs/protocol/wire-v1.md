@@ -96,7 +96,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `error` | optional | `exception` required |
 | `crash` | optional | `report` and/or `exception` required; `crash_context` recommended |
 | `domain` | app-defined, e.g. `offer.submit.failed` | `operation_id`, `outcome`, `error_code`, `duration_ms`; operations: see below |
-| `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id` |
+| `network` | `http.client` | `attributes.method`, `attributes.host`, `attributes.route` (normalized, no query), `attributes.status_code`; `duration_ms`, `trace_id`, `span_id`, `request_id`; see below |
 | `navigation` | `navigation` | `attributes.from`, `attributes.to` (route names; params off by default) |
 | `navigation` | `web_vitals` | one per page view, see below |
 | `navigation` | `app_start` \| `screen_vitals` | mobile vitals: one per app start / per screen view, see below |
@@ -105,6 +105,39 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
+
+### Client requests and the errors they cause (kind `network`, browser and mobile)
+
+An `http.client` event **is** a span: its `trace_id` + `span_id` identify the request.
+
+* The ids are present on every request, whether or not `traceparent` was sent. When it was not (the host is not a
+  trace propagation target, or the application set its own `traceparent`), the event carries
+  `attributes.trace_propagated: false` — the only value ever sent; absence means the ids travelled with the request.
+  SDKs up to 0.5.0 omitted the ids on such requests instead.
+* An `error` event that the SDK can **prove** came from one request carries that request's `trace_id` + `span_id`
+  (and no `parent_span_id`): it is reported as recorded in the request's span. Proof is object identity only — the
+  error a `fetch` rejected with, or an error that references the `Response` / XHR of the request (`cause`, `response`,
+  `request`, tRPC's `meta.response`, `linkErrorToResponse(err, res)`, `captureException(err, { response })`).
+  An error that merely follows a failed request carries nothing, and the server keeps the two as `preceded`
+  (correlation). A cancelled request (`AbortError`) is never the source of an error. See ADR 0011, addendum 1.
+
+### Queue job attempts (BullMQ integration)
+
+The attempt span (`span.kind: consumer`), the error captured in it, `bullmq.job.retries_exhausted` and every event
+emitted while the processor runs carry in `attributes`:
+
+| key | value |
+|---|---|
+| `queue_namespace` | `bull:<queue name>` — application text |
+| `job_id`, `job_name` | as given to the queue — application text |
+| `execution_id` | `ex1` + 32 letters `a`–`p`: the first 16 bytes of `SHA-256(queue_namespace "\n" job id "\n" creation timestamp ms)`, each nibble as a letter. One value per execution of a job; a re-run of the same job id is another execution |
+| `attempt`, `max_attempts` | JSON numbers, `attempt` from 1 |
+
+`execution_id` is the identity of the execution **by itself**. `job_id` and `queue_namespace` are scrubbed like any
+other string (§10) — an application may well use a phone number as a de-duplication id — and must not be needed to
+tell two executions apart. SDKs up to 0.5.0 sent `execution_id` as `<job id>@<creation timestamp ms>`; the server
+still links attempts by such a value when it arrives intact, and reports `job_identity_redacted` when it does not
+(§10.1).
 
 ### Operations (kind `domain`)
 
@@ -402,8 +435,42 @@ SDK must never instrument its own ingest requests. Data is scrubbed **before** i
   * exception `message`: string-value rules;
   * `stack.raw`, `component_stack`: rules 1–3 and 5–7 only (URLs there are code locations);
   * frame `file`: query string and fragment removed, nothing else (hashed chunk names must survive for artifact matching);
-  * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves.
+  * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves;
+  * `device`, `app`: as `attributes`, in the server only (the SDKs take both from the platform).
 * Identifier fields (`event_id`, `trace_id`, `subject_id`, …) are validated, never pattern-scrubbed.
+* **Protocol identifiers inside scrubbed objects** are left as they are — exactly the positions below, and only while
+  the value matches the grammar; otherwise it is scrubbed like any string. The list is closed and positional (event
+  kind + name + top-level key). It is never a pattern on key names: an application chooses its own attribute keys, and
+  a key it happens to call `check_in_id` on another event is its own free text. A key the application declared
+  sensitive (`extraSensitiveKeys`) is still redacted.
+
+  | Where | Key | Grammar | Why |
+  |---|---|---|---|
+  | `attributes` of `health` / `argus.monitor.checkin` (§11) | `monitor` | `[a-z0-9][a-z0-9._-]{0,99}` | validated at ingest; a rewritten value rejects the check-in and the run reads as missed |
+  | | `check_in_id` | `[A-Za-z0-9_-]{1,64}` | pairs the two check-ins of a run; jobs use a timestamp as run id |
+  | `app` (server) | `version`, `build`, `runtime_version`, `update_id` | `[A-Za-z0-9._+-]{1,64}` | a build number is often `yyyymmddHHMMSS` |
+
+### 10.1 Identifiers an SDK generates
+
+An identifier that travels in a scrubbed position must survive both scrubbers **by its form**, not by an exemption:
+it is a UUID, or it has fewer than 11 decimal digits in all. The digit rules need at least 11 (phone, identity
+number) or 13 (card) digits — a card or phone number may have spaces or dashes between them — and stop at a UUID.
+
+| Identifier | Where | Form | Digit rules |
+|---|---|---|---|
+| `event_id`, `batch_id`, `session_id`, `runtime_id`, `process_run_id`, `operation_id` | own fields | UUID | fields are not scrubbed |
+| `trace_id`, `span_id`, `parent_span_id` | own fields | 32 / 16 hex | fields are not scrubbed. Never written into attributes or messages: an all-decimal 16-digit span id is card-like as text |
+| `request_id`, `subject_id`, `artifact_set_id`, `release`, `dist` | own fields | application-chosen | fields are not scrubbed (validated / bounded) |
+| `exception.capture_id`, `attributes.capture_id` | `exception`, `attributes` | UUID | UUID rule |
+| BullMQ `execution_id` | `attributes` | `ex1` + 32 letters | no digits |
+| monitor `check_in_id` — generated | `attributes` | UUID, or the BullMQ `execution_id` | UUID rule / no digits |
+| monitor `check_in_id` — chosen by the job, `monitor` slug | `attributes` | §11 grammar | listed position above |
+| Next.js `digest` (default) | `attributes` | decimal 32-bit hash, ≤ 10 digits | too short for any rule. A digest the application sets itself is its own text |
+| `app.build`, `app.version`, … | `app` | application-chosen | listed position above (server) |
+| BullMQ `job_id`, `queue_namespace` | `attributes` | application-chosen | **scrubbed**, deliberately: not identifiers of the protocol. `execution_id` exists so that nothing depends on them |
+
+Shared tests: `crates/domain/src/scrub.rs` and `packages/sdk-core/test/scrub.test.ts` generate these forms from the
+same description; `packages/sdk-node/test/identifiers.test.ts` runs the SDK code paths that produce them.
 
 ## 11. Monitor check-ins (scheduled jobs)
 

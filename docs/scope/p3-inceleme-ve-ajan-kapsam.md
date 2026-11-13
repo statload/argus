@@ -174,11 +174,12 @@ Kurallar, reddedilen çıkarımlar, depolama/hesaplama kararı ve ölçüm: `doc
   `correlation_only` kenar destek sayılmaz ve yalnız ona dayanan hipotez saklanmaz.
 
 **Sınırlar (bilerek açık bırakılanlar)**
-- **Tarayıcı hatası, başarısız isteğin kimliğini taşımıyorsa bağ kanıtlanamaz.** Tarayıcı SDK'sı bugün hatayı, onu doğuran
-  `fetch`'in trace/span/request id'siyle otomatik damgalamıyor; uygulama `captureException(err, { traceId, spanId })` ya da
-  `requestId` vermezse ilişki `preceded` (korelasyon) olarak kalır. SDK'da otomatik damgalama ayrı iştir.
-- **BullMQ `execution_id` onda bir temizleyiciye takılıyor** (13 haneli zaman damgası Luhn'dan geçince `[card]` oluyor). Motor
-  bunu kimlik saymıyor ve söylüyor (`job_identity_redacted`); o denemeler için `retried` kenarı yok. Düzeltme SDK tarafında.
+- **Tarayıcı / mobil hatası, onu doğuran isteğe yalnız nesne kimliğiyle bağlanır** (ADR 0011 ek 1): SDK hatayı isteğin
+  `trace_id` + `span_id`'siyle damgalar; `fetch`'in reddettiği hata, yanıtı / XHR'ı tutan hata, tRPC hatası ve
+  `linkErrorToResponse` kapsanır. Yanıtı tutmayan elle üretilmiş hata, `response.clone()`, iptal edilen istek bağlanmaz ve
+  `preceded` (korelasyon) olarak kalır — zamana bakarak bağ kurulmaz.
+- **BullMQ `execution_id` artık rakam içermeyen bir özet** (`ex1…`); temizleyici onu değiştiremez. Eski SDK'ların
+  `<id>@<ms>` biçimi onda bir `[card]` olmaya devam eder; motor bunu kimlik saymaz ve söyler (`job_identity_redacted`).
 - Bağ, iki hata ve aradaki span'ler inceleme anında (30 sn + kuyruk) gelmişse saklanır; geç gelen telemetri (çevrimdışı
   cihaz) sonradan yeniden incelenmez. Graf ise her okunduğunda yeniden hesaplanır, geç gelen veriyi görür.
 - Zaman çizgisi saklama süresi (14 gün) dolunca yalnız hatanın kendisi kalır; graf tek düğüm olur ve bunu söyler.

@@ -3,7 +3,7 @@
 Status: accepted · 2026-11-13 · Scope: P3 F1 (RFC §7 correlation ids and clocks, §17 query contract, §18 triage) · Builds on ADR 0004 (tenant isolation), ADR 0008 (triage), ADR 0010 (handoff)
 Code: `crates/server/src/causal/` (`rules.rs` every edge rule, `graph.rs` build + analysis, `load.rs` bounded loading, `api.rs` endpoints and summaries, `link.rs` the worker's examination),
 `crates/storage-postgres/src/causal.rs`, migration `0011`, `crates/worker/src/process.rs` (job `link_causal`), `crates/mcp` (`get_causal_graph`), `crates/server/src/triage/` (tool + reference validation)
-Proof: `crates/e2e/tests/causal.rs` (7 tests + 1 measurement; real ingest, worker, Postgres under RLS), unit tests in `causal/rules.rs` and `causal/graph/tests.rs`
+Proof: `crates/e2e/tests/causal.rs` (8 tests + 1 measurement; real ingest, worker, Postgres under RLS), unit tests in `causal/rules.rs` and `causal/graph/tests.rs`
 
 ## What existed before
 
@@ -221,6 +221,8 @@ Not measured: production hardware, `fsync` on, concurrent ingest, 14 days of dat
 
 ## Limits (deliberately open)
 
+The first two were closed at their source afterwards: see Addendum 1.
+
 * **A browser error is linked to the request that failed only if it carries that request's ids.** The browser SDK does
   not stamp an error with the trace / span / request id of the `fetch` it came from; unless the application passes
   them (`captureException(err, { traceId, spanId })` or `requestId`), the request and the error are `preceded` —
@@ -241,6 +243,92 @@ Not measured: production hardware, `fsync` on, concurrent ingest, 14 days of dat
 * `usually` is a fixed rule (≥ 5 examined, > half). No time window on the counts other than retention.
 * The causal summary in the bundle covers the primary sample only; the issue endpoint covers up to 5 occurrences.
 * No CLI command, no dashboard screen.
+
+## Addendum 1 (2026-11-13) — two limits closed at their source
+
+Code: `packages/sdk-core/src/request-link.ts`, the network collectors of `sdk-browser` and `sdk-react-native`,
+`packages/sdk-node/src/bullmq.ts`, both scrubbers, `causal/rules.rs` (`opaque_execution_id`, `trace_propagated`).
+Proof: `packages/sdk-browser/test/request-link.test.ts`, `packages/sdk-react-native/test/request-link.test.ts`,
+`packages/sdk-node/test/identifiers.test.ts`, the scrubber tests on both sides, `crates/e2e/tests/causal.rs`
+(`an_error_the_sdk_stamped_with_its_request…`, the opaque-id part of the job test), and the real Chrome run
+(`scripts/p1-real-e2e.sh`), whose checker asserts the chain below edge by edge.
+
+### A. An error and the request it came from
+
+**Resolved.** The browser and React Native SDKs stamp an error with the `trace_id` + `span_id` of the request it
+came from. No rule was added and none changed: the error is `part_of` the request by `span_id`, the request
+`triggered` the handling by `trace_parent`, and the failure travels up by `span_parentage` — all proven, as they
+already were when an application passed the ids by hand.
+
+*What counts as proof.* Object identity, and nothing else:
+
+| The error… | …names the request because |
+|---|---|
+| is what the instrumented `fetch` rejected with | the runtime created that object for that one call |
+| has the rejection, or the `Response` / XHR, in its `cause` chain | the application wrapped it |
+| holds the `Response` / XHR: `response`, `request` (axios), `meta.response` (tRPC's `TRPCClientError`) | the library built the error from that response; one batch response, several procedure errors, one request |
+| was passed with it: `linkErrorToResponse(err, res)`, `captureException(err, { response: res })` | the application said so |
+
+The association is a WeakMap entry keyed by the object, shared between bundles like capture marks — not a property on
+the error: it works on frozen objects, application code cannot copy it onto another error by spreading or cloning,
+and it ends with the object.
+
+*What is deliberately not linked.*
+
+* **Anything by time or order.** An error thrown in the same tick as a failed request, even with the request's own
+  failure message, carries no ids; the two stay `preceded`. There is no "last failed request".
+* **A copy.** `response.clone()`, or an error built from the parsed body that keeps no reference to the response.
+* **An object two requests share.** The reason of one `AbortSignal` is the rejection of every fetch that used it: a
+  second claim on an object withdraws the first for good (an XHR opened again is the one exception: it means its
+  latest request).
+* **A cancelled request** (`AbortError`): the application's decision, not a failure of the request.
+* **Ids the caller passed** win over the stamp; the ambient span does not (the request is the more exact place).
+
+*Every request is a span.* For the stamp to name something, a request has ids whether or not `traceparent` was sent;
+`attributes.trace_propagated: false` says they never left the runtime. The engine then reports such a failed request
+as `request_not_propagated` instead of `no_backend_handling` — the error ↔ request link is proven, and the chain ends
+with the true reason. Cost: one `events_trace` index entry per request to a host that is not a propagation target,
+where there was none before.
+
+*A side effect that had to be fixed with it.* The collectors observed a fetch through a handler of their own on the
+caller's promise. That marks the promise handled: the failure of a fetch nobody awaited never reached
+`unhandledrejection` — the very error this addendum is about. The wrapper now returns a promise that settles exactly
+as the original after the observation ran.
+
+### B. Job identity that cannot be scrubbed away
+
+**Resolved for current SDKs.** `execution_id` is `ex1` + 32 letters `a`–`p`: a hash of queue namespace, job id and
+creation time (wire-v1 §3, §10.1).
+
+*Why a new id format and not a scrubber exemption.* Both were considered.
+
+* Exempting `execution_id` / `job_id` by key would not have been positional: the BullMQ attributes ride on **every**
+  event emitted while a processor runs, so the rule would have been "a key with this name, anywhere" — exactly the
+  pattern on application-chosen names a privacy rule must not be. And the old id embedded the job id, which an
+  application chooses: a phone number or an e-mail address as a de-duplication id is common, and must stay scrubbed.
+* A base-36 timestamp next to the job id would have survived, but would still have embedded the job id; with the job
+  id redacted, two jobs created in the same millisecond (`addBulk`) would share an identity.
+* So the id carries nothing readable and is the whole identity by itself; letters only cannot match a digit rule
+  whatever is added later. `job_id` and `queue_namespace` stay free text, are still redacted when they look like
+  personal data, and cost a label when they are — not the identity.
+
+*Where an exemption is right.* A closed, positional list in both scrubbers (wire-v1 §10) for values the protocol
+itself defines as identifiers and validates by grammar: `monitor` and `check_in_id` on `health` /
+`argus.monitor.checkin` (a run id that is a millisecond timestamp was rewritten to `[card]`, the check-in rejected,
+the run reported as missed), and the version / build fields of `app` in the server. The audit of every other
+generated identifier is the table in wire-v1 §10.1; `job_id` is in it as deliberately scrubbed.
+
+*Back-compat.* The server links attempts by a `<job id>@<timestamp>` id of SDKs up to 0.5.0 whenever it arrives
+intact (e2e). `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
+an opaque id.
+
+### Still open after this addendum
+
+* The un-linked cases above stay correlation; an application that builds errors from parsed bodies needs the
+  explicit call.
+* React Native was exercised with a fetch-on-XHR fake and the real `@trpc/client`, not on a device or on Hermes.
+* An execution that is in flight while the SDK is upgraded shows as two executions (old id, new id).
+* The other limits listed above (late telemetry, retention, sampled-out spans, `inferred`) are unchanged.
 
 ## Dashboard follow-ups (D section)
 
