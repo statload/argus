@@ -169,6 +169,22 @@ pub struct CompareReleases {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct DiagnoseIntegration {
+    pub project: Option<String>,
+    /// One event id (UUID): what happened to this event.
+    pub event_id: Option<String>,
+    /// Only events of this release (exactly as the SDK reports it).
+    pub release: Option<String>,
+    /// Only events of this platform: web, node, ios, android.
+    pub platform: Option<String>,
+    pub environment: Option<String>,
+    /// Only events of this session (UUID).
+    pub session_id: Option<String>,
+    /// The last N minutes, server receive time (default 60).
+    pub minutes: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct ArtifactRef {
     pub project: Option<String>,
     /// Exact artifact set id of a build or OTA update.
@@ -479,6 +495,26 @@ impl ArgusMcp {
 
     #[tool(
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Why does Argus not show an error? The server's diagnosis of the integration (schema `argus.diagnosis` v1 in `data`), for the last N minutes (server receive time) and optionally one event id, release, platform, environment or session. `data.checks` follows the path an event takes, each with `status` pass / warn / fail / unknown, its `evidence`, and for warn / fail a `cause` and a concrete `fix`: `event` (stored? processed? refused by ingest, with the reason? never arrived?), `ingest_auth` (the app sends a revoked key or a key of another kind than ingest), `arrival` (anything at all from this scope), `ingest_rejections` (malformed, too old, deleted subject, rate limit, backpressure — counts and the newest example), `ingest_drops` (quota and server-side sampling, with the project's limits), `duplicates`, `processing` (jobs accepted but waiting: per-lane backlog and age — a stopped or lagging worker), `dead_letters` (jobs that failed every attempt, with the last error and the re-run step), `issue_visibility` (the event's issue is resolved / merged, and why the occurrence did not regress it), `build_identity` (errors without a release), `symbolication` (unresolved errors and the artifact set they named), `trace_link` (browser errors whose trace has no server span: traceparent not sent or stripped), `sdk_health` (what the SDKs report about themselves: native module absent, in-memory queue, queue drops, init called twice, CSP block, failing delivery) and `clock_skew` (a client clock that places events outside event-time windows). `data.verdict.summary` names the first failure. The server sees only what reached it: a wrong DSN host, a DSN missing at runtime, a CSP / CORS block or events still queued on a device leave no trace here (`argus-build doctor` covers that side). Read-only."
+    )]
+    async fn diagnose_integration(&self, Parameters(p): Parameters<DiagnoseIntegration>) -> String {
+        self.get(
+            p.project.as_deref(),
+            "/diagnose",
+            vec![
+                ("event_id", p.event_id),
+                ("release", p.release),
+                ("platform", p.platform),
+                ("environment", p.environment),
+                ("session_id", p.session_id),
+                ("minutes", p.minutes.map(|m| m.to_string())),
+            ],
+        )
+        .await
+    }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
         description = "Get a bounded investigation bundle for an issue: symbolicated sample stacks with source context, the user's timeline before the error, the backend trace, artifact readiness, the release bracket, impact (affected users, sessions, critical operations), release verdicts, fix verification, evidence refs and an explicit list of uncertainties. This is evidence, not a diagnosis."
     )]
     async fn get_investigation_bundle(&self, Parameters(p): Parameters<Bundle>) -> String {
@@ -689,6 +725,7 @@ mod tests {
             names,
             [
                 "compare_releases",
+                "diagnose_integration",
                 "get_artifact_status",
                 "get_causal_graph",
                 "get_coverage",

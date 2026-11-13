@@ -379,6 +379,35 @@ enum Command {
         #[command(subcommand)]
         command: JobsCommand,
     },
+    /// "Why does Argus not show my error?": the server's diagnosis of one project — arrival, what
+    /// ingest refused or dropped, the queue and the worker, dead letters, the issue's state,
+    /// symbolication, the browser → backend trace, SDK self-reports and client clocks — each with
+    /// a fix step (docs/adr/0022). The app side is `argus-build doctor`.
+    Diagnose {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: String,
+        /// One event id: what happened to it.
+        #[arg(long)]
+        event: Option<String>,
+        #[arg(long)]
+        release: Option<String>,
+        #[arg(long)]
+        platform: Option<String>,
+        #[arg(long)]
+        environment: Option<String>,
+        #[arg(long)]
+        session: Option<String>,
+        /// The last N minutes (server receive time).
+        #[arg(long, default_value_t = 60)]
+        minutes: i64,
+        /// Print the `argus.diagnosis` document as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Check database, schema version, blob store and queue health.
     Doctor {
         #[command(flatten)]
@@ -559,6 +588,9 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertA
             if let Err(e) = quota.quota.flush(&quota.db).await {
                 tracing::warn!(error = %e, "persisting ingest drop counters failed; will retry");
             }
+            if let Err(e) = quota.ledger.flush(&quota.db).await {
+                tracing::warn!(error = %e, "persisting ingest rejection counters failed; will retry");
+            }
         }
     });
     // Release traffic that no later batch carried along (the release went quiet) is written
@@ -580,6 +612,9 @@ async fn run_server(db: Db, blobs: BlobStore, args: &ServerArgs, alerts: &AlertA
     // Graceful shutdown: write what the last interval counted.
     if let Err(e) = state.quota.flush(&state.db).await {
         tracing::warn!(error = %e, "persisting ingest drop counters at shutdown failed");
+    }
+    if let Err(e) = state.ledger.flush(&state.db).await {
+        tracing::warn!(error = %e, "persisting ingest rejection counters at shutdown failed");
     }
     if let Err(e) = state.traffic.flush(&state.db).await {
         tracing::warn!(error = %e, "persisting release traffic at shutdown failed");
@@ -790,9 +825,53 @@ async fn main() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string(&verdict)?);
         }
         Command::Doctor { db, data } => doctor(&db, &data).await?,
+        Command::Diagnose { api, api_key, project, event, release, platform, environment, session, minutes, json } => {
+            let mut query: Vec<(&str, String)> = vec![("minutes", minutes.to_string())];
+            for (k, v) in [("event_id", event), ("release", release), ("platform", platform), ("environment", environment), ("session_id", session)] {
+                if let Some(v) = v {
+                    query.push((k, v));
+                }
+            }
+            let v = client::get_json(&api.url, &api_key, &format!("/api/v1/projects/{project}/diagnose"), &query).await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&v["data"])?);
+            } else {
+                print!("{}", render_diagnosis(&v["data"]));
+            }
+            if v["data"]["verdict"]["status"] == "problems" {
+                std::process::exit(1);
+            }
+        }
         Command::Mcp { api, api_key, project } => argus_mcp::serve_stdio(argus_mcp::McpConfig { base_url: api.url, api_key, default_project: project }).await?,
     }
     Ok(())
+}
+
+/// The text form of an `argus.diagnosis` document.
+fn render_diagnosis(d: &serde_json::Value) -> String {
+    let mut out = format!(
+        "Argus diagnosis — project {} — {} … {} (server time)\n\n",
+        d["project"].as_str().unwrap_or("?"),
+        d["scope"]["from"].as_str().unwrap_or("?"),
+        d["scope"]["to"].as_str().unwrap_or("?")
+    );
+    for c in d["checks"].as_array().into_iter().flatten() {
+        let mark = match c["status"].as_str() {
+            Some("pass") => "PASS",
+            Some("fail") => "FAIL",
+            Some("warn") => "WARN",
+            _ => "  ? ",
+        };
+        out.push_str(&format!("{mark}  {}: {}\n", c["title"].as_str().unwrap_or("?"), c["summary"].as_str().unwrap_or("")));
+        if let Some(cause) = c["cause"].as_str() {
+            out.push_str(&format!("      cause: {cause}\n"));
+        }
+        if let Some(fix) = c["fix"].as_str() {
+            out.push_str(&format!("      fix:   {fix}\n"));
+        }
+    }
+    out.push_str(&format!("\n{}: {}\n", d["verdict"]["status"].as_str().unwrap_or("?"), d["verdict"]["summary"].as_str().unwrap_or("")));
+    out
 }
 
 async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {

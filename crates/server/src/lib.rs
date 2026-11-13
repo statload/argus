@@ -6,6 +6,7 @@ pub mod causal;
 pub mod commits;
 pub mod coverage;
 pub mod dependencies;
+pub mod diagnose;
 pub mod error;
 pub mod flags;
 pub mod flows;
@@ -105,6 +106,8 @@ pub struct AppState {
     pub backpressure: ratelimit::Backpressure,
     /// Per-project quotas, sampling and the drop counters they produce.
     pub quota: quota::Quota,
+    /// What ingest turned away per project, and the newest per-event answers (docs/adr/0022).
+    pub ledger: diagnose::ledger::IngestLedger,
     /// Release traffic counted by ingest and not yet written to `release_scopes`.
     pub traffic: traffic::ReleaseTraffic,
     /// Remote MCP endpoint and its OAuth state; `None` when it is off.
@@ -123,6 +126,7 @@ pub fn build_state(db: Db, blobs: BlobStore, config: ServerConfig) -> SharedStat
         login_limiter: ratelimit::Limiter::new(1.0 / 30.0, 10.0),
         backpressure: ratelimit::Backpressure::default(),
         quota: quota::Quota::default(),
+        ledger: diagnose::ledger::IngestLedger::default(),
         // Negative or non-finite settings mean "no deferral".
         traffic: traffic::ReleaseTraffic::new(std::time::Duration::try_from_secs_f64(config.release_traffic_interval_secs).unwrap_or_default()),
         mcp: config.mcp_public_url.as_deref().map(|url| mcp::Remote::new(url).unwrap_or_else(|e| panic!("invalid public URL for remote MCP: {e}"))),

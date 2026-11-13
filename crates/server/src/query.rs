@@ -58,6 +58,8 @@ pub fn router() -> Router<SharedState> {
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
         .merge(crate::jobs::router())
+        // "why does Argus not show my error?" — the server's side of the integration diagnosis
+        .merge(crate::diagnose::router())
         // regressions per release, impact, fix verification
         .merge(crate::insight::router())
         // agent handoff document and the fix attempts reported back
@@ -720,7 +722,8 @@ pub(crate) fn minute_floor(t: DateTime<Utc>) -> DateTime<Utc> {
 /// Persists this process's pending drop counters so a read sees its own server's latest drops.
 /// A failure does not fail the read; it is reported so the numbers are not taken as complete.
 pub(crate) async fn flush_drop_counters(state: &SharedState) -> Option<String> {
-    match state.quota.flush(&state.db).await {
+    let rejections = state.ledger.flush(&state.db).await;
+    match state.quota.flush(&state.db).await.and(rejections) {
         Ok(_) => None,
         Err(e) => {
             tracing::warn!(error = %e, "flushing ingest drop counters failed");

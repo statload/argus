@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::SharedState;
 use crate::auth;
+use crate::diagnose::ledger::Class;
 use crate::error::{ApiError, ApiResult};
 use crate::quota::Verdict;
 
@@ -68,22 +69,60 @@ fn decode_body(headers: &HeaderMap, body: Bytes) -> ApiResult<Vec<u8>> {
     }
 }
 
+/// A request carrying this header is a credential probe (`argus-build doctor`): it is answered
+/// like any other, but its refusal is not counted in the project's diagnosis, where it would
+/// read as a broken app.
+pub const PROBE_HEADER: &str = "x-argus-probe";
+
 pub async fn post_events(State(state): State<SharedState>, Query(q): Query<IngestQuery>, headers: HeaderMap, body: Bytes) -> Response {
-    let result = handle(&state, q, &headers, body).await;
+    let probe = headers.contains_key(PROBE_HEADER);
+    let token = auth::bearer(&headers).or(q.key.as_deref()).map(str::to_string);
+    let mut project: Option<(Uuid, Uuid)> = None;
+    let result = handle(&state, token.as_deref(), &headers, body, &mut project).await;
     cors(match result {
         Ok(r) => Json(r).into_response(),
         Err(e) => {
             state.metrics.inc(&format!("argus_ingest_requests_total{{status=\"{}\"}}", e.status.as_u16()));
+            if !probe {
+                record_refusal(&state, token.as_deref(), project, &e).await;
+            }
             e.into_response()
         }
     })
 }
 
-async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: Bytes) -> ApiResult<BatchResponse> {
+/// Counts a refused request for the project it belongs to (docs/adr/0022). A credential that was
+/// refused still names its project when it exists: revoked, or of another kind than `ingest`.
+async fn record_refusal(state: &SharedState, token: Option<&str>, project: Option<(Uuid, Uuid)>, e: &ApiError) {
+    let now = Utc::now();
+    if let Some((tenant_id, project_id)) = project {
+        state.ledger.record(tenant_id, project_id, now, Class::Request, e.code, Some(&e.message), None, 1);
+        return;
+    }
+    if e.status != StatusCode::UNAUTHORIZED && e.status != StatusCode::FORBIDDEN {
+        return;
+    }
+    let Some(status) = (match token {
+        Some(t) => state.ledger.key_status(&state.db, t).await,
+        None => None,
+    }) else {
+        return;
+    };
+    let Some(project_id) = status.project_id else { return };
+    let (reason, detail) = match status.revoked_at {
+        Some(at) => {
+            (format!("revoked_key:{}", status.kind), format!("{} key revoked at {}", status.kind, at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)))
+        }
+        None => (format!("wrong_key_kind:{}", status.kind), format!("a {} key was sent to the ingest endpoint, which accepts ingest keys only", status.kind)),
+    };
+    state.ledger.record(status.tenant_id, project_id, now, Class::Auth, &reason, Some(&detail), None, 1);
+}
+
+async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, body: Bytes, project: &mut Option<(Uuid, Uuid)>) -> ApiResult<BatchResponse> {
     // 1. credential
-    let token = auth::bearer(headers).or(q.key.as_deref());
     let key = auth::require_key(state, token, &[KeyKind::Ingest]).await?;
     let project_id = key.project_id.ok_or_else(|| ApiError::forbidden("ingest key is not bound to a project"))?;
+    *project = Some((key.tenant_id, project_id));
 
     // 2. backpressure + limits. The request is charged before parsing so abusive traffic cannot
     //    buy CPU for free; the event-count charge follows once the batch size is known.
@@ -114,6 +153,16 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
             Ok(p) => {
                 let id = p.event.event_id;
                 if !seen.insert(id) {
+                    state.ledger.record(
+                        key.tenant_id,
+                        project_id,
+                        received_at,
+                        Class::Event,
+                        "duplicate_in_batch",
+                        Some("the same event id twice in one batch"),
+                        Some(id),
+                        1,
+                    );
                     results.push(EventResult {
                         event_id: Some(id),
                         index: None,
@@ -126,13 +175,19 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
                 results.push(EventResult { event_id: Some(id), index: None, status: ResultStatus::Retryable, reason: None, detail: None });
                 prepared.push((index, p));
             }
-            Err(r) => results.push(EventResult {
-                event_id: r.event_id,
-                index: r.event_id.is_none().then_some(index),
-                status: ResultStatus::Rejected,
-                reason: Some(r.reason.into()),
-                detail: Some(r.detail),
-            }),
+            Err(r) => {
+                state.ledger.record(key.tenant_id, project_id, received_at, Class::Event, r.reason, Some(&r.detail), r.event_id, 1);
+                if let Some(id) = r.event_id {
+                    state.ledger.remember(project_id, id, "rejected", r.reason, Some(&r.detail), received_at);
+                }
+                results.push(EventResult {
+                    event_id: r.event_id,
+                    index: r.event_id.is_none().then_some(index),
+                    status: ResultStatus::Rejected,
+                    reason: Some(r.reason.into()),
+                    detail: Some(r.detail),
+                })
+            }
         }
     }
 
@@ -173,6 +228,7 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
                         results[index].reason = Some(reason.as_str().into());
                         results[index].detail = Some(detail);
                         state.quota.record_drop(key.tenant_id, project_id, minute, p.event.kind, reason, 1);
+                        state.ledger.remember(project_id, p.event.event_id, "rejected", reason.as_str(), results[index].detail.as_deref(), received_at);
                         state.metrics.dropped(project_id, p.event.kind.as_str(), reason.as_str(), 1);
                     }
                 }
@@ -192,6 +248,9 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
                 // Deleted subject: a late offline upload must not bring the person back.
                 results[index].status = ResultStatus::Rejected;
                 results[index].reason = Some("subject_deleted".into());
+                let detail = "the event names a subject whose data was deleted";
+                state.ledger.record(key.tenant_id, project_id, received_at, Class::Event, "subject_deleted", Some(detail), Some(p.event.event_id), 1);
+                state.ledger.remember(project_id, p.event.event_id, "rejected", "subject_deleted", Some(detail), received_at);
             } else {
                 to_store.push(p);
             }
@@ -236,6 +295,14 @@ async fn handle(state: &SharedState, q: IngestQuery, headers: &HeaderMap, body: 
         }
     }
 
+    let duplicates: Vec<Uuid> = results.iter().filter(|r| r.status == ResultStatus::Duplicate).filter_map(|r| r.event_id).collect();
+    if let Some(last) = duplicates.last() {
+        let detail = "already stored: a retry of a delivered event, or the same event id sent again";
+        state.ledger.record(key.tenant_id, project_id, received_at, Class::Duplicate, "duplicate", Some(detail), Some(*last), duplicates.len() as u64);
+        for id in &duplicates {
+            state.ledger.remember(project_id, *id, "duplicate", "duplicate", None, received_at);
+        }
+    }
     for r in &results {
         let name = match r.status {
             ResultStatus::Accepted => "accepted",
