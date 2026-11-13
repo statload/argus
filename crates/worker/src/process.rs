@@ -107,13 +107,19 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         Some(ev) => Some(ev.timeline_row()),
         None => errors::load_timeline_row(&mut tx, project_id, p.event_id, p.received_at).await?,
     };
-    // The event is rolled up for the first time and carries something for those rollups.
-    let mut feeds_signals = false;
     if let Some(mut row) = timeline {
         if let Some(crashed) = crashed_override {
             row.fatal = crashed;
         }
-        feeds_signals = rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await? && signal.is_some();
+        if errors::ledger_mark(&mut tx, tenant_id, project_id, p.event_id, TIMELINE_PROCESSOR, 1).await? {
+            if let Some(ev) = &signal {
+                return rollup_signal_event(worker, job, tx, project_id, &p, &row, ev).await;
+            }
+            if let Some(release) = &row.release {
+                errors::touch_release(&mut tx, tenant_id, project_id, release, p.received_at).await?;
+            }
+            rollup_session(&mut tx, tenant_id, project_id, p.received_at, &row).await?;
+        }
         touched = Some((row.release, row.environment, row.platform));
     }
     if let Some((release, environment, platform)) = &touched
@@ -123,9 +129,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         let delay = worker.config.release_eval_delay_secs;
         // Flows and latencies of a release are judged even after the 14 days in which its
         // error verdicts are computed.
-        if !regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await? && feeds_signals {
-            flows::request_evaluation_after_observation(&mut tx, tenant_id, project_id, &scope, delay).await?;
-        }
+        regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await?;
         if let Some(issue_id) = new_in_release {
             regressions::recheck_later_releases(&mut tx, tenant_id, project_id, &scope, issue_id, delay).await?;
         }
@@ -140,26 +144,49 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     if error_like || p.kind == "session" {
         argus_storage_postgres::flags::observe_event(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
-    // Operations, backend spans and vitals go into the flow and performance rollups. LAST, for
-    // lock order: every transaction takes session and release-scope rows before flow rows, so a
-    // new session's first event and a later event of another session cannot wait on each other
-    // in a circle. The run and its actor counters are written here; the hour bucket — one row
-    // that every run of a busy flow writes — only when this process has not written it within
-    // the flush interval, after everything else (the job's completion too), so it is held for
-    // nothing but the commit. Otherwise its change waits in memory (`flows::fold`).
-    if let (true, Some(ev)) = (feeds_signals, &signal) {
-        if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
-            tx.rollback().await?;
-            return Ok(false);
-        }
-        let deltas = flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
-        let claim = worker.rollups.claim(deltas, std::time::Instant::now());
-        flows::write_rollups(&mut tx, claim.to_write()).await?;
-        tx.commit().await?;
-        claim.settle();
-        return Ok(true);
-    }
     finish(tx, worker, job).await
+}
+
+/// An operation, span or navigation event rolled up for the first time. Every event of one run
+/// (start, steps, result) arrives together and takes the same run and session rows, so they are
+/// processed one after another whatever the concurrency; what each holds those rows for is the
+/// cost of a run. So the job's completion and the reads come first, and the rows are taken in
+/// one stretch at the end, in the lock order every transaction follows (docs/adr/0013 §3):
+/// release row (rarely written) → run → actors → session → release scope (hot: every new
+/// session counts there) → hour buckets, last and only when due (`flows::fold`).
+async fn rollup_signal_event(
+    worker: &Worker,
+    job: &Job,
+    mut tx: Tx,
+    project_id: Uuid,
+    p: &ProcessEvent,
+    row: &TimelineRow,
+    ev: &flows::SignalEvent,
+) -> anyhow::Result<bool> {
+    let tenant_id = job.tenant_id;
+    if let Some(release) = &row.release {
+        errors::touch_release(&mut tx, tenant_id, project_id, release, p.received_at).await?;
+    }
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    let deltas = flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
+    rollup_session(&mut tx, tenant_id, project_id, p.received_at, row).await?;
+    if let Some(scope) = Scope::of(row.release.as_deref(), row.environment.as_deref(), row.platform.as_deref()) {
+        // Verdicts follow the data without anyone asking: one debounced job per release scope.
+        // Flows and latencies of a release are judged even after the 14 days in which its error
+        // verdicts are computed.
+        let delay = worker.config.release_eval_delay_secs;
+        if !regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await? {
+            flows::request_evaluation_after_observation(&mut tx, tenant_id, project_id, &scope, delay).await?;
+        }
+    }
+    let claim = worker.rollups.claim(deltas, std::time::Instant::now());
+    flows::write_rollups(&mut tx, claim.to_write()).await?;
+    tx.commit().await?;
+    claim.settle();
+    Ok(true)
 }
 
 /// Applies a monitor check-in event to its monitor, exactly once per event.
@@ -299,7 +326,7 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // (project and issue rows) and must not do so while holding the release-scope row the
     // error evaluation writes last — event processing takes those two in the other order.
     // Idempotent (state per signal key, `alerted_at` guard), so a retry of the job repeats nothing.
-    // It reads two weeks of hour buckets, so a busy scope gets it once per ten debounces; the
+    // It reads two weeks of buckets, so a busy scope gets it once per two debounces; the
     // evaluation it is put off to is queued by `due`.
     let now = Utc::now();
     let interval = flows::evaluate::INTERVAL_FACTOR * worker.config.release_eval_delay_secs;
@@ -348,19 +375,13 @@ async fn demote_js_fatal_duplicate(tx: &mut Tx, project_id: Uuid, event: &Event,
     Ok(())
 }
 
-/// Session/release rollups, applied exactly once per event however often the job runs.
-/// Returns whether this was the first time (the caller's other once-per-event work hangs on it).
-async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>, row: &TimelineRow) -> anyhow::Result<bool> {
-    if !errors::ledger_mark(tx, tenant_id, project_id, event_id, TIMELINE_PROCESSOR, 1).await? {
-        return Ok(false);
-    }
-    if let Some(release) = &row.release {
-        errors::touch_release(tx, tenant_id, project_id, release, received_at).await?;
-    }
+/// The session rollup (and through it the release scope's session count). The caller applies it
+/// once per event (the timeline ledger), after `touch_release`.
+async fn rollup_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, received_at: DateTime<Utc>, row: &TimelineRow) -> anyhow::Result<()> {
     if let Some(session_id) = row.session_id {
         errors::rollup_session(tx, tenant_id, project_id, session_id, row, received_at).await?;
     }
-    Ok(true)
+    Ok(())
 }
 
 struct Grouped {

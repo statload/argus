@@ -19,11 +19,12 @@
 //! A hard kill loses the bucket deltas of the last interval; [`heal`] recomputes the run
 //! counters of quiet hours from `flow_runs`.
 //!
-//! Lock order, the same everywhere: session and release-scope rows (the caller's), then the
-//! run, then its actor rows (session before subject), then buckets in key order — taken last
-//! and held only until the commit. The sweeper touches many runs in one transaction and
-//! therefore takes all actor rows before any bucket row, and asks for the release evaluation
-//! (a release-scope row) only after it committed.
+//! Lock order, the same everywhere: the run, then its actor rows (session before subject), then
+//! the session and release-scope rows (the caller's, after [`record`] returns), then buckets in
+//! key order — taken last and held only until the commit. The release-scope row is hot (every
+//! new session counts there), so nothing that can be done before it is done under it. The
+//! sweeper touches many runs in one transaction and therefore takes all actor rows before any
+//! bucket row, and asks for the release evaluation (a release-scope row) only after it committed.
 
 pub mod evaluate;
 pub mod fold;
