@@ -64,6 +64,11 @@ pub struct ServerConfig {
     /// Public base URL (`https://argus.example.com`). When set, the server also serves the
     /// remote MCP endpoint `/mcp` and the OAuth authorization server for it (docs/adr/0017).
     pub mcp_public_url: Option<String>,
+    /// Take the client address for per-address limits (sign-in, OAuth registration) from the
+    /// last `X-Forwarded-For` entry. Only behind a reverse proxy that sets it and is the only way
+    /// to reach the server (the shipped Caddy does): otherwise a client could name any address.
+    /// Without it, behind a proxy every client has the proxy's address and shares one bucket.
+    pub trust_forwarded_for: bool,
 }
 
 impl Default for ServerConfig {
@@ -82,6 +87,7 @@ impl Default for ServerConfig {
             triage: triage::Availability::default(),
             release_traffic_interval_secs: 1.0,
             mcp_public_url: None,
+            trust_forwarded_for: false,
         }
     }
 }

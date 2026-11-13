@@ -65,6 +65,10 @@ struct ServerArgs {
     /// under ARGUS_PUBLIC_URL, for claude.ai connectors and Claude Code (docs/adr/0017).
     #[arg(long, env = "ARGUS_MCP_REMOTE")]
     mcp_remote: bool,
+    /// The server is reachable only through a reverse proxy that sets X-Forwarded-For (the
+    /// shipped Caddy): per-address limits then use the client's address, not the proxy's.
+    #[arg(long, env = "ARGUS_TRUST_FORWARDED_FOR")]
+    trust_forwarded_for: bool,
 }
 
 #[derive(Args, Clone)]
@@ -439,6 +443,7 @@ async fn open(db: &DbArgs) -> anyhow::Result<Db> {
 fn server_config(a: &ServerArgs, email_enabled: bool, triage: argus_server::triage::Availability, mcp_public_url: Option<String>) -> ServerConfig {
     ServerConfig {
         mcp_public_url,
+        trust_forwarded_for: a.trust_forwarded_for,
         email_enabled,
         triage,
         bind: a.bind,

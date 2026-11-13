@@ -57,7 +57,7 @@ fn session_cookie(state: &SharedState, value: &str, max_age: i64) -> HeaderValue
 }
 
 async fn login(State(state): State<SharedState>, req: Request) -> ApiResult<Response> {
-    let ip = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_else(|| "unknown".into());
+    let ip = crate::ratelimit::client_key(state.config.trust_forwarded_for, req.headers(), req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0));
     let is_json = req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/json"));
     if !is_json {
         // Requiring JSON forces a CORS preflight for cross-site attempts (login CSRF).

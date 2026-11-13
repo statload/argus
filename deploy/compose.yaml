@@ -68,6 +68,12 @@ services:
   server:
     <<: *argus
     command: ["server"]
+    environment:
+      <<: *argus-env
+      # The server has no published port: Caddy is the only way in, and it sets X-Forwarded-For
+      # to the client's address (it ignores the header from clients), so per-address sign-in and
+      # registration limits apply per client instead of to everyone at once.
+      ARGUS_TRUST_FORWARDED_FOR: "true"
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

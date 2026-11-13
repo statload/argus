@@ -5,6 +5,26 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::Instant;
 
+/// The client address that per-address limits are keyed by. Behind a trusted reverse proxy
+/// (`trust_forwarded_for`) it is the last `X-Forwarded-For` entry, the address the proxy saw;
+/// otherwise the TCP peer. IPv6 addresses count per /64, the block one subscriber usually gets.
+pub fn client_key(trust_forwarded_for: bool, headers: &axum::http::HeaderMap, peer: Option<std::net::SocketAddr>) -> String {
+    use std::net::IpAddr;
+    let forwarded = trust_forwarded_for
+        .then(|| headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).last())
+        .flatten()
+        .and_then(|last| last.trim().parse::<IpAddr>().ok());
+    match forwarded.or(peer.map(|p| p.ip())) {
+        Some(IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+        Some(IpAddr::V6(v6)) => v6.to_ipv4_mapped().map(|v4| v4.to_string()).unwrap_or_default(),
+        Some(ip) => ip.to_string(),
+        None => "unknown".into(),
+    }
+}
+
 pub struct Limiter {
     rate: f64,
     burst: f64,
@@ -70,6 +90,19 @@ impl Backpressure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_key_trusts_forwarded_for_only_when_told() {
+        let mut h = axum::http::HeaderMap::new();
+        h.append("x-forwarded-for", "198.51.100.7, 203.0.113.9".parse().unwrap());
+        let peer = Some("10.0.0.2:5000".parse().unwrap());
+        assert_eq!(client_key(false, &h, peer), "10.0.0.2");
+        assert_eq!(client_key(true, &h, peer), "203.0.113.9", "the entry the proxy appended");
+        h.insert("x-forwarded-for", "2001:db8:1:2:3:4:5:6".parse().unwrap());
+        assert_eq!(client_key(true, &h, peer), "2001:db8:1:2::/64");
+        h.insert("x-forwarded-for", "not an address".parse().unwrap());
+        assert_eq!(client_key(true, &h, peer), "10.0.0.2");
+    }
 
     #[test]
     fn bucket_refuses_then_reports_wait() {
