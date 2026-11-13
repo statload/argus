@@ -2,7 +2,7 @@
  * `argus-build` — project setup (`init`), id generation, artifact discovery (`collect`) and the
  * upload step (`upload`: HTTP from Node for JS sets, the Rust `argus` binary for native symbols).
  */
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { isDir, isFile } from './setup/fsx';
@@ -29,6 +29,7 @@ import { VERIFY_MARKERS } from './setup/templates';
 import { checkAppError, checkDsn, checkIngest, checkReadKey, checkSymbolication, checkTraceLink, markerLine, renderChecks, triggerBrowserCheck, triggerServerCheck, type CheckResult, type VerifyContext } from './setup/verify';
 import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
+import { renderDoctor, runDoctor, type DoctorOptions } from './setup/doctor';
 import { runUploads, type RunOptions } from './upload';
 import { easBuildHook, easUpdate, gradleHook, retryFromRecord, uploadPolicy, xcodeHook, type HookIo, type UploadPolicy } from './mobile';
 
@@ -52,6 +53,13 @@ export const USAGE = `argus-build <command>
          [--expect "<title>@<file>[:<line>]"]… [--timeout <s>] [--json]
                                             sends a labelled test error and checks what arrived: release, source line,
                                             browser → backend trace; prints the issue links. Read key: $ARGUS_API_KEY
+  doctor [--dir <app>] [--dsn <dsn>] [--url <api>] [--project <slug>] [--app-url <url>] [--browser <chrome>]
+         [--diagnostics <getDiagnostics() JSON file>] [--event <id> | --issue <id>] [--release <r>] [--platform <p>]
+         [--click <css selector>]… [--page-wait <s>] [--minutes <n>] [--json]
+                                            why does Argus not show the error? One report from the app's code, the
+                                            network path (DSN, key, CORS, CSP), the SDK inside the running app and the
+                                            server (what arrived, what was refused, the worker): pass / warn / fail /
+                                            unknown, each failure with a fix. Read key: $ARGUS_API_KEY. Nothing written.
   verify --event <id> | --issue <id> [--url <api>] [--project <slug>] [--json]
                                             was this (mobile) event symbolicated? per identity looked up (JS map, dSYM
                                             UUID, ELF build id, R8 mapping): found, or why not and what fixes it
@@ -114,7 +122,7 @@ ARGUS_NATIVE_LIBS = debug (default) | all | none.
 `;
 
 const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
-const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'expect']);
+const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'click', 'expect']);
 
 export interface ParsedArgs {
   positionals: string[];
@@ -484,6 +492,41 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
           },
           hookIo(io, env, out),
         );
+      }
+      case 'doctor': {
+        const dirFlag = (args.multi.dir ?? [])[0];
+        const opts: DoctorOptions = { minutes: Number(s(args.flags.minutes) ?? 60) };
+        const dir = resolve(cwd, dirFlag ?? '.');
+        if (dirFlag || isFile(join(dir, 'package.json'))) opts.dir = dir;
+        const dsn = s(args.flags.dsn) ?? env.ARGUS_DSN ?? env.ARGUS_BROWSER_DSN;
+        if (dsn) opts.dsn = dsn;
+        const url = s(args.flags.url) ?? env.ARGUS_URL;
+        if (url) opts.url = url;
+        const readKey = env[s(args.flags['read-key-env']) ?? 'ARGUS_API_KEY'];
+        if (readKey) opts.readKey = readKey;
+        const project = s(args.flags.project) ?? env.ARGUS_PROJECT;
+        if (project) opts.project = project;
+        const appUrl = s(args.flags['app-url'])?.replace(/\/+$/, '');
+        if (appUrl) opts.appUrl = appUrl;
+        const browser = s(args.flags.browser);
+        if (browser && !args.flags['no-browser']) opts.browser = browser;
+        opts.workDir = s(args.flags['work-dir']) ?? tmpdir();
+        for (const k of ['event', 'issue', 'release', 'platform'] as const) {
+          const v = s(args.flags[k]);
+          if (v) opts[k] = v;
+        }
+        if (args.multi.click) opts.click = args.multi.click;
+        const wait = s(args.flags['page-wait']);
+        if (wait) opts.pageWaitMs = Number(wait) * 1000;
+        const file = s(args.flags.diagnostics);
+        if (file) {
+          const text = readFileSync(resolve(cwd, file), 'utf8');
+          opts.diagnostics = JSON.parse(text) as DoctorOptions['diagnostics'] & object;
+          opts.diagnosticsSource = file;
+        }
+        const report = await runDoctor(opts);
+        out(args.flags.json ? JSON.stringify(report, null, 2) : renderDoctor(report));
+        return report.verdict.status === 'problems' ? 1 : 0;
       }
       case 'new-id':
         out(newArtifactSetId(s(args.flags.prefix) ?? 'build'));

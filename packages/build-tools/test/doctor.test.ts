@@ -1,0 +1,168 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { main } from '../src/cli';
+import { cspAllows, runDoctor, type DoctorReport } from '../src/setup/doctor';
+import { cleanup, tree } from './util';
+
+const INGEST = 'argus_pk_goodgoodgoodgood';
+const servers: Server[] = [];
+
+function listen(handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<string> {
+  const s = createServer(handler);
+  servers.push(s);
+  return new Promise((r) => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
+}
+
+/** A stand-in Argus: /health, the ingest credential check, the CORS preflight, the diagnosis. */
+async function fakeArgus(opts: { cors?: 'argus' | 'proxy-blocks'; revoked?: string[]; diagnosis?: unknown } = {}): Promise<{ url: string; probes: string[] }> {
+  const probes: string[] = [];
+  const url = await listen((req, res) => {
+    const json = (status: number, body: unknown, headers: Record<string, string> = {}): void => {
+      res.writeHead(status, { 'content-type': 'application/json', ...headers });
+      res.end(JSON.stringify(body));
+    };
+    if (req.url === '/health') return json(200, { status: 'ok' });
+    if (req.url === '/v1/events' && req.method === 'OPTIONS') {
+      if (opts.cors === 'proxy-blocks') return json(403, {});
+      res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, content-encoding' });
+      return res.end();
+    }
+    if (req.url === '/v1/events') {
+      probes.push(String(req.headers['x-argus-probe']));
+      const key = String(req.headers.authorization ?? '').replace('Bearer ', '');
+      if (opts.revoked?.includes(key) || !key.startsWith('argus_')) return json(401, { error: { code: 'unauthorized', message: 'missing or invalid credential' } });
+      if (!key.startsWith('argus_pk_')) return json(403, { error: { code: 'forbidden', message: 'this endpoint does not accept upload keys' } });
+      return json(400, { error: { code: 'invalid_batch', message: 'missing field `schema_version`' } });
+    }
+    if (req.url?.startsWith('/api/v1/projects/app/diagnose')) {
+      if (req.headers.authorization !== 'Bearer argus_rk_read') return json(401, { error: { message: 'missing or invalid credential' } });
+      return json(200, { data: opts.diagnosis ?? { checks: [{ id: 'processing', title: 'processing (worker)', status: 'fail', summary: 'events are accepted but the symbolication lane has 340 job(s) due, the oldest waiting 6 min', cause: 'no worker is processing jobs', fix: 'start the worker: `argus worker`' }] } });
+    }
+    json(404, {});
+  });
+  return { url, probes };
+}
+
+async function fakeApp(csp?: string): Promise<string> {
+  return listen((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html', ...(csp ? { 'content-security-policy': csp } : {}) });
+    res.end('<html><body>app</body></html>');
+  });
+}
+
+const byId = (r: DoctorReport, id: string) => r.checks.find((c) => c.id === id) ?? expect.fail(`no ${id} in ${r.checks.map((c) => c.id).join(', ')}`);
+
+afterEach(() => cleanup());
+afterAll(() => servers.forEach((s) => s.close()));
+
+describe('argus-build doctor', () => {
+  it('a working integration from outside: DSN, server, key, CORS, no CSP — and a server answer with its fix', async () => {
+    const argus = await fakeArgus();
+    const host = new URL(argus.url).host;
+    const r = await runDoctor({ dsn: `http://${INGEST}@${host}`, appUrl: await fakeApp(), readKey: 'argus_rk_read', project: 'app' });
+    for (const id of ['network:dsn', 'network:server', 'network:key', 'network:cors', 'network:csp']) expect(byId(r, id).status, id).toBe('pass');
+    expect(argus.probes).toEqual(['1']); // the key probe says it is one: the server does not count it
+    const p = byId(r, 'server:processing');
+    expect(p.status).toBe('fail');
+    expect(p.detail).toContain('symbolication lane has 340 job(s) due');
+    expect(p.fix).toContain('argus worker');
+    expect(r.verdict.status).toBe('problems');
+    expect(JSON.stringify(r)).not.toContain(INGEST);
+    expect(r.inputs.dsn).toBe(`http://argus_pk_good…@${host}`);
+  });
+
+  it('wrong DSN host: the name does not resolve', async () => {
+    const r = await runDoctor({ dsn: `https://${INGEST}@argus.nonexistent.invalid` });
+    const c = byId(r, 'network:server');
+    expect(c.status).toBe('fail');
+    expect(c.cause).toMatch(/does not resolve \(ENOTFOUND|EAI_AGAIN\)/);
+    expect(c.fix).toContain('host in the DSN');
+  });
+
+  it('wrong key kind and a revoked key', async () => {
+    const argus = await fakeArgus({ revoked: ['argus_pk_revokedrevoked'] });
+    const host = new URL(argus.url).host;
+    const upload = await runDoctor({ dsn: `http://argus_up_secretsecret@${host}` });
+    expect(byId(upload, 'network:dsn').cause).toBe("your DSN's key is an upload key: ingest refuses it (403), and it is a secret that must not ship in an app");
+    expect(byId(upload, 'network:dsn').fix).toContain('`argus bootstrap`');
+    expect(byId(upload, 'network:key').detail).toContain('403: this endpoint does not accept upload keys');
+    expect(JSON.stringify(upload)).not.toContain('secretsecret');
+    const garbled = await runDoctor({ dsn: 'http:\\/\\/argus_up_secretsecret@h' });
+    expect(byId(garbled, 'network:dsn').status).toBe('fail');
+    expect(JSON.stringify(garbled)).not.toContain('secretsecret');
+    const revoked = await runDoctor({ dsn: `http://argus_pk_revokedrevoked@${host}` });
+    expect(byId(revoked, 'network:key').status).toBe('fail');
+    expect(byId(revoked, 'network:key').cause).toContain('revoked');
+  });
+
+  it('CORS origin not allowed (a proxy in front of Argus answers the preflight) and a CSP without the Argus origin', async () => {
+    const argus = await fakeArgus({ cors: 'proxy-blocks' });
+    const host = new URL(argus.url).host;
+    const app = await fakeApp("default-src 'self'; connect-src 'self' https://api.example.com");
+    const r = await runDoctor({ dsn: `http://${INGEST}@${host}`, appUrl: app });
+    const cors = byId(r, 'network:cors');
+    expect(cors.status).toBe('fail');
+    expect(cors.cause).toContain('the origin is not allowed');
+    expect(cors.fix).toContain('Access-Control-Allow-Origin');
+    const csp = byId(r, 'network:csp');
+    expect(csp.status).toBe('fail');
+    expect(csp.cause).toBe(`CSP blocks ${argus.url}: the browser refuses every send before it leaves the page`);
+    expect(csp.fix).toBe(`add ${argus.url} to connect-src`);
+  });
+
+  it('CSP source matching', () => {
+    const page = 'https://shop.example.com/';
+    const t = 'https://argus.example.com/v1/events';
+    expect(cspAllows("connect-src 'self'", t, page).allowed).toBe(false);
+    expect(cspAllows("connect-src 'self' https://argus.example.com", t, page).allowed).toBe(true);
+    expect(cspAllows('connect-src *.example.com', t, page).allowed).toBe(true);
+    expect(cspAllows('connect-src https:', t, page).allowed).toBe(true);
+    expect(cspAllows("default-src 'none'", t, page)).toMatchObject({ allowed: false, directive: 'default-src' });
+    expect(cspAllows("script-src 'self'", t, page).allowed).toBe(true);
+    expect(cspAllows('connect-src argus.example.com:8443', t, page).allowed).toBe(false);
+  });
+
+  it('DSN missing at runtime, and React Native without the native module and a durable queue (from a getDiagnostics() file)', async () => {
+    const r = await runDoctor({
+      diagnostics: { client_found: true, enabled: false, disabled_reason: 'no_dsn', inits: 1, copies: 1 },
+      diagnosticsSource: 'diagnostics.json',
+    });
+    expect(byId(r, 'network:dsn').status).toBe('unknown');
+    const c = byId(r, 'app:no_dsn');
+    expect(c.status).toBe('fail');
+    expect(c.fix).toContain('ARGUS_BROWSER_DSN');
+    const rn = await runDoctor({
+      diagnostics: {
+        client_found: true, enabled: true, inits: 1, copies: 1, platform: 'android', release: 'app@1', artifact_set_id: 'a', dsn: 'https://argus_pk_ab…@h', key_kind: 'ingest',
+        health: { queue_depth: 3, queue_bytes: 900, dropped: {}, delivered: 0, consecutive_failures: 0, circuit: 'closed', storage: 'memory', sample_rate: 1, sampled: true, ring_depth: 0, sdk_errors: 0,
+          capabilities: { native_module: false, native_crash_capture: false, durable_spool: false } },
+      },
+    });
+    expect(byId(rn, 'app:native_module_absent').status).toBe('fail');
+    expect(byId(rn, 'app:queue_not_durable').status).toBe('warn');
+    expect(byId(rn, 'server:diagnose').status).toBe('unknown');
+  });
+
+  it('static: an app whose code never initialises Argus', async () => {
+    const dir = tree({ 'package.json': JSON.stringify({ name: 'svc', dependencies: { '@getargus/node': '0.5.0' }, scripts: { start: 'node index.js' } }), 'index.js': "console.log('hi')\n" });
+    const r = await runDoctor({ dir });
+    const init = r.checks.find((c) => c.id.endsWith(':init'))!;
+    expect(init.status).toBe('fail');
+    expect(init.fix).toContain('argus-build setup');
+  });
+
+  it('the CLI prints the grouped report and --json the documented schema; exit 1 on problems', async () => {
+    const argus = await fakeArgus();
+    const host = new URL(argus.url).host;
+    const lines: string[] = [];
+    const code = await main(['doctor', '--dsn', `http://${INGEST}@${host}`, '--project', 'app'], { out: (t) => lines.push(t), err: () => {}, env: { ARGUS_API_KEY: 'argus_rk_read' }, cwd: tree({}) });
+    expect(code).toBe(1);
+    expect(lines.join('\n')).toContain('the Argus server\n  FAIL  processing (worker): events are accepted but the symbolication lane has 340 job(s) due');
+    const json: string[] = [];
+    await main(['doctor', '--dsn', `http://${INGEST}@${host}`, '--json'], { out: (t) => json.push(t), err: () => {}, env: {}, cwd: tree({}) });
+    const r = JSON.parse(json[0]!) as DoctorReport;
+    expect(r.schema).toBe('argus.doctor');
+    expect(r.verdict.unknown).toEqual(expect.arrayContaining(['app:sdk', 'server:diagnose']));
+  });
+});
