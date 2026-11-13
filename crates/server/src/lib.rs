@@ -8,6 +8,7 @@ pub mod coverage;
 pub mod dependencies;
 pub mod error;
 pub mod flags;
+pub mod flows;
 pub mod handoff;
 pub mod ingest;
 pub mod insight;

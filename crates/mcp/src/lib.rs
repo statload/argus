@@ -207,6 +207,41 @@ pub struct IssueFlags {
     pub release: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+pub struct ListFlows {
+    pub project: Option<String>,
+    /// Window length in hours, 1-2160 (default 24).
+    pub hours: Option<u32>,
+    /// Only this environment (e.g. `production`).
+    pub environment: Option<String>,
+    /// Only this platform (e.g. `ios`, `web`, `node`).
+    pub platform: Option<String>,
+    /// Only runs reported by this release.
+    pub release: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct FlowImpact {
+    pub project: Option<String>,
+    /// A flow (operation name, e.g. `checkout`): its rates over time, per release, and the runs that are stuck.
+    /// Give exactly one of `flow`, `issue_id` or `release`.
+    pub flow: Option<String>,
+    /// Issue UUID or short numeric id: the flows its errors happened in, each before and after the issue appeared.
+    pub issue_id: Option<String>,
+    /// Release string: every flow of the release against its baseline.
+    pub release: Option<String>,
+    /// With `flow`: window length in hours, 1-2160 (default 24). With `issue_id`: hours compared on each side, 1-168 (default 24).
+    pub hours: Option<u32>,
+    /// With `flow` or `release`: only this environment.
+    pub environment: Option<String>,
+    /// With `flow` or `release`: only this platform.
+    pub platform: Option<String>,
+    /// With `flow`: only runs reported by this release.
+    pub in_release: Option<String>,
+    /// With `flow`: outcomes that count as stuck, comma separated: failed, abandoned, cancelled, open (default `failed,abandoned`).
+    pub stuck: Option<String>,
+}
+
 fn enc(segment: &str) -> String {
     // Path segments come from model input: percent-encode everything outside the unreserved set
     // so a value can never add path segments or a query string.
@@ -312,7 +347,7 @@ impl ArgusMcp {
 
     #[tool(
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
-        description = "What did this release break? Returns the verdicts Argus computed on its own as the release's events arrived, per environment + platform: `introduced` (never seen in an earlier release that had enough traffic to show it), `regressed` (was marked resolved and came back), `escalated` (rate at least doubled against the previous release, statistically significant), plus `first_seen_unconfirmed` candidates. Each issue carries its evidence (affected vs. exposure on both sides, p-value); `data.impact` lists affected sessions, subjects and critical business operations. `status` says when no verdict is given yet (insufficient_data, no_baseline) — read warnings before concluding a release is clean."
+        description = "What did this release break? Returns the verdicts Argus computed on its own as the release's events arrived, per environment + platform: `introduced` (never seen in an earlier release that had enough traffic to show it), `regressed` (was marked resolved and came back), `escalated` (rate at least doubled against the previous release, statistically significant), plus `first_seen_unconfirmed` candidates. Each issue carries its evidence (affected vs. exposure on both sides, p-value); `data.impact` lists affected sessions, subjects and critical business operations. `status` says when no verdict is given yet (insufficient_data, no_baseline) — read warnings before concluding a release is clean. Each scope also carries `adoption` (the release's share of the scope's sessions or events in the last 24 hours, and `staged` / `majority` / `full`) and `signals`: the flows whose failure or abandonment rate (`flow_failure`, `flow_abandonment`) and the routes, flows and vitals whose duration (`latency`) are regressed against the release's baseline — each with the issue it opened, its evidence (rates or p50 / p95 on both sides, test p-value, the kind of baseline: `concurrent` with the previous release in the same hours, `previous_release`, `same_release_earlier`) — plus `recovered` and `superseded` ones and `counts` of keys that could not be judged (`awaiting_adoption`, `insufficient_data`, `no_baseline`, `unreliable_coverage`)."
     )]
     async fn get_release_regressions(&self, Parameters(p): Parameters<ReleaseRegressions>) -> String {
         self.get(p.project.as_deref(), &format!("/releases/{}/regressions", enc(&p.release)), vec![("environment", p.environment), ("platform", p.platform)])
@@ -440,6 +475,35 @@ impl ArgusMcp {
     async fn get_issue_flags(&self, Parameters(p): Parameters<IssueFlags>) -> String {
         self.get(p.project.as_deref(), &format!("/issues/{}/flags", enc(&p.issue_id)), vec![("from", p.from), ("to", p.to), ("release", p.release)]).await
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "List the project's business flows (operations the app reports with startOperation, e.g. `checkout`) with their current health: runs started / completed / failed / cancelled / abandoned / still open, completion, failure and abandonment rates of settled runs, distinct sessions and subjects per outcome, p50 / p95 duration of completed runs, the error-code split of failures, whether the app marked the flow critical, its abandonment timeout and where that comes from (`setting`, `derived_from_p99`, `default`), and `health`: `regressed` when a failure, abandonment or duration signal of the flow has an open incident (with the issue), `ok`, or `no_data`. A run is `abandoned` when no result arrived within the flow's timeout. `coverage` labels counts and each rate `exact`, `estimate`, `lower_bound` or `upper_bound`: with server-side sampling rates are estimates; when a quota dropped operation events, completion is a lower bound and abandonment an upper bound. Flows fail without throwing: a flow can be broken with no error issue at all."
+    )]
+    async fn list_flows(&self, Parameters(p): Parameters<ListFlows>) -> String {
+        let query = vec![("hours", p.hours.map(|h| h.to_string())), ("environment", p.environment), ("platform", p.platform), ("release", p.release)];
+        self.get(p.project.as_deref(), "/flows", query).await
+    }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Business flow impact, from one of three angles (pass exactly one of `flow`, `issue_id`, `release`). `flow`: one flow's rates over time and per release, and who is stuck — the newest failed / abandoned runs with session, subject, the last step the app tracked inside the operation (`stopped_at`), the errors captured inside the run (linked by operation_id) and what those errors were proven to follow from; other errors of the same session are only counted (`session_errors_not_attributed`), never attributed. `issue_id`: the flows this issue's errors happened in (through operation_id or a proven causal link) with their outcomes, and each such flow before vs after the issue first appeared — completion, failure and abandonment rate and p50 / p95 duration, each with a statistical `finding` (`worse`, `elevated`, `not_worse`, `insufficient_data`), the release mix of both windows and, when the issue's first release ran next to others, that release against the others in the same hours. For an issue that IS a flow or latency regression signal, `data.signals` holds its verdicts. `release`: every flow of the release against its baseline per environment + platform, with the release's adoption (share of the scope's sessions) and the kind of baseline used: `concurrent` (the previous release in the same hours, used during a staged rollout), `previous_release` (its 14 days before) or `same_release_earlier`; plus latency comparisons per route and vital. `insufficient_data` and `awaiting_adoption` mean no comparison could be made — not that nothing changed. Findings are statistics about observed runs, not causes; read `coverage` and `warnings`. Cite flows as `flow:<name>`."
+    )]
+    async fn get_flow_impact(&self, Parameters(p): Parameters<FlowImpact>) -> String {
+        let hours = p.hours.map(|h| h.to_string());
+        match (&p.flow, &p.issue_id, &p.release) {
+            (Some(flow), None, None) => {
+                let query = vec![("hours", hours), ("environment", p.environment), ("platform", p.platform), ("release", p.in_release), ("stuck", p.stuck)];
+                self.get(p.project.as_deref(), &format!("/flows/{}", enc(flow)), query).await
+            }
+            (None, Some(issue), None) => self.get(p.project.as_deref(), &format!("/issues/{}/flow-impact", enc(issue)), vec![("window_hours", hours)]).await,
+            (None, None, Some(release)) => {
+                let query = vec![("environment", p.environment), ("platform", p.platform)];
+                self.get(p.project.as_deref(), &format!("/releases/{}/flow-impact", enc(release)), query).await
+            }
+            _ => json!({ "error": { "code": "invalid_input", "message": "pass exactly one of `flow`, `issue_id` or `release`" } }).to_string(),
+        }
+    }
 }
 
 const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application errors: issues, events with symbolicated \
@@ -506,6 +570,7 @@ mod tests {
                 "get_dependency_context",
                 "get_event",
                 "get_fix_verification",
+                "get_flow_impact",
                 "get_investigation_bundle",
                 "get_issue",
                 "get_issue_flags",
@@ -517,6 +582,7 @@ mod tests {
                 "get_session_timeline",
                 "get_suspect_commits",
                 "get_trace",
+                "list_flows",
                 "search_issues"
             ]
         );

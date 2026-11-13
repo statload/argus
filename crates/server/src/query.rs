@@ -73,6 +73,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::dependencies::api::router())
         // feature flag variants an issue is over-represented in
         .merge(crate::flags::api::router())
+        // business flows: health, stuck runs, before/after for an issue and a release
+        .merge(crate::flows::api::router())
 }
 
 #[derive(Default)]
@@ -600,9 +602,12 @@ async fn list_releases(State(state): State<SharedState>, Path(project): Path<Str
     let mut rows = q::list_releases(&mut tx, access.project.id).await?;
     // What each release broke, per environment + platform (detail: …/releases/{release}/regressions).
     let summaries = regressions::release_summaries(&mut tx, access.project.id).await?;
+    // Adoption and regressed flow / latency signals per scope (detail: the same endpoint, and …/flow-impact).
+    let signals = crate::flows::api::release_badges(&mut tx, access.project.id).await?;
     for row in &mut rows {
         let scopes = row["release"].as_str().and_then(|r| summaries.get(r)).cloned();
         row["regressions"] = scopes.unwrap_or_else(|| json!([]));
+        row["signals"] = row["release"].as_str().and_then(|r| signals.get(r)).cloned().unwrap_or_else(|| json!([]));
     }
     let mut env = Envelope::new(json!(rows));
     env.warnings.push("`release` is human context reported by clients; artifact identity is `artifact_set_id`.".into());
@@ -1473,6 +1478,8 @@ fn slim_bundle_rest(data: &mut Value) {
         ("triage", &["run_id", "outcome", "status", "detail", "note"]),
         ("suspect_commits", &["status", "note"]),
         ("fix_verification", &["state"]),
+        // By step 9 already its status; kept to that (with where the rest is) whatever it held.
+        ("flow_impact", &["status", "omitted"]),
     ] {
         data[section] = pick(&data[section], keys);
     }
@@ -1512,6 +1519,7 @@ fn bundle_floor(data: &Value, max_bytes: usize) -> Value {
             "first_seen_at": impact["first_seen_at"], "last_seen_at": impact["last_seen_at"], "window": impact["window"],
             "operations": operations,
         },
+        "flow_impact": status("flow_impact"),
         "release_verdicts": data["release_verdicts"].as_array().map_or_else(|| data["release_verdicts"].clone(), |v| json!(v.len())),
         "suspect_commits": status("suspect_commits"),
         "flags": status("flags"),
@@ -1713,6 +1721,11 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let (mut dependencies, dependency_refs) = crate::dependencies::api::bundle_summary(&dependency_context, &ctx.project.slug, issue_id);
     refs.extend(dependency_refs);
 
+    // Business flows the issue's errors happened in, and whether those flows got worse when it
+    // appeared (docs/adr/0013).
+    let (mut flow_impact, flow_refs) = crate::flows::api::bundle_summary(&mut tx, &ctx.project.slug, project_id, issue_id).await?;
+    refs.extend(flow_refs);
+
     // Release bracket: first release that shows the issue and the latest release seen before it.
     let releases = q::list_releases(&mut tx, project_id).await?;
     let first_bad = issue_data["first_release"].as_str().map(str::to_string);
@@ -1758,12 +1771,14 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                  release_verdicts: &Value,
                  causal: &Value,
                  suspect_commits: &Value,
-                 dependencies: &Value| {
+                 dependencies: &Value,
+                 flow_impact: &Value| {
         json!({
             "issue": issue_data,
             "causal": causal,
             "dependencies": dependencies,
             "impact": impact,
+            "flow_impact": flow_impact,
             "release_verdicts": release_verdicts,
             "suspect_commits": suspect_commits,
             "flags": *flag_summary.borrow(),
@@ -1782,7 +1797,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     for s in samples.iter_mut() {
         compact_frames(&mut s["derived"], keep_context, max_frames);
     }
-    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
+    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies, &flow_impact);
     let fits = |data: &Value| serde_json::to_vec(data).map(|v| v.len()).unwrap_or(0) <= budget;
     // Least valuable first. Every section takes part: the steps up to 12 cut what can be cut
     // without losing a total, 13 and 14 keep only bounded fields, so the last one always fits.
@@ -1830,6 +1845,8 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 release_verdicts = json!(release_verdicts.as_array().map(|v| v.len()).unwrap_or(0));
                 // Root candidates stay; the rest is one get_causal_graph away.
                 causal = crate::causal::api::slim_summary(&causal);
+                // Which flows and whether they got worse stay; the numbers are one get_flow_impact away.
+                flow_impact = crate::flows::api::slim_summary(&flow_impact);
                 suspect_commits = json!({ "status": suspect_commits["status"], "summary": suspect_commits["summary"],
                                           "note": "omitted: over byte budget; use get_suspect_commits" });
                 dependencies = crate::dependencies::api::slim_summary(&dependencies);
@@ -1848,6 +1865,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 causal = json!({ "status": causal["status"], "omitted": "over byte budget; use get_causal_graph" });
                 // What was found stays as one word; the rest is one get_dependency_context away.
                 dependencies = json!({ "status": dependencies["status"] });
+                flow_impact = json!({ "status": flow_impact["status"], "omitted": "over byte budget; use get_flow_impact" });
             }
             // Everything dropped here is one get_issue (or get_issue_flags) away.
             10 => {
@@ -1861,7 +1879,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             13 => floor = Some(BUNDLE_FLOOR_STRING_BYTES),
             _ => floor = Some(BUNDLE_LAST_RESORT_STRING_BYTES),
         }
-        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
+        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies, &flow_impact);
         if slim_issue && let Some(issue) = data["issue"].as_object_mut() {
             for key in ["fingerprints", "releases", "environments", "sample_event_ids", "symbolication"] {
                 issue.remove(key);
@@ -1954,6 +1972,8 @@ mod tests {
                             "unattributed": { "anonymous_sessions": 1, "occurrences_without_subject": 4, "occurrences_without_session": 1 },
                             "window": { "from": long, "to": long }, "by_release": [row],
                             "operations": { "distinct": 9, "occurrences_in_operations": 5, "unnamed": 1, "critical": vec![op; 50], "other": [row] } },
+                "flow_impact": { "status": long, "summary": long, "anchor": long, "flows": vec![row.clone(); 20], "before_after": vec![row.clone(); 20],
+                                 "signals": vec![row.clone(); 20], "warnings": vec![long.clone(); 5] },
                 "release_verdicts": vec![row.clone(); 3],
                 "suspect_commits": { "status": long, "summary": long },
                 "flags": { "status": long, "findings": [row] },

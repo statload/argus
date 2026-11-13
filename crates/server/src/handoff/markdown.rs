@@ -351,6 +351,35 @@ pub(crate) fn render(doc: &Value) -> String {
         let _ = writeln!(o, "\n{}", plain(&deps["note"]));
     }
 
+    let flows = &doc["evidence"]["flow_impact"];
+    if flows.is_object() && flows["status"] != "not_available" {
+        let _ = writeln!(o, "\n## Business flows — {}\n", plain(&flows["status"]));
+        let percent = |v: &Value| v.as_f64().map_or_else(|| "—".to_string(), |r| format!("{:.1} %", r * 100.0));
+        for f in flows["flows"].as_array().into_iter().flatten() {
+            let critical = if f["critical"] == true { ", critical" } else { "" };
+            let _ = writeln!(o, "- Flow {}{critical}: {} linked run(s), outcomes {}", inline(&f["flow"]), plain(&f["runs"]), plain(&f["outcomes"]));
+        }
+        for b in flows["before_after"].as_array().into_iter().flatten() {
+            let (before, after) = (&b["before"], &b["after"]);
+            let _ = writeln!(
+                o,
+                "- {} before → after the issue appeared: completion {} → {}, failure {} → {}, abandonment {} → {}; worse: {}",
+                inline(&b["flow"]),
+                percent(&before["completion"]),
+                percent(&after["completion"]),
+                percent(&before["failure"]),
+                percent(&after["failure"]),
+                percent(&before["abandonment"]),
+                percent(&after["abandonment"]),
+                plain(&b["worse"])
+            );
+        }
+        for s in flows["signals"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- Signal {} on {}: {} (release {})", plain(&s["signal"]), inline(&s["key"]), plain(&s["state"]), inline(&s["release"]));
+        }
+        let _ = writeln!(o, "\n{}", plain(&flows["note"]));
+    }
+
     let impact = &doc["evidence"]["impact"];
     let _ = writeln!(o, "\n## Impact ({} → {})\n", plain(&impact["window"]["from"]), plain(&impact["window"]["to"]));
     for key in ["occurrences", "sessions", "subjects", "operations"] {

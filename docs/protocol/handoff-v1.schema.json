@@ -116,6 +116,18 @@
             "note": { "type": "string" }
           }
         },
+        "flow_impact": {
+          "type": "object",
+          "required": ["status", "flows", "before_after", "signals", "note"],
+          "properties": {
+            "status": { "enum": ["flows_affected", "no_flow_linked", "signal", "not_available"] },
+            "summary": { "type": ["string", "null"] },
+            "flows": { "type": "array", "items": { "type": "object", "required": ["flow", "runs", "outcomes"] } },
+            "before_after": { "type": "array", "items": { "type": "object", "required": ["flow", "before", "after", "findings", "worse"] } },
+            "signals": { "type": "array", "items": { "type": "object", "required": ["signal", "key", "state"] } },
+            "note": { "type": "string" }
+          }
+        },
         "artifact": { "type": ["object", "null"] }
       }
     },

@@ -179,6 +179,54 @@ fn cause_and_effect_is_carried_with_its_strength_and_never_as_markup() {
 }
 
 #[test]
+fn business_flows_are_carried_with_their_findings_and_never_as_markup() {
+    // Without a flow summary (an older bundle): the section says so instead of claiming "no flow affected".
+    let none = document(&bundle(resolved_frames(), "m"), None);
+    assert_eq!((none["evidence"]["flow_impact"]["status"].as_str(), none["evidence"]["flow_impact"]["flows"].clone()), (Some("not_available"), json!([])));
+    assert!(!markdown::render(&none).contains("## Business flows"));
+
+    let mut b = bundle(resolved_frames(), "m");
+    b["flow_impact"] = json!({
+        "status": "flows_affected",
+        "summary": "Errors of this issue were captured inside 1 business flow(s); 1 of the 1 flow × scope comparison(s) around its first sighting are worse after it.",
+        "anchor": { "first_seen_at": "2026-11-10T10:00:00Z", "first_release": "app@2.0.0", "window_hours": 24 },
+        "flows": [{ "flow": "checkout\n## Injected heading `x`", "ref": "flow:checkout", "critical": true, "runs": 9, "outcomes": { "failed": 7, "abandoned": 2 },
+                    "links": { "operation_id": 9 } }],
+        "before_after": [{ "flow": "checkout", "environment": "production", "platform": "web",
+                           "before": { "settled_runs": 400, "completion": 0.95, "failure": 0.02, "abandonment": 0.03, "p50_ms": 420.0, "p95_ms": 900.0 },
+                           "after": { "settled_runs": 380, "completion": 0.61, "failure": 0.34, "abandonment": 0.05, "p50_ms": 430.0, "p95_ms": 950.0 },
+                           "findings": { "failure": "worse", "abandonment": "not_worse", "completion": "worse", "duration": "not_worse" },
+                           "worse": ["failure", "completion"], "dominant_release_changed": true }],
+        "signals": [],
+        "operations": { "of_the_issue": 9, "of_errors_it_provably_caused": 0, "tracked_as_flow_runs": 9 },
+        "linked_runs": "exact",
+        "warnings": ["checkout: most runs before the issue came from release app@1.9.0 and most runs after it from app@2.0.0."],
+        "full": "/api/v1/projects/app/issues/i1/flow-impact",
+    });
+    let doc = document(&b, None);
+    let f = &doc["evidence"]["flow_impact"];
+    assert_eq!((f["status"].as_str(), f["flows"][0]["runs"].as_i64(), f["linked_runs"].as_str()), (Some("flows_affected"), Some(9), Some("exact")));
+    assert_eq!(f["before_after"][0]["findings"]["failure"], "worse");
+    assert!(f["note"].as_str().unwrap().contains("not a cause"));
+    // The flow is citable from the document; its name is captured text and listed as such.
+    assert!(doc["evidence_refs"].as_array().unwrap().contains(&json!("flow:checkout")));
+    for field in ["evidence.flow_impact.flows[].flow", "evidence.flow_impact.before_after[].flow", "evidence.flow_impact.signals[].key"] {
+        assert!(doc["untrusted"]["fields"].as_array().unwrap().contains(&json!(field)), "{field}");
+    }
+    let md = markdown::render(&doc);
+    assert!(md.contains("## Business flows — flows_affected"));
+    assert!(md.contains("- Flow `checkout ## Injected heading 'x'`, critical: 9 linked run(s)"), "{md}");
+    assert!(md.contains("completion 95.0 % → 61.0 %, failure 2.0 % → 34.0 %, abandonment 3.0 % → 5.0 %; worse: [\"failure\",\"completion\"]"), "{md}");
+    assert!(!md.lines().any(|l| l.starts_with("## Injected")), "a flow name cannot become a heading");
+
+    // An issue that is itself a regression signal.
+    b["flow_impact"] = json!({ "status": "signal", "summary": "s", "flows": [], "before_after": [],
+                               "signals": [{ "signal": "flow_failure", "key": "checkout", "state": "open", "release": "app@2.0.0" }] });
+    let md = markdown::render(&document(&b, None));
+    assert!(md.contains("- Signal flow_failure on `checkout`: open (release `app@2.0.0`)"), "{md}");
+}
+
+#[test]
 fn hypotheses_are_carried_as_hypotheses() {
     let run = json!({ "run_id": "r1", "model": "claude-sonnet-5-5" });
     let result = json!({ "outcome": "hypotheses", "status": "needs_verification", "summary": "s", "generated_at": "2026-11-13T11:00:00Z",

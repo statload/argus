@@ -75,6 +75,10 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "evidence.dependencies.queue",
     "evidence.flags.summary",
     "evidence.flags.findings[]",
+    "evidence.flow_impact.flows[].flow",
+    "evidence.flow_impact.before_after[].flow",
+    "evidence.flow_impact.signals[].key",
+    "evidence.flow_impact.warnings[]",
     "hypotheses.items[]",
     "hypotheses.summary",
     "code.locations[].file",
@@ -250,6 +254,29 @@ fn impact(bundle: &Value, coverage: &Value) -> Value {
         "unattributed": i["unattributed"],
         "first_seen_at": i["first_seen_at"], "last_seen_at": i["last_seen_at"],
         "note": "`bound` is `exact` or `lower_bound`; a lower bound is at least that large, never exactly that. `subjects` counts unverified client-supplied ids.",
+    })
+}
+
+/// Business flows around the issue (docs/adr/0013): the flows its errors were captured in and
+/// each of them before and after the issue appeared. What a fix has to bring back, in the
+/// product's own terms — and, for an issue that is a flow regression signal, the signal itself.
+fn flow_impact(bundle: &Value) -> Value {
+    let f = &bundle["flow_impact"];
+    if !f.is_object() {
+        return json!({ "status": "not_available", "summary": Value::Null, "flows": [], "before_after": [], "signals": [],
+                       "note": "No flow summary was computed for this document; that is not a statement about the issue's effect on business flows." });
+    }
+    if f.get("omitted").is_some() {
+        // The bundle was trimmed to its byte budget and kept only the flow names.
+        return json!({ "status": f["status"], "summary": Value::Null, "flows": [], "before_after": [], "signals": [], "omitted": true,
+                       "note": "The flow details were cut from the evidence to fit its byte budget; read GET …/issues/{issue}/flow-impact." });
+    }
+    let list = |key: &str, limit: usize| f[key].as_array().map(|a| a.iter().take(limit).cloned().collect::<Vec<_>>()).unwrap_or_default();
+    json!({
+        "status": f["status"], "summary": clipped(&f["summary"]), "anchor": f["anchor"],
+        "flows": list("flows", 5), "before_after": list("before_after", 3), "signals": list("signals", 5),
+        "operations": f["operations"], "linked_runs": f["linked_runs"], "warnings": list("warnings", 6), "full": f["full"],
+        "note": "Flows are linked to the issue through operation ids and proven causal links only. `worse` is a statistical finding about observed runs at Argus' thresholds (docs/adr/0013), not a cause; `insufficient_data` means no comparison could be made.",
     })
 }
 
@@ -645,6 +672,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             refs.extend([e["ref"].as_str(), e["evidence_ref"].as_str()].into_iter().flatten().map(str::to_string));
         }
     }
+    let flow_impact = flow_impact(bundle);
+    refs.extend(flow_impact["flows"].as_array().into_iter().flatten().filter_map(|f| f["ref"].as_str().map(str::to_string)));
     refs.sort();
     refs.dedup();
 
@@ -690,6 +719,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             "dependencies": dependencies,
             // Flag variants the issue is over-represented in (ADR 0015): where it occurs, not why.
             "flags": bundle["flags"],
+            "flow_impact": flow_impact,
             "artifact": artifact,
         },
         "hypotheses": hypotheses(i.triage),

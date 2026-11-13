@@ -345,6 +345,9 @@ pub(crate) async fn release_regressions_envelope(ctx: &ReadCtx<'_>, release: &st
     }
     broke.sort();
     broke.dedup();
+    // The same release judged on what is not an error: flow failure and abandonment rates,
+    // durations, and how far the release is rolled out (docs/adr/0013).
+    crate::flows::api::attach_release_signals(&mut tx, project_id, release, environment, platform, &mut scopes, &mut env).await?;
 
     // Who the verdict issues affected in this release, and in which business operations.
     let mut impact_data = Value::Null;
@@ -388,6 +391,7 @@ pub(crate) async fn release_regressions_envelope(ctx: &ReadCtx<'_>, release: &st
         "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them",
         "rollup_retention_days": maintenance::Retention::default().aggregate_days,
         "impact": impact_coverage,
+        "signal_thresholds": crate::flows::thresholds(),
     });
     if truncated {
         env.warnings.push(format!("More than {} issues carry a verdict in a scope; only the largest are listed.", regressions::MAX_LISTED_ISSUES));

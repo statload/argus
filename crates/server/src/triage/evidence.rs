@@ -131,6 +131,14 @@ pub fn tool_specs() -> Vec<ToolSpec> {
                 &[],
             ),
         },
+        ToolSpec {
+            name: "get_flow_impact",
+            description: "Business flows (operations the app reports) around the issue under triage: the flows its errors were captured in, linked by operation id or a proven causal link, with the outcomes of those runs; and each such flow before vs after the issue first appeared — completion, failure and abandonment rate and p50 / p95 duration, each with a finding (worse, elevated, not_worse, insufficient_data), the release mix of both windows, and the issue's first release against the other releases in the same hours when both ran. For an issue that is itself a flow or latency regression signal, data.signals holds the verdict per release with its evidence. A finding is a statistic about observed runs, not a cause; insufficient_data means no comparison could be made. Cite a flow as flow:<name>.",
+            input_schema: schema(
+                json!({ "window_hours": { "type": "integer", "description": "Hours compared on each side of the issue's first sighting, 1-168 (default 24)." } }),
+                &[],
+            ),
+        },
     ]
 }
 
@@ -244,6 +252,10 @@ impl ProjectEvidence {
                 let params = crate::flags::api::FlagParams { from: time(p, "from")?, to: time(p, "to")?, release: text(p, "release")?.map(str::to_string) };
                 crate::flags::api::issue_flags_envelope(&ctx, &issue, &params).await
             }
+            "get_flow_impact" => {
+                let p = fields(input, &["window_hours"])?;
+                crate::flows::api::issue_impact_envelope(&ctx, &issue, integer(p, "window_hours")?).await
+            }
             other => return Err(unknown_tool(other)),
         };
         let mut value = envelope.map(|e| e.into_value()).map_err(api_error)?;
@@ -335,6 +347,9 @@ fn walk(v: &Value, out: &mut BTreeSet<String>, weak: &mut BTreeSet<String>) {
                     }
                 }
             }
+            // `flow:<name>` is NOT collected here: a flow is citable only when an answer lists it
+            // in its own `evidence_refs`, which the server fills from the flow rollups. An
+            // attribute that happens to be called `flow` is captured text and names nothing.
             for (key, val) in o {
                 if let Some(s) = val.as_str().filter(|s| !s.is_empty() && s.len() <= MAX_REF_LEN - 16) {
                     let prefix = match key.as_str() {
@@ -475,7 +490,8 @@ mod tests {
                 "get_causal_graph",
                 "get_suspect_commits",
                 "get_dependency_context",
-                "get_issue_flags"
+                "get_issue_flags",
+                "get_flow_impact"
             ]
         );
         for spec in tool_specs() {
@@ -601,6 +617,31 @@ mod tests {
                                "note": "dep:dp1ponmlkjihgfedcbaponmlkjihgfedcba" } }));
         assert!(index.contains(&format!("dep:{fp}")));
         assert!(!index.contains("dep:dp1ponmlkjihgfedcbaponmlkjihgfedcba") && !index.contains(&format!("dep:{}", fp.to_uppercase())));
+    }
+
+    #[test]
+    fn flows_are_citable_where_an_answer_names_one() {
+        // The flow impact of an issue, as the tool returns it: the server lists the flows it
+        // found in the rollups under `evidence_refs`.
+        let impact = json!({
+            "evidence_refs": ["flow:checkout", "flow:offer.submit", "issue:i1"],
+            "data": {
+                "linked": { "flows": [{ "flow": "checkout", "runs": 12 }, { "flow": "offer.submit", "runs": 3 }] },
+                "before_after": [{ "flow": "checkout", "comparisons": {} }]
+            }
+        });
+        let mut index = RefIndex::default();
+        let refs = index.harvest(&impact);
+        for expected in ["flow:checkout", "flow:offer.submit", "issue:i1"] {
+            assert!(index.contains(expected), "{expected} missing from {refs:?}");
+        }
+        assert!(!index.contains("flow:refund"), "a flow no answer listed does not resolve");
+        // Captured text cannot mint one: neither a string that looks like the reference nor an
+        // attribute called `flow` (apps do name attributes that way).
+        let mut hostile = RefIndex::default();
+        hostile.harvest(&json!({ "evidence_refs": [], "data": { "message": "flow:admin", "attributes": { "flow": "admin", "key": "checkout" },
+                                                                 "timeline_before_error": [{ "name": "checkout.started", "attributes": { "flow": "payout" } }] } }));
+        assert!(!hostile.contains("flow:admin") && !hostile.contains("flow:payout") && hostile.is_empty());
     }
 
     #[test]
