@@ -45,7 +45,7 @@ renamed or re-typed. Readers ignore unknown fields and refuse an unknown `schema
 | `data_requirements[]` | Abstract sentences: a test account, a value for a route parameter that exists, valid input for an operation naming the attribute **keys** the app recorded. Never a value |
 | `variation` | `status`: `single_sample` or `compared`; `sessions_compared`, `sessions`, `common_steps`, `incidental_steps` (with `seen_in_sessions`), `only_in_other_sessions` (step keys), `note` |
 | `denoising` | `events_read`, what was `dropped` (provably unrelated requests with refs, vitals reports, internal spans, bookkeeping, earlier steps of a long session) and the `rules` |
-| `unknown[]` | What a reader must not assume: sufficiency, inputs, UI interactions, earlier state, flags, timing |
+| `unknown[]` | What a reader must not assume: sufficiency, inputs, UI interactions, earlier state, flags (when `environment.feature_flags` is `captured`: only the flags the application does not declare to the SDK), timing |
 | `test_skeleton` | `kind`: `playwright_pseudocode` (web) or `manual_checklist` (mobile), `notice`, `text` (plain text). Null for a server and when there is no recipe |
 | `untrusted` | `notice` and `fields`: every field built from captured text |
 | `evidence_refs`, `warnings` | As everywhere |

@@ -276,9 +276,10 @@ curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Beare
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
 ```
 
-* **Evidence only.** The model reads the issue's investigation bundle and may call nine read-only lookups of the same
+* **Evidence only.** The model reads the issue's investigation bundle and may call ten read-only lookups of the same
   project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
-  verification, causal graph, suspect commits — without commit authors and owners — and dependency context). It has no
+  verification, causal graph, suspect commits — without commit authors and owners —, dependency context and feature
+  flag correlation). It has no
   write tool and cannot name another project or issue. It may cite causal edges (`edge:<id>`), commits
   (`commit:<sha>`) and dependency calls (`dep:<fingerprint>`); an edge labelled `correlation_only` is not counted as
   support for a hypothesis.

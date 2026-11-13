@@ -417,4 +417,14 @@ fn the_system_prompt_states_the_rules_the_code_enforces() {
     }
     // Nothing project-specific: the prompt is a constant.
     assert!(!SYSTEM_PROMPT.contains("{}"));
+    // The prompt names every reference kind the coverage cap reads (docs/adr/0014), so the model
+    // can state a limit Argus would otherwise impose on it silently.
+    let rests_on = SYSTEM_PROMPT.lines().find(|l| l.contains("A reference rests on a dimension")).unwrap();
+    for (kind, dimensions) in crate::coverage::model::REF_DEPENDENCIES {
+        assert!(rests_on.contains(&format!("`{kind}:`")), "{kind}");
+        assert!(dimensions.iter().all(|d| rests_on.contains(&d.replace('_', " "))), "{kind}");
+    }
+    // Flags add no reference kind (docs/adr/0015): a finding is cited through `issue:`, which rests on nothing.
+    assert!(SYSTEM_PROMPT.contains("there is no flag reference of its own") && !SYSTEM_PROMPT.contains("`flag:"));
+    assert!(crate::coverage::model::dimensions_for_ref("issue:i1").is_empty());
 }

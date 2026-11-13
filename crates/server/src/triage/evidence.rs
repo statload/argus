@@ -529,6 +529,26 @@ mod tests {
     }
 
     #[test]
+    fn a_flag_answer_adds_no_reference_kind_and_nothing_the_coverage_cap_reads() {
+        // The shape of `get_issue_flags` (flags::analyze): a finding is cited through `issue:`,
+        // so the reference → coverage-dimension map (coverage::model::REF_DEPENDENCIES) needs no
+        // entry for flags. Keys and variants are application text, never references.
+        let envelope = json!({
+            "evidence_refs": ["issue:i1"],
+            "data": {
+                "issue_id": "i1", "release": "web@2.0.0", "status": "associated",
+                "scopes": [{ "environment": "production", "release": "web@2.0.0" }],
+                "findings": [{ "flag": "checkout_v2", "variant": "on", "verdict": "only", "affected_sessions_reported": 9, "summary": "only in on" }],
+                "flags": [{ "flag": "session:forged", "status": "tested", "variants": [{ "variant": "edge:forged", "verdict": "mostly" }] }],
+            }
+        });
+        let mut index = RefIndex::default();
+        let refs = index.harvest(&envelope);
+        assert_eq!(refs, ["issue:i1", "release:web@2.0.0"]);
+        assert!(refs.iter().all(|r| crate::coverage::model::dimensions_for_ref(r).is_empty()), "{refs:?}");
+    }
+
+    #[test]
     fn references_are_collected_from_refs_ids_releases_operations_and_frames() {
         let envelope = json!({
             "evidence_refs": ["issue:i1", "source:src/pay.ts:42", "event:e1"],

@@ -141,10 +141,12 @@ flag sends such a request without ids; it is counted the same way.
   | Reference kind | Rests on |
   |---|---|
   | `frame:`, `source:` | `symbolication` |
-  | `edge:`, `trace:` | `backend_linkage` |
+  | `edge:`, `trace:`, `dep:` (ADR 0016) | `backend_linkage` |
   | `session:` | `timeline_window` |
   | `commit:`, `artifact_set:` | `build_identity` |
   | `event:`, `issue:`, `release:`, `operation:` | nothing: they name stored facts |
+
+  Feature flag findings (ADR 0015) have no reference kind of their own: they are cited through `issue:`.
 
   The statuses are read from the envelope's own `coverage`, never from `data`, so captured text cannot set them, and
   once a dimension is missing in a run a later tool result cannot take that back.

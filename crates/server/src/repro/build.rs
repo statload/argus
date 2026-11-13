@@ -118,6 +118,10 @@ fn feature_flags(flags: &Value) -> Value {
             "note": "The flag evaluations in effect when the failure was captured, as the application declared them. Set the same variants when reproducing. Which of them the issue is tied to, if any, is a statistical question over many sessions: get_issue_flags." })
 }
 
+fn feature_flags_captured(i: &Inputs<'_>) -> bool {
+    feature_flags(&i.failure.unwrap_or(&Value::Null)["flags"])["status"] == "captured"
+}
+
 fn environment(i: &Inputs<'_>, d: &Distilled) -> Value {
     let f = i.failure.unwrap_or(&Value::Null);
     let platform = f["platform"].as_str();
@@ -365,7 +369,13 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         "Inputs: form values, request and response bodies, ids. Argus never captures them; attribute values are deliberately left out of a recipe.".into(),
         "UI interactions between the recorded events (clicks, typing, scrolling): only navigation, lifecycle, domain and network events are recorded.".into(),
         "State from before the session: stored data, caches, account and server-side state.".into(),
-        "Feature flags, experiment variants, locale and timezone: not captured.".into(),
+        // The flag line follows the slot: once the event carried evaluations, saying "not captured"
+        // would contradict `environment.feature_flags`; what stays unknown is what the app never declared.
+        if feature_flags_captured(i) {
+            "Feature flags the application does not declare to the SDK (server-side assignment, flags read after the failure), locale and timezone: not captured.".into()
+        } else {
+            "Feature flags, experiment variants, locale and timezone: not captured.".into()
+        },
         "Timing between steps, and anything that depends on a race: client clocks are not compared with the server's.".into(),
     ];
     if platform == Some("web") {
@@ -582,6 +592,11 @@ mod tests {
         assert!(doc["untrusted"]["fields"].as_array().unwrap().contains(&json!("environment.feature_flags.flags[]")));
         let md = super::super::markdown::render(&doc);
         assert!(md.contains("checkout_v2") && md.contains("new_nav"), "{md}");
+        // `unknown` agrees with the slot: captured flags are not listed as not captured.
+        let flag_line =
+            |doc: &Value| doc["unknown"].as_array().unwrap().iter().filter_map(Value::as_str).find(|u| u.starts_with("Feature flags")).unwrap().to_string();
+        assert!(flag_line(&doc).contains("does not declare"), "{}", flag_line(&doc));
+        assert_eq!(flag_line(&build(&inputs(&failure(), &t, &links, &[]))), "Feature flags, experiment variants, locale and timezone: not captured.");
         let doc = build(&inputs(&f, &t, &links, &[]));
         assert_eq!(
             (doc["environment"]["locale"]["status"].as_str(), doc["environment"]["browser"]["status"].as_str()),
