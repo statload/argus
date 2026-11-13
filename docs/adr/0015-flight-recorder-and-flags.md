@@ -262,6 +262,40 @@ finding is cited through `issue:`, so the triage reference → coverage-dimensio
   `flags`; the browser's state marks are named `network.offline` / `network.online`, the names the recipe already
   reads for `environment.network_changes`.
 
+# Verification of the combined branch (2026-11-13)
+
+Run on the branch at the commit that completed both features (`f94e27d`; later commits are documentation only), on
+the development machine:
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -D warnings`, third-party record | pass |
+| `cargo test --workspace --locked` against Postgres 18 (`:54445`) | pass — 424 passed, 3 ignored (the same three measurement / paid-API tests as on `main`) |
+| `pnpm -r build`, `pnpm -r typecheck`, `pnpm -r test` | pass — sdk-core 129, sdk-browser 74, sdk-react-native 159, sdk-node 124 (+6 skipped: real Postgres / Redis driver tests without `PG_URL` / redis-server, as on `main`), build-tools 86, dashboard 113, expo 7 |
+| `scripts/mobile-core-build.sh` + `native-core.js report --budget` + `check` | pass; every `.so` under its budget |
+| `scripts/rn-metro-bundle-check.sh` (packed SDK under a real Metro, iOS + Android) | pass |
+| Real Chrome, `scripts/p1-real-e2e.sh` (headless Chrome 9334, Argus `:8794`) | pass; recorder flushed 101 entries with the account above, the previous document's tail arrived after a reload; this run measured 1.6 µs per breadcrumb, 6.2 µs per scrubbed entry, 0.3 ms for the `pagehide` tail (50 entries, 29.6 KB) |
+
+**iOS crash matrix, before / after.** The first matrix run on the branch failed twice (a fourth native crash from
+the recorder scenario in the same project; `crash_context.uncertain: true` on the pre-JS crash), on a machine at a
+load average of ~200. It was re-run on a quieter machine (load ~10), each side with a fresh project and its own
+Release build on the iOS 26.4 simulator: the baseline (`main` `bd77b6b`) and the branch (SDK and native code as at
+`f94e27d`) both pass 7/7 with identical rows (same files and lines, adjusted for the example's moved lines), six
+issues each, and `uncertain: false` on all three crash contexts, including the pre-JS one. The earlier failure was
+therefore the shared project and the load, not the change; the race it exposed (the first context write is
+asynchronous, a crash inside `didFinishLaunching` can win it) is real and stays reported as `uncertain` when it
+happens.
+
+**Android crash matrix.** One run on the branch's Release build (API 34 emulator, R8): 7/7, the Google `retrace`
+comparison identical over 20 lines, the native `.so` crash and the OS tombstone resolved. No baseline run on
+Android, and no second run: the APK carries its project's DSN and the checker requires exactly one occurrence per
+build, so a repeat needs a new build.
+
+Not verified: a physical device; the matrix with the Rust core switched on (`ARGUS_RUST_CORE=1`; the logs of these
+runs do not show it set, so they are taken as the default build without it);
+a real flag provider; load (neither the recorder's memory under a long session nor the three flag tables at
+production volume); the dependency-call overhead after the `dependency` class (ADR 0016's numbers predate it).
+
 # What this does not do
 
 * **Recorder** — entries of the last batch interval before a native crash are lost. No store when the Rust core
