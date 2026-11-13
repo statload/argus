@@ -204,6 +204,11 @@ impl Worker {
                     Ok(_) => {}
                     Err(e) => tracing::error!(error = %e, "could not re-arm monitor evaluation"),
                 }
+                // Flow abandonment: armed when a tenant has open runs and no live sweeper.
+                match self.db.ensure_flow_sweepers().await {
+                    Ok(_) => {}
+                    Err(e) => tracing::error!(error = %e, "could not arm the flow sweeper"),
+                }
             }
             if self.config.maintenance && last_maintenance.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
                 last_maintenance = Some(tokio::time::Instant::now());

@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, causal, maintenance, monitors};
+use argus_storage_postgres::{Tx, causal, flows, maintenance, monitors};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -32,6 +32,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_EVALUATE_RELEASE => evaluate_release(worker, job).await,
         jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
         causal::KIND_LINK_CAUSAL => link_causal(worker, job).await,
+        flows::KIND_SWEEP_FLOWS => sweep_flows(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -96,11 +97,23 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             touched = Some((row.release, row.environment, row.platform));
         }
     }
-    if let Some(mut row) = errors::load_timeline_row(&mut tx, project_id, p.event_id, p.received_at).await? {
+    // Operations, backend spans and vitals also feed the flow and performance rollups
+    // (docs/adr/0013): for those kinds the event is read once, with what both rollups need.
+    let signal = match flows::feeds_signals(&p.kind) {
+        true => flows::load_signal_event(&mut tx, project_id, p.event_id, p.received_at).await?,
+        false => None,
+    };
+    let timeline = match &signal {
+        Some(ev) => Some(ev.timeline_row()),
+        None => errors::load_timeline_row(&mut tx, project_id, p.event_id, p.received_at).await?,
+    };
+    // The event is rolled up for the first time and carries something for those rollups.
+    let mut feeds_signals = false;
+    if let Some(mut row) = timeline {
         if let Some(crashed) = crashed_override {
             row.fatal = crashed;
         }
-        rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await?;
+        feeds_signals = rollup(&mut tx, tenant_id, project_id, p.event_id, p.received_at, &row).await? && signal.is_some();
         touched = Some((row.release, row.environment, row.platform));
     }
     if let Some((release, environment, platform)) = &touched
@@ -108,7 +121,11 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     {
         // Verdicts follow the data without anyone asking: one debounced job per release scope.
         let delay = worker.config.release_eval_delay_secs;
-        regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await?;
+        // Flows and latencies of a release are judged even after the 14 days in which its
+        // error verdicts are computed.
+        if !regressions::request_evaluation(&mut tx, tenant_id, project_id, &scope, delay).await? && feeds_signals {
+            flows::request_evaluation_after_observation(&mut tx, tenant_id, project_id, &scope, delay).await?;
+        }
         if let Some(issue_id) = new_in_release {
             regressions::recheck_later_releases(&mut tx, tenant_id, project_id, &scope, issue_id, delay).await?;
         }
@@ -122,6 +139,21 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // grouping and the session rollup: both rows this attaches to exist by now.
     if error_like || p.kind == "session" {
         argus_storage_postgres::flags::observe_event(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
+    }
+    // Operations, backend spans and vitals go into the flow and performance rollups. LAST, for
+    // two reasons. Lock order: every transaction takes session and release-scope rows before
+    // flow rows, so a new session's first event and a later event of another session cannot
+    // wait on each other in a circle. And the hour bucket of a busy flow is one row that every
+    // run of the flow writes: it is taken after everything else — after the job's own
+    // completion too — so it is held for nothing but the commit.
+    if let (true, Some(ev)) = (feeds_signals, &signal) {
+        if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
+        tx.commit().await?;
+        return Ok(true);
     }
     finish(tx, worker, job).await
 }
@@ -209,6 +241,38 @@ struct EvaluateRelease {
     environment: String,
     platform: String,
     release: String,
+    /// Queued for a release past its observation window, or deferred (below): error verdicts
+    /// are not touched.
+    #[serde(default)]
+    signals_only: bool,
+    /// The signal evaluation that was put off because the scope had just been evaluated.
+    #[serde(default)]
+    deferred: bool,
+}
+
+/// Marks the tenant's overdue open flow runs abandoned (docs/adr/0013). A per-tenant singleton
+/// like `evaluate_monitors`: it re-queues itself, in the transaction that completes it, while
+/// any run is open. The marking itself commits in batches of its own — each is idempotent, so
+/// a worker that loses its lease mid-way has done nothing a retry would repeat.
+async fn sweep_flows(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let now = Utc::now();
+    let abandoned = worker.db.sweep_flows(job.tenant_id, now, worker.config.release_eval_delay_secs).await?;
+    if abandoned > 0 {
+        tracing::info!(tenant = %job.tenant_id, abandoned, "open flow runs passed their deadline");
+    }
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    flows::refresh_timeouts(&mut tx, now).await?;
+    let again = flows::any_open(&mut tx).await?;
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    // After the delete above: the singleton index would reject a second live job.
+    if again {
+        jobs::enqueue(&mut tx, job.tenant_id, None, flows::KIND_SWEEP_FLOWS, serde_json::json!({}), Some(flows::next_sweep(now))).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Recomputes one release's regression verdicts from its rollups (docs/adr/0007).
@@ -223,8 +287,31 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     regressions::begin_evaluation(&mut tx, project_id, &scope).await?;
     tx.commit().await?;
 
+    // The same job, the same rollup-only rule: flow rates and durations of the release
+    // (docs/adr/0013). In a transaction of its own, before the error verdicts: it opens issues
+    // (project and issue rows) and must not do so while holding the release-scope row the
+    // error evaluation writes last — event processing takes those two in the other order.
+    // Idempotent (state per signal key, `alerted_at` guard), so a retry of the job repeats nothing.
+    // It reads two weeks of hour buckets, so a busy scope gets it once per ten debounces; the
+    // evaluation it is put off to is queued by `due`.
+    let now = Utc::now();
+    let interval = flows::evaluate::INTERVAL_FACTOR * worker.config.release_eval_delay_secs;
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
-    if let Some(e) = regressions::evaluate(&mut tx, job.tenant_id, project_id, &scope).await?
+    let signals = match p.deferred || flows::evaluate::due(&mut tx, job.tenant_id, project_id, &scope, interval, now).await? == flows::evaluate::Due::Now {
+        true => flows::evaluate::evaluate(&mut tx, job.tenant_id, project_id, &scope, now).await?,
+        false => None,
+    };
+    tx.commit().await?;
+    if let Some(e) = signals
+        && (e.opened > 0 || e.recovered > 0 || e.alerts > 0)
+    {
+        tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, judged = e.judged, regressed = e.regressed,
+                       opened = e.opened, recovered = e.recovered, alerts = e.alerts, "release signal verdicts updated");
+    }
+
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    if !p.signals_only
+        && let Some(e) = regressions::evaluate(&mut tx, job.tenant_id, project_id, &scope).await?
         && (e.verdicts_changed > 0 || e.alerts > 0)
     {
         tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, status = e.status, baseline = ?e.baseline_release,
@@ -255,9 +342,10 @@ async fn demote_js_fatal_duplicate(tx: &mut Tx, project_id: Uuid, event: &Event,
 }
 
 /// Session/release rollups, applied exactly once per event however often the job runs.
-async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>, row: &TimelineRow) -> anyhow::Result<()> {
+/// Returns whether this was the first time (the caller's other once-per-event work hangs on it).
+async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>, row: &TimelineRow) -> anyhow::Result<bool> {
     if !errors::ledger_mark(tx, tenant_id, project_id, event_id, TIMELINE_PROCESSOR, 1).await? {
-        return Ok(());
+        return Ok(false);
     }
     if let Some(release) = &row.release {
         errors::touch_release(tx, tenant_id, project_id, release, received_at).await?;
@@ -265,7 +353,7 @@ async fn rollup(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, 
     if let Some(session_id) = row.session_id {
         errors::rollup_session(tx, tenant_id, project_id, session_id, row, received_at).await?;
     }
-    Ok(())
+    Ok(true)
 }
 
 struct Grouped {
