@@ -1,7 +1,8 @@
 # @getargus/build-tools
 
-Argus' own build integration — it replaces vendor Metro / Next wrappers. Node only, no
-dependencies. Four jobs:
+Argus' own build integration — it replaces vendor Metro / Next wrappers. Node only; runtime
+dependencies: `@babel/parser` (MIT, parsing for discover / setup), `yaml` (ISC, workspace and
+lockfile reading) and `@getargus/core` (the test event of `verify`). Four jobs:
 
 0. **Setup**: `npx @getargus/build-tools init` detects Next.js / Node / Expo and writes the
    instrumentation files, the config wrapper and the env names ([Setup](#setup-argus-build-init)).
@@ -17,6 +18,36 @@ dependencies. Four jobs:
 > once, browser maps gone afterwards. `init` was run in a fresh Next app that was then built for
 > real. No real Metro, EAS, Xcode or Gradle build has been run through this package. See
 > [Verification status](#verification-status).
+
+## Discover, set up, verify: `argus-build discover | setup | verify`
+
+```
+npx argus-build discover [--dir <path>] [--app a,b] [--json]      # read-only, no network
+npx argus-build setup --dir <app> [--preset next-trpc|node-bullmq|expo-router] --dry-run | --yes | --undo
+      [--no-install] [--packages-from <dir of .tgz>] [--browser-dsn runtime|build] [--with-verify-route]
+      [--entry <file>]… [--flow <procedure>]… [--json]
+npx argus-build verify --dir <app> [--app-url <url>] [--browser <chrome>] [--expect "<title>@<file>:<line>"]…
+      # DSN: --dsn / $ARGUS_DSN, read key: $ARGUS_API_KEY, project: --project / $ARGUS_PROJECT
+```
+
+* **discover** finds the apps of a workspace (from `pnpm-workspace.yaml` / `workspaces`), their
+  framework and library versions classified against the support matrix of `docs/VERIFICATION.md`
+  (one data file, `src/setup/support-matrix.json`), entry points and whether Argus reaches each
+  one (import graph from the entry, test files excluded), init calls and where their DSN / release
+  come from, tRPC procedures, BullMQ queues / workers / schedulers, build config shape, artifact
+  upload step, DSN wiring and public-prefixed secret keys. Flow suggestions are labelled guesses.
+  Anything it cannot decide is listed under "could not determine".
+* **setup** turns the gaps into edits (Babel AST, spliced at the node, formatting kept), shows them
+  as a unified diff, writes only inside the app, installs with the detected package manager, journals
+  every run in `.argus/setup/journal.json`; a second run changes nothing and `--undo` restores the
+  files. Shapes it cannot parse are printed as manual steps, never edited.
+* **verify** sends a labelled test error and checks arrival, release, the original source line
+  (artifact matched) and the browser → backend trace; every failure names cause and fix. The checks
+  are functions in `src/setup/verify.ts`.
+
+Full description, presets and refusal rules: [`docs/setup.md`](../../docs/setup.md). Real runs:
+`scripts/setup-real-e2e.sh` (Next + tRPC + BullMQ) and `scripts/setup-expo-e2e.sh` (Expo Router, up to
+`expo export`). `init` below is the earlier, simpler command and still works.
 
 ## Setup: `argus-build init`
 

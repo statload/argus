@@ -1,0 +1,25 @@
+{
+  "name": "setup-expo-router",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "description": "An Expo Router app with NO Argus in it: the starting point of scripts/setup-expo-e2e.sh (argus-build discover / setup, expo export, upload dry run).",
+  "scripts": {
+    "start": "expo start",
+    "export": "expo export --dump-sourcemap"
+  },
+  "dependencies": {
+    "expo": "~57.0.33",
+    "expo-constants": "~57.0.0",
+    "expo-linking": "~57.0.0",
+    "expo-router": "~57.0.31",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "*",
+    "react-native-screens": "*"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.4",
+    "typescript": "~5.9.3"
+  }
+}

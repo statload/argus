@@ -651,6 +651,8 @@ function gapsOf(a: AppReport): Gap[] {
     const missing = need(['@getargus/node']);
     if (missing.length) gaps.push({ id: 'deps', severity: 'high', message: `missing ${missing.join(', ')}`, fix: 'setup --preset node-bullmq' });
   }
+  const absent = a.argus.packages.filter((p) => p.installed === null);
+  if (absent.length) gaps.push({ id: 'not-installed', severity: 'medium', message: `declared but not installed (no node_modules entry, no lockfile entry): ${absent.map((p) => p.name).join(', ')}`, fix: 'run the package manager\'s install' });
   for (const e of a.entryPoints) {
     if (e.connected === 'yes') {
       if (e.order === 'later') gaps.push({ id: `order:${e.id}`, severity: 'medium', message: `${e.file}: Argus is initialised after other modules load; errors while they load are missed`, fix: 'import the init module first' });

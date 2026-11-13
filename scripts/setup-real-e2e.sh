@@ -26,6 +26,7 @@ RUN="$(date +%s)"
 WORK="${SETUP_WORK:-$ROOT/.dev/setup-$RUN}"
 APP="$WORK/app"
 BUILD="node $ROOT/packages/build-tools/bin/argus-build.cjs"
+[ -e "$WORK/app" ] && { echo "$WORK exists; use a new SETUP_WORK"; exit 1; }
 mkdir -p "$WORK/tgz"
 fail() { echo "FAIL: $*"; exit 1; }
 
@@ -33,7 +34,8 @@ argus bootstrap --project "setup-$RUN" --public-url "$ARGUS_URL" --json > "$WORK
 val() { python3 -c "import json,sys;print(json.load(open('$WORK/project.json'))['$1'])"; }
 export ARGUS_DSN="$(val dsn)" ARGUS_UPLOAD_KEY="$(val upload_key)" ARGUS_API_KEY="$(val read_key)" ARGUS_PROJECT="setup-$RUN" ARGUS_URL
 
-echo "== pack the SDKs from this checkout"
+echo "== build and pack the SDKs from this checkout"
+(cd "$ROOT" && pnpm --filter "./packages/*" build > "$WORK/sdk-build.log" 2>&1) || { tail -20 "$WORK/sdk-build.log"; fail "SDK build"; }
 for p in sdk-core sdk-node sdk-browser build-tools; do (cd "$ROOT/packages/$p" && pnpm pack --pack-destination "$WORK/tgz" > /dev/null); done
 ls "$WORK/tgz"
 

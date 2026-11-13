@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Setup Expo Router",
+    "slug": "setup-expo-router",
+    "version": "1.0.0",
+    "scheme": "setupexpo",
+    "ios": {
+      "bundleIdentifier": "dev.argus.example.setup"
+    },
+    "android": {
+      "package": "dev.argus.example.setup"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
