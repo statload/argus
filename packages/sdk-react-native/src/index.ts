@@ -29,7 +29,8 @@ import {
 import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, type UpdatesInfoLike } from './identity';
 import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
-import { MmkvSpool, type MmkvLike } from './mmkv-spool';
+import { MmkvSpool, isMmkvLike, type MmkvLike } from './mmkv-spool';
+import { DEFAULT_RECORDER_DATABASE_NAME, LazyRecorderStore, MmkvRecorderStore, SqliteRecorderStore } from './recorder-store';
 import { NativeQueueSpool, nativeQueueOf } from './native-queue-spool';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
@@ -69,6 +70,16 @@ export interface ReactNativeOptions extends ArgusOptions {
   databaseName?: string;
   /** Cap for the spooled event payload bytes. Default 10 MiB. */
   maxSpoolBytes?: number;
+  /**
+   * Mirror the flight recorder and the flag evaluations to disk so a native crash report of this
+   * run carries them on the next launch. Default true; needs the native module and a store
+   * (`mmkv`, or SQLite — `sqlite` / `expo-sqlite`), and follows `persist`. Health says whether it
+   * is on (`recorder_persist`). Entries are scrubbed before they are written and written in
+   * batches (`recorder.persistIntervalMs`, default 1 s).
+   */
+  persistRecorder?: boolean;
+  /** File name of the recorder database when the SDK opens it itself. Default `argus-recorder.db`. */
+  recorderDatabaseName?: string;
 
   /** `@getargus/expo` (structural). Omit to load it if installed; `null` disables the native bridge. */
   native?: NativeModuleLike | null;
@@ -168,6 +179,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
   let storageError = false;
   let nativeModule: NativeModuleLike | undefined;
   let usesNativeQueue = false;
+  let memoryWarnings: AppStateLike | undefined;
   const runtime = options.runtime ?? {};
   const pick = <T>(override: T | null | undefined, fallback: () => T | undefined): T | undefined =>
     override === null ? undefined : (override ?? fallback());
@@ -186,6 +198,8 @@ export function init(options: ReactNativeOptions): ArgusClient {
       mmkv: _mmkv,
       databaseName: _databaseName,
       maxSpoolBytes: _maxSpoolBytes,
+      persistRecorder: _persistRecorder,
+      recorderDatabaseName: _recorderDatabaseName,
       native: _native,
       nativeContextDebounceMs: _debounce,
       updates: _updates,
@@ -223,7 +237,37 @@ export function init(options: ReactNativeOptions): ArgusClient {
     // nothing in JS has to see them first: with a `beforeSend` hook they keep coming through the
     // drain below, so the hook runs on them exactly as without the core.
     nativeModule = options.native === null ? undefined : (options.native ?? loadNativeModule());
-    const nativeQueue = nativeQueueOf(nativeModule, { crashReportsBeforeJs: !options.beforeSend && options.collect?.nativeCrashes !== false });
+    // The recorder store. Only with native crash capture: a native crash report is the one thing
+    // that outlives the JS runtime and needs what the recorder held. It lives in the storage the
+    // app gave the SDK for its queue — never in the delivery queue itself, whose records are sent.
+    let nativeUsable = false;
+    try {
+      nativeUsable = !!nativeModule && typeof nativeModule.install === 'function' && (typeof nativeModule.isAvailable !== 'function' || nativeModule.isAvailable() === true);
+    } catch {
+      nativeUsable = false;
+    }
+    const recorderOn = options.recorder?.enabled !== false && options.ringSize !== 0;
+    if (!core.recorder?.store && nativeUsable && recorderOn && options.persistRecorder !== false && options.persist !== false && options.collect?.nativeCrashes !== false) {
+      if (options.mmkv) {
+        const opening = Promise.resolve(options.mmkv).then((m) => {
+          if (!isMmkvLike(m)) throw new Error('Argus: `mmkv` is not a react-native-mmkv instance');
+          return new MmkvRecorderStore(m);
+        });
+        opts.recorder = { ...opts.recorder, store: new LazyRecorderStore('mmkv', opening) };
+      } else {
+        const source = options.sqlite ?? loadExpoSqlite();
+        if (source) {
+          // Its own database file when the SDK opens it; the app's connection when it passed one.
+          const opening = SqliteRecorderStore.open(resolveDriver(source, options.recorderDatabaseName ?? DEFAULT_RECORDER_DATABASE_NAME));
+          opts.recorder = { ...opts.recorder, store: new LazyRecorderStore('sqlite', opening) };
+        }
+      }
+    }
+    // With a recorder store the crash reports must come through JavaScript: only here can the
+    // pre-crash context be joined to them. Native code then leaves them for the drain, exactly
+    // as it does for an app with a `beforeSend` hook.
+    const contextInJs = opts.recorder?.store !== undefined;
+    const nativeQueue = nativeQueueOf(nativeModule, { crashReportsBeforeJs: !options.beforeSend && !contextInJs && options.collect?.nativeCrashes !== false });
     let spool: Spool;
     if (nativeQueue) {
       usesNativeQueue = true;
@@ -241,6 +285,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
     if (appStateSource && typeof appStateSource.addEventListener === 'function') {
       appState = new AppStateTracker(appStateSource);
       opts.lifecycle ??= appState.lifecycle();
+      memoryWarnings = appStateSource;
     }
 
     const injected = injectedArtifactSetId();
@@ -299,6 +344,22 @@ export function init(options: ReactNativeOptions): ArgusClient {
   };
 
   cap('durable_spool', usesNativeQueue || durableWanted ? !storageError : options.spool !== undefined);
+  // State marks for the flight recorder: held, sent only if an error follows.
+  if (memoryWarnings) {
+    safely('memory_warnings', undefined, () => {
+      // iOS reports memory pressure through AppState; where the platform does not, nothing fires.
+      const sub = (memoryWarnings as unknown as { addEventListener(type: string, l: () => void): { remove?(): void } | void }).addEventListener('memoryWarning', () => client.mark('memory.warning', undefined, { level: 'warning' }));
+      teardown.push(() => (sub as { remove?: () => void } | undefined)?.remove?.());
+    });
+  }
+  const consoleLevels = options.recorder?.console;
+  if (consoleLevels !== undefined && consoleLevels !== false) {
+    safely('recorder_console', undefined, () => {
+      const target = (globalThis as unknown as { console?: { error?: (...a: unknown[]) => void; warn?: (...a: unknown[]) => void } }).console;
+      if (target) teardown.push(client.captureConsole(target, consoleLevels === true ? ['error', 'warn'] : consoleLevels));
+      cap('recorder_console', !!target);
+    });
+  }
   cap('native_queue', usesNativeQueue);
   cap('hermes', !!hermes);
 
@@ -476,6 +537,7 @@ export async function getHealth(): Promise<HealthSnapshot | undefined> {
 }
 
 export { SqliteSpool, expoSqliteDriver } from './sqlite-spool';
+export { SqliteRecorderStore, MmkvRecorderStore, LazyRecorderStore, DEFAULT_RECORDER_DATABASE_NAME, DEFAULT_MMKV_RECORDER_PREFIX } from './recorder-store';
 export { MmkvSpool, isMmkvLike, DEFAULT_MMKV_PREFIX } from './mmkv-spool';
 export type { MmkvLike, MmkvSpoolOptions } from './mmkv-spool';
 export type { SqlDriver, SqlRow, SqlValue, ExpoSqliteDatabaseLike, ExpoSqliteModuleLike, SqliteSpoolOptions } from './sqlite-spool';
@@ -521,5 +583,39 @@ export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunc
 export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
 export type { ArgusErrorBoundaryProps } from './error-boundary';
-export { track, captureException, captureMessage, breadcrumb, flush, getClient, emit, linkErrorToResponse, FallbackSpool, MemorySpool } from '@getargus/core';
-export type { ArgusClient, ArgusOptions, ArgusEvent, CaptureOptions, TrackOptions, OperationHandle, HealthSnapshot } from '@getargus/core';
+export {
+  track,
+  captureException,
+  captureMessage,
+  breadcrumb,
+  mark,
+  getRecorder,
+  setFlags,
+  setFlag,
+  clearFlags,
+  getFlags,
+  watchFlags,
+  openFeatureHook,
+  flush,
+  getClient,
+  emit,
+  linkErrorToResponse,
+  FallbackSpool,
+  MemorySpool,
+} from '@getargus/core';
+export type {
+  ArgusClient,
+  ArgusOptions,
+  ArgusEvent,
+  CaptureOptions,
+  TrackOptions,
+  OperationHandle,
+  HealthSnapshot,
+  RecorderOptions,
+  RecorderSnapshot,
+  RecorderStore,
+  RecorderSummary,
+  FlagSource,
+  FlagVariant,
+  Flags,
+} from '@getargus/core';

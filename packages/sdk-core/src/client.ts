@@ -21,6 +21,7 @@ import { MemorySpool } from './memory-spool';
 import {
   DEFAULT_RECORDER_BUDGETS,
   FlightRecorder,
+  RECORDER_CLASSES,
   RECORDER_EAGER_SCRUB_BYTES,
   SERVER_RECORDER_BUDGETS,
   captureConsole,
@@ -599,6 +600,9 @@ export class ArgusClient {
     if (entry.scrubbed) return entry.event;
     if (this.dropped.has(entry)) return null;
     if (entry.event.occurred_at === '') entry.event.occurred_at = new Date(entry.at).toISOString();
+    // Recorded before the first event created the session (a breadcrumb does not start one): it
+    // belongs to the session whose error flushes it, or it would be missing from that timeline.
+    if (entry.event.session_id === undefined && this.sessionsEnabled && this.session) entry.event.session_id = this.session.id;
     const out = this.finish(entry.event);
     if (!out) {
       this.dropped.add(entry);
@@ -751,17 +755,54 @@ export class ArgusClient {
 
   /**
    * The entries the recorder holds, scrubbed, in creation order — what an error would flush now.
-   * For debugging; this runs the scrubber over every entry.
+   * `newest` limits it to that many of the newest entries. This runs the scrubber over every
+   * entry it returns, so it is for debugging and for the rare moments a tail is written.
    */
-  getRecorderEntries(): ArgusEvent[] {
+  getRecorderEntries(newest?: number): ArgusEvent[] {
     return this.guard(() => {
       const out: ArgusEvent[] = [];
-      for (const entry of this.recorder.entries()) {
-        const ev = this.materialize(entry);
+      const all = this.recorder.entries();
+      const from = typeof newest === 'number' && newest >= 0 ? Math.max(0, all.length - Math.floor(newest)) : 0;
+      for (let i = from; i < all.length; i++) {
+        const ev = this.materialize(all[i]!);
         if (ev) out.push(ev);
       }
       return out;
     }, []);
+  }
+
+  /**
+   * Puts entries a previous document of the same session left behind (already scrubbed, tagged
+   * with their class) back into the recorder, ahead of anything recorded since. They count
+   * against the class budgets like any entry. Returns how many were taken.
+   */
+  seedRecorder(events: readonly ArgusEvent[]): number {
+    if (!this.enabled || this.closed || !this.recorder.enabled) return 0;
+    return this.guard(() => {
+      let taken = 0;
+      for (const given of events) {
+        if (!given || typeof given !== 'object' || typeof given.event_id !== 'string' || typeof given.kind !== 'string') continue;
+        const tag = given.attributes?.argus_recorder;
+        const cls = RECORDER_CLASSES.find((c) => c === tag);
+        if (!cls) continue;
+        // Scrubbing is idempotent; a tail written by an older SDK is scrubbed by this one's rules.
+        const event = scrubEvent(given, this.options.scrub);
+        const at = Date.parse(event.occurred_at);
+        const entry: RecorderEntry = {
+          seq: this.recorder.nextSeq(),
+          cls,
+          bytes: utf8Length(JSON.stringify(event)),
+          at: Number.isFinite(at) ? at : this.clock.now(),
+          telemetry: false,
+          event,
+          scrubbed: true,
+          stored: false,
+        };
+        const evicted = this.recorder.add(entry);
+        if (!evicted.includes(entry)) taken++;
+      }
+      return taken;
+    }, 0);
   }
 
   /* ------------------------------------------------- recorder persistence */

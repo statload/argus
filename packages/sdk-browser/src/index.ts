@@ -4,6 +4,7 @@
  */
 import {
   FallbackSpool,
+  LIMITS,
   eventsEndpoint,
   getClient,
   hashToUnit,
@@ -23,6 +24,7 @@ import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
 import { installWebVitalsCollector, webVitalsSupported, type WebVitalsOptions } from './collectors/web-vitals';
 import { IndexedDbSpool } from './idb-spool';
+import { installRecorderTail, restoreRecorderTail } from './recorder-tail';
 import { createBrowserTransport } from './transport';
 
 export const SDK_NAME = 'argus-browser';
@@ -40,7 +42,14 @@ export interface BrowserOptions extends ArgusOptions {
     xhr?: boolean;
     navigation?: boolean;
     lifecycle?: boolean;
+    /** `connectivity.offline` / `connectivity.online` state marks in the flight recorder. Default true. */
+    connectivity?: boolean;
   };
+  /**
+   * Carry the newest flight recorder entries over a full page load of the same tab and session
+   * (one bounded `sessionStorage` write on `pagehide`). Default true.
+   */
+  recorderTail?: boolean;
   /** Additional hosts whose host/route may appear in network events. */
   networkHosts?: NetworkCollectorOptions['networkHosts'];
   ignoreUrls?: NetworkCollectorOptions['ignoreUrls'];
@@ -170,6 +179,17 @@ export function init(options: BrowserOptions): ArgusClient {
     opts.sessionStore ??= createSessionStore(win);
     opts.lifecycle ??= createLifecycle(win);
     client = coreInit(opts);
+    if (client.enabled && options.recorderTail !== false) {
+      // Before any collector records: what the previous document left comes first.
+      let session;
+      try {
+        session = opts.sessions === false ? undefined : opts.sessionStore.load();
+      } catch {
+        session = undefined;
+      }
+      const restored = restoreRecorderTail(client, win, session, opts.sessionTimeoutMs ?? LIMITS.SESSION_TIMEOUT_MS);
+      if (restored > 0) client.setCapability('recorder_restored', restored);
+    }
   } catch {
     return coreInit({ ...options, enabled: false });
   }
@@ -212,6 +232,23 @@ export function init(options: BrowserOptions): ArgusClient {
     document.addEventListener('visibilitychange', onVisibility, true);
     return () => document.removeEventListener('visibilitychange', onVisibility, true);
   });
+  safely('connectivity', collect.connectivity !== false, () => {
+    // State marks, not events: they cost nothing unless an error follows, and "the device was
+    // offline when it failed" is the first thing asked about a failed request.
+    const offline = (): void => client.mark('connectivity.offline');
+    const online = (): void => client.mark('connectivity.online');
+    win.addEventListener('offline', offline);
+    win.addEventListener('online', online);
+    return () => {
+      win.removeEventListener('offline', offline);
+      win.removeEventListener('online', online);
+    };
+  });
+  const consoleLevels = options.recorder?.console;
+  safely('recorder_console', consoleLevels !== undefined && consoleLevels !== false, () =>
+    client.captureConsole(win.console as unknown as { error?: (...a: unknown[]) => void; warn?: (...a: unknown[]) => void }, consoleLevels === true || !consoleLevels ? ['error', 'warn'] : consoleLevels),
+  );
+  safely('recorder_tail', options.recorderTail !== false, () => installRecorderTail(client, win));
   // After navigation/lifecycle: their first events have created the session the sampling hashes.
   const vitals = options.webVitals ?? true;
   safely('web_vitals', vitals !== false && webVitalsSupported(win), () => installWebVitalsCollector(client, vitals === true ? {} : (vitals as WebVitalsOptions), win));
@@ -233,6 +270,7 @@ export function close(): void {
 
 
 export { IndexedDbSpool } from './idb-spool';
+export { installRecorderTail, saveRecorderTail, restoreRecorderTail, RECORDER_TAIL_KEY, RECORDER_TAIL_MAX_ENTRIES, RECORDER_TAIL_MAX_BYTES } from './recorder-tail';
 export { createBrowserTransport, gzip, KEEPALIVE_MAX_BYTES } from './transport';
 export type { BrowserTransportOptions } from './transport';
 export { installErrorCollectors } from './collectors/errors';
@@ -248,6 +286,14 @@ export {
   captureException,
   captureMessage,
   breadcrumb,
+  mark,
+  getRecorder,
+  setFlags,
+  setFlag,
+  clearFlags,
+  getFlags,
+  watchFlags,
+  openFeatureHook,
   startOperation,
   flush,
   getHealth,
@@ -263,4 +309,10 @@ export type {
   TrackOptions,
   OperationHandle,
   HealthSnapshot,
+  RecorderOptions,
+  RecorderSnapshot,
+  RecorderSummary,
+  FlagSource,
+  FlagVariant,
+  Flags,
 } from '@getargus/core';

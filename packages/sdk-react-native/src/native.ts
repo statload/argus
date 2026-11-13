@@ -8,7 +8,10 @@
  *    context (`persistContext`), critical where the caller asked for durability;
  *  - logout: `resetIdentity` is issued before the JS scope is cleared;
  *  - startup: `drainReports` → strip non-wire fields → `ingestPrepared` → `ackReports` ONLY for
- *    event ids the server confirmed (`accepted` / `duplicate`).
+ *    event ids the server confirmed (`accepted` / `duplicate`);
+ *  - pre-crash context: the flight recorder and the flag evaluations of the run that died are
+ *    read back from the recorder store (keyed by the native `process_run_id`) and travel with
+ *    its crash report — the entries ahead of it, `flags` and `recorder` on it.
  */
 import type {
   ArgusClient,
@@ -191,6 +194,8 @@ export class NativeBridge {
   private readonly activeOperations: string[] = [];
   private readonly pending = new Set<string>();
   private readonly acked = new Set<string>();
+  /** Crash event id → the run whose stored recorder travelled with it; forgotten once the server has both. */
+  private readonly contextRuns = new Map<string, string>();
   private errors = 0;
   private unsubscribeAck: Unsubscribe | undefined;
   private stopped = false;
@@ -269,7 +274,12 @@ export class NativeBridge {
       const installed = await this.enqueue('install', (m) => m.install(installOpts));
       const info = (await this.enqueue('run_info', (m) => m.getRunInfo())) ?? installed;
       if (info) {
-        if (typeof info.process_run_id === 'string' && info.process_run_id) this.processRunId = info.process_run_id;
+        if (typeof info.process_run_id === 'string' && info.process_run_id) {
+          this.processRunId = info.process_run_id;
+          // From here on the recorder of THIS run is written under the id native code will put
+          // on its crash report.
+          this.client.setRecorderRun(info.process_run_id);
+        }
         if (typeof info.platform === 'string') this.platform = info.platform;
         this.artifactSet = resolveArtifactSetId({
           explicit: this.deps.explicitArtifactSetId,
@@ -391,11 +401,42 @@ export class NativeBridge {
     if (!Array.isArray(reports)) return 0;
     let ingested = 0;
     const alreadyConfirmed: string[] = [];
+    const stored = new Set(await this.client.recorderRuns());
+    /** Runs whose recorder entries already travel with a report of this drain. */
+    const attached = new Set<string>();
+    const referenced = new Set<string>();
+    // A run can have several reports (Android: the uncaught record and its exit-info companion).
+    // The entries go with the one that is the crash; the others only get the flags.
+    const primary = new Map<string, string>();
+    for (const wanted of ['crash', undefined]) {
+      for (const report of reports) {
+        const r = report as unknown as { process_run_id?: unknown; disposition?: unknown; event_id?: unknown };
+        if (typeof r.process_run_id !== 'string' || typeof r.event_id !== 'string' || primary.has(r.process_run_id)) continue;
+        if (wanted === undefined || r.disposition === wanted) primary.set(r.process_run_id, r.event_id);
+      }
+    }
     for (const report of reports) {
       const event = toCrashEvent(report, this.deps.environment);
       if (!event) {
         this.client.health.drop('native_report_invalid');
         continue;
+      }
+      let context: ArgusEvent[] | undefined;
+      const run = event.process_run_id;
+      if (run && stored.has(run)) {
+        referenced.add(run);
+        const at = Date.parse(event.occurred_at);
+        const found = await this.client.recoverRecorder(run, Number.isFinite(at) ? at : Date.now());
+        if (found) {
+          // What native code persisted wins; the store only fills what the report does not have.
+          if (found.flags && event.flags === undefined) event.flags = found.flags;
+          if (primary.get(run) === event.event_id && !attached.has(run)) {
+            attached.add(run);
+            event.recorder = found.recorder;
+            context = found.entries;
+            this.contextRuns.set(event.event_id, run);
+          }
+        }
       }
       if (this.acked.has(event.event_id)) {
         // Confirmed earlier in this run (it was still in the durable spool): only the native ACK is missing.
@@ -411,9 +452,15 @@ export class NativeBridge {
         continue;
       }
       this.pending.add(out.event_id);
-      this.client.ingestPrepared(out);
+      this.client.ingestPrepared(out, context);
       ingested++;
     }
+    // A run with no report ended without a crash (or its report is gone): its recorder is of no
+    // use to anyone. Runs with a report are kept until the server confirmed the report.
+    for (const run of stored) {
+      if (!referenced.has(run)) void this.client.forgetRecorderRun(run);
+    }
+    for (const id of alreadyConfirmed) this.forgetContext(id);
     if (alreadyConfirmed.length > 0) void this.ackNative(alreadyConfirmed);
     if (ingested > 0) void this.client.flush();
     return ingested;
@@ -452,11 +499,21 @@ export class NativeBridge {
     return { ...out, event_id, kind, occurred_at };
   }
 
+  private forgetContext(eventId: string): void {
+    const run = this.contextRuns.get(eventId);
+    if (run === undefined) return;
+    this.contextRuns.delete(eventId);
+    void this.client.forgetRecorderRun(run);
+  }
+
   private onServerAck(ids: string[]): void {
     const mine: string[] = [];
     for (const id of ids) {
-      if (this.pending.delete(id)) mine.push(id);
-      else if (this.acked.size < MAX_REMEMBERED_ACKS) this.acked.add(id);
+      if (this.pending.delete(id)) {
+        mine.push(id);
+        // The crash and the context spooled ahead of it are on the server: the copy can go.
+        this.forgetContext(id);
+      } else if (this.acked.size < MAX_REMEMBERED_ACKS) this.acked.add(id);
     }
     if (mine.length > 0) void this.ackNative(mine);
   }
