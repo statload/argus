@@ -11,3 +11,9 @@ updates:
     directory: /deploy
     schedule:
       interval: weekly
+  # Actions are pinned by commit SHA (the tag in the comment); a moved tag is proposed, never taken
+  # silently. Matters most where a job holds a credential: publish.yml (npm OIDC), image.yml (GHCR).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

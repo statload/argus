@@ -40,10 +40,10 @@ jobs:
   bundles:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Called from the image workflow: the version under test is that run's own images.
       - if: inputs.next_run == ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: argus-image-*
           merge-multiple: true
@@ -64,7 +64,7 @@ jobs:
             sha="$(python3 -I deploy/release/image-layers.py --revision img-$v/argus-image-amd64.tar.gz)"
             VERSION="0.0.0-dev.${sha:0:7}" GIT_SHA="$sha" IMAGE_AMD64="img-$v/argus-image-amd64.tar.gz" IMAGE_ARM64="img-$v/argus-image-arm64.tar.gz" OUT="bundles/$v" deploy/release/make-bundle.sh
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: install-test-bundles
           path: bundles/
@@ -82,8 +82,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: install-test-bundles
           path: bundles
@@ -97,14 +97,14 @@ jobs:
         run: |
           sudo mkdir -p backup-a && sudo cp -a "$(sudo sh -c 'ls -d /var/backups/argus/*/ | tail -1')" backup-a/ || true
           sudo chown -R "$(id -u):$(id -g)" backup-a evidence-a || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: evidence-a-${{ matrix.arch }}
           path: evidence-a/
           retention-days: 14
       # A throwaway installation's backup (its keys die with the VM); kept one day for machine C.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: backup-a-${{ matrix.arch }}
           path: backup-a/
@@ -122,16 +122,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: install-test-bundles
           path: bundles
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: backup-a-${{ matrix.arch }}
           path: backup-a
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: evidence-a-${{ matrix.arch }}
           path: evidence-a
@@ -147,7 +147,7 @@ jobs:
       - name: Evidence
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" evidence-c || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: evidence-c-${{ matrix.arch }}
