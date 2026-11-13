@@ -25,8 +25,9 @@ pub const SESSION_COOKIE: &str = "argus_session";
 pub const CSRF_HEADER: &str = "x-argus-csrf";
 const KEY_CACHE_TTL: Duration = Duration::from_secs(30);
 
-/// Short-lived cache so the hot ingest path does not hit Postgres for every request.
-/// Revocation takes effect within `KEY_CACHE_TTL`.
+/// Short-lived cache so the hot ingest path does not hit Postgres for every request. Only ingest
+/// keys (and unknown tokens) are answered from it: revoking or expiring an ingest key takes
+/// effect within `KEY_CACHE_TTL`, every other kind on the next request, in every server process.
 type CachedKey = (Option<ResolvedKey>, Instant);
 
 #[derive(Default)]
@@ -45,6 +46,7 @@ impl KeyCache {
             let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             if let Some((key, at)) = entries.get(&hash)
                 && at.elapsed() < KEY_CACHE_TTL
+                && key.as_ref().is_none_or(|k| k.kind == KeyKind::Ingest)
             {
                 return Ok(key.clone());
             }

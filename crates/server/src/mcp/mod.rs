@@ -119,7 +119,10 @@ impl Remote {
         format!("{}/.well-known/oauth-protected-resource/mcp", self.issuer)
     }
 
-    /// Resolves an access token (cached; revocation takes effect within `ACCESS_CACHE_TTL`).
+    /// Resolves an access token. Only unknown tokens are answered from the cache (a flood of
+    /// made-up tokens costs no query); a live token is looked up on every request, so revoking
+    /// a connection, or removing its user from the tenant, takes effect on the next request in
+    /// every server process.
     async fn access(&self, state: &AppState, token: &str) -> ApiResult<Option<McpAccess>> {
         if token.len() > 128 {
             return Ok(None);
@@ -129,6 +132,7 @@ impl Remote {
             let cache = self.access_cache.lock().unwrap_or_else(|e| e.into_inner());
             if let Some((hit, at)) = cache.get(&hash)
                 && at.elapsed() < ACCESS_CACHE_TTL
+                && hit.is_none()
             {
                 return Ok(hit.clone());
             }
