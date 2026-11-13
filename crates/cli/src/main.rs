@@ -73,8 +73,21 @@ struct ServerArgs {
 
 #[derive(Args, Clone)]
 struct WorkerArgs {
+    /// Slots of the event lane (non-error events).
     #[arg(long, env = "ARGUS_WORKER_CONCURRENCY", default_value_t = 4)]
     concurrency: usize,
+    /// Slots of the symbolication lane (errors and crashes).
+    #[arg(long, env = "ARGUS_WORKER_SYMBOLICATION_CONCURRENCY", default_value_t = 2)]
+    symbolication_concurrency: usize,
+    /// Slots of the alert delivery lane.
+    #[arg(long, env = "ARGUS_WORKER_ALERT_CONCURRENCY", default_value_t = 2)]
+    alert_concurrency: usize,
+    /// Slots of the triage lane (model calls).
+    #[arg(long, env = "ARGUS_WORKER_TRIAGE_CONCURRENCY", default_value_t = 1)]
+    triage_concurrency: usize,
+    /// Slots of the background lane (release evaluation, monitors, causal links, deletions).
+    #[arg(long, env = "ARGUS_WORKER_BACKGROUND_CONCURRENCY", default_value_t = 2)]
+    background_concurrency: usize,
     #[arg(long, env = "ARGUS_RETENTION_TIMELINE_DAYS", default_value_t = 14)]
     retention_timeline_days: i64,
     #[arg(long, env = "ARGUS_RETENTION_ERROR_DAYS", default_value_t = 30)]
@@ -359,6 +372,13 @@ enum Command {
         #[arg(long)]
         debug_id: Option<String>,
     },
+    /// Job queue per lane, dead-lettered jobs and their safe re-run (operator view, direct database access).
+    Jobs {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(subcommand)]
+        command: JobsCommand,
+    },
     /// Check database, schema version, blob store and queue health.
     Doctor {
         #[command(flatten)]
@@ -375,6 +395,31 @@ enum Command {
         /// Default project (id or slug) when a tool call does not name one.
         #[arg(long, env = "ARGUS_PROJECT")]
         project: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum JobsCommand {
+    /// Queued / due / running / dead jobs and the oldest due job's age, per lane (JSON lines).
+    Stats,
+    /// Dead-lettered jobs, newest first, with the reason of the last attempt (JSON lines).
+    Dead {
+        #[arg(long)]
+        kind: Option<String>,
+        /// Tenant name; default: every tenant.
+        #[arg(long)]
+        tenant: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: i64,
+    },
+    /// Queue dead jobs again with a fresh attempt budget. Safe to repeat: a job that is no longer
+    /// dead is left alone, and job effects are applied at most once.
+    Rerun {
+        /// Job ids (from `argus jobs dead`).
+        ids: Vec<i64>,
+        /// Instead of ids: every dead job of this kind.
+        #[arg(long, conflicts_with = "ids")]
+        kind: Option<String>,
     },
 }
 
@@ -463,6 +508,13 @@ fn worker_config(a: &WorkerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> any
     let mut c = WorkerConfig {
         triage: triage.config()?.runtime,
         concurrency: a.concurrency.max(1),
+        // Zero is allowed for the other lanes: their jobs are then left to another worker.
+        slots: argus_worker::LaneSlots {
+            symbolication: a.symbolication_concurrency,
+            alert: a.alert_concurrency,
+            triage: a.triage_concurrency,
+            background: a.background_concurrency,
+        },
         maintenance: !a.no_maintenance,
         public_url: alerts.public_url.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string),
         smtp: alerts.smtp()?,
@@ -651,6 +703,37 @@ async fn main() -> anyhow::Result<()> {
             let n = argus_storage_postgres::errors::enqueue_reprocess_all(&mut tx, tenant_id, proj.id, status.as_deref()).await?;
             tx.commit().await?;
             println!("queued {n} event(s) for reprocessing");
+        }
+        Command::Jobs { db, command } => {
+            let db = open(&db).await?;
+            match command {
+                JobsCommand::Stats => {
+                    for l in db.lane_stats().await? {
+                        println!("{}", serde_json::to_string(&l)?);
+                    }
+                }
+                JobsCommand::Dead { kind, tenant, limit } => {
+                    let tenant_id = match tenant {
+                        Some(name) => Some(db.find_tenant_by_name(&name).await?.context("tenant not found")?),
+                        None => None,
+                    };
+                    for j in db.dead_jobs(tenant_id, None, kind.as_deref(), limit.clamp(1, 10_000)).await? {
+                        println!("{}", serde_json::to_string(&j)?);
+                    }
+                }
+                JobsCommand::Rerun { ids, kind } => {
+                    if let Some(kind) = kind {
+                        println!("queued {} dead {kind} job(s) again", db.rerun_dead_jobs_of_kind(&kind, None, None).await?);
+                    } else if ids.is_empty() {
+                        bail!("give job ids or --kind");
+                    } else {
+                        for id in ids {
+                            let outcome = serde_json::to_value(db.rerun_dead_job(id, None, None).await?)?;
+                            println!("{id}: {}", outcome.as_str().unwrap_or("?"));
+                        }
+                    }
+                }
+            }
         }
         Command::Artifacts { command } => upload::run(command).await?,
         Command::Event { api, api_key, project, event_id } => {

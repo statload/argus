@@ -93,6 +93,11 @@ services:
     environment:
       <<: *argus-env
       ARGUS_WORKER_CONCURRENCY: ${ARGUS_WORKER_CONCURRENCY:-4}
+      # Slots of the other lanes (docs/adr/0019); the pool (16) holds all of them plus three.
+      ARGUS_WORKER_SYMBOLICATION_CONCURRENCY: ${ARGUS_WORKER_SYMBOLICATION_CONCURRENCY:-2}
+      ARGUS_WORKER_ALERT_CONCURRENCY: ${ARGUS_WORKER_ALERT_CONCURRENCY:-2}
+      ARGUS_WORKER_TRIAGE_CONCURRENCY: ${ARGUS_WORKER_TRIAGE_CONCURRENCY:-1}
+      ARGUS_WORKER_BACKGROUND_CONCURRENCY: ${ARGUS_WORKER_BACKGROUND_CONCURRENCY:-2}
     depends_on:
       migrate: { condition: service_completed_successfully }
     deploy:
