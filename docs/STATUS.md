@@ -173,7 +173,23 @@ Sonuç:
   büyük olmalı, düzeltmenin kazancı da. Staging'de tekrarlanmadı. İstemci (Python, 8–32 thread) sunucuyla aynı çekirdekleri paylaşıyor; mutlak
   event/sn değerleri bu makineye özgü.
 
+### Nedensellik grafiği (2026-11-13, geliştirme makinesi, `fsync=off`)
+
+`cargo test --release -p argus-e2e --test causal -- --ignored --nocapture measure` (ADR 0011). Makine ölçüm sırasında başka derlemelerle
+paylaşılıyordu; sayılar büyüklük mertebesidir, kapasite kanıtı değildir.
+
+| Ölçü | Sonuç |
+|---|---|
+| Worker'ın bir hata oluşumunu incelemesi (`link_causal`, 10 olaylı trace) | p50 3,8 ms · p95 5,8 ms; inceleme başına 4 sorgu, 10 olay |
+| Aynı inceleme, 5.000 span'li trace | 44 ms; 9 sorgu, 404 olay (bütçe: en çok 12 sorgu / 600 olay) |
+| 3.000 olay (300 zincir) ingest + kuyruğun boşalması | 0,18 sn + 3,3 sn (3.602 iş: 3.000 `process_event`, 600 `link_causal`, 2 release değerlendirmesi) |
+| `GET …/events/{id}/causal-graph` (10 olaylı trace) | p50 5,4 ms · p95 8,4 ms |
+| `GET …/issues/{issue}/causal-graph` (3 oluşum + 300 bağ satırı üzerinden sayım) | p50 20 ms · p95 37 ms |
+| `GET …/events/{id}/causal-graph`, 5.000 span'li trace | p50 81 ms · en yüksek 696 ms (ilk çağrı) |
+
 ## Ölçülmeyenler
+Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
+sırasında makinenin yük ortalaması 12–26 idi, aynı ifadenin tek koşuları 4 sn ile 87 sn arasında değişti. Sessiz makinede tekrarlanmalı.
 Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
 Docker image'ı ve Compose profili yazıldı ama bu makinede build edilip çalıştırılmadı (Docker daemon kapalıydı).
 Lisans kaydı metadata düzeyinde; hukuki inceleme değil.

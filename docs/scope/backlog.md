@@ -40,6 +40,12 @@ sürüm kapsam dışı; panel görünümleri en sona.
 
 Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 
+- [x] F1. Nedensellik grafiği: kanıtlı kenarlar (`proven | inferred | correlation_only`), kök adayları / sonuçlar / kanıtsız yakın hatalar, issue'lar arası birikim (worker `link_causal` işi), dürüst boşluklar; `GET …/issues/{issue}/causal-graph`, `GET …/events/{event_id}/causal-graph`, MCP `get_causal_graph`, paket ve devir belgesinde özet, triage aracında `edge:` referansı; ADR 0011, migration 0011. Testler: `crates/e2e/tests/causal.rs`, `crates/server/src/causal/`
+  - Bilinen sınır: **tarayıcı SDK'sı hatayı başarısız isteğin trace/span/request id'siyle otomatik damgalamıyor**; uygulama vermezse tarayıcı hatası ↔ backend hatası bağı yalnız `preceded` (korelasyon) olur. Yapılacak: `sdk-browser` fetch sarmalayıcısının reddettiği/başarısız yanıtı işleyen hatalara isteğin kimliğini iliştirmesi
+  - Bilinen sınır: **BullMQ `execution_id` (`<id>@<13 haneli ms>`) yaklaşık onda bir `[card]` diye temizleniyor**; motor böyle bir kimliği kimlik saymıyor (`job_identity_redacted`), `retried` kenarı çizmiyor. Yapılacak: `sdk-node` kimliği temizleyiciye takılmayacak biçimde göndermeli (protokol notu ile)
+  - Bilinen sınır: issue'lar arası sayılar alt sınırdır — bağ, inceleme anında (30 sn + kuyruk) iki hata ve aradaki span'ler gelmişse saklanır; geç gelen telemetri yeniden incelenmez. Zaman çizgisi süresi (14 gün) dolan olay için graf tek düğümdür
+  - Bilinen sınır: yük testi yok, iki yeni kısmi indeksin ingest maliyeti ayrıca ölçülmedi; panel ekranı ve CLI komutu yok (D bölümü)
+
 ## D. En son
 
-- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe; issue sayfasında devir belgesi (güç, kod konumları, test beklentisi) ve düzeltme denemeleri (PR → release → doğrulama satırı), `fix` anahtarı oluşturma
+- [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe; issue sayfasında devir belgesi (güç, kod konumları, test beklentisi) ve düzeltme denemeleri (PR → release → doğrulama satırı), `fix` anahtarı oluşturma; issue ve olay sayfasında nedensellik grafiği (kök adayları, sonuç kümesi, güç etiketli kenarlar, boşluklar; `correlation_only` kenarlar görsel olarak ayrı), issue listesinde "şunun sonucu" rozeti

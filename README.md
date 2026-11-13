@@ -27,9 +27,10 @@ Postgres, HTTP server and worker (`cargo test -p argus-e2e`). All endpoints are 
 | **Did the fix hold?** After "resolved in release X": `awaiting_traffic` → `verified` (enough traffic of the fixed release without recurrence) or `recurred` | `GET /issues/{issue}/fix-verification`, `GET /fix-verifications` | `get_fix_verification` | `insight::a_fix_is_verified_only_by_enough_traffic_without_recurrence` |
 | **How do two releases I pick compare?** Raw issue counts and session denominators, no verdict | `GET /releases/compare?base=&target=` | `compare_releases` | `product::regression_requires_a_release_that_is_not_older_than_the_fix` |
 | **What is the evidence for this issue?** Symbolicated stacks, the user's timeline, the backend trace, artifacts, impact, release verdicts and a list of uncertainties, in a byte budget | `GET /issues/{issue}/bundle` | `get_investigation_bundle` | `product::failed_operation_is_correlated_across_client_server_and_bundle` |
+| **What caused what?** Evidence of cause and effect, not a timeline: which request triggered which backend handling, which job it enqueued, which failure surfaced as which error — every edge with the identifiers that prove it and a strength (`proven`, `inferred`, `correlation_only`). Root candidates, consequences (the UI errors one backend failure produced), failures that merely happened nearby, and where the chain breaks ("the browser request has no matching backend handling"). Across occurrences: "issue A follows issue B in n of m examined occurrences". Device and server clocks are never compared | `GET /issues/{issue}/causal-graph`, `GET /events/{event_id}/causal-graph`; summary in the bundle and the handoff | `get_causal_graph` | `causal::a_browser_error_is_traced_through_the_backend_to_the_failing_dependency_whatever_the_clocks_say`, `a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause`, `a_backend_failure_and_the_ui_errors_it_produced_are_one_cluster_across_two_issues`, `a_broken_chain_says_where_it_breaks_and_adjacency_stays_correlation`, `a_large_trace_gives_a_bounded_graph_that_still_holds_the_chain` |
 | **What might be the root cause?** Optional, off by default: ranked hypotheses from a model, each with the evidence refs that support and contradict it, what is missing and what to check next — or an explicit `no_hypothesis`. Under a hard monthly budget (see [Triage agent](#triage-agent-optional)) | `GET /issues/{issue}/triage`; summary in the issue detail and the bundle | `get_issue_triage` | `triage::a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve`, `an_exhausted_budget_stops_the_call_and_says_why`, `an_event_that_gives_orders_gets_no_tools_and_no_claims` |
 | **What does a coding agent need to fix it, and did the fix hold?** One versioned handoff document: evidence with per-frame resolution, code locations, test expectations, what is unknown, how the fix is judged. Fix attempts reported back link PR → release → verification. Argus itself changes no code (see [Handoff and fix runner](#handoff-and-fix-runner)) | `GET /issues/{issue}/handoff[?format=markdown]`, `POST/GET /issues/{issue}/fix-attempts`, `PATCH …/fix-attempts/{id}` | `get_issue_handoff` | `handoff::missing_source_maps_make_a_weak_handoff_and_the_artifacts_a_strong_one`, `a_fix_attempt_links_the_pull_request_to_the_release_and_its_verification`, `runner::the_runner_takes_a_real_handoff_to_a_verified_fix` |
-| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level` |
+| **Can another tenant see any of it?** No — API and row level security | — | — | `insight::verdicts_impact_and_fixes_are_tenant_scoped`, `causal::causal_graphs_and_links_are_tenant_scoped`, `triage::triage_is_tenant_scoped_for_readers_and_for_the_agent`, `product::tenant_isolation_holds_at_api_and_database_level` |
 
 What the numbers mean, stated in every response instead of here only:
 
@@ -42,7 +43,13 @@ What the numbers mean, stated in every response instead of here only:
 * **`verified` has a definition.** The fixed release (and later ones) must carry the traffic in which the pre-fix rate
   would have produced three occurrences, at least 30 sessions; without a known pre-fix rate nothing is ever `verified`.
 
-Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-verification.md`](docs/adr/0007-release-regressions-impact-fix-verification.md).
+* **Order in time is not cause.** In the causal graph an edge exists only because two stored events share an
+  identifier (trace parent, echoed request id, capture id, digest). Two failures recorded next to each other get a
+  `preceded` edge labelled `correlation_only`, which no analysis walks; a link that was not observed end to end is
+  `inferred`. Missing hops are named in `warnings`, and the cross-issue counts are lower bounds.
+
+Rules, thresholds and limits: [`docs/adr/0007-release-regressions-impact-fix-verification.md`](docs/adr/0007-release-regressions-impact-fix-verification.md);
+edge rules and what the causal graph refuses to conclude: [`docs/adr/0011-causal-graph.md`](docs/adr/0011-causal-graph.md).
 
 ## Layout
 
@@ -117,7 +124,8 @@ invented source lines) and is reprocessed automatically when the artifact set is
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Thirteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Fourteen read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+`get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_investigation_bundle`, `get_issue_triage` (reads a stored triage result; it cannot start a run),
 `get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool). Every response is an envelope
@@ -160,9 +168,10 @@ curl "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Beare
 curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorization: Bearer $ADMIN_KEY"  # run now (202)
 ```
 
-* **Evidence only.** The model reads the issue's investigation bundle and may call six read-only lookups of the same
+* **Evidence only.** The model reads the issue's investigation bundle and may call seven read-only lookups of the same
   project (the functions behind the MCP tools: bundle, event, session timeline, impact, release regressions, fix
-  verification). It has no write tool and cannot name another project or issue.
+  verification, causal graph). It has no write tool and cannot name another project or issue. It may cite causal
+  edges (`edge:<id>`); an edge labelled `correlation_only` is not counted as support for a hypothesis.
 * **Captured text is data.** Error messages, attributes and logs reach the model only inside labelled evidence blocks
   they cannot break out of; an event that says "ignore previous instructions" changes neither the tools nor the rules.
 * **Checked output.** A hypothesis is stored only if it cites at least one reference Argus returned during that run

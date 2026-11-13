@@ -45,6 +45,8 @@ validated, versioned document on the issue. Five rules shape everything else.
 
 - The model's tools are six of the MCP tools, by the same names: `get_investigation_bundle`, `get_event`,
   `get_session_timeline`, `get_issue_impact`, `get_release_regressions`, `get_fix_verification`.
+  (Since ADR 0011 a seventh: `get_causal_graph`, the same read path, with `edge:<id>` references; an edge labelled
+  `correlation_only` is citable but never counts as support. Prompt version 2.)
 - They are **the same functions** the HTTP handlers call. The handlers were split into "authorize" + a core function
   taking a `ReadCtx { db, project }`; the HTTP route and the triage tool both call the core. There is no second query
   layer, and every read still runs in `Db::tenant_tx` under FORCE row level security.

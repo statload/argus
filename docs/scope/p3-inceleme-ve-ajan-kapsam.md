@@ -1,6 +1,6 @@
 # P3 — İnceleme, etki ve ajan (kapsam)
 
-Durum: **sürüyor** — D1, D2, D3, D5 tamam (API + MCP; panel ekranı D4'te). D3'ün gerçek sağlayıcı yolu anahtar olmadığı için denenmedi. Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
+Durum: **sürüyor** — D1, D2, D3, D5 ve F1 tamam (API + MCP; panel ekranı D4'te). D3'ün gerçek sağlayıcı yolu anahtar olmadığı için denenmedi. Karar tarihi 2026-11-13. P2.5 ve P2'nin kalanı ile birlikte yürür.
 
 Hedef: Argus hatayı göstermekle kalmaz; neyin bozduğunu, kimi etkilediğini ve düzelip düzelmediğini söyler.
 
@@ -145,6 +145,47 @@ geri bildirileni kaydeder; kodu, kullanıcının kendi makinesinde/CI'ında kend
 - Başarısız çalıştırma Argus'a kaydedilmez; yoklama durumu yerel dosyadadır (geçici CI'da önbelleğe alınmalı).
 - Panel ekranı yok.
 
+## Tamamlanan: F1 — nedensellik grafiği
+
+Kurallar, reddedilen çıkarımlar, depolama/hesaplama kararı ve ölçüm: `docs/adr/0011-causal-graph.md`. Kanıt:
+`crates/e2e/tests/causal.rs` (7 test + 1 ölçüm; gerçek ingest, worker, Postgres/RLS) ve `crates/server/src/causal/` birim testleri
+(kural başına olumlu + olumsuz durum).
+
+- **Kenar = kanıt.** `GET …/issues/{issue}/causal-graph`, `GET …/events/{event_id}/causal-graph`, MCP `get_causal_graph`.
+  Her kenarın türü (`triggered`, `enqueued`, `retried`, `part_of`, `observed_in`, `caused_failure`, `same_error_observed`,
+  `preceded`), dayanağı (eşleşen kimlikler), onu üreten kural ve gücü var: `proven | inferred | correlation_only`. Güç, kuralın
+  sabit özelliğidir; hiçbir adım yükseltemez. Kural tablosu tek modülde (`causal/rules.rs`) ve her cevapta (`data.rules`).
+- **Zaman sırası neden değildir.** Cihaz ve sunucu saatleri hiç karşılaştırılmaz; çalışma zamanları arası yön yalnız
+  bağlantılardan gelir (trace parent, geri yansıyan request id, capture id, digest). Aynı çalışma zamanının yan yana
+  kaydettiği, hiçbir kimliğin bağlamadığı iki hata `preceded` / `correlation_only` olur ve hiçbir analiz bu kenarı yürümez.
+  Saat kayması raporlanır (`clock_skew`), kenar üretmez, silmez, ters çevirmez (testli).
+- **Kök adayı ve sonuçlar.** Odak hatadan yukarı doğru kanıtlı en erken hata(lar) (`root_candidates`, yol ve zincirin neden
+  orada bittiği ile), aşağı doğru sonuçlar (bir backend hatası ve ürettiği UI hataları tek küme, yönüyle), ve kanıtlı bağı
+  olmayan yakın hatalar ayrı listede (`also_happened_unproven`). İşin kökeni (istek → işleme → kuyruk işi) ayrı: `origin`.
+- **Issue'lar arası birikim.** Worker her hata oluşumunu gruplandıktan kısa süre sonra (varsayılan 30 sn) sınırlı bir
+  komşulukta inceler ve hata→hata bağlarını saklar (`causal_links`, `causal_occurrences`; yalnız kimlik + kural adı).
+  "A issue'su incelenen m oluşumun n'inde B'nin sonucu (trace ile kanıtlı)" ham olay taranmadan sayılır. Sayılar alt sınırdır.
+- **Dürüst boşluklar.** Karşılığı olmayan istek ("backend işlenmesi yok: enstrümante değil ya da telemetri düştü"),
+  alınmamış span, eksik parent, üreticisi bilinmeyen iş, belirsiz request id, düşen telemetri, kesilen trace/graf:
+  `warnings`, `data.graph.gaps` ve `coverage.hops` içinde. Çıktı sınırlı (varsayılan 200, en çok 500 düğüm), kesinti işaretli.
+- **Paket, devir belgesi, triage.** İnceleme paketinde `causal`, devir belgesinde `evidence.causal` (güç etiketli kök adayları +
+  sonuç listesi). Triage ajanı aynı okuma yolunu yedinci araç olarak kullanır; hipotezler `edge:` referansı gösterebilir,
+  `correlation_only` kenar destek sayılmaz ve yalnız ona dayanan hipotez saklanmaz.
+
+**Sınırlar (bilerek açık bırakılanlar)**
+- **Tarayıcı hatası, başarısız isteğin kimliğini taşımıyorsa bağ kanıtlanamaz.** Tarayıcı SDK'sı bugün hatayı, onu doğuran
+  `fetch`'in trace/span/request id'siyle otomatik damgalamıyor; uygulama `captureException(err, { traceId, spanId })` ya da
+  `requestId` vermezse ilişki `preceded` (korelasyon) olarak kalır. SDK'da otomatik damgalama ayrı iştir.
+- **BullMQ `execution_id` onda bir temizleyiciye takılıyor** (13 haneli zaman damgası Luhn'dan geçince `[card]` oluyor). Motor
+  bunu kimlik saymıyor ve söylüyor (`job_identity_redacted`); o denemeler için `retried` kenarı yok. Düzeltme SDK tarafında.
+- Bağ, iki hata ve aradaki span'ler inceleme anında (30 sn + kuyruk) gelmişse saklanır; geç gelen telemetri (çevrimdışı
+  cihaz) sonradan yeniden incelenmez. Graf ise her okunduğunda yeniden hesaplanır, geç gelen veriyi görür.
+- Zaman çizgisi saklama süresi (14 gün) dolunca yalnız hatanın kendisi kalır; graf tek düğüm olur ve bunu söyler.
+- Next.js digest'i hatayı tanımlar, oluşumu değil: aynı digest'li birden çok sunucu raporu varsa bağ `inferred`.
+- Örneklenip atılan span'ler: hata olayının taşıdığı span/parent kimliğiyle bir sıçrama kurtarılır, daha uzunu kopar.
+- Yük testi yok; ölçümler geliştirme makinesinde (`fsync=off`). Yeni iki kısmi indeksin ingest'e etkisi ayrıca ölçülmedi.
+- Panel ekranı yok (D bölümü). CLI komutu yok (`argus` üzerinden okuma: API/MCP).
+
 ## P4'ten öne alınanlar
 
 | # | İş | Not |
@@ -161,7 +202,7 @@ Karar 2026-11-13: ana plandaki fazlar (ClickHouse ve hosted sürüm hariç) bitm
 
 | # | Öncelik | Özellik | Mevcut | Kabul |
 |---|---|---|---|---|
-| F1 | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir |
+| F1 ✅ | P0 | Nedensellik grafiği | Oturum, trace, backend korelasyonu | Hangi istek hangi backend işlemini tetikledi, hangi hata diğerinin sonucu: kanıtlı kenarlar. Zaman sırası tek başına "neden" sayılmaz; kanıtsız ilişki "korelasyon" diye etiketlenir. **Yapıldı** (API + MCP + paket + devir belgesi + triage aracı; sınırlar yukarıda, ADR 0011) |
 | F2 | P0 | Şüpheli commit ve kod sahipliği | Kesin build artifact + kaynak satırı | Hatanın çıktığı release ile öncesi arasında ilgili fonksiyonu değiştiren commit'ler, blame ve release diff kanıtıyla sıralı |
 | F3 | P0 | Düzeltme doğrulama motoru | D5 (yapıldı), düzeltme denemeleri (yapıldı: PR/commit → release → doğrulama bağlantısı, ADR 0010) | PR merge + yeni release sonrası ölçüm; yeterli trafik yoksa "fixed" değil "insufficient evidence". Kalan: merge ve release'in depodan/CI'dan otomatik bildirimi (bugün elle ya da CI adımıyla `argus fix-attempt update`) |
 | F4 | P0 | İş akışı etki analizi | Domain zaman çizgisi, D2 | Çökme olmayan ama akışı bozan hatalar: ödeme / teklif akışında takılan kullanıcılar, öncesi-sonrası tamamlama oranı |
