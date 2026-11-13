@@ -84,7 +84,7 @@ edge rules and what the causal graph refuses to conclude: [`docs/adr/0011-causal
 | `crates/blobstore` | Private content-addressed artifact store (filesystem adapter) |
 | `crates/server` | axum: ingest, artifact upload, query API, dashboard login, static dashboard; the triage agent (`src/triage`) |
 | `crates/worker` | Postgres lease queue consumer: symbolicate → group → roll up; retention; alert delivery; triage runs |
-| `crates/mcp` | Read-only MCP server (stdio) backed by the query API |
+| `crates/mcp` | Read-only MCP tools backed by the query API: stdio (`argus mcp`) and the Streamable HTTP service the server mounts at `/mcp` |
 | `crates/cli` | The `argus` binary |
 | `crates/fix-runner` | `argus-fix-runner`: a separate program the *user* runs in their own checkout (agent in a sandboxed worktree → limits → tests → draft PR). Depends on no other Argus crate |
 | `crates/e2e` | End-to-end acceptance tests (real Postgres, HTTP server, worker) |
@@ -140,6 +140,16 @@ An event that arrives before its artifacts is stored with `symbolication_status:
 invented source lines) and is reprocessed automatically when the artifact set is finalized.
 
 ## Coding agents (MCP)
+
+Remote (claude.ai custom connector, Claude Code; OAuth or a read key, one project per connection, read-only):
+set `ARGUS_MCP_REMOTE=true` and add `https://argus.example.com/mcp`. Steps: [docs/mcp-remote.md](docs/mcp-remote.md),
+design: [ADR 0017](docs/adr/0017-remote-mcp-connector.md).
+
+```bash
+claude mcp add --transport http argus https://argus.example.com/mcp      # then /mcp → authenticate
+```
+
+Local (stdio):
 
 ```json
 { "mcpServers": { "argus": {

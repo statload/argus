@@ -28,6 +28,9 @@ x-argus: &argus
     ARGUS_TRIAGE_ANTHROPIC_BASE_URL: ${ARGUS_TRIAGE_ANTHROPIC_BASE_URL:-}
     ARGUS_TRIAGE_PRICES: ${ARGUS_TRIAGE_PRICES:-}
     ARGUS_TRIAGE_TIMEOUT_SECS: ${ARGUS_TRIAGE_TIMEOUT_SECS:-}
+    # Remote MCP endpoint https://${ARGUS_DOMAIN}/mcp for claude.ai / Claude Code (docs/mcp-remote.md).
+    # true or false; never empty (an empty value is not a boolean).
+    ARGUS_MCP_REMOTE: ${ARGUS_MCP_REMOTE:-false}
   volumes:
     - argus-data:/var/lib/argus/data
 
