@@ -4,7 +4,7 @@ Status: accepted · 2026-11-13 · Builds on ADR 0004 (tenant isolation), ADR 000
 Code: `crates/mcp/src/lib.rs` (`Backend`, `streamable_http_service`), `crates/server/src/mcp/` (`mod.rs` endpoint,
 authentication, limits, in-process backend; `oauth.rs`; `page.rs`; `connections.rs`), `crates/server/src/auth.rs`,
 `crates/storage-postgres/src/mcp.rs`, migration `0018`
-Setup: `docs/mcp-remote.md` · Proof: `crates/e2e/tests/remote_mcp.rs` (4 tests), unit tests in `crates/mcp` and
+Setup: `docs/mcp-remote.md` · Proof: `crates/e2e/tests/remote_mcp.rs` (10 tests), unit tests in `crates/mcp` and
 `crates/server/src/mcp/`
 
 ## The question
@@ -67,12 +67,12 @@ project is looked up inside the credential's scope like every API request and re
 | Piece | Choice |
 |---|---|
 | Discovery | `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414); 401 carries `resource_metadata` and `scope` |
-| Registration | `POST /oauth/register` (RFC 7591), public clients only (`token_endpoint_auth_method: none`); redirect URIs https, or http on loopback; ≤ 5; never-used clients dropped after 24 h; at most 5 000; 20 registrations then one per 6 s per address |
-| Authorization | code + PKCE S256 only; exact redirect match except loopback port (RFC 8252 §7.3); `resource` must be `/mcp`; `iss` returned (RFC 9207); errors before the client and redirect are validated are shown, never redirected |
-| Consent | server-rendered, no script, all values escaped; sign-in with the dashboard e-mail + password through the dashboard's own check and limits, which opens a dashboard session; one project chosen from the user's memberships; redirect host shown, loopback called out; CSRF token of the session; cross-origin posts refused |
+| Registration | `POST /oauth/register` (RFC 7591), public clients only (`token_endpoint_auth_method: none`); redirect URIs https, or http on loopback; ≤ 5; never-used clients dropped after 24 h; at most 5 000, a full table drops the oldest never-used one (a used client is never dropped); 20 registrations then one per 6 s per client address (behind Caddy the forwarded address, `ARGUS_TRUST_FORWARDED_FOR`) |
+| Authorization | code + PKCE S256 only; exact redirect match except loopback port (RFC 8252 §7.3); `resource` must be `/mcp`; `iss` returned (RFC 9207); every error before consent is shown on a page, never redirected (a dynamically registered redirect URI is untrusted; RFC 9700 §4.11.2); only `access_denied` after the user decided goes back. The pending request is carried by the browser, signed (HMAC-SHA256, per-process key, 10 min), so anonymous requests store nothing |
+| Consent | server-rendered, no script, all values escaped; sign-in with the dashboard e-mail + password through the dashboard's own check and limits, which opens a dashboard session; one project chosen from the user's memberships; redirect host shown, loopback called out; CSRF token of the session; a form post must carry this server's `Origin`, or `Sec-Fetch-Site: same-origin` where the browser sends `Origin: null` (pages use `Referrer-Policy: same-origin`; Caddy's `no-referrer` is only a default); approvals limited per user |
 | Tokens | access 1 h; refresh 30 days from last use, rotated on every use; a replayed old refresh token revokes the grant; code 60 s, single use (a failed exchange burns it) |
 | Revocation | `POST /oauth/revoke` (RFC 7009); `DELETE /api/v1/projects/{p}/mcp/connections/{id}` (admin key or dashboard writer); removing the user from the tenant ends the grant; revoking a read key as before. Effect: immediate in this process, else within the 30 s token cache |
-| Storage | migration 0018: `oauth_clients`, `mcp_grants`, `mcp_access_tokens` (hashes only); FORCE RLS on grants and tokens, hash lookups through SECURITY DEFINER functions that also require membership |
+| Storage | migration 0018: `oauth_clients`, `mcp_grants`, `mcp_access_tokens` (hashes only); ENABLE (not FORCE) RLS on grants and tokens, like `api_keys`: the runtime role is never owner, and FORCE would hide every row from the SECURITY DEFINER lookups wherever the owner is not a superuser (managed Postgres); the lookups also require membership |
 
 The dashboard session cookie is `SameSite=Strict`, so it is not sent on the cross-site navigation from claude.ai;
 `/oauth/authorize` continues with a same-site navigation (meta refresh plus a visible link) that carries it, and
@@ -103,7 +103,7 @@ signing in on the page works when it does not.
 ## Deploy
 
 Env: `ARGUS_MCP_REMOTE=true` on the server (compose passes `${ARGUS_MCP_REMOTE:-false}`); `ARGUS_PUBLIC_URL` is
-already `https://${ARGUS_DOMAIN}` in compose. Migration `0018` (run by the `migrate` service). Caddy: no change (it
+already `https://${ARGUS_DOMAIN}` in compose. Migration `0018` (run by the `migrate` service). Caddy: its `Referrer-Policy` and CSP became defaults (`?`) so the OAuth pages keep their own (it
 proxies every path, preserves `Host`, terminates TLS; `/mcp`, `/oauth/*`, `/.well-known/oauth-*` reach the server).
 The host must be reachable from `160.79.104.0/21` for claude.ai. A dashboard user (bootstrap `--admin-email`) is
 needed to approve connections.
@@ -114,6 +114,7 @@ needed to approve connections.
   cache, plus tests — about one day.
 - Dashboard page for connections (list / revoke exists as API): about half a day.
 - Audit log has no read API or page yet; rows are queryable in Postgres.
-- Rate limits and pending authorizations are per process (single-server deployment, ADR 0001). Behind Caddy the
-  registration / token limits key on the proxy address, so they bound the whole server, not one client.
+- Rate limits are per process (single-server deployment, ADR 0001). Token / revocation requests are limited per
+  client id; registration and sign-in per client address, which behind a proxy needs `ARGUS_TRUST_FORWARDED_FOR`
+  (compose sets it). `/mcp` allows 32 requests in flight in total, 4 per credential: a few tenants together can fill it.
 - Not yet tried against the real claude.ai and Claude Code clients (no deployment from this branch).
