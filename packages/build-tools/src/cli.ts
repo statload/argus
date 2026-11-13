@@ -30,6 +30,7 @@ import { checkAppError, checkDsn, checkIngest, checkReadKey, checkTraceLink, mar
 import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
 import { runUploads, type RunOptions } from './upload';
+import { easBuildHook, easUpdate, gradleHook, retryFromRecord, uploadPolicy, xcodeHook, type HookIo, type UploadPolicy } from './mobile';
 
 export const USAGE = `argus-build <command>
 
@@ -51,6 +52,17 @@ export const USAGE = `argus-build <command>
          [--expect "<title>@<file>[:<line>]"]… [--timeout <s>] [--json]
                                             sends a labelled test error and checks what arrived: release, source line,
                                             browser → backend trace; prints the issue links. Read key: $ARGUS_API_KEY
+  xcode                                     (Xcode run-script phase) give this Release build its artifact set id in the
+                                            built Info.plist and upload its dSYMs + Hermes map; installed by @getargus/expo
+  gradle --app-dir <android/app> --variant <v> --id-file <f> [--version-name <n>] [--version-code <c>]
+         [--application-id <id>]           (Gradle task) upload R8 mapping, Hermes map and unstripped .so of a variant
+  eas-build-hook                            (package.json "eas-build-on-success") confirm the native build's set is ready
+                                            on the server; upload again if the build step was skipped or failed
+  retry-upload --platform <ios|android>     upload again what the last native build recorded in .argus/builds/
+  eas-update [--platform ios|android|all] [--dir dist] [--eas "<cmd>" | --no-publish] [--release <r>]
+             [--ios-parent-set-id <id>] [--android-parent-set-id <id>] -- <eas update args>
+                                            export with fresh artifact set ids, publish exactly those bytes with
+                                            eas update, upload their maps under the update ids EAS returned
   new-id [--prefix <p>]                  print a new artifact set id (same format as \`argus artifacts new-id\`)
   prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
   collect <target> [options]                print what would be uploaded, per artifact set (no network)
@@ -93,22 +105,30 @@ Common options
   --url <base url>      server (default: $ARGUS_URL as read by the argus CLI)
 
 Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA,
-ARGUS_RELEASE, ARGUS_COMMIT_IDENTITY.
+ARGUS_RELEASE, ARGUS_COMMIT_IDENTITY. Mobile build steps: ARGUS_SYMBOL_UPLOAD = auto (default: warn and continue) |
+required (fail the build when symbols cannot be uploaded) | off; ARGUS_ARTIFACT_SET_ID_IOS / _ANDROID to use a given id;
+ARGUS_NATIVE_LIBS = debug (default) | all | none.
 `;
 
-const BOOLEAN_FLAGS = new Set(['yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
+const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
 const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'expect']);
 
 export interface ParsedArgs {
   positionals: string[];
+  /** Everything after a bare `--`, passed through untouched. */
+  rest: string[];
   flags: Record<string, string | boolean | undefined>;
   multi: Record<string, string[]>;
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
-  const out: ParsedArgs = { positionals: [], flags: {}, multi: {} };
+  const out: ParsedArgs = { positionals: [], rest: [], flags: {}, multi: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
+    if (a === '--') {
+      out.rest = argv.slice(i + 1);
+      break;
+    }
     if (!a.startsWith('--')) {
       out.positionals.push(a);
       continue;
@@ -245,6 +265,17 @@ export interface CliIo {
   setupExec?: (argv: string[], cwd: string) => number;
   /** `init`: asks before writing. Default: a y/N prompt when stdin and stdout are terminals, else no prompt. */
   confirm?: RunInitOptions['confirm'];
+  /** Mobile build steps: upload runner / plist access / command runner, replaceable in tests. */
+  hook?: Partial<Pick<HookIo, 'upload' | 'plist' | 'now'>>;
+  easExec?: NonNullable<Parameters<typeof easUpdate>[0]['exec']>;
+}
+
+function hookIo(io: CliIo, env: Record<string, string | undefined>, out: (t: string) => void): HookIo {
+  const h: HookIo = { env, log: out };
+  if (io.hook?.upload) h.upload = io.hook.upload;
+  if (io.hook?.plist) h.plist = io.hook.plist;
+  if (io.hook?.now) h.now = io.hook.now;
+  return h;
 }
 
 function ttyConfirm(question: string): Promise<boolean> {
@@ -393,6 +424,53 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         if (args.flags.json) out(JSON.stringify({ nonce, results }, null, 2));
         else out(renderChecks(results));
         return results.some((r) => r.status === 'fail') ? 1 : 0;
+      }
+      case 'xcode':
+        return await xcodeHook(hookIo(io, env, out), (s(args.flags.policy) as UploadPolicy | undefined) ?? 'auto');
+      case 'gradle': {
+        const policy = s(args.flags.policy);
+        if (policy && !['off', 'auto', 'required'].includes(policy)) throw new Error('--policy must be off, auto or required');
+        return await gradleHook(
+          {
+            appDir: resolve(cwd, need(args, 'app-dir')),
+            variant: need(args, 'variant'),
+            idFile: resolve(cwd, need(args, 'id-file')),
+            versionName: s(args.flags['version-name']),
+            versionCode: s(args.flags['version-code']),
+            applicationId: s(args.flags['application-id']),
+            policy: policy as UploadPolicy | undefined,
+          },
+          hookIo(io, env, out),
+        );
+      }
+      case 'eas-build-hook':
+        return await easBuildHook(hookIo(io, env, out), resolve(cwd, (args.multi.dir ?? [])[0] ?? '.'));
+      case 'retry-upload': {
+        const platform = need(args, 'platform');
+        if (platform !== 'ios' && platform !== 'android') throw new Error('--platform must be ios or android');
+        return await retryFromRecord(resolve(cwd, (args.multi.dir ?? [])[0] ?? '.'), platform, hookIo(io, env, out), uploadPolicy(env, 'required'));
+      }
+      case 'eas-update': {
+        const p = s(args.flags.platform) ?? 'all';
+        if (!['ios', 'android', 'all'].includes(p)) throw new Error('--platform must be ios, android or all');
+        const easCmd = s(args.flags.eas);
+        return await easUpdate(
+          {
+            projectRoot: resolve(cwd, s(args.flags['project-dir']) ?? '.'),
+            platforms: p === 'all' ? ['ios', 'android'] : [p as 'ios' | 'android'],
+            outDir: (args.multi.dir ?? [])[0] ?? 'dist',
+            easArgs: args.rest,
+            eas: args.flags['no-publish'] ? 'none' : easCmd ? easCmd.split(/\s+/).filter(Boolean) : ['npx', 'eas-cli'],
+            release: s(args.flags.release),
+            runtimeVersion: s(args.flags['runtime-version']),
+            parentSetIds: {
+              ...(s(args.flags['ios-parent-set-id']) ?? env.ARGUS_PARENT_SET_ID_IOS ? { ios: (s(args.flags['ios-parent-set-id']) ?? env.ARGUS_PARENT_SET_ID_IOS)! } : {}),
+              ...(s(args.flags['android-parent-set-id']) ?? env.ARGUS_PARENT_SET_ID_ANDROID ? { android: (s(args.flags['android-parent-set-id']) ?? env.ARGUS_PARENT_SET_ID_ANDROID)! } : {}),
+            },
+            ...(io.easExec ? { exec: io.easExec } : {}),
+          },
+          hookIo(io, env, out),
+        );
       }
       case 'new-id':
         out(newArtifactSetId(s(args.flags.prefix) ?? 'build'));

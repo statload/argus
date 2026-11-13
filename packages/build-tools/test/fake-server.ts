@@ -17,7 +17,7 @@ interface CommitUpload {
  */
 export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?: boolean; noCommits?: boolean } = {}) {
   const key = opts.key ?? 'argus_up_test';
-  const sets = new Map<string, { manifest: { platform?: string; release?: string; files: { sha256: string; name: string; kind?: string; bundle_name?: string }[] }; blobs: Set<string> }>();
+  const sets = new Map<string, { manifest: { platform?: string; release?: string; update_id?: string; files: { sha256: string; name: string; kind?: string; bundle_name?: string; debug_ids?: { debug_id: string; arch?: string }[] }[] }; blobs: Set<string>; ready?: boolean }>();
   const commits = new Map<string, CommitUpload>();
   const requests: string[] = [];
   const server: Server = createServer((req, res) => {
@@ -34,7 +34,7 @@ export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?:
       if (req.headers.authorization !== `Bearer ${key}`) return send(401, { error: 'unauthorized' });
       const files = (id: string) => {
         const set = sets.get(id)!;
-        return set.manifest.files.map((f) => ({ sha256: f.sha256, name: f.name, state: set.blobs.has(f.sha256) ? 'uploaded' : 'missing' }));
+        return set.manifest.files.map((f) => ({ sha256: f.sha256, name: f.name, kind: f.kind, state: set.blobs.has(f.sha256) ? 'uploaded' : 'missing', debug_ids: f.debug_ids ?? [] }));
       };
       if (req.method === 'POST' && req.url === '/v1/artifact-sets') {
         const manifest = JSON.parse(body.toString()) as { artifact_set_id: string; files: { sha256: string; name: string }[] };
@@ -49,10 +49,18 @@ export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?:
         sets.get(decodeURIComponent(put[1]!))!.blobs.add(put[2]!);
         return send(200, { state: 'uploaded' });
       }
+      const get = /^\/v1\/artifact-sets\/([^/]+)$/.exec(req.url ?? '');
+      if (req.method === 'GET' && get) {
+        const id = decodeURIComponent(get[1]!);
+        const set = sets.get(id);
+        if (!set) return send(404, { error: 'not_found' });
+        return send(200, { artifact_set_id: id, status: set.ready ? 'ready' : 'pending', files: files(id) });
+      }
       const fin = /^\/v1\/artifact-sets\/([^/]+)\/finalize$/.exec(req.url ?? '');
       if (req.method === 'POST' && fin) {
         const id = decodeURIComponent(fin[1]!);
         const all = files(id).every((f) => f.state === 'uploaded');
+        if (all) sets.get(id)!.ready = true;
         return send(all ? 200 : 409, { artifact_set_id: id, status: all ? 'ready' : 'pending', files: files(id), reprocess_queued: 0 });
       }
       const rel = /^\/v1\/releases\/([^/?]+)\/commits(?:\?.*)?$/.exec(req.url ?? '');

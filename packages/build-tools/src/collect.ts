@@ -436,6 +436,30 @@ export function planNative(options: NativePlanOptions): UploadPlan {
   return { label, artifactSetId, platform: options.platform, paths: list, files, ...meta(options), warnings };
 }
 
+export interface NativeFilesPlanOptions extends UploadMeta {
+  platform: MobilePlatform;
+  artifactSetId: string;
+  /** Exactly these files / `.dSYM` directories, nothing searched: what a build step knows it produced. */
+  files: string[];
+  label?: string;
+}
+
+/**
+ * One artifact set from an explicit file list (Xcode phase, Gradle task): every file must exist,
+ * the build step names them from its own outputs, so nothing is guessed from a directory walk.
+ */
+export function planNativeFiles(options: NativeFilesPlanOptions): UploadPlan {
+  const label = options.label ?? `native:${options.platform}`;
+  const artifactSetId = assertArtifactSetId(options.artifactSetId);
+  const list = [...new Set(options.files.map((f) => resolve(f)))].sort();
+  for (const f of list) if (!existsSync(f)) throw new Error(`Argus: ${f} does not exist`);
+  const files = describe(list);
+  if (files.length === 0) throw new Error(`Argus: nothing to upload for ${label}`);
+  const mappings = files.filter((f) => f.kind === 'proguard');
+  if (mappings.length > 1) throw new Error(`Argus: several mapping.txt files for one set: ${mappings.map((m) => m.path).join(', ')}`);
+  return { label, artifactSetId, platform: options.platform, paths: list, files, ...meta(options), warnings: [] };
+}
+
 /* ------------------------------------------------------------------ generic */
 
 export interface FilesPlanOptions extends UploadMeta {

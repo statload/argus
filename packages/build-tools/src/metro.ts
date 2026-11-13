@@ -72,7 +72,11 @@ export function withArgus<T extends MetroConfigLike>(metroConfig: T, options: Me
         warned.add(platform);
         (options.onMissing ??
           ((p: string) =>
-            console.warn(`[argus] no artifact set id for platform "${p}": this bundle will not be matched to its source map (set ARGUS_ARTIFACT_SET_ID${p ? `_${p.toUpperCase()}` : ''})`)))(platform);
+            console.warn(
+              p === 'ios' || p === 'android'
+                ? `[argus] no artifact set id for "${p}" in this bundle. An embedded Release bundle reports the native build's id (the @getargus/expo build step uploads its map); an OTA export needs ARGUS_ARTIFACT_SET_ID_${p.toUpperCase()} (argus-build eas-update sets it)`
+                : `[argus] no artifact set id for platform "${p}": this bundle will not be matched to its source map (set ARGUS_ARTIFACT_SET_ID${p ? `_${p.toUpperCase()}` : ''})`,
+            )))(platform);
       }
       return base;
     }

@@ -232,9 +232,11 @@ describe('generic files and the CLI', () => {
   it('parseArgs handles values, =, booleans and repeated --dir', () => {
     expect(parseArgs(['upload', 'ios', '--set-id', 'a', '--dir=x', '--dir', 'y', '--dry-run'])).toEqual({
       positionals: ['upload', 'ios'],
+      rest: [],
       flags: { 'set-id': 'a', 'dry-run': true },
       multi: { dir: ['x', 'y'] },
     });
+    expect(parseArgs(['eas-update', '--platform', 'ios', '--', '--branch', 'main', '--dir', 'x']).rest).toEqual(['--branch', 'main', '--dir', 'x']);
     expect(() => parseArgs(['--set-id'])).toThrow(/missing value/);
   });
 
