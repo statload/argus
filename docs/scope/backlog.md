@@ -7,22 +7,48 @@ Değişmez kurallar: SNK'yi (saatinekadar) çökertme ve yavaşlatma; prod deplo
 hiçbir şey gönderme; npm yayını 2FA ister, sahibi uyanıkken çıkar (bekleyenler aşağıda); ClickHouse ve hosted
 sürüm kapsam dışı; panel görünümleri en sona.
 
+Destek kapsamı ve neyin gerçekten doğrulandığı: `docs/VERIFICATION.md` (tek kaynak). Açık her maddede **Kanıt**
+(var olan kayıt ya da "yok henüz") ve **Ölçüt** (madde ne zaman kapanır) yazılıdır. "SNK oturumu" = SNK entegrasyon
+oturumunun 2026-11-13'te bildirdiği, bu repodan doğrulanmamış bilgi.
+
 ## A. Ana plan (P2 / P2.5)
 
 - [ ] A1. **Yayınlanacak sürüm: altı paketin hepsi 0.5.0** (main'de, testler yeşil; `core` 0.4.0 npm'de ama diğerleri 0.3.0'da kaldı). 2FA onayı sahibinden: her paket ayrı onay istiyor. Kalıcı çözüm A10 (Trusted Publisher)
   - **0.4.0 olarak derlenen `react-native` yayınlanmamalı:** Metro altında isteğe bağlı modüller yüklenmiyor (0.2.0'dan beri; npm'deki 0.3.0 da etkili). Düzeltme main'de; `core` + `react-native` + `expo` birlikte 0.5.0 olarak çıkmalı, diğerleri de aynı sürüme alınır
-- [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
+  - Not: sürüm numarası `e77f28b`'de 0.5.0 yapıldı, sonra 17 commit SDK kaynaklarını sürüm değiştirmeden değiştirdi (`git log e77f28b..HEAD -- packages/*/src`); yayınlanacak 0.5.0 bunların hepsini içerir. Yayın iş akışı (`publish.yml`) hiç çalışmadı; 0.3.0 / 0.4.0 elle çıktı
+  - Kanıt: `npm view` (2026-11-13): `core` 0.4.0, diğer beşi 0.3.0; her `package.json` 0.5.0 (`docs/VERIFICATION.md` "Packages", CI'daki `scripts/doc_facts_check.py` main sütununu denetler); Metro hatası için regresyon testi `scripts/rn-metro-bundle-check.sh`
+  - Ölçüt: altı paketin `npm view <paket> version` çıktısı main'deki sürüm; yayından önce paketlenmiş tarball'larla `scripts/rn-metro-bundle-check.sh` iki platformda geçti; `docs/VERIFICATION.md` npm sütunu güncellendi ve `scripts/doc_facts_check.py --npm` geçiyor
+- [ ] A2. SNK web: 0.5.0'a geçiş (A1; 0.4.0 değil — yukarıdaki not), tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
+  - Kanıt: yok henüz (SNK oturumu: web bağlı değil, PR 0.5.0 yayınını bekliyor). Aynı yol `examples/next-trpc` ile `scripts/p1-real-e2e.sh`'te kanıtlı (çalışma zamanı DSN'i dahil)
+  - Ölçüt: SNK web dev ortamında gerçek tarayıcıdan ve Next sunucusundan gelen birer hata staging'de kaynak satırına çözülmüş issue olarak görünür; build çıktısında DSN yok
 - [ ] A3. SNK kotası **ayarlandı** (sunucuda: telemetri 6.000/dk, ağ olayları 3.000/dk, hata 1.200/dk; crash hiç düşmez). Dayanak: günlük ~10 bin ziyaretçi tahmini ≈ ortalama 420 olay/dk, 10 kat tepe payı. Açık kalan: web tarayıcı örnekleme oranı (`sampleRate`, `webVitals.sampleRate`) — A2 ile birlikte
-- [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A2'yi (0.4.0) bekliyor
+  - Kanıt: ayar staging'de (repoda kayıt yok; bu satır); kota davranışı `crates/e2e/tests/quota.rs`
+  - Ölçüt: SNK web yapılandırmasında örnekleme oranları var ve dev koşusundan sonra `GET …/stats/ingest-drops` beklenen türde düşüşü (ya da hiç düşüş olmadığını) gösteriyor
+- [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A1'i (0.5.0 yayını) bekliyor
+  - Kanıt: workers için staging ölçümü (dev workers, 2,5 saatte 20 olay; `docs/STATUS.md` "Gerçek donanımda ölçüm"); #924 için yok henüz
+  - Ölçüt: #924 merge, dev deploy + smoke yeşil, A2'nin ölçütü dev'de sağlanmış
 - [ ] A5. SNK admin ve ajans entegrasyonu (web deseni)
-- [ ] A6. SNK mobil: kod entegrasyonu taslak PR #927'de (typecheck, 1538 test, mobil kapıları, `expo export` iki platformda, Android prebuild + Gradle yapılandırması geçti). **Hiçbir cihazda denenmedi; iOS hiç derlenmedi.** Merge için kalan: aşağıdaki SDK düzeltmeleri yayınlanıp PR sadeleşecek, sonra cihazda doğrulama. Mağazaya gönderim yok
+  - Kanıt: yok henüz
+  - Ölçüt: iki uygulamanın dev ortamından birer kaynak satırına çözülmüş hata staging'de görünür
+- [ ] A6. SNK mobil (mağazaya gönderim yok). İlk kayıt (taslak PR #927, "hiçbir cihazda denenmedi; iOS hiç derlenmedi") **aşağıdaki kayıtla geçersiz**: #932 merge edildi, iOS ve Android Debug build'leri koştu
   - **Tek mobil sürümün kodu main'de ve prod'da (2026-11-13, SNK #932, `3cc2205d`):** hata raporlama (kullanıcının gördüğü her hata sebep koduyla olay), sunucuda sebep kodu logu, hesap / oturum düzeltmeleri (dondurulmuş ve kapatılmış hesap pencereleri dahil), ilçe gerçek sınırlarla + kalıcı km seçimi (migration 0187) + harita yer tutucusu, mobil / web / admin / bildirimlerde "hizmet veren". CI yeşil, dev ve prod deploy + smoke yeşil. Yerel Debug derlemeleri: iOS simülatör (iPhone 17 Pro, 26.4) ve Android (emülatör API 34 + sahibinin Galaxy S21 FE'si) açılıyor, çökme yok. **Argus'a teslimat iOS simülatöründen kanıtlı** (bilerek üretilen hata 2 sn içinde issue oldu); **Android'den teslimat doğrulanmadı.** Sıradaki: sahibinin gözle kontrolü, sonra TestFlight (mağaza gönderimi sahibinde)
   - Bilinen sınır: semt / mahalle düzeyi yok (lisanslı veri yok; telefon adres servisi gizlilik metni değişikliği ister); yarıçap sıralamayı etkilemez; web / admin / sunucu metinlerinde "usta" duruyor (sahibinin kararı)
   - SDK (entegrasyonun bulduğu, düzeltiliyor): Metro altında isteğe bağlı modüller yüklenmiyor; expo ↔ react-native tip uyuşmazlığı; native crash raporları `beforeSend`e uğramıyor; MMKV tabanlı kalıcı kuyruk yok
+  - SNK oturumu: uygulama yayınlanmış 0.3.0'ın Metro sorununu native modülü, AppState'i ve platformu doğrudan vererek ve `persist: false` ile aşıyor — **kalıcı kuyruk kullanılmıyor**
+  - Kanıt: iOS teslimatı SNK oturumunun kaydı (platform `ios`, release `com.saatinekadar.app@1.0.0+1`, ortam `development`, ~2 sn); Android: yok henüz (staging'de `android` platformlu issue yok)
+  - Ölçüt: SNK Android build'inden bilerek üretilen bir hata staging'de `android` platformlu issue olarak görünür; 0.5.0 yayınından sonra uygulama `persist` açık ve elle verilen modüller olmadan çalışır; TestFlight / iç test build'i SDK'yı içerir (mağaza gönderimi sahibinde)
 - [ ] A7. Sentry'nin SNK'den tamamen kaldırılması (paketler, `withSentryConfig`, CSP, gizlilik metni); `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE` adları başka yerlerde yük taşıyor, dokunulmaz
+  - Kanıt: yok henüz
+  - Ölçüt: SNK deposunda `@sentry/*` bağımlılığı ve `withSentryConfig` yok, CSP ve gizlilik metni güncel; A2, A5, A6 ölçütleri sağlanmış (Argus her yerde yerini almış)
 - [ ] A8. Prod için Argus DSN ve env hazırlığı (deploy sahibi yapar)
+  - Kanıt: yok henüz (SNK oturumu: hiçbir SNK üretim sürecinde Argus DSN'i yok)
+  - Ölçüt: SNK üretiminden ilk olay Argus'ta görünür; `docs/VERIFICATION.md` 5. kademe ("üretimde gözlendi") ilk kez dolar
 - [ ] A9. Tek komut sunucu kurulumu boş makinede (repo herkese açılınca)
+  - Kanıt: `deploy/install.sh` var, boş makinede hiç çalıştırılmadı (`p2.5-kurulum-kapasite-kapsam.md` A6); imaj CI'da iki mimaride kuruluyor (`image.yml`)
+  - Ölçüt: `p4-saglamlastirma-kapsam.md` G4 "Bitti sayılması"
 - [ ] A10. npm Trusted Publisher kaydı (sahibi npm sitesinde)
+  - Kanıt: `.github/workflows/publish.yml` hiç çalışmadı (`gh run list --workflow publish.yml` boş)
+  - Ölçüt: bir `sdk-v*` etiketi altı paketi token olmadan OIDC ile yayınlar (G3)
 - [x] A11. Küçükler: izleyici "düzeldi" bildirimi (`notify_recovery`, kural başına isteğe bağlı); alarm kuralı düzenleme (`PATCH …/alert-rules/{id}`: aç/kapat, hedef, secret yenileme); yeni ingest yazmasının hız ölçümü (tek release'te kabul p95 iki katına çıkıyordu → scope satırı ingest'ten en çok saniyede bir yazılıyor, `STATUS.md` "Ölçümler"); node testlerindeki tek seferlik düşme (zamanlayıcı sırasına bağlı `rejection-late-handled` senaryosu düzeltildi). Bilinen sınır: düşme yük altında 50 turda yeniden üretilemedi, neden CPU açlığı benzetimiyle gösterildi; ölçüm `fsync=off` geliştirme makinesinde
 
 ## B. P3 / P4'ten öne alınanlar
@@ -53,7 +79,7 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
   - Çözüldü (ADR 0011 ek 1): **tarayıcı ve mobil SDK hatayı, onu doğuran isteğin `trace_id` + `span_id`'siyle damgalıyor** (yalnız nesne kimliğiyle: `fetch`'in reddettiği hata, `Response`/XHR'ı tutan hata, tRPC `meta.response`, `linkErrorToResponse`, `captureException(err, { response })`; zamana göre asla). Tarayıcı hatası → istek → sunucu işleme → sunucu hatası zinciri `proven`; gerçek Chrome koşusu bunu doğruluyor (`scripts/p1-real-e2e-check.py`). Her istek artık kendi span'i; yayılmayan istek `trace_propagated: false` taşır
     - Kalan sınır: `response.clone()`, yanıtın gövdesinden üretilip yanıtı tutmayan hata (ör. `res.json()` sonrası düz `new Error`), ortak `AbortSignal` nedeni ve iptal edilen istek bağlanmaz; bunlar `preceded` kalır. React Native gerçek cihazda/Hermes'te koşulmadı (yalnız XHR-üstü-fetch sahtesiyle testli)
   - Çözüldü (ADR 0011 ek 1): **BullMQ `execution_id` artık temizleyiciye takılamıyor** — `ex1` + 32 harf (kuyruk adı, iş kimliği ve oluşturma zamanının özeti; rakam yok). `job_id` ve kuyruk adı uygulama metni olarak temizlenmeye devam eder, kimlik onlara bağlı değil. Monitor `check_in_id` / `monitor` ve `app.build` gibi protokol kimlikleri için temizleyicide kapalı, konumsal istisna listesi (wire-v1 §10, §10.1 kimlik tablosu)
-    - Kalan sınır: 0.5.0 ve öncesi SDK'ların `<id>@<ms>` biçimi onda bir hâlâ `[card]` olur; motor bunu `job_identity_redacted` diye söylemeye devam eder (eski veri ve yükseltilmemiş SDK'lar için). Kimlik biçimi değiştiği için yükseltme anında süren bir işin denemeleri iki ayrı yürütme gibi görünür
+    - Kalan sınır: yayınlanmış SDK'ların (`@getargus/node` 0.3.0) ve `c2b0de6`'dan önceki main'in (o zaman da 0.5.0 numaralıydı) `<id>@<ms>` biçimi onda bir hâlâ `[card]` olur; motor bunu `job_identity_redacted` diye söylemeye devam eder (eski veri ve yükseltilmemiş SDK'lar için). Kimlik biçimi değiştiği için yükseltme anında süren bir işin denemeleri iki ayrı yürütme gibi görünür
   - Bilinen sınır: issue'lar arası sayılar alt sınırdır — bağ, inceleme anında (30 sn + kuyruk) iki hata ve aradaki span'ler gelmişse saklanır; geç gelen telemetri yeniden incelenmez. Zaman çizgisi süresi (14 gün) dolan olay için graf tek düğümdür
   - Bilinen sınır: yük testi yok, iki yeni kısmi indeksin ingest maliyeti ayrıca ölçülmedi; panel ekranı ve CLI komutu yok (D bölümü)
 - [x] F2. Şüpheli commit ve kod sahipliği: build hattı commit verisini yükler (`argus-build commits`, `withArgus`; sha, parent, yazar adı, konu, değişen yollar ve satır aralıkları — içerik yok; `CODEOWNERS` kuralları), sunucu depoyu hiç görmeden release'ler arasındaki commit'leri hata yoluyla kesişime göre sıralar (`line_overlap` > `function_overlap` > `file_overlap`), sahipleri ve boş/zayıf cevabın nedenini söyler. `GET …/issues/{issue}/suspect-commits`, `GET …/releases/{release}/commits`, paket + devir belgesi, MCP `get_suspect_commits`, triage aracı; düzeltme denemesinin commit'i release'te görülünce `observed`. ADR 0012, `docs/protocol/commits-v1.md`. Testler: `crates/e2e/tests/commits.rs`, `packages/build-tools/test/commits.test.ts`
@@ -119,31 +145,54 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 ## D. En son
 
 - [ ] Panel (F4 / F5): akış listesi (sağlık, oranlar, kritik işareti, zaman aşımı kaynağı ve ayarı), akış sayfası (zaman serisi, release kırılımı, takılan koşular + durdukları adım + ilişkili hatalar), issue sayfasında akış etkisi (öncesi / sonrası, bulgu etiketleri, release karışımı uyarısı), release sayfasında benimsenme eğrisi + sinyal kararları (taban türü: eşzamanlı / önceki release / aynı release) ve rozetler; "tahmin / alt sınır / üst sınır" etiketleri sayıların yanında; sinyal issue'ları için örnek olay yerine kanıt görünümü
+  - Kanıt: yok henüz — `apps/dashboard/src/pages` bu ekranlardan hiçbirini içermiyor. Ölçüt: `p4-saglamlastirma-kapsam.md` G15 "Bitti sayılması" (bu ekranların verisi için API çağrısı yazmak gerekmez), canlı sunucuya karşı denenmiş
 
 - [ ] Panel: regresyon, etki, düzeltme doğrulaması, kota ekranları; inceleme öncelikli issue sayfası (D4); triage ayarları, issue sayfasında hipotezler ve bütçe; issue sayfasında devir belgesi (güç, kod konumları, test beklentisi) ve düzeltme denemeleri (PR → release → doğrulama satırı), `fix` anahtarı oluşturma; issue ve olay sayfasında nedensellik grafiği (kök adayları, sonuç kümesi, güç etiketli kenarlar, boşluklar; `correlation_only` kenarlar görsel olarak ayrı), issue listesinde "şunun sonucu" rozeti
+  - Kanıt: yok henüz — `apps/dashboard/src/pages` bu ekranlardan hiçbirini içermiyor. Ölçüt: `p4-saglamlastirma-kapsam.md` G15 "Bitti sayılması" (bu ekranların verisi için API çağrısı yazmak gerekmez), canlı sunucuya karşı denenmiş
 - [ ] Panel (F8, F9): issue / olay / oturum sayfasında kapsama özeti (puan, puanı düşüren boşluklar sırayla, boyut başına durum rozeti ve kanıt), "eksik veri" uyarısının inceleme ekranının başında görünmesi; issue sayfasında yeniden üretme tarifi (adımlar kanıt bağlantılarıyla, ortak / tesadüfi işareti, güven düzeyi, kopyalanabilir Markdown ve test iskeleti), oturum sayfasından "bu oturumdan tarif" bağlantısı
+  - Kanıt: yok henüz — `apps/dashboard/src/pages` bu ekranlardan hiçbirini içermiyor. Ölçüt: `p4-saglamlastirma-kapsam.md` G15 "Bitti sayılması" (bu ekranların verisi için API çağrısı yazmak gerekmez), canlı sunucuya karşı denenmiş
 - [ ] Panel (F2): issue sayfasında şüpheli commit listesi (güç etiketi + kanıt: frame, hunk, dosya), aralık durumu (tam / eksik ve nedeni), sahipler; release sayfasında build'in yüklediği commit'ler; düzeltme denemesinde `observed` rozeti
+  - Kanıt: yok henüz — `apps/dashboard/src/pages` bu ekranlardan hiçbirini içermiyor. Ölçüt: `p4-saglamlastirma-kapsam.md` G15 "Bitti sayılması" (bu ekranların verisi için API çağrısı yazmak gerekmez), canlı sunucuya karşı denenmiş
 
 ## E. Sağlamlaştırma ve kurulum (sahibinin 2026-11-13 listesi) — `p4-saglamlastirma-kapsam.md` G1–G19
 
 Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0'lar (G1, G2 + G19, G3, G4, G5, G6, G7, G11, G17), sonra P0/P1 (G8, G9, G10, G16), sonra P1 (G12, G13, G14, G15, G18). A bölümünün açık maddeleri (npm yayını, SNK web, Sentry'nin kaldırılması) bunlarla birlikte yürür; D (panel) G15 ile birleşir.
 
 - [ ] G1. Mevcut durumun ve destek kapsamının netleştirilmesi: README / STATUS / backlog / paket sürümleri eşit; özellik başına beş kademeli durum; sürüm matrisi; her açık işe kanıt ve ölçüt
+  - Kanıt: `docs/VERIFICATION.md` (matris, beş kademe, düzeltmeler), `scripts/doc_facts_check.py` (CI). Kalan: sahibinin gözden geçirmesi. Ölçüt: kapsam belgesi §G1 "Bitti sayılması"
 - [ ] G2. Uygulamaya kurulumun kolaylaştırılması (`argus-build init`): algılama, tek akışta kurulum + config + doğrulama, `--dry-run` / diff / idempotent / geri alma, hazır entegrasyonlar, sonunda test hatası ve issue bağlantısı
+  - Kanıt: `packages/build-tools/src/init.ts`; boş Next projesinde üretilen dosyalarla gerçek `next build` geçti, ilk olayın gerçek sunucuya ulaşması denenmedi (`p2.5-kurulum-kapasite-kapsam.md` A4). Ölçüt: kapsam belgesi §G2 "Bitti sayılması"
 - [ ] G19. Keşfet → öner → doğrula: kod keşfi, entegrasyon önerisi (akış anlamı tahmin diye), çalışma zamanı doğrulaması
+  - Kanıt: yok henüz. Ölçüt: kapsam belgesi §G19 "Bitti sayılması"
 - [ ] G3. Paketleme ve SDK yayınları: uyumlu sürümler, gerçek `.tgz` ile temiz proje testleri, exports / tipler / Metro, Trusted Publisher, kısmi yayın kurtarma, aday sürüm, changelog ve uyumluluk tablosu
+  - Kanıt: `publish.yml` hiç çalışmadı; npm'de `core` 0.4.0, diğerleri 0.3.0 (`docs/VERIFICATION.md` "Packages"); paketlenmiş tarball ile Metro denetimi `scripts/rn-metro-bundle-check.sh`; temiz projede tarball kurulumu yalnız Next için elle (`p2.5` A5). Ölçüt: kapsam belgesi §G3 "Bitti sayılması"
 - [ ] G4. Sunucu kurulumu, güncelleme ve kurtarma: arm64 + amd64 boş makine, ön kontrol, sabit sürüm, kurulum sonu doğrulama, güncelleme öncesi yedek, kurtarma yolu, gerçek geri yükleme
+  - Kanıt: imaj + Compose profili CI'da amd64 / arm64 (`image.yml`); `deploy/install.sh` boş makinede hiç çalışmadı; geri yükleme tatbikatının sonucu kayıtlı değil (`docs/STATUS.md` "Backup restore"). Ölçüt: kapsam belgesi §G4 "Bitti sayılması"
 - [ ] G5. Entegrasyon teşhisi ("Argus neden hatayı göstermiyor?"): uygulama tarafını kapsayan `doctor`
+  - Kanıt: `argus doctor` yalnız sunucu tarafı (README "Run it locally"); uygulama tarafı yok henüz. Ölçüt: kapsam belgesi §G5 "Bitti sayılması"
 - [ ] G6. Expo / React Native crash yakalama: senaryo matrisi fiziksel cihazlarda, tek occurrence, doğru kimlik ve sınıflandırma
+  - Kanıt: çökme matrisi iOS 26.4 simülatör, Android API 34 / 29 emülatör ve tek fiziksel Android (G510, API 31) (`docs/VERIFICATION.md` IOS-SIM, AND-EMU, AND-PHYS); fiziksel iPhone ve başka üretici yok. Ölçüt: kapsam belgesi §G6 "Bitti sayılması"
 - [ ] G7. Source map, native semboller ve OTA doğruluğu: kontrollü fixture'lar, artifact teşhis raporu, geç artifact'ta yeniden çözme
+  - Kanıt: `crates/e2e/tests/p0a.rs`, `fixtures/`, `scripts/ota-test.sh`, `scripts/eas-ota-test.sh` (yalnız Android); artifact teşhis raporu yok henüz. Ölçüt: kapsam belgesi §G7 "Bitti sayılması"
 - [ ] G11. Sunucu ve worker güvenilirliği: migration kümesi + checksum, iş türü başına eşzamanlılık, dead-letter, kill / restart / DB kesintisi testleri
+  - Kanıt: çalışan süreçler şemayı yalnız en yüksek sürümle karşılaştırıyor (`crates/cli/src/main.rs` `current_version` / `latest_version`; `crates/server/src/metrics.rs`) — madde geçerli; `migrate.rs` sürümleri tek tek uygular ve checksum saklar; poison job / claim sonrası crash `p0a.rs`'de. Ölçüt: kapsam belgesi §G11 "Bitti sayılması"
 - [ ] G17. Güvenlik ve gizlilik doğrulaması: tenant izolasyonu, çıktı temizliği, silme, artifact sınırları, anahtar yenileme kayıtları
+  - Kanıt: özellik başına tenant testleri (README "Can another tenant see any of it?"), `product.rs` silme ve düşman girdi testleri; bellek rlimit'i ve otomatik parser-bomb testi yok (`docs/STATUS.md` RFC §23). Ölçüt: kapsam belgesi §G17 "Bitti sayılması"
 - [ ] G8. Next.js ve tarayıcı desteği: her çalıştırma biçiminde production build'den kaynak satırına otomatik test
+  - Kanıt: `scripts/p1-real-e2e.sh` yalnız Next 15.5.29 webpack ve elle (CI'da değil); Turbopack / standalone yalnız yükleme (`docs/VERIFICATION.md` matris). Ölçüt: kapsam belgesi §G8 "Bitti sayılması"
 - [ ] G9. tRPC desteği: batch içinde ayrı bağlam, sınıflandırma, çift kayıt önleme
+  - Kanıt: `scripts/p1-real-e2e.sh` (HTTP batch, beklenen 4xx = warning), tRPC 11.28.0; eşzamanlı çok batch yükü yok henüz. Ölçüt: kapsam belgesi §G9 "Bitti sayılması"
 - [ ] G10. BullMQ, Node ve bağımlılık izleme: arıza enjeksiyonu ile gerçek zincir
+  - Kanıt: `scripts/p1-real-e2e.sh` (BullMQ 6.7.5 denemeleri, `pg` `statement_timeout`); stalled / Redis kesintisi / process kill enjeksiyonu yok henüz. Ölçüt: kapsam belgesi §G10 "Bitti sayılması"
 - [ ] G16. Performans, maliyet ve operasyon: `fsync` açık ve dolu tablolarla ölçüm, kapasite raporu, işletme alarmları
+  - Kanıt: `docs/STATUS.md` "Ölçümler" (geliştirme makinesinde `fsync=off`; staging t4g.small tek ölçüm, 2026-11-12). Ölçüt: kapsam belgesi §G16 "Bitti sayılması"
 - [ ] G12. Nedensellik, coverage ve veri kalitesi
+  - Kanıt: `crates/e2e/tests/causal.rs`, `coverage.rs`; puan kuralları gerçek veride kalibre edilmedi (backlog F8). Ölçüt: kapsam belgesi §G12 "Bitti sayılması"
 - [ ] G13. İş akışları, release ve düzeltme doğrulaması
+  - Kanıt: `crates/e2e/tests/flows.rs`, `insight.rs`; gerçek trafikte yok (staging'de SNK dev'den 5 akış, SNK oturumu). Ölçüt: kapsam belgesi §G13 "Bitti sayılması"
 - [ ] G14. Ajanlar, handoff ve yeniden üretme
+  - Kanıt: `crates/e2e/tests/triage.rs` (sahte sağlayıcı), `crates/fix-runner/tests/runner.rs`; gerçek sağlayıcı, gerçek depo ve Linux `bwrap` yok (backlog B1, B3). Ölçüt: kapsam belgesi §G14 "Bitti sayılması"
 - [ ] G15. Panel ve günlük kullanım (D bölümüyle birlikte)
+  - Kanıt: `apps/dashboard` yalnız sahte sunucuyla testli; D bölümündeki ekranlar yok. Ölçüt: kapsam belgesi §G15 "Bitti sayılması"
 - [ ] G18. Sentry ile gerçek karşılaştırma
+  - Kanıt: yok henüz. Ölçüt: kapsam belgesi §G18'de "Bitti sayılması" satırı **yok**; sahibi yazana kadar: oradaki altı madde ölçülmüş ve her başarısız senaryo kalıcı regresyon testine dönmüş
