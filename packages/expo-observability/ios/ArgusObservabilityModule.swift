@@ -55,6 +55,16 @@ public class ArgusObservabilityModule: Module {
       }
     }
 
+    AsyncFunction("setConsent") { (granted: Bool, promise: Promise) in
+      ArgusNative.ensureStarted(origin: .javascript)
+      ArgusCapture.shared.setConsent(granted: granted) { result in
+        switch result {
+        case .success(let value): promise.resolve(value as Any)
+        case .failure(let error): promise.reject(error.code, error.message)
+        }
+      }
+    }
+
     AsyncFunction("getCaptureHealth") { (promise: Promise) in
       ArgusCapture.shared.captureHealth { health in
         promise.resolve(health as Any)

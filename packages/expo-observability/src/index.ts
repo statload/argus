@@ -4,6 +4,7 @@ import type {
   AppStartTiming,
   ArgusContext,
   CaptureHealth,
+  ConsentResult,
   DrainedReport,
   InstallOptions,
   NativeQueuePruneResult,
@@ -24,6 +25,8 @@ interface NativeArgusObservability {
   drainReports(): Promise<DrainedReport[]>;
   ackReports(ids: string[]): Promise<void>;
   getCaptureHealth(): Promise<CaptureHealth>;
+  // Absent in a binary built with an older version of this module.
+  setConsent?(granted: boolean): Promise<ConsentResult>;
   // Synchronous (JSI) functions; absent in a binary built with an older version of this module.
   getAppStartTiming?(): AppStartTiming;
   startHangMonitor?(thresholdMs: number, severeMs: number): boolean;
@@ -151,6 +154,18 @@ export function ackReports(ids: string[]): Promise<void> {
 
 export function getCaptureHealth(): Promise<CaptureHealth> {
   return native().getCaptureHealth();
+}
+
+/**
+ * Persists the user's telemetry consent natively: for this run and, read before JavaScript, for
+ * the next launches. While it is withheld, and for reports of a run that ended while it was
+ * withheld, `drainReports` (and the Rust core's before-JavaScript path) delete reports on the
+ * device instead of handing them out. `@getargus/react-native`'s `setConsent` calls this.
+ */
+export function setConsent(granted: boolean): Promise<ConsentResult> {
+  const m = native();
+  if (typeof m.setConsent !== 'function') throw new ArgusNativeUnavailableError();
+  return m.setConsent(granted);
 }
 
 /* ----------------------------------------------------------------- performance */

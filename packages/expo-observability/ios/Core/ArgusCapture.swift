@@ -24,6 +24,12 @@ public protocol ArgusCrashCollector: AnyObject {
   func pendingReportCount() -> Int
   func deleteReport(storeId: Int64)
   func cleanupAfterAck()
+  /// Reports of earlier runs the collector could not read and deleted (counted in health).
+  var unreadableDeleted: Int { get }
+}
+
+extension ArgusCrashCollector {
+  public var unreadableDeleted: Int { 0 }
 }
 
 public struct ArgusNativeConfig {
@@ -199,6 +205,10 @@ public final class ArgusCapture {
           version: (info["CFBundleShortVersionString"] as? String) ?? "",
           build: (info["CFBundleVersion"] as? String) ?? ""))
       try RunStore.writeMeta(meta, paths: paths)  // first: shrinks the "run without descriptor" window
+      // This run starts with the consent the app last set; `setConsent` updates it.
+      if let consent = ConsentPolicy.read(paths.consentFile) {
+        try? AtomicFile.write(Data((consent + "\n").utf8), to: paths.runConsentFile(processRunId))
+      }
       installationId = try RunStore.loadOrCreateInstallationId(paths: paths)
 
       store = try ContextStore(path: paths.contextFile(processRunId).path)
@@ -293,6 +303,7 @@ public final class ArgusCapture {
   /// JavaScript as before.
   private func moveReportsToCore() {
     guard let core = coreQueue, coreIsOn() else { return }
+    purgeWithheld()
     var removed = 0
     for item in collectPending() {
       let request: [String: Any] = [
@@ -555,11 +566,55 @@ public final class ArgusCapture {
 
   public func drainReports(completion: @escaping ([[String: Any]]) -> Void) {
     queue.async { [self] in
+      purgeWithheld()
       let pending = collectPending()
       for item in pending {
         if let id = item.fragment["event_id"] as? String { eventIdToStoreId[id] = item.storeId }
       }
       completion(pending.map { $0.fragment })
+    }
+  }
+
+  // MARK: - consent
+
+  /// Persists the user's decision for the next launches (read before JavaScript) and for this run.
+  public func setConsent(granted: Bool, completion: @escaping (Result<[String: Any], ArgusCaptureError>) -> Void) {
+    queue.async { [self] in
+      guard let paths = paths else {
+        completion(.failure(ArgusCaptureError(code: "ERR_ARGUS_PERSIST", message: "native capture did not start")))
+        return
+      }
+      do {
+        let data = ConsentPolicy.encode(granted: granted)
+        try AtomicFile.write(data, to: paths.consentFile)
+        try FileManager.default.createDirectory(at: paths.runDir(processRunId), withIntermediateDirectories: true)
+        try AtomicFile.write(data, to: paths.runConsentFile(processRunId))
+        if !granted { purgeWithheld() }
+        completion(.success(["consent": granted ? ConsentPolicy.granted : ConsentPolicy.withheld, "durable": true]))
+      } catch {
+        recordError("consent", String(describing: error))
+        completion(.failure(ArgusCaptureError(code: "ERR_ARGUS_PERSIST", message: "consent could not be written")))
+      }
+    }
+  }
+
+  /// Deletes, unsent, every report that consent does not allow to leave the device (see
+  /// `ConsentPolicy.mustDelete`). Runs before every drain and before the core takes reports.
+  private func purgeWithheld() {
+    guard let paths = paths else { return }
+    let current = ConsentPolicy.read(paths.consentFile)
+    var deleted = 0
+    for item in collectPending() {
+      let run = item.runId.flatMap { ConsentPolicy.read(paths.runConsentFile($0)) }
+      guard ConsentPolicy.mustDelete(current: current, run: run) else { continue }
+      collector?.deleteReport(storeId: item.storeId)
+      if let id = item.fragment["event_id"] as? String { eventIdToStoreId.removeValue(forKey: id) }
+      deleted += 1
+      bump("consent_report_deleted")
+    }
+    if deleted > 0 {
+      collector?.cleanupAfterAck()
+      pruneRuns()
     }
   }
 
@@ -631,9 +686,12 @@ public final class ArgusCapture {
         "persisted_context_revision": Int64(clamping: persistedRevision),
         "identity_epoch": Int64(clamping: current.identityEpoch),
         "last_context_persist_at": lastPersistAtMs.map { ArgusTime.iso8601(ms: $0) as Any } ?? NSNull(),
-        "counters": counters,
+        "counters": counters.merging(
+          (collector?.unreadableDeleted ?? 0) > 0 ? ["unreadable_report_deleted": collector!.unreadableDeleted] : [:]
+        ) { a, _ in a },
         "last_errors": errors,
         "core": coreHealth(),
+        "consent": paths.flatMap { ConsentPolicy.read($0.consentFile) } ?? NSNull(),
       ]
       if let collector = collector {
         out["collector"] = ["name": collector.collectorName, "version": collector.collectorVersion]

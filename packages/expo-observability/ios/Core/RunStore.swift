@@ -92,10 +92,15 @@ public struct ArgusPaths {
   /// Written when a JS SDK of this installation claims the native queue; says whether crash
   /// reports may be moved into it before JavaScript starts (`ArgusCapture.claimMovesReports`).
   public var coreClaimedFile: URL { coreDir.appendingPathComponent("claimed") }
+  /// The user's telemetry consent as the JS SDK last set it (`granted` / `withheld`); absent when
+  /// the app never used consent. Read before JavaScript starts.
+  public var consentFile: URL { root.appendingPathComponent("consent") }
 
   public func runDir(_ runId: String) -> URL { runsDir.appendingPathComponent(runId, isDirectory: true) }
   public func runMetaFile(_ runId: String) -> URL { runDir(runId).appendingPathComponent("run.json") }
   public func contextFile(_ runId: String) -> URL { runDir(runId).appendingPathComponent("context.bin") }
+  /// Consent of one run: inherited from `consentFile` at start, updated when it changes.
+  public func runConsentFile(_ runId: String) -> URL { runDir(runId).appendingPathComponent("consent") }
 
   /// Run ids are used as directory names; only canonical UUID characters are accepted.
   public static func isSafeRunId(_ id: String) -> Bool {
@@ -103,6 +108,29 @@ public struct ArgusPaths {
     return id.utf8.allSatisfy { c in
       (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x66) || (c >= 0x41 && c <= 0x46) || c == 0x2D
     }
+  }
+}
+
+/// Consent rules for native crash reports, shared by the drain and the core's before-JS path.
+public enum ConsentPolicy {
+  public static let granted = "granted"
+  public static let withheld = "withheld"
+
+  public static func encode(granted: Bool) -> Data {
+    Data(((granted ? ConsentPolicy.granted : ConsentPolicy.withheld) + "\n").utf8)
+  }
+
+  /// `granted`, `withheld`, or nil when the file is absent / unreadable / not one of the two.
+  public static func read(_ url: URL) -> String? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    return text == granted || text == withheld ? text : nil
+  }
+
+  /// A report is deleted unsent when consent is withheld now, or was withheld when its run ended.
+  /// Nothing recorded means the app does not use consent: the report is sent as before.
+  public static func mustDelete(current: String?, run: String?) -> Bool {
+    current == withheld || run == withheld
   }
 }
 

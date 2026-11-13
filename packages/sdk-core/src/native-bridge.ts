@@ -115,4 +115,12 @@ export interface NativeBridgeModule extends NativePerformanceModule, NativeQueue
   drainReports(): Promise<NativeDrainedReport[]>;
   ackReports(ids: string[]): Promise<void>;
   getCaptureHealth(): Promise<NativeCaptureHealth>;
+  /**
+   * The user's telemetry consent, persisted natively and recorded for the current run. Reports of
+   * a run whose consent was withheld when it ended, and every report while consent is withheld,
+   * are deleted on the device without being sent — by the drain and by the Rust core's
+   * before-JavaScript path alike. Absent in older modules: then consent is applied
+   * to JavaScript events only.
+   */
+  setConsent?(granted: boolean): Promise<unknown>;
 }

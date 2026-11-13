@@ -10,6 +10,7 @@ import android.util.Base64
 import dev.argus.observability.core.ArgusPaths
 import dev.argus.observability.core.ArgusTime
 import dev.argus.observability.core.Bounded
+import dev.argus.observability.core.ConsentPolicy
 import dev.argus.observability.core.ContextSnapshot
 import dev.argus.observability.core.ContextSnapshotCodec
 import dev.argus.observability.core.ContextStore
@@ -230,6 +231,8 @@ object ArgusCapture {
       ),
       p
     ) // first: shrinks the "run without descriptor" window
+    // This run starts with the consent the app last set; `setConsent` updates it.
+    ConsentPolicy.read(p.consentFile)?.let { RunStore.atomicWrite(p.runConsentFile(processRunId), (it + "\n").toByteArray(Charsets.UTF_8)) }
     installationId = RunStore.loadOrCreateInstallationId(p)
 
     store = ContextStore(p.contextFile(processRunId))
@@ -325,6 +328,7 @@ object ArgusCapture {
     val p = paths ?: return
     val installation = installationId ?: return
     if (!coreIsOn() || !enabled) return
+    purgeWithheld(p, installation)
     val done = ArrayList<String>()
     for (fragment in collectReports(p, installation)) {
       val id = fragment["event_id"] as? String ?: continue
@@ -795,12 +799,54 @@ object ArgusCapture {
       try {
         val p = paths
         val installation = installationId
-        if (p != null && installation != null && enabled) out = collectReports(p, installation)
+        if (p != null && installation != null && enabled) {
+          purgeWithheld(p, installation)
+          out = collectReports(p, installation)
+        }
       } catch (e: Throwable) {
         recordError("drain", e.toString())
       }
       onResult(out)
     }
+  }
+
+  /** Persists the user's decision for the next launches (read before JavaScript) and for this run. */
+  fun setConsent(granted: Boolean, onResult: (Map<String, Any?>?, CaptureException?) -> Unit) {
+    executor.execute {
+      val p = paths
+      val installation = installationId
+      if (p == null) {
+        onResult(null, CaptureException("ERR_ARGUS_PERSIST", "native capture did not start"))
+        return@execute
+      }
+      try {
+        val bytes = ConsentPolicy.encode(granted)
+        RunStore.atomicWrite(p.consentFile, bytes)
+        RunStore.atomicWrite(p.runConsentFile(processRunId), bytes)
+        if (!granted && installation != null) purgeWithheld(p, installation)
+        onResult(linkedMapOf("consent" to (if (granted) ConsentPolicy.GRANTED else ConsentPolicy.WITHHELD), "durable" to true), null)
+      } catch (e: Throwable) {
+        recordError("consent", e.toString())
+        onResult(null, CaptureException("ERR_ARGUS_PERSIST", "consent could not be written"))
+      }
+    }
+  }
+
+  /**
+   * Deletes, unsent, every report that consent does not allow to leave the device (see
+   * [ConsentPolicy.mustDelete]). Runs before every drain and before the core takes reports.
+   */
+  private fun purgeWithheld(p: ArgusPaths, installation: String) {
+    val current = ConsentPolicy.read(p.consentFile)
+    val doomed = ArrayList<String>()
+    for (fragment in collectReports(p, installation)) {
+      val id = fragment["event_id"] as? String ?: continue
+      val run = (fragment["process_run_id"] as? String)?.takeIf { it.isNotEmpty() }?.let { ConsentPolicy.read(p.runConsentFile(it)) }
+      if (ConsentPolicy.mustDelete(current, run)) doomed.add(id)
+    }
+    if (doomed.isEmpty()) return
+    removeReports(p, installation, doomed)
+    for (i in doomed.indices) bump("consent_report_deleted")
   }
 
   /**
@@ -923,6 +969,7 @@ object ArgusCapture {
         out["collector"] = linkedMapOf<String, Any?>("name" to "argus-android", "version" to UncaughtRecordCodec.VERSION.toString())
         out["api_level"] = Build.VERSION.SDK_INT
         out["core"] = coreHealth()
+        out["consent"] = p?.let { ConsentPolicy.read(it.consentFile) }
       } catch (e: Throwable) {
         recordError("health", e.toString())
       }

@@ -207,6 +207,14 @@ export interface CaptureHealth {
   api_level?: number;
   /** The Rust mobile core (config plugin `rustCore`). Absent in a binary built before it existed. */
   core?: CoreHealth;
+  /** The consent native code has on disk; null when the app never set one (reports are sent). */
+  consent?: 'granted' | 'withheld' | null;
+}
+
+/** Result of `setConsent`. */
+export interface ConsentResult {
+  consent: 'granted' | 'withheld';
+  durable: boolean;
 }
 
 /** State of the Rust mobile core in this binary (docs/adr/0009-mobile-rust-core.md). */

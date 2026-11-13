@@ -181,12 +181,39 @@ class ArgusPaths(val root: File) {
    * reports may be moved into it before JavaScript starts.
    */
   val coreClaimedFile get() = File(coreDir, "claimed")
+  /**
+   * The user's telemetry consent as the JS SDK last set it (`granted` / `withheld`); absent when
+   * the app never used consent. Read before JavaScript starts.
+   */
+  val consentFile get() = File(root, "consent")
 
   fun runDir(runId: String) = File(runsDir, runId)
   fun runMetaFile(runId: String) = File(runDir(runId), "run.json")
   fun contextFile(runId: String) = File(runDir(runId), "context.bin")
   fun uncaughtFile(runId: String) = File(runDir(runId), "uncaught.rec")
   fun uncaughtAckedFile(runId: String) = File(runDir(runId), "uncaught.acked")
+  /** Consent of one run: inherited from [consentFile] at start, updated when it changes. */
+  fun runConsentFile(runId: String) = File(runDir(runId), "consent")
+}
+
+/** Consent rules for native crash reports, shared by the drain and the core's before-JS path. */
+object ConsentPolicy {
+  const val GRANTED = "granted"
+  const val WITHHELD = "withheld"
+
+  fun encode(granted: Boolean): ByteArray = ((if (granted) GRANTED else WITHHELD) + "\n").toByteArray(Charsets.UTF_8)
+
+  /** `granted`, `withheld`, or null when the file is absent / unreadable / not one of the two. */
+  fun read(file: File): String? {
+    val text = try { if (file.isFile) file.readText(Charsets.UTF_8).trim() else return null } catch (_: Exception) { return null }
+    return if (text == GRANTED || text == WITHHELD) text else null
+  }
+
+  /**
+   * A report is deleted unsent when consent is withheld now, or was withheld when its run ended.
+   * Nothing recorded means the app does not use consent: the report is sent as before.
+   */
+  fun mustDelete(current: String?, run: String?): Boolean = current == WITHHELD || run == WITHHELD
 }
 
 object RunStore {

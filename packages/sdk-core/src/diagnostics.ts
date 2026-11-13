@@ -252,6 +252,9 @@ export function diagnose(input: DiagnosticInput): SdkDiagnostics {
   if (input.key_kind && input.key_kind !== 'ingest') {
     add('wrong_key_kind', 'error', `the DSN holds ${input.key_kind === 'unknown' ? 'something that is not an Argus key' : `an ${input.key_kind} key`}, not an ingest key${input.key_kind === 'unknown' ? '' : ' (and that key is a secret that must not ship in an app)'}`, 'use the project\'s ingest key (prefix argus_pk_) in the DSN; revoke the exposed key if it was shipped');
   }
+  if (caps.consent === 'withheld') {
+    add('consent_withheld', 'info', 'consent is withheld: every event is dropped on the device and native crash reports are deleted unsent (by design)', 'nothing to fix if the user withheld consent; otherwise pass the stored decision to init({ consent }) / call setConsent(\'granted\')');
+  }
   if (input.inits > 1) add('initialised_twice', 'warning', `init() ran ${input.inits} times in this runtime: each call replaces the client and its options, the last one wins`, 'call init once, at the entry point; `argus-build discover` lists the init sites');
   if (input.copies > 1) add('sdk_copies', 'warning', `${input.copies} copies of @getargus/core are loaded in this runtime`, 'deduplicate the @getargus packages (one version; check the lockfile)');
   if (typeof caps.csp_blocked === 'string') add('csp_blocked', 'error', `the page's Content-Security-Policy blocked the request to Argus (${caps.csp_blocked})`, `add ${input.endpoint ?? 'the Argus origin'} to the connect-src directive of the CSP`);

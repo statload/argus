@@ -6,6 +6,7 @@ import {
   ArgusClient,
   type ArgusOptions,
   type CaptureOptions,
+  type ConsentState,
   type EventInput,
   type OperationHandle,
   type OperationOptions,
@@ -67,6 +68,11 @@ export function setClient(client: ArgusClient | undefined): void {
 
 export function identify(subjectId: string): void {
   slot().client?.identify(subjectId);
+}
+
+/** The user's telemetry consent (see `ArgusOptions.consent`). `withheld` drops new events and clears the queue. */
+export function setConsent(state: ConsentState): void {
+  slot().client?.setConsent(state);
 }
 
 /** Logout: clears user scope, bumps the identity epoch and rotates the session. */
@@ -188,7 +194,7 @@ export { FlagState, openFeatureHook } from './flags';
 export type { FlagSource, FlagChange, OpenFeatureHookLike } from './flags';
 export { createCompat } from './compat';
 export type { CompatApi, CompatScope, CompatContext, CompatBreadcrumb, CompatLevel, CompatInitOptions, CompatUser } from './compat';
-export type { ArgusOptions, CaptureOptions, EventInput, OperationHandle, OperationOptions, TrackOptions } from './client';
+export type { ArgusOptions, ConsentState, CaptureOptions, EventInput, OperationHandle, OperationOptions, TrackOptions } from './client';
 export * from './wire';
 export * from './adapters';
 export { createIdGenerator, uuidv7, isUuid } from './ids';

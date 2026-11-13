@@ -23,6 +23,7 @@ final class KSCrashCollector: ArgusCrashCollector {
   static let pinnedVersion = "2.6.1"
 
   private var currentCollectorRunId: String?
+  private(set) var unreadableDeleted = 0
 
   var collectorName: String { "kscrash" }
   var collectorVersion: String { KSCrashCollector.pinnedVersion }
@@ -80,7 +81,13 @@ final class KSCrashCollector: ArgusCrashCollector {
     var out = [(storeId: Int64, report: [String: Any])]()
     for number in store.reportIDs {
       let id = number.int64Value
-      guard let report = store.report(for: id)?.value else { continue }
+      guard let report = store.report(for: id)?.value else {
+        // Unreadable (overwritten, torn, not JSON): it can never become a report, and left in
+        // place it would count as pending forever and take a slot of `maxReportCount`.
+        store.deleteReport(with: id)
+        unreadableDeleted += 1
+        continue
+      }
       // A report that belongs to the live run may still be updated; never hand it out.
       if let runId = (report["report"] as? [String: Any])?["run_id"] as? String, runId == currentCollectorRunId {
         continue

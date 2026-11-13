@@ -379,6 +379,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
       contextDebounceMs: options.nativeContextDebounceMs,
       drainReports: collect.nativeCrashes !== false,
       beforeSend: options.beforeSend,
+      consent: options.consent,
     });
     void b.start();
     return b;
@@ -528,6 +529,23 @@ export function startOperation(name: string, attrs?: Record<string, unknown>, op
     fail: (code, err, a) => (op.fail(code, err, a), done()),
     cancel: (a) => (op.cancel(a), done()),
   };
+}
+
+/**
+ * The user's telemetry consent. `withheld`: new events are dropped and the queue is cleared
+ * (JavaScript), and native crash reports are deleted on the device instead of being sent — now and
+ * on later launches, also before JavaScript starts (the decision is persisted natively). A crash
+ * report of a run that ended while consent was withheld is never sent, even after consent is
+ * granted again. Resolves `true` once native code has the decision on disk (`false` without the
+ * native module). Pass the stored decision to `init({ consent })` as well: that is what applies
+ * from the very first event of a launch.
+ */
+export function setConsent(state: 'granted' | 'withheld'): Promise<boolean> {
+  const c = current;
+  const client = c?.client ?? getClient();
+  if (state !== 'granted' && state !== 'withheld') return Promise.resolve(false);
+  client?.setConsent(state);
+  return c?.bridge ? c.bridge.setConsent(state === 'granted') : Promise.resolve(false);
 }
 
 /** Core health plus freshly merged native capture health (`capabilities.native_*`). */

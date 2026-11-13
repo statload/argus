@@ -171,6 +171,8 @@ export interface NativeBridgeDeps {
    * run). Applied to every drained report before it is spooled; see `applyBeforeSend`.
    */
   beforeSend?: ((event: ArgusEvent) => ArgusEvent | null) | undefined;
+  /** Consent at `init` (default granted): handed to native code before the first drain. */
+  consent?: 'granted' | 'withheld' | undefined;
 }
 
 type ContextKey = keyof NativeContextPatch;
@@ -303,6 +305,10 @@ export class NativeBridge {
       // Durable, not debounced: a crash in the first moments after start must already know its
       // session and build. This is one small write per process start.
       await this.mirror(initial, true);
+      // Before the drain: native code deletes, instead of handing out, the reports that must not
+      // be sent (consent withheld now, or when their run ended). Only when the app uses consent,
+      // so a module that predates it sees no new call.
+      if (this.deps.consent !== undefined) await this.setConsent(this.deps.consent === 'granted');
       if (this.deps.drainReports !== false) await this.drain();
       await this.refreshHealth();
     })().catch(() => this.fail('start'));
@@ -391,6 +397,16 @@ export class NativeBridge {
     this.mirrored.session_id = null;
     this.mirrored.operation_id = null;
     return this.enqueue('reset_identity', (m) => m.resetIdentity()).then((r) => r !== undefined);
+  }
+
+  /**
+   * Persists the consent natively (for this run and for the next launches, before JavaScript).
+   * Resolves false when the module has no consent support: then only JavaScript applies it.
+   */
+  setConsent(granted: boolean): Promise<boolean> {
+    const m = this.module;
+    if (!m || typeof m.setConsent !== 'function') return Promise.resolve(false);
+    return this.enqueue('set_consent', (mod) => mod.setConsent!(granted)).then((r) => r !== undefined);
   }
 
   /* -------------------------------------------------------------- crash drain */

@@ -76,6 +76,13 @@ class ArgusObservabilityModule : Module() {
       ArgusCapture.ackReports(ids) { promise.resolve() }
     }
 
+    AsyncFunction("setConsent") { granted: Boolean, promise: Promise ->
+      ensureStarted()
+      ArgusCapture.setConsent(granted) { result, error ->
+        if (error != null) promise.reject(error.code, error.message, null) else promise.resolve(result)
+      }
+    }
+
     AsyncFunction("getCaptureHealth") { promise: Promise ->
       ArgusCapture.captureHealth { health -> promise.resolve(health) }
     }

@@ -72,6 +72,9 @@ const MAX_FLAG_EXPOSURES_PER_SESSION = 20;
 /** An error takes a health report along at most this often (so a short session is not silent). */
 const HEALTH_WITH_ERROR_MS = 60_000;
 
+/** The user's decision about telemetry; see `ArgusOptions.consent`. */
+export type ConsentState = 'granted' | 'withheld';
+
 export interface ArgusOptions {
   /** `https://<ingest key>@<host>[:port]`. Alternatively pass `endpoint` + `ingestKey`, or a custom `transport`. */
   dsn?: string;
@@ -80,6 +83,13 @@ export interface ArgusOptions {
   ingestKey?: string;
   /** Default true. When false every API is a no-op. */
   enabled?: boolean;
+  /**
+   * The user's telemetry consent. Default `granted` (the behaviour without a consent flow).
+   * `withheld`: every event is dropped before the queue (health counts `consent`) and nothing
+   * already queued is sent; change it at run time with `setConsent`. Pass the stored decision
+   * here, at `init`: an event captured while consent is withheld is never sent later.
+   */
+  consent?: ConsentState;
 
   release?: string;
   dist?: string;
@@ -308,6 +318,7 @@ export class ArgusClient {
   private readonly sessionTimeoutMs: number;
 
   private sequence = 0;
+  private consent: ConsentState = 'granted';
   private subjectId: string | undefined;
   private identityEpoch = 0;
   private session: PersistedSession | undefined;
@@ -333,6 +344,7 @@ export class ArgusClient {
     const { budgets, maxEntries } = resolveBudgets(base, options.recorder, legacyRing);
     this.recorder = new FlightRecorder(budgets, maxEntries, scope);
     this.flagExposure = options.flagExposure !== false;
+    if (options.consent === 'withheld') this.consent = 'withheld';
     this.sampleRate = Math.min(1, Math.max(0, options.sampleRate ?? 1));
     this.sessionsEnabled = options.sessions !== false;
     this.sessionTimeoutMs = options.sessionTimeoutMs ?? LIMITS.SESSION_TIMEOUT_MS;
@@ -379,6 +391,7 @@ export class ArgusClient {
       if (this.disabledReason) log(`[argus] SDK disabled: ${this.disabledReason}`);
       this.health.onFailure = (code, detail) => log(`[argus] delivery failed: ${detail}${detail === code ? '' : ` (${code})`}; getDiagnostics() names the cause`);
     }
+    if (options.consent !== undefined) this.health.setCapability('consent', this.consent);
 
     if (this.enabled && transport) {
       const deps = {
@@ -466,6 +479,40 @@ export class ArgusClient {
       this.persister?.touchHead(true);
       if (this.sessionsEnabled && this.enabled) this.startSession(this.clock.now());
     }, undefined);
+  }
+
+  /* --------------------------------------------------------------- consent */
+
+  /**
+   * The user's decision about sending telemetry (`consent` option). `withheld`: nothing is put
+   * into the queue any more (every event is dropped, counted as `consent`), and what is already
+   * queued is removed — so nothing captured leaves the device until consent is `granted` again.
+   * Events captured while consent was withheld are never sent later.
+   */
+  setConsent(state: ConsentState): void {
+    this.guard(() => {
+      if (state !== 'granted' && state !== 'withheld') return;
+      const before = this.consent;
+      this.consent = state;
+      this.health.setCapability('consent', state);
+      if (state === 'withheld' && before !== 'withheld') void this.purgeQueue();
+    }, undefined);
+  }
+
+  getConsent(): ConsentState {
+    return this.consent;
+  }
+
+  private async purgeQueue(): Promise<void> {
+    try {
+      // Pruning to zero bytes / zero events removes every record, whatever its priority.
+      const res = await this.spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });
+      let n = res.expired;
+      for (const p of Object.keys(res.evicted)) n += res.evicted[Number(p)] ?? 0;
+      if (n > 0) this.health.drop('consent', n);
+    } catch {
+      this.health.sdkError();
+    }
   }
 
   getIdentityEpoch(): number {
@@ -603,6 +650,10 @@ export class ArgusClient {
   /** `beforeSend`, then the scrubber. Null when the hook dropped the event. */
   private finish(ev: ArgusEvent): ArgusEvent | null {
     const o = this.options;
+    if (this.consent === 'withheld') {
+      this.health.drop('consent');
+      return null;
+    }
     let out: ArgusEvent | null = ev;
     if (o.beforeSend) {
       try {
@@ -1125,6 +1176,10 @@ export class ArgusClient {
       if (!event || typeof event.event_id !== 'string' || typeof event.kind !== 'string') return;
       const engine = this.engine;
       if (!engine) return;
+      if (this.consent === 'withheld') {
+        this.health.drop('consent', 1 + (context?.length ?? 0));
+        return;
+      }
       // Scrubbing is idempotent; re-apply in case the record was written by an older SDK.
       if (context) {
         for (const c of context) {
@@ -1252,7 +1307,9 @@ export class ArgusClient {
 
   /** Emits one `sdk.health` event now. */
   async emitHealth(): Promise<void> {
-    if (!this.enabled || this.closed) return;
+    // Consent withheld: the self-report is telemetry too and is not sent. It is skipped, not
+    // dropped, so the periodic report does not keep counting `consent` drops of itself.
+    if (!this.enabled || this.closed || this.consent === 'withheld') return;
     try {
       const snap = await this.getHealth();
       this.healthRevision = this.health.revision;
