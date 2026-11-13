@@ -150,7 +150,10 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     assert_eq!(result["status"], "needs_verification");
     let hyps = result["hypotheses"].as_array().unwrap();
     assert_eq!(hyps.len(), 1, "the hypothesis without resolvable evidence was not stored");
-    assert_eq!((hyps[0]["rank"].as_u64(), hyps[0]["confidence"].as_str()), (Some(1), Some("high")));
+    // The model said `high` and cited a stack frame, but no artifact resolved that stack: the
+    // coverage model reports symbolication as missing, and Argus caps the claim (docs/adr/0014).
+    assert_eq!((hyps[0]["rank"].as_u64(), hyps[0]["confidence"].as_str()), (Some(1), Some("medium")));
+    assert_eq!((hyps[0]["coverage_limits"].clone(), hyps[0]["flags"].clone()), (json!(["symbolication"]), json!(["confidence_capped_missing_coverage"])));
     assert_eq!(result["validation"]["hypotheses_dropped"], 1);
     assert!(!result.to_string().contains("CDN"));
 
@@ -177,7 +180,7 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     // The run is audited: trigger, model, rounds, tokens, cost — and the cost is the month's spend.
     let run = &t["data"]["result_run"];
     assert_eq!((run["trigger"].as_str(), run["outcome"].as_str(), run["state"].as_str()), (Some("new_issue"), Some("hypotheses"), Some("finished")));
-    assert_eq!((run["provider"].as_str(), run["model"].as_str(), run["prompt_version"].as_i64()), (Some("fake"), Some("claude-sonnet-5-5"), Some(3)));
+    assert_eq!((run["provider"].as_str(), run["model"].as_str(), run["prompt_version"].as_i64()), (Some("fake"), Some("claude-sonnet-5-5"), Some(4)));
     assert_eq!((run["rounds"].as_i64(), run["tool_calls"].as_i64()), (Some(2), Some(2)));
     assert!(run["tokens"]["input"].as_i64().unwrap() > 0 && run["tokens"]["output"].as_i64().unwrap() > 0);
     assert!(run["duration_ms"].as_i64().is_some());
@@ -208,7 +211,7 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     // The result is linked from the issue and the bundle; the agent's own bundle did not carry it.
     let detail = h.get(&format!("/issues/{issue}")).await;
     assert_eq!(detail["data"]["triage"]["outcome"], "hypotheses");
-    assert_eq!(detail["data"]["triage"]["top_hypothesis"]["confidence"], "high");
+    assert_eq!(detail["data"]["triage"]["top_hypothesis"]["confidence"], "medium");
     assert_eq!(detail["data"]["triage"]["hypotheses"], 1);
     let bundle = h.get(&format!("/issues/{issue}/bundle")).await;
     assert_eq!(bundle["data"]["triage"]["run_id"], run["run_id"]);

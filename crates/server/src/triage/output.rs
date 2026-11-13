@@ -4,7 +4,9 @@
 //! * a hypothesis needs a statement and at least one supporting reference that Argus returned
 //!   during the run — otherwise it is dropped (counted in `validation`, its text not kept);
 //! * references that do not resolve are removed from the lists and counted;
-//! * confidence is one of three words; `high` needs two independent supporting references;
+//! * confidence is one of three words; `high` needs two independent supporting references,
+//!   and none of them may rest on a coverage dimension that is `missing` for the issue
+//!   (docs/adr/0014: a claim about source lines without symbolication is not a `high` one);
 //! * the status is never "root cause found": a model's own confidence does not establish one.
 //!
 //! The document is versioned (`schema_version`); readers go through [`read_document`].
@@ -115,8 +117,16 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
         if !correlated.is_empty() {
             flags.push("correlation_only_edges_not_counted_as_support");
         }
+        // What the supporting references rest on, where the coverage model says it is missing.
+        let mut coverage_limits: Vec<&str> = supporting.iter().flat_map(|r| known.missing_dimensions_for(r)).collect();
+        coverage_limits.sort_unstable();
+        coverage_limits.dedup();
         let confidence = match h["confidence"].as_str() {
-            Some("high") if supporting.len() >= 2 => "high",
+            Some("high") if supporting.len() >= 2 && coverage_limits.is_empty() => "high",
+            Some("high") if supporting.len() >= 2 => {
+                flags.push("confidence_capped_missing_coverage");
+                "medium"
+            }
             Some("high") => {
                 flags.push("confidence_capped_single_reference");
                 "medium"
@@ -137,6 +147,7 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
             "supporting_evidence": supporting,
             "contradicting_evidence": contradicting,
             "correlation_only_evidence": correlated,
+            "coverage_limits": coverage_limits,
             "missing_data": strings(&h["missing_data"], MAX_ITEMS, MAX_ITEM),
             "suggested_next_checks": strings(&h["suggested_next_checks"], MAX_ITEMS, MAX_ITEM),
             "flags": flags,
@@ -247,6 +258,52 @@ mod tests {
         assert!(flags.contains(&json!("correlation_only_edges_not_counted_as_support")) && flags.contains(&json!("confidence_capped_single_reference")));
         assert_eq!((kept[1]["confidence"].as_str(), kept[1]["correlation_only_evidence"].clone()), (Some("high"), json!([])));
         assert!(v.cited_refs.contains(&"edge:2222222222222222".to_string()));
+    }
+
+    #[test]
+    fn high_confidence_is_capped_when_the_evidence_rests_on_a_missing_dimension() {
+        let refs = ["event:e1", "frame:e1:0.0", "frame:e1:0.1", "release:web@1", "edge:aaaa000000000001", "session:s1"];
+        let bundle = |symbolication: &str, linkage: &str| {
+            json!({ "evidence_refs": refs, "data": {},
+                    "coverage": { "model": { "dimensions": { "symbolication": { "status": symbolication }, "backend_linkage": { "status": linkage },
+                                                             "timeline_window": { "status": "complete" } } } } })
+        };
+        let proposal = json!({ "hypotheses": [
+            { "statement": "The frames show the discount is read before it is set.", "confidence": "high", "supporting_evidence": ["frame:e1:0.0", "frame:e1:0.1"] },
+            { "statement": "The release introduced it.", "confidence": "high", "supporting_evidence": ["event:e1", "release:web@1"] },
+            { "statement": "The backend failure surfaced in the browser.", "confidence": "high", "supporting_evidence": ["edge:aaaa000000000001", "event:e1"] },
+            { "statement": "The user double-submitted.", "confidence": "medium", "supporting_evidence": ["frame:e1:0.0"] }
+        ] });
+
+        // Everything observed: nothing is capped.
+        let mut full = RefIndex::default();
+        full.harvest(&bundle("complete", "partial"));
+        let h = validate(&proposal, &full).document["hypotheses"].clone();
+        assert_eq!([h[0]["confidence"].as_str(), h[1]["confidence"].as_str(), h[2]["confidence"].as_str()], [Some("high"); 3]);
+        assert_eq!(h[0]["coverage_limits"], json!([]));
+
+        // No artifact: a claim that rests on frames is not a `high` one; a claim that rests on
+        // the event and the release is untouched.
+        let mut unsymbolicated = RefIndex::default();
+        unsymbolicated.harvest(&bundle("missing", "missing"));
+        let h = validate(&proposal, &unsymbolicated).document["hypotheses"].clone();
+        assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("medium"), json!(["symbolication"])));
+        assert_eq!(h[0]["flags"], json!(["confidence_capped_missing_coverage"]));
+        assert_eq!((h[1]["confidence"].as_str(), h[1]["flags"].clone()), (Some("high"), json!([])));
+        assert_eq!((h[2]["confidence"].as_str(), h[2]["coverage_limits"].clone()), (Some("medium"), json!(["backend_linkage"])));
+        // Only `high` is capped; the limit is still named.
+        assert_eq!(
+            (h[3]["confidence"].as_str(), h[3]["coverage_limits"].clone(), h[3]["flags"].clone()),
+            (Some("medium"), json!(["symbolication"]), json!([]))
+        );
+
+        // A later result cannot take `missing` away, and captured text cannot set it.
+        unsymbolicated.harvest(&bundle("complete", "complete"));
+        assert_eq!(unsymbolicated.missing_dimensions_for("source:src/a.ts:1"), ["symbolication"]);
+        let mut hostile = RefIndex::default();
+        hostile.harvest(&json!({ "evidence_refs": refs, "data": { "coverage": { "model": { "dimensions": { "symbolication": { "status": "missing" } } } } } }));
+        assert!(hostile.missing_dimensions_for("frame:e1:0.0").is_empty());
+        assert!(full.missing_dimensions_for("event:e1").is_empty());
     }
 
     #[test]

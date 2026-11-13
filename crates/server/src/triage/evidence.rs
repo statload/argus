@@ -280,6 +280,8 @@ pub struct RefIndex {
     known: BTreeSet<String>,
     /// `edge:` references whose edge is `correlation_only`: citable, but not as support.
     correlation_only: BTreeSet<String>,
+    /// Coverage dimensions the bundle's model reports as `missing` (docs/adr/0014).
+    missing_dimensions: BTreeSet<&'static str>,
 }
 
 const RELEASE_KEYS: &[&str] = &[
@@ -359,7 +361,21 @@ impl RefIndex {
         self.known.extend(refs.iter().cloned());
         // Once correlation, always correlation: a later result cannot take the label away.
         self.correlation_only.extend(weak.into_iter().filter(|r| self.known.contains(r)));
+        // The coverage model Argus computed for the issue (the bundle's `coverage.model`). Read
+        // from the envelope's own coverage, never from `data`: captured text cannot set it. Once
+        // missing, always missing for the run.
+        for (id, _) in crate::coverage::model::DIMENSIONS {
+            if envelope["coverage"]["model"]["dimensions"][*id]["status"] == "missing" {
+                self.missing_dimensions.insert(*id);
+            }
+        }
         refs
+    }
+
+    /// The coverage dimensions a reference rests on that are `missing` for this issue: evidence
+    /// of that kind cannot carry a `high` confidence.
+    pub fn missing_dimensions_for(&self, reference: &str) -> Vec<&'static str> {
+        crate::coverage::model::dimensions_for_ref(reference).iter().copied().filter(|d| self.missing_dimensions.contains(d)).collect()
     }
 
     /// An edge reference Argus labelled `correlation_only`: temporal adjacency, not evidence of
