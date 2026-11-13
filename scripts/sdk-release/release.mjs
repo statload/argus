@@ -109,7 +109,18 @@ function section(version, date, changes, compat) {
   if (compat) lines.push(compat, '');
   if (upgrades.length) {
     lines.push('### Upgrade notes', '');
-    for (const c of [...breaking, ...upgrades.filter((c) => c.type !== 'breaking')]) lines.push(`- ${c.type === 'breaking' ? '**Breaking.** ' : ''}${pk(c)}: ${c.upgrade.replace(/\n+/g, ' ')}`);
+    // Each note names its change: the first sentence of the record, then what to do.
+    const lead = (c) => {
+      const t = c.text.replace(/\n+/g, ' ');
+      let code = false;
+      for (let i = 0; i < t.length; i++) {
+        if (t[i] === '`') code = !code;
+        else if (!code && (t[i] === '.' || t[i] === ':') && (i + 1 === t.length || t[i + 1] === ' ')) return t.slice(0, i);
+      }
+      return t;
+    };
+    const cap = (u) => u.replace(/\n+/g, ' ').replace(/^[a-z]/, (ch) => ch.toUpperCase());
+    for (const c of [...breaking, ...upgrades.filter((c) => c.type !== 'breaking')]) lines.push(`- ${c.type === 'breaking' ? '**Breaking.** ' : ''}${pk(c)} — *${lead(c)}.* ${cap(c.upgrade)}`);
     lines.push('');
   }
   for (const [type, title] of [['breaking', 'Breaking changes'], ['feature', 'Features'], ['fix', 'Fixes']]) {
