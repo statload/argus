@@ -158,7 +158,9 @@ Sıra: F1, F2, F3, F4 (P0) → F5–F9 (P1) → F10–F12 (P2).
 
 Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0'lar (G1, G2 + G19, G3, G4, G5, G6, G7, G11, G17), sonra P0/P1 (G8, G9, G10, G16), sonra P1 (G12, G13, G14, G15, G18). A bölümünün açık maddeleri (npm yayını, SNK web, Sentry'nin kaldırılması) bunlarla birlikte yürür; D (panel) G15 ile birleşir.
 
-- [ ] G1. Mevcut durumun ve destek kapsamının netleştirilmesi: README / STATUS / backlog / paket sürümleri eşit; özellik başına beş kademeli durum; sürüm matrisi; her açık işe kanıt ve ölçüt
+- [x] G1. Mevcut durumun ve destek kapsamının netleştirilmesi: README / STATUS / backlog / paket sürümleri eşit; özellik başına beş kademeli durum; sürüm matrisi; her açık işe kanıt ve ölçüt
+  - Kapandı (2026-11-13): tek sayfa `docs/VERIFICATION.md` (destek matrisi + özellik başına beş kademe, her hücre kanıtlı); README / STATUS / paket README'leri ve bu dosyadaki 12 çelişki düzeltildi; `scripts/doc_facts_check.py` CI'da sürümler, sabitlenen sürümler, araç sayıları ve migration kümesi belgeyle ayrışınca kırılır
+  - Bilinen sınır: beşinci kademe (üretimde gözlendi) her özellikte "hayır"; fiziksel cihaz kanıtı tek telefon, tek koşu; cihaz ve gerçek build betikleri CI'da koşmaz; yedekten geri yükleme tatbikatının sonucu hiçbir yerde kayıtlı değil; SNK olguları "entegrasyon oturumu bildirdi" diye kayıtlı, depodan doğrulanamaz
   - Kanıt: `docs/VERIFICATION.md` (matris, beş kademe, düzeltmeler), `scripts/doc_facts_check.py` (CI). Kalan: sahibinin gözden geçirmesi. Ölçüt: kapsam belgesi §G1 "Bitti sayılması"
 - [ ] G2. Uygulamaya kurulumun kolaylaştırılması (`argus-build init`): algılama, tek akışta kurulum + config + doğrulama, `--dry-run` / diff / idempotent / geri alma, hazır entegrasyonlar, sonunda test hatası ve issue bağlantısı
   - Kanıt: `packages/build-tools/src/init.ts`; boş Next projesinde üretilen dosyalarla gerçek `next build` geçti, ilk olayın gerçek sunucuya ulaşması denenmedi (`p2.5-kurulum-kapasite-kapsam.md` A4). Ölçüt: kapsam belgesi §G2 "Bitti sayılması"
