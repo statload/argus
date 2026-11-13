@@ -112,6 +112,8 @@ impl Db {
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
         // Causal links name error events: gone with the errors.
         crate::causal::delete_before(&mut tx, error_cutoff).await?;
+        // Dependency calls found for an error go with it; their baseline is kept as long as the timeline.
+        crate::dependencies::delete_before(&mut tx, error_cutoff, now - Duration::days(retention.timeline_days)).await?;
         // Commit data of a release lives as long as the release's rollups (and at least as long
         // after its upload, for a build whose events have not arrived yet).
         crate::commits::delete_expired(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
@@ -222,6 +224,7 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
     // A triage result may quote this subject's events.
     let triage_results = crate::triage::clear_results_for_issues(tx, project_id, &affected).await?;
     crate::causal::forget_deleted_occurrences(tx, project_id, &affected).await?;
+    crate::dependencies::forget_deleted_occurrences(tx, project_id, &affected).await?;
     if !affected.is_empty() {
         sqlx::query(
             "UPDATE issues i SET occurrence_count = (SELECT count(*) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
