@@ -64,7 +64,9 @@ ENV
 fi
 sed -i "/^ARGUS_IMAGE=/d;/^ARGUS_DOMAIN=/d" .env
 { echo "ARGUS_IMAGE=$IMAGE"; echo "ARGUS_DOMAIN=$DOMAIN"; } >> .env
-docker compose pull -q postgres caddy server
+# compose never pulls the Argus image itself (pull_policy: never): it is pulled here, by digest.
+docker pull -q "$IMAGE" >/dev/null
+docker compose pull -q postgres caddy
 docker compose up -d --no-build --remove-orphans
 for i in $(seq 1 60); do [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3; done
 docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'

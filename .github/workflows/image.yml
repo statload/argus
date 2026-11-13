@@ -1,6 +1,9 @@
 name: image
-# Builds the single Argus image (server + worker + dashboard) and publishes it to GHCR.
-# Deployments pull `ghcr.io/<owner>/argus:<tag>`; nothing is compiled on the server.
+# Builds the single Argus image (server + worker + dashboard) and publishes it to GHCR, then the
+# release bundles install.sh runs from (deploy/release/make-bundle.sh). A tag `v<version>` is a
+# release: image `ghcr.io/<owner>/argus:<version>`, bundles attached to the GitHub release. Every
+# other build is `sha-<commit>` with bundle version `0.0.0-dev.<commit>`. There is no `latest`:
+# an installation names one version, and the bundle pins that version's image by digest.
 on:
   push:
     branches: [main]
@@ -39,11 +42,11 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           flavor: |
+            latest=false
             suffix=-${{ matrix.arch }},onlatest=true
           tags: |
             type=sha,format=short
-            type=ref,event=tag
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -66,10 +69,12 @@ jobs:
         working-directory: deploy
         run: |
           IMAGE="$(echo "${{ steps.meta.outputs.tags }}" | head -1)"
+          # compose never pulls the Argus image (pull_policy: never): the installer provides it.
+          docker pull -q "$IMAGE"
           printf '%s\n' "ARGUS_IMAGE=$IMAGE" ARGUS_DOMAIN=localhost ARGUS_OWNER_DB_PASSWORD=ci-owner-pw \
             ARGUS_APP_DB_PASSWORD=ci-app-pw ARGUS_PROJECT=ci ARGUS_ADMIN_EMAIL=ci@example.com \
             ARGUS_ADMIN_PASSWORD=ci-admin-password-1 > .env
-          docker compose up -d --no-build postgres migrate server worker
+          docker compose up -d postgres migrate server worker
           for i in $(seq 1 40); do
             [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3
           done
@@ -110,15 +115,63 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
           tags: |
             type=sha,format=short
-            type=ref,event=tag
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
       - name: Join the per-architecture images
+        id: join
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           for tag in $TAGS; do
             docker buildx imagetools create -t "$tag" "$tag-arm64" "$tag-amd64"
           done
-          docker buildx imagetools inspect "$(echo "$TAGS" | head -1)"
+          FIRST="$(echo "$TAGS" | head -1)"
+          docker buildx imagetools inspect "$FIRST"
+          echo "digest=$(docker buildx imagetools inspect "$FIRST" --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
+    outputs:
+      digest: ${{ steps.join.outputs.digest }}
+
+  # The release bundles: installer + compose + scripts + release.env pinning this build's image
+  # (registry digest, layer digest per architecture, git revision), with and without the image.
+  bundle:
+    needs: manifest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # attach the bundles to the GitHub release of a tag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: argus-image-*
+          merge-multiple: true
+          path: images
+      - name: Installer tests
+        run: |
+          shellcheck deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh
+          deploy/test/install_test.sh
+      - name: Assemble
+        env:
+          DIGEST: ${{ needs.manifest.outputs.digest }}
+          GIT_SHA: ${{ github.sha }}
+          REPO: ghcr.io/${{ github.repository }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="0.0.0-dev.${GIT_SHA:0:7}"; fi
+          REPO="$(echo "$REPO" | tr '[:upper:]' '[:lower:]')"
+          VERSION="$VERSION" REPO="$REPO" IMAGE_AMD64=images/argus-image-amd64.tar.gz IMAGE_ARM64=images/argus-image-arm64.tar.gz OUT=dist deploy/release/make-bundle.sh
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: argus-bundles
+          path: dist/
+          retention-days: 14
+          compression-level: 0
+      - name: Attach to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Argus $VERSION" --notes "Install: docs/operations.md. Bundles pin image ghcr.io/${{ github.repository }}:$VERSION@${{ needs.manifest.outputs.digest }}."
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

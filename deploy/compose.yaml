@@ -1,16 +1,17 @@
+# argus-release: dev
 # Argus "Lite" production profile: TLS reverse proxy + server + worker + Postgres on one host.
 # No Redis, Kafka, ClickHouse or Kubernetes (RFC §2, §4). Single server = no HA: keep backups.
 #
-#   cp .env.example .env && $EDITOR .env
-#   docker compose up -d
-#   docker compose run --rm bootstrap        # once: prints the DSN and keys
+# Installed and operated by install.sh from a release bundle (docs/operations.md): the line
+# above then names the release, and install.sh refuses a compose file of another release.
+# ARGUS_IMAGE is the release's image, verified by its layer digest; it is never pulled by tag.
+# Postgres, Caddy and the aws CLI image are pinned to exact versions here, so one release is
+# one set of images. From a checkout: compose.build.yaml builds the image locally.
 name: argus
 
 x-argus: &argus
-  image: ${ARGUS_IMAGE:-argus:local}
-  build:
-    context: ..
-    dockerfile: deploy/Dockerfile
+  image: ${ARGUS_IMAGE:?set ARGUS_IMAGE (install.sh does)}
+  pull_policy: never
   restart: unless-stopped
   environment: &argus-env
     ARGUS_DATABASE_URL: postgres://argus_app:${ARGUS_APP_DB_PASSWORD}@postgres:5432/argus
@@ -32,7 +33,7 @@ x-argus: &argus
 
 services:
   postgres:
-    image: postgres:18-bookworm
+    image: postgres:18.7-bookworm
     restart: unless-stopped
     environment:
       POSTGRES_USER: argus_owner
@@ -68,9 +69,10 @@ services:
       migrate: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "argus", "doctor"]
-      interval: 30s
+      interval: 15s
       timeout: 10s
       retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits: { memory: 1g, cpus: "1.5" }
@@ -89,7 +91,7 @@ services:
         limits: { memory: 2g, cpus: "2" }
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.8
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:

@@ -1,0 +1,14 @@
+# Builds the Argus image from this checkout instead of using a release's image:
+#   ARGUS_IMAGE=argus:local docker compose -f compose.yaml -f compose.build.yaml build
+# Releases never use this file: their image comes from the image workflow, pinned by digest.
+x-build: &build
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  pull_policy: build
+
+services:
+  migrate: *build
+  server: *build
+  worker: *build
+  bootstrap: *build
