@@ -9,7 +9,7 @@ sürüm kapsam dışı; panel görünümleri en sona.
 
 ## A. Ana plan (P2 / P2.5)
 
-- [ ] A1. SDK 0.4.0 npm: core yayınlandı; node, browser, react-native, expo, build-tools 2FA onayı bekliyor (paketler `pnpm pack` ile hazır; her paket ayrı onay istiyor). Kalıcı çözüm A10
+- [ ] A1. **Yayınlanacak sürüm: altı paketin hepsi 0.5.0** (main'de, testler yeşil; `core` 0.4.0 npm'de ama diğerleri 0.3.0'da kaldı). 2FA onayı sahibinden: her paket ayrı onay istiyor. Kalıcı çözüm A10 (Trusted Publisher)
   - **0.4.0 olarak derlenen `react-native` yayınlanmamalı:** Metro altında isteğe bağlı modüller yüklenmiyor (0.2.0'dan beri; npm'deki 0.3.0 da etkili). Düzeltme main'de; `core` + `react-native` + `expo` birlikte 0.5.0 olarak çıkmalı, diğerleri de aynı sürüme alınır
 - [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
 - [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
