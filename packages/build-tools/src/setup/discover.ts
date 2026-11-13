@@ -553,12 +553,17 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
   } else if (kind === 'expo' || kind === 'react-native') {
     const metro = report.build.metro!;
     const native = uploads.filter((u) => /upload\s+(expo-export|ios|android)/.test(u.command));
-    if (native.length > 0) {
+    const steps = mobileSymbolSteps(app.dir, report.build.expo, pkg, !!deps['@getargus/expo'], !!(deps['@getargus/build-tools'] || pkg.devDependencies?.['@getargus/build-tools']));
+    au.evidence.push(...steps.evidence);
+    if (steps.native === 'present') {
       au.state = 'present';
-      au.detail = 'an `argus-build upload expo-export|ios|android` step runs';
+      au.detail = `${steps.detail}; EAS hook: ${steps.easHook ? 'eas-build-on-success runs argus-build eas-build-hook' : 'none (EAS builds still upload from the native build step, nothing confirms it afterwards)'}; OTA: ${steps.ota ? 'argus-build eas-update' : native.some((u) => /expo-export/.test(u.command)) ? 'argus-build upload expo-export' : 'no OTA upload step (an `eas update` publishes bundles whose maps never reach Argus)'}`;
+    } else if (native.length > 0) {
+      au.state = 'present';
+      au.detail = `an \`argus-build upload expo-export|ios|android\` step runs (manual); ${steps.detail}`;
     } else {
       au.state = 'missing';
-      au.detail = 'no `argus-build upload expo-export|ios|android` in package scripts, EAS hooks or CI workflows: JS stacks stay minified and native frames unsymbolicated';
+      au.detail = `${steps.detail}, and no \`argus-build upload expo-export|ios|android\` in package scripts, EAS hooks or CI workflows: JS stacks stay minified and native frames unsymbolicated`;
     }
     report.argus.buildIdentity = metro.argusWrapped
       ? { state: deps['@getargus/expo'] ? 'present' : 'partial', detail: `metro.config wraps withArgus (artifact set id from ARGUS_ARTIFACT_SET_ID_IOS / _ANDROID at bundle time)${deps['@getargus/expo'] ? '' : '; no native module for pre-JS identity'}` }
@@ -666,7 +671,7 @@ function gapsOf(a: AppReport): Gap[] {
     for (const s of a.argus.initSites) byRuntime.set(s.runtime, (byRuntime.get(s.runtime) ?? 0) + 1);
     for (const [rt, n] of byRuntime) if (n > 1) gaps.push({ id: `init-count:${rt}`, severity: 'medium', message: `${n} ${rt} init calls (${a.argus.initSites.filter((s) => s.runtime === rt).map((s) => `${s.file}:${s.line}`).join(', ')}): a second init replaces the first client`, fix: 'keep one init per process' });
   }
-  if (a.argus.artifactUpload.state === 'missing') gaps.push({ id: 'artifacts', severity: 'high', message: `artifact upload missing: ${a.argus.artifactUpload.detail}`, fix: a.kind === 'next' ? 'setup wraps next.config with withArgus' : a.kind === 'node-service' ? 'start node with --enable-source-maps, or upload the maps' : 'setup adds an `argus:upload` script (argus-build upload expo-export) to run after `expo export` / in an EAS hook' });
+  if (a.argus.artifactUpload.state === 'missing') gaps.push({ id: 'artifacts', severity: 'high', message: `artifact upload missing: ${a.argus.artifactUpload.detail}`, fix: a.kind === 'next' ? 'setup wraps next.config with withArgus' : a.kind === 'node-service' ? 'start node with --enable-source-maps, or upload the maps' : 'setup --preset expo-router: the @getargus/expo plugin uploads symbols from every Release build, eas-build-on-success confirms it, argus:update publishes OTA updates with their maps' });
   if (a.argus.buildIdentity.state === 'missing' && a.argus.initCount > 0 && a.kind !== 'node-service') gaps.push({ id: 'identity', severity: 'high', message: a.argus.buildIdentity.detail, fix: a.kind === 'next' ? 'setup wraps next.config with withArgus' : 'setup wraps metro.config with withArgus' });
   if (a.kind === 'expo' && a.argus.packages.some((p) => p.name === '@getargus/expo') && !(a.build.expo?.plugins?.includes('@getargus/expo') || a.build.expo?.dynamicAddsArgusPlugin)) {
     gaps.push({ id: 'expo-plugin', severity: 'medium', message: '@getargus/expo config plugin not listed', fix: 'setup adds it to app.json plugins' });
@@ -760,3 +765,41 @@ function summarize(r: DiscoveryReport): string[] {
   if (flows.length) out.push(`Guess: ${flows.join(', ')} look like core business actions worth tracking as critical flows (names only; you choose).`);
   return out;
 }
+
+/**
+ * Whether a Release build of this Expo app uploads its own symbols: the @getargus/expo plugin
+ * with `uploadSymbols` (default on) and @getargus/build-tools installed; for committed native
+ * directories, whether the Xcode phase / Gradle apply is actually in them.
+ */
+export function mobileSymbolSteps(
+  appDir: string,
+  expo: { plugins?: string[] | undefined; argusPluginProps?: string[]; dynamicAddsArgusPlugin?: boolean } | undefined,
+  pkg: { scripts?: Record<string, string> },
+  hasExpoModule: boolean,
+  hasBuildTools: boolean,
+): { native: 'present' | 'missing'; detail: string; easHook: boolean; ota: boolean; evidence: string[] } {
+  const evidence: string[] = [];
+  const listed = !!(expo?.plugins?.includes('@getargus/expo') || expo?.dynamicAddsArgusPlugin);
+  const appJson = readText(join(appDir, 'app.json')) ?? '';
+  const disabled = /"uploadSymbols"\s*:\s*false/.test(appJson);
+  const easHook = /argus-build\s+eas-build-hook/.test(pkg.scripts?.['eas-build-on-success'] ?? '');
+  const ota = Object.values(pkg.scripts ?? {}).some((c) => /argus-build\s+eas-update/.test(c));
+  if (easHook) evidence.push('package.json scripts.eas-build-on-success');
+  // Committed native projects (no CNG): the plugin only reaches them through prebuild.
+  const pbx = isDir(join(appDir, 'ios')) ? listDir(join(appDir, 'ios')).find((f) => f.endsWith('.xcodeproj')) : undefined;
+  const iosPhase = pbx ? (readText(join(appDir, 'ios', pbx, 'project.pbxproj')) ?? '').includes('Argus: build identity and symbols') : undefined;
+  const gradle = readText(join(appDir, 'android', 'app', 'build.gradle'));
+  const androidApply = gradle === undefined ? undefined : gradle.includes('@getargus/expo/android/argus.gradle');
+  if (iosPhase) evidence.push(`ios/${pbx}: Argus build phase`);
+  if (androidApply) evidence.push('android/app/build.gradle: argus.gradle');
+  const missing: string[] = [];
+  if (!hasExpoModule) missing.push('@getargus/expo is not a dependency');
+  else if (!listed) missing.push('the @getargus/expo config plugin is not listed');
+  else if (disabled) missing.push('the @getargus/expo plugin has uploadSymbols: false');
+  if (!hasBuildTools) missing.push('@getargus/build-tools is not installed (the build steps run argus-build)');
+  if (iosPhase === false) missing.push('ios/ exists without the Argus build phase (run expo prebuild again)');
+  if (androidApply === false) missing.push('android/app/build.gradle does not apply argus.gradle (run expo prebuild again)');
+  if (missing.length) return { native: 'missing', detail: `Release builds do not upload their symbols: ${missing.join('; ')}`, easHook, ota, evidence };
+  return { native: 'present', detail: 'every Release build gets its own artifact set id and uploads dSYMs / R8 mapping / .so / Hermes map from the Xcode phase and Gradle task of @getargus/expo when ARGUS_URL and ARGUS_UPLOAD_KEY are in the build environment', easHook, ota, evidence };
+}
+

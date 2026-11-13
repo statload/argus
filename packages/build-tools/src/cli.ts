@@ -26,7 +26,7 @@ import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './
 import { runInit, type RunInitOptions } from './init';
 import { discover } from './setup/discover';
 import { VERIFY_MARKERS } from './setup/templates';
-import { checkAppError, checkDsn, checkIngest, checkReadKey, checkTraceLink, markerLine, renderChecks, triggerBrowserCheck, triggerServerCheck, type CheckResult, type VerifyContext } from './setup/verify';
+import { checkAppError, checkDsn, checkIngest, checkReadKey, checkSymbolication, checkTraceLink, markerLine, renderChecks, triggerBrowserCheck, triggerServerCheck, type CheckResult, type VerifyContext } from './setup/verify';
 import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
 import { runUploads, type RunOptions } from './upload';
@@ -52,6 +52,9 @@ export const USAGE = `argus-build <command>
          [--expect "<title>@<file>[:<line>]"]… [--timeout <s>] [--json]
                                             sends a labelled test error and checks what arrived: release, source line,
                                             browser → backend trace; prints the issue links. Read key: $ARGUS_API_KEY
+  verify --event <id> | --issue <id> [--url <api>] [--project <slug>] [--json]
+                                            was this (mobile) event symbolicated? per identity looked up (JS map, dSYM
+                                            UUID, ELF build id, R8 mapping): found, or why not and what fixes it
   xcode                                     (Xcode run-script phase) give this Release build its artifact set id in the
                                             built Info.plist and upload its dSYMs + Hermes map; installed by @getargus/expo
   gradle --app-dir <android/app> --variant <v> --id-file <f> [--version-name <n>] [--version-code <c>]
@@ -374,6 +377,16 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
       }
       case 'verify': {
         const dir = resolve(cwd, (args.multi.dir ?? [])[0] ?? '.');
+        const event = s(args.flags.event);
+        const issue = s(args.flags.issue);
+        if (event || issue) {
+          // Was this (mobile) event symbolicated, and if not, why? No DSN needed: a read of the report.
+          const url = (s(args.flags.url) ?? env.ARGUS_URL ?? '').replace(/\/+$/, '');
+          if (!url) throw new Error('--url or ARGUS_URL is needed (the server base URL)');
+          const results = await checkSymbolication({ url, readKey: env[s(args.flags['read-key-env']) ?? 'ARGUS_API_KEY'], project: s(args.flags.project) ?? env.ARGUS_PROJECT, fetch: globalThis.fetch }, event ? { event } : { issue: issue! });
+          out(args.flags.json ? JSON.stringify({ results }, null, 2) : renderChecks(results));
+          return results.some((r) => r.status === 'fail') ? 1 : 0;
+        }
         const dsn = s(args.flags.dsn) ?? env.ARGUS_DSN;
         if (!dsn) throw new Error('a DSN is needed: --dsn or ARGUS_DSN');
         let origin: string;

@@ -319,14 +319,17 @@ export function planSetup(options: SetupOptions): SetupPlan {
       const source = draft.read(p) ?? '';
       edit(p, prependSideEffectImport(abs, source, relativeSpecifier(abs, join(appDir, name), source), pkg.type), 'load the Argus init module first', `connect ${p}`);
     }
-    edit('package.json', addPackageScript(draft.read('package.json') ?? '', 'argus:upload', 'argus-build upload expo-export --dir dist'), 'scripts["argus:upload"]: upload the source maps of `expo export --dump-sourcemap`');
+    // Native builds upload their own symbols (the @getargus/expo plugin's Xcode phase / Gradle
+    // task); EAS confirms it after the build, OTA publishes go through argus-build eas-update.
+    edit('package.json', addPackageScript(draft.read('package.json') ?? '', 'eas-build-on-success', 'argus-build eas-build-hook'), 'scripts["eas-build-on-success"]: EAS confirms (or retries) the symbol upload of every build');
+    edit('package.json', addPackageScript(draft.read('package.json') ?? '', 'argus:update', 'argus-build eas-update --platform all --'), 'scripts["argus:update"]: publish an OTA update with its own artifact set ids and upload its maps (`npm run argus:update -- --branch production --environment production`)');
     edit(
       '.env.example',
-      appendLines(draft.read('.env.example'), ['EXPO_PUBLIC_ARGUS_DSN=', 'ARGUS_ARTIFACT_SET_ID_IOS=', 'ARGUS_ARTIFACT_SET_ID_ANDROID=', 'ARGUS_URL=', 'ARGUS_UPLOAD_KEY='], '# Argus. EXPO_PUBLIC_ARGUS_DSN is inlined into the bundle (public ingest key). Set ids: `argus-build new-id` per build. URL + upload key only in CI / EAS secrets.'),
+      appendLines(draft.read('.env.example'), ['EXPO_PUBLIC_ARGUS_DSN=', 'ARGUS_URL=', 'ARGUS_UPLOAD_KEY=', 'ARGUS_SYMBOL_UPLOAD='], '# Argus. EXPO_PUBLIC_ARGUS_DSN is inlined into the bundle (public ingest key). ARGUS_URL + ARGUS_UPLOAD_KEY only in the build environment (EAS: environment variables, the key with secret visibility); ARGUS_SYMBOL_UPLOAD=required fails builds whose symbols cannot be uploaded.'),
       'list the Argus variables (names only)',
     );
     plan.notes.push('Native crash capture needs a development or release build (`expo prebuild` / EAS), not Expo Go.');
-    plan.notes.push('Per build: set ARGUS_ARTIFACT_SET_ID_IOS / _ANDROID (argus-build new-id), bundle (`expo export --dump-sourcemap` or EAS), then `npm run argus:upload` with ARGUS_URL and ARGUS_UPLOAD_KEY set.');
+    plan.notes.push('Every Release build (expo run:* --configuration/--variant release, EAS Build) gets its own artifact set id and uploads its dSYMs / R8 mapping / .so / Hermes map itself when ARGUS_URL and ARGUS_UPLOAD_KEY are set in the build environment. OTA: `npm run argus:update -- <eas update args>`.');
   }
 
   for (const f of options.flows ?? []) {

@@ -47,7 +47,7 @@ Presets (chosen from the app kind, or `--preset`):
 |---|---|
 | `next-trpc` | `instrumentation.ts` (Node + Edge `register`, `onRequestError`), `instrumentation-client.ts`, `withArgus()` outermost around whatever next.config exports (object, identifier, function, `withA(withB(cfg))`), `argusMetaTags()` into the root layout's `<head>` (runtime browser DSN; `--browser-dsn build` skips it), `onError: createTrpcOnError()` on tRPC adapters inside the app, and the Node steps below for worker entry points in the same package |
 | `node-bullmq` | one init module, imported first by every service entry that is not connected (or the existing init module, reused); `wrapProcessor` + `instrumentWorker` on each BullMQ worker (or once in the project's worker factory); `--enable-source-maps` on a script that runs compiled output |
-| `expo-router` | `@getargus/expo` in app.json `plugins`, `withArgus()` around metro.config (or a new one from Expo's default), an init module imported first by the root layout, an `argus:upload` script |
+| `expo-router` | `@getargus/expo` in app.json `plugins`, `withArgus()` around metro.config (or a new one from Expo's default), an init module imported first by the root layout, `eas-build-on-success` (`argus-build eas-build-hook`) and `argus:update` (`argus-build eas-update`) scripts; Release builds upload their own symbols from the plugin's Xcode phase / Gradle task |
 
 All presets install the missing SDKs with the detected package manager (`--no-install` to skip;
 `--packages-from <dir>` installs packed `.tgz` files instead of registry versions), add `.argus/`

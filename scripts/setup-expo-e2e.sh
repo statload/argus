@@ -78,7 +78,7 @@ echo "== upload (dry run)"
 (cd "$APP" && $BUILD upload expo-export --dir dist --dry-run > "$WORK/upload-dry.log" 2>&1) || { cat "$WORK/upload-dry.log"; fail "upload --dry-run"; }
 sed 's/^/  /' "$WORK/upload-dry.log" | head -20
 if [ -n "${ARGUS_URL:-}" ] && [ -n "${ARGUS_UPLOAD_KEY:-}" ]; then
-  (cd "$APP" && npm run argus:upload > "$WORK/upload.log" 2>&1) || { cat "$WORK/upload.log"; fail "argus:upload"; }
+  (cd "$APP" && $BUILD upload expo-export --dir dist > "$WORK/upload.log" 2>&1) || { cat "$WORK/upload.log"; fail "upload expo-export"; }
   echo "  uploaded to $ARGUS_URL"
 fi
 

@@ -278,3 +278,70 @@ export function renderChecks(results: CheckResult[]): string {
   out.push('', failed ? `${failed} check(s) failed.` : `All ${results.filter((r) => r.status === 'pass').length} checks passed.`);
   return out.join('\n');
 }
+
+/* ------------------------------------------------------------------------- symbolication */
+
+interface ReportLookup {
+  kind: string;
+  identity: Record<string, unknown>;
+  at_processing?: { resolution?: string; detail?: string | null } | null;
+  now: { reason: string; explanation?: string; found?: Record<string, unknown> | null; candidates?: Record<string, unknown>[]; detail?: string | null };
+  fix?: string;
+  note?: string;
+}
+
+interface Report {
+  event_id: string;
+  platform?: string;
+  artifact_set_id?: string | null;
+  symbolication_status: string;
+  summary?: string;
+  lookups: ReportLookup[];
+  reprocess?: { waiting_on?: string[]; queued?: boolean };
+}
+
+function identityText(l: ReportLookup): string {
+  const i = l.identity;
+  if (i.type === 'js_map') return `JS map  set ${String(i.artifact_set_id)}  file ${String(i.file).split('/').pop()}`;
+  if (i.type === 'r8_mapping') return `R8 mapping  set ${String(i.artifact_set_id)}`;
+  if (i.type === 'artifact_set_id') return 'build identity (artifact_set_id)';
+  return `${i.type === 'macho_uuid' ? 'dSYM UUID' : 'debug id'} ${String(i.debug_id)}${i.image ? `  (${String(i.image).split('/').pop()}${i.arch ? `, ${String(i.arch)}` : ''})` : ''}`;
+}
+
+/**
+ * Was this mobile (or any) event symbolicated, and if not, why? Reads the server's artifact
+ * diagnosis report for an event or an issue's newest event: one check per identity looked up.
+ */
+export async function checkSymbolication(ctx: Pick<VerifyContext, 'url' | 'readKey' | 'project' | 'fetch'>, target: { event?: string; issue?: string }): Promise<CheckResult[]> {
+  const title = 'symbolication';
+  if (!ctx.readKey || !ctx.project) return [fail('symbols', title, 'no read key or project', 'the report is read through the query API', 'set ARGUS_API_KEY (read key) and --project / ARGUS_PROJECT')];
+  const p = encodeURIComponent(ctx.project);
+  const path = target.event ? `/projects/${p}/events/${encodeURIComponent(target.event)}/symbolication` : `/projects/${p}/issues/${encodeURIComponent(target.issue ?? '')}/symbolication`;
+  let res: { status: number; body: { data?: Report } | undefined };
+  try {
+    res = await api<{ data?: Report }>(ctx as VerifyContext, path);
+  } catch (e) {
+    return [fail('symbols', title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL')];
+  }
+  const r = res.body?.data;
+  if (res.status !== 200 || !r) {
+    return [fail('symbols', title, `the report answered ${res.status}`, res.status === 404 ? 'no such event / issue in this project (or the server predates the report)' : 'unexpected answer', 'check the id and the project')];
+  }
+  const out: CheckResult[] = [];
+  const head = `event ${r.event_id} (${r.platform ?? '?'}, set ${r.artifact_set_id ?? 'none'}): ${r.symbolication_status}`;
+  if (r.lookups.length === 0) out.push(pass('symbols', title, `${head}; nothing in this event needs an artifact`));
+  for (const l of r.lookups) {
+    const id = `symbols:${l.kind}`;
+    const found = l.now.found ? `  → ${String(l.now.found.name ?? '')}${l.now.found.artifact_set_id ? ` in set ${String(l.now.found.artifact_set_id)}` : ''}` : '';
+    if (l.now.reason === 'resolved') {
+      const late = l.at_processing && l.at_processing.resolution !== 'resolved' ? ` (arrived after the event was processed; ${r.reprocess?.queued ? 're-resolution queued' : 'the event is re-resolved when its set is finalized'})` : '';
+      out.push(pass(id, identityText(l), `exact artifact${found}${late}`));
+      continue;
+    }
+    const near = (l.now.candidates ?? []).slice(0, 3).map((c) => `${String(c.name ?? c.bundle_name ?? '')}${Array.isArray(c.debug_ids) ? ` [${(c.debug_ids as string[]).join(', ')}]` : ''}`);
+    const detail = `${l.now.reason}: ${l.now.explanation ?? ''}${found}${near.length ? `; candidates: ${near.join('; ')}` : ''}${l.now.detail ? ` (${l.now.detail})` : ''}`;
+    out.push(fail(id, identityText(l), detail, head, l.fix ?? ''));
+  }
+  if (r.reprocess?.waiting_on?.length) out.push(skip('symbols:waiting', 'waiting for artifacts', `the event waits on ${r.reprocess.waiting_on.join(', ')}; uploading that artifact re-resolves it`));
+  return out;
+}
