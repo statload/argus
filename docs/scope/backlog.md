@@ -12,7 +12,7 @@ sürüm kapsam dışı; panel görünümleri en sona.
 - [ ] A1. **Yayınlanacak sürüm: altı paketin hepsi 0.5.0** (main'de, testler yeşil; `core` 0.4.0 npm'de ama diğerleri 0.3.0'da kaldı). 2FA onayı sahibinden: her paket ayrı onay istiyor. Kalıcı çözüm A10 (Trusted Publisher)
   - **0.4.0 olarak derlenen `react-native` yayınlanmamalı:** Metro altında isteğe bağlı modüller yüklenmiyor (0.2.0'dan beri; npm'deki 0.3.0 da etkili). Düzeltme main'de; `core` + `react-native` + `expo` birlikte 0.5.0 olarak çıkmalı, diğerleri de aynı sürüme alınır
 - [ ] A2. SNK web: 0.4.0'a geçiş, tarayıcı DSN'i çalışma zamanında (`ARGUS_BROWSER_DSN`), artifact set kimliği otomatik, örnekleme oranı; dev'de gerçek tarayıcıda doğrulama (A1'e bağlı)
-- [ ] A3. SNK proje kotası ve örnekleme ayarı (reklam trafiği öncesi)
+- [ ] A3. SNK kotası **ayarlandı** (sunucuda: telemetri 6.000/dk, ağ olayları 3.000/dk, hata 1.200/dk; crash hiç düşmez). Dayanak: günlük ~10 bin ziyaretçi tahmini ≈ ortalama 420 olay/dk, 10 kat tepe payı. Açık kalan: web tarayıcı örnekleme oranı (`sampleRate`, `webVitals.sampleRate`) — A2 ile birlikte
 - [ ] A4. #924 (web) merge; dev deploy doğrulaması. **#923 (workers) merge edildi (2026-11-13) ve dev'e çıktı: deploy + smoke yeşil, workers main sürümünde `ARGUS_DSN` ile çalışıyor.** #924, A2'yi (0.4.0) bekliyor
 - [ ] A5. SNK admin ve ajans entegrasyonu (web deseni)
 - [ ] A6. SNK mobil: kod entegrasyonu taslak PR #927'de (typecheck, 1538 test, mobil kapıları, `expo export` iki platformda, Android prebuild + Gradle yapılandırması geçti). **Hiçbir cihazda denenmedi; iOS hiç derlenmedi.** Merge için kalan: aşağıdaki SDK düzeltmeleri yayınlanıp PR sadeleşecek, sonra cihazda doğrulama. Mağazaya gönderim yok
