@@ -304,6 +304,22 @@ mod tests {
         hostile.harvest(&json!({ "evidence_refs": refs, "data": { "coverage": { "model": { "dimensions": { "symbolication": { "status": "missing" } } } } } }));
         assert!(hostile.missing_dimensions_for("frame:e1:0.0").is_empty());
         assert!(full.missing_dimensions_for("event:e1").is_empty());
+
+        // A dependency call reaches an issue through its trace: it rests on backend linkage, as an edge does.
+        let dep = "dep:dp1abcdefghijklmnopabcdefghijklmnop";
+        let with_dep = |linkage: &str| {
+            let mut index = RefIndex::default();
+            index.harvest(&json!({ "evidence_refs": ["event:e1", dep], "data": {},
+                                   "coverage": { "model": { "dimensions": { "backend_linkage": { "status": linkage } } } } }));
+            index
+        };
+        let claim = json!({ "hypotheses": [{ "statement": "The statement timeout on offers failed the request.", "confidence": "high", "supporting_evidence": [dep, "event:e1"] }] });
+        let h = validate(&claim, &with_dep("complete")).document["hypotheses"].clone();
+        assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("high"), json!([])));
+        let h = validate(&claim, &with_dep("missing")).document["hypotheses"].clone();
+        assert_eq!((h[0]["confidence"].as_str(), h[0]["coverage_limits"].clone()), (Some("medium"), json!(["backend_linkage"])));
+        assert_eq!(h[0]["flags"], json!(["confidence_capped_missing_coverage"]));
+        assert_eq!(crate::coverage::model::dimensions_for_ref(dep), ["backend_linkage"]);
     }
 
     #[test]

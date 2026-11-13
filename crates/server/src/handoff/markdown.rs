@@ -315,6 +315,42 @@ pub(crate) fn render(doc: &Value) -> String {
         let _ = writeln!(o, "\n{}", plain(&causal["note"]));
     }
 
+    let deps = &doc["evidence"]["dependencies"];
+    if deps.is_object() && (deps["on_causal_path"].as_array().is_some_and(|a| !a.is_empty()) || deps["in_same_trace"].as_array().is_some_and(|a| !a.is_empty()))
+    {
+        let _ = writeln!(o, "\n## Dependency calls — {}\n", plain(&deps["status"]));
+        let line = |e: &Value| {
+            let baseline = if e["baseline"].is_object() {
+                format!(
+                    " · baseline p50 {} ms / p95 {} ms over {} calls",
+                    plain(&e["baseline"]["p50_ms"]),
+                    plain(&e["baseline"]["p95_ms"]),
+                    plain(&e["baseline"]["calls"])
+                )
+            } else {
+                " · no baseline".to_string()
+            };
+            format!("{} · observed p50 {} ms{baseline} · {}", inline(&e["statement"]), plain(&e["duration_ms"]["p50"]), plain(&e["ref"]))
+        };
+        for e in deps["on_causal_path"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- On the causal path: {}", line(e));
+        }
+        for e in deps["in_same_trace"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- Same trace only: {}", line(e));
+        }
+        for a in deps["queue"]["attempts"].as_array().into_iter().flatten() {
+            let _ = writeln!(
+                o,
+                "- Queue {}: {} occurrence(s) — {} on a retry attempt, {} on the final attempt",
+                inline(&a["queue_namespace"]),
+                plain(&a["occurrences"]),
+                plain(&a["retry_attempts"]),
+                plain(&a["exhausted"])
+            );
+        }
+        let _ = writeln!(o, "\n{}", plain(&deps["note"]));
+    }
+
     let impact = &doc["evidence"]["impact"];
     let _ = writeln!(o, "\n## Impact ({} → {})\n", plain(&impact["window"]["from"]), plain(&impact["window"]["to"]));
     for key in ["occurrences", "sessions", "subjects", "operations"] {

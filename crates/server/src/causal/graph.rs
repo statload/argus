@@ -839,6 +839,10 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
         if s.role != SpanRole::Request || s.failed != Some(true) || s.has_child || children_unknown {
             continue;
         }
+        // A datastore call has no handling to wait for: its failure is the end of the chain.
+        if s.ev.is_some_and(|e| rules::is_datastore_call(&g.events[e])) {
+            continue;
+        }
         let node = &g.nodes[s.node];
         // Nothing can answer for a request whose ids were never sent: that is the gap, not a
         // backend that failed to report.
@@ -957,6 +961,34 @@ impl Graph {
             let refs = [from, to].iter().filter_map(|&n| self.nodes[n].event_id.map(|e| format!("event:{e}"))).collect();
             self.edges.push(Edge { id, from, to, directed: true, rule: &rules::TEMPORAL_ADJACENCY, basis, refs });
         }
+    }
+
+    /// Every event the graph was built from.
+    pub fn events(&self) -> &[Ev] {
+        &self.events
+    }
+
+    /// The span-like events of the failure sites on the causal path to `node`: the unit the
+    /// node belongs to (distance 0 — an error names the span it was recorded in) and every
+    /// unit upstream of it, nearest first, each with the strength of its best path and the
+    /// rule of the weakest edge on it. Used by the dependency context (docs/adr/0016): "which
+    /// failed calls are on the proven path to this error".
+    pub fn failure_spans_upstream(&self, node: usize) -> Vec<(&Ev, Strength, &'static str, usize)> {
+        let Some(u) = self.unit_of_node(node) else { return Vec::new() };
+        let mut units = vec![(u, Strength::Proven, rules::SPAN_ID.id, 0usize)];
+        for (unit, strength, distance, path) in self.reach(u, false) {
+            let weakest = path.iter().map(|&e| &self.edges[e]).min_by_key(|e| e.strength()).map_or(rules::SPAN_PARENTAGE.id, |e| e.rule.id);
+            units.push((unit, strength, weakest, distance));
+        }
+        let mut out = Vec::new();
+        for (unit, strength, rule, distance) in units {
+            for &n in &self.units[unit].nodes {
+                if let Some(ev) = self.event_of_node(n).filter(|ev| ev.is_span()) {
+                    out.push((ev, strength, rule, distance));
+                }
+            }
+        }
+        out
     }
 
     /// Error-to-error links for the cross-issue rollup: for every error event, the error events

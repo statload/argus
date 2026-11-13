@@ -115,6 +115,8 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     }
     if p.kind == "health" {
         check_in(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
+        // The SDKs' per-minute call statistics: the baseline of the dependency context (docs/adr/0016).
+        argus_server::dependencies::examine::fold_stats(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
     finish(tx, worker, job).await
 }

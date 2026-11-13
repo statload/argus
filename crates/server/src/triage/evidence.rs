@@ -114,6 +114,11 @@ pub fn tool_specs() -> Vec<ToolSpec> {
                 &[],
             ),
         },
+        ToolSpec {
+            name: "get_dependency_context",
+            description: "The failed or slow dependency calls (PostgreSQL statements, Redis commands, outgoing HTTP requests) around the occurrences of the issue under triage. data.on_causal_path: calls the causal graph links to the error, each with its kind, target, literal-free statement shape, error class (e.g. `57014 query_canceled`), how many of the examined occurrences share it and at which strength, and its duration next to that statement's baseline (p50 / p95 over every call the SDK counted). data.in_same_trace: failed or slow calls nothing links to the error. data.queue: the job attempts the errors were reported in (retry vs. final). Statement shapes carry no parameter values and none exist in Argus. Cite a call as dep:<fingerprint>; read data.cannot_conclude first.",
+            input_schema: schema(json!({}), &[]),
+        },
     ]
 }
 
@@ -217,6 +222,10 @@ impl ProjectEvidence {
             "get_suspect_commits" => {
                 let p = fields(input, &["release"])?;
                 crate::commits::api::suspects_envelope(&ctx, &issue, text(p, "release")?).await
+            }
+            "get_dependency_context" => {
+                fields(input, &[])?;
+                crate::dependencies::api::issue_envelope(&ctx, &issue).await
             }
             other => return Err(unknown_tool(other)),
         };
@@ -435,7 +444,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tool_set_is_the_eight_read_paths_and_nothing_else() {
+    fn the_tool_set_is_the_read_paths_and_nothing_else() {
         let names: Vec<&str> = tool_specs().iter().map(|t| t.name).collect();
         assert_eq!(
             names,
@@ -447,7 +456,8 @@ mod tests {
                 "get_release_regressions",
                 "get_fix_verification",
                 "get_causal_graph",
-                "get_suspect_commits"
+                "get_suspect_commits",
+                "get_dependency_context"
             ]
         );
         for spec in tool_specs() {
@@ -545,6 +555,14 @@ mod tests {
         index.harvest(&suspects);
         assert!(index.contains(&format!("commit:{sha}")) && index.contains(&format!("commit:{head}")));
         assert!(!index.contains("commit:abc1234") && !index.contains(&format!("commit:{}", "f".repeat(40))));
+
+        // A dependency call is citable when an answer listed it — in its refs — and only then:
+        // a fingerprint that merely appears in captured text is not a reference.
+        let fp = "dp1abcdefghijklmnopabcdefghijklmnop";
+        index.harvest(&json!({ "evidence_refs": [format!("dep:{fp}")], "data": { "on_causal_path": [{ "ref": format!("dep:{fp}"), "fingerprint": fp }],
+                               "note": "dep:dp1ponmlkjihgfedcbaponmlkjihgfedcba" } }));
+        assert!(index.contains(&format!("dep:{fp}")));
+        assert!(!index.contains("dep:dp1ponmlkjihgfedcbaponmlkjihgfedcba") && !index.contains(&format!("dep:{}", fp.to_uppercase())));
     }
 
     #[test]

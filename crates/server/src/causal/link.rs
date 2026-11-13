@@ -32,6 +32,7 @@ pub async fn examine(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: U
     let Some((issue_id, received_at)) = store::occurrence(tx, project_id, event_id).await? else {
         // Reclassified or deleted since the job was queued.
         store::forget_event(tx, project_id, event_id).await?;
+        argus_storage_postgres::dependencies::forget_event(tx, project_id, event_id).await?;
         return Ok(Outcome::default());
     };
     let loaded = load::neighbourhood(tx, project_id, &[event_id], LINK_BUDGET).await?;
@@ -76,5 +77,7 @@ pub async fn examine(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: U
         }
     }
     store::store_examination(tx, tenant_id, project_id, &Examined { event_id, issue_id, received_at, seen: &seen }, &causes, &effects).await?;
+    // The same graph answers "which dependency calls are on the causal path of this error" (docs/adr/0016).
+    crate::dependencies::examine::examine(tx, tenant_id, project_id, event_id, issue_id, received_at, &g).await?;
     Ok(Outcome { examined: true, causes: causes.len(), effects: effects.len(), events_loaded, lookups })
 }

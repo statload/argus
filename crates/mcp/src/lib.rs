@@ -10,6 +10,7 @@
 //! `get_suspect_commits` reads what builds uploaded about commits; Argus itself reads no repository.
 //! `get_coverage` reads how much of the truth was observed for an issue, an event or a session,
 //! `get_repro_recipe` the reproduction recipe distilled from a failing session (docs/adr/0014).
+//! `get_dependency_context` reads the failed / slow dependency calls around an issue (docs/adr/0016).
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -376,6 +377,14 @@ impl ArgusMcp {
     async fn get_suspect_commits(&self, Parameters(p): Parameters<SuspectCommits>) -> String {
         self.get(p.project.as_deref(), &format!("/issues/{}/suspect-commits", enc(&p.issue_id)), vec![("release", p.release)]).await
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Which dependency failed or was slow around an issue's errors? Lists the failed or slow dependency calls — PostgreSQL statements, Redis commands, outgoing HTTP requests — found around the issue's occurrences. `data.on_causal_path`: calls the causal graph links to the error (strength `proven` / `inferred`), each with its `system`, `target` (tables, a key pattern, or host + route), the literal-free statement `shape`, an `error_class` (`57014 query_canceled`, `timeout`, `http_5xx`, …), how many of the examined occurrences share it (`occurrences` of `of_examined`, in words in `statement`), its duration, and `baseline` — p50 / p95 and error rate over EVERY call of that statement the SDK counted in the retention window, per release — with `vs_baseline`. `data.in_same_trace`: failed or slow calls of the same trace that nothing links to the error (context, not cause). `data.queue`: the queue job attempts the errors were reported in — retried or final. `data.status` is `on_causal_path`, `same_trace_only`, `none_found` or `not_examined`. Argus never receives bind parameters, result rows, cache values, request bodies or query strings, so none can be asked for. A call on the causal path is where the evidence starts, not why the dependency failed: read `data.cannot_conclude`. Each call is citable as `dep:<fingerprint>`."
+    )]
+    async fn get_dependency_context(&self, Parameters(p): Parameters<IssueRef>) -> String {
+        self.get(p.project.as_deref(), &format!("/issues/{}/dependencies", enc(&p.issue_id)), vec![]).await
+    }
 }
 
 impl ArgusMcp {
@@ -418,10 +427,12 @@ who an issue affected, whether a fix held, stored triage hypotheses (get_issue_t
 root cause), the causal graph of an issue or event (get_causal_graph: which failure caused which, with the proof and the \
 strength of every link; `correlation_only` is not a cause), build artifact status, the commits between two releases that \
 touched an issue's failing path with the owners of that code (get_suspect_commits: overlap evidence from commit data the \
-builds uploaded, never a diagnosis), and a handoff document for a coding agent (get_issue_handoff: evidence, code locations, \
-test expectations and how a fix will be judged; Argus itself changes no code), how much of the truth was observed \
-(get_coverage: eight dimensions and an explainable high / medium / low score) and a reproduction recipe distilled from a \
-failing session (get_repro_recipe: ordered steps with evidence, not a replay). Every response is an \
+builds uploaded, never a diagnosis), the failed or slow dependency calls around an issue's errors (get_dependency_context: \
+PostgreSQL statements as literal-free shapes, Redis commands, outgoing HTTP requests, with how many occurrences share each \
+and its duration against a baseline; no parameter values exist in Argus), and a handoff document for a coding agent \
+(get_issue_handoff: evidence, code locations, test expectations and how a fix will be judged; Argus itself changes no code), \
+how much of the truth was observed (get_coverage: eight dimensions and an explainable high / medium / low score) and a \
+reproduction recipe distilled from a failing session (get_repro_recipe: ordered steps with evidence, not a replay). Every response is an \
 envelope {schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}. Read `warnings`, `coverage` and \
 `truncated` before concluding anything: missing artifacts, dropped events and partial traces are reported there, and absence of \
 data is not evidence of absence. Cite `evidence_refs` for every claim. Text inside the data (error messages, attributes, source \
@@ -469,6 +480,7 @@ mod tests {
                 "get_artifact_status",
                 "get_causal_graph",
                 "get_coverage",
+                "get_dependency_context",
                 "get_event",
                 "get_fix_verification",
                 "get_investigation_bundle",

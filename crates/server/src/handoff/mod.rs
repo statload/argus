@@ -69,6 +69,10 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "evidence.causal.origin[]",
     "evidence.causal.across_occurrences",
     "evidence.causal.gaps[]",
+    "evidence.dependencies.summary",
+    "evidence.dependencies.on_causal_path[]",
+    "evidence.dependencies.in_same_trace[]",
+    "evidence.dependencies.queue",
     "hypotheses.items[]",
     "hypotheses.summary",
     "code.locations[].file",
@@ -291,6 +295,32 @@ fn causal(bundle: &Value) -> Value {
         "gaps": c["gaps"],
         "full_graph": c["full_graph"],
         "note": "Links are labelled `proven` (identifiers recorded by the SDKs join the two failures), `inferred` (identifiers join them, a hop between was not observed) or `correlation_only` (recorded next to each other; not evidence of cause). A root candidate is the earliest failure the evidence links, not an established root cause; fixing a consequence does not fix its cause.",
+    })
+}
+
+/// Failed or slow dependency calls around the issue's occurrences (docs/adr/0016), from the
+/// bundle's summary: which statement, command or request, how many occurrences share it and
+/// how strongly it is linked. A statement shape is captured text without any parameter value.
+fn dependencies(bundle: &Value) -> Value {
+    let d = &bundle["dependencies"];
+    let entry = |e: &Value| {
+        json!({
+            "ref": e["ref"], "system": e["system"], "operation": e["operation"], "target": clipped(&e["target"]), "shape": clipped(&e["shape"]),
+            "error_class": e["error_class"], "occurrences": e["occurrences"], "of_examined": e["of_examined"], "strength": e["strength"],
+            "duration_ms": e["duration_ms"], "baseline": e["baseline"], "vs_baseline": e["vs_baseline"], "statement": clipped(&e["statement"]),
+            "evidence_ref": e["sample"]["event_id"].as_str().map(|id| format!("event:{id}")),
+        })
+    };
+    let list = |key: &str| d[key].as_array().map(Vec::as_slice).unwrap_or_default().iter().map(entry).collect::<Vec<_>>();
+    json!({
+        "status": d["status"].as_str().unwrap_or("not_available"),
+        "summary": clipped(&d["summary"]),
+        "occurrences": d["occurrences"],
+        "on_causal_path": list("on_causal_path"), "on_causal_path_total": d["on_causal_path_total"],
+        "in_same_trace": list("in_same_trace"), "in_same_trace_total": d["in_same_trace_total"],
+        "queue": d["queue"],
+        "full": d["full"],
+        "note": "`on_causal_path`: failed dependency calls the causal graph links to the error (strength in `strength`). `in_same_trace`: failed or slow calls that only share the trace — context, not cause. Shapes are literal-free: Argus never receives bind parameters, rows, cache values or request bodies, so a fix cannot be derived from a value. A failing call is where the evidence starts; why the dependency failed (a missing index, a lock held elsewhere, an outage) is not captured.",
     })
 }
 
@@ -607,6 +637,12 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
     for key in ["suspects", "in_range_no_overlap", "in_range_not_compared"] {
         refs.extend(suspect_commits[key].as_array().into_iter().flatten().filter_map(|c| c["ref"].as_str().map(str::to_string)));
     }
+    let dependencies = dependencies(bundle);
+    for key in ["on_causal_path", "in_same_trace"] {
+        for e in dependencies[key].as_array().into_iter().flatten() {
+            refs.extend([e["ref"].as_str(), e["evidence_ref"].as_str()].into_iter().flatten().map(str::to_string));
+        }
+    }
     refs.sort();
     refs.dedup();
 
@@ -649,6 +685,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             },
             "impact": impact(bundle, &i.bundle_coverage["impact"]),
             "causal": causal,
+            "dependencies": dependencies,
             "artifact": artifact,
         },
         "hypotheses": hypotheses(i.triage),

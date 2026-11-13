@@ -69,6 +69,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::coverage::api::router())
         // reproduction recipe of an issue / a session
         .merge(crate::repro::api::router())
+        // failed / slow dependency calls around an issue's occurrences
+        .merge(crate::dependencies::api::router())
 }
 
 #[derive(Default)]
@@ -355,8 +357,17 @@ async fn get_event(State(state): State<SharedState>, Path((project, event_id)): 
 pub(crate) async fn event_envelope(ctx: &ReadCtx<'_>, event_id: &str) -> ApiResult<Envelope> {
     let event_id = parse_uuid(event_id, "event")?;
     let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
-    let data = q::get_event(&mut tx, ctx.project.id, event_id).await?.ok_or_else(|| ApiError::not_found("event"))?;
+    let mut data = q::get_event(&mut tx, ctx.project.id, event_id).await?.ok_or_else(|| ApiError::not_found("event"))?;
+    // Dependency calls the worker found for this occurrence (null for anything but an error).
+    let kind = data["kind"].as_str().or(data["raw"]["kind"].as_str()).map(str::to_string);
+    data["dependencies"] = crate::dependencies::api::event_section(&mut tx, ctx.project.id, event_id, kind.as_deref()).await?;
     let mut env = Envelope::new(data);
+    env.evidence_refs.extend(
+        ["on_causal_path", "in_same_trace"]
+            .iter()
+            .flat_map(|k| env.data["dependencies"][k].as_array().into_iter().flatten())
+            .filter_map(|c| c["ref"].as_str().map(str::to_string)),
+    );
     event_refs(&env.data.clone(), &mut env.evidence_refs);
     let status = env.data["symbolication_status"].as_str().unwrap_or("not_applicable").to_string();
     symbolication_warnings(&status, &env.data["derived"].clone(), &mut env.warnings);
@@ -1569,6 +1580,10 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let primary_event = primary.as_ref().and_then(|p| p["event_id"].as_str()).and_then(|s| Uuid::parse_str(s).ok());
     let (mut causal, causal_refs) = crate::causal::api::bundle_summary(&mut tx, &ctx.project.slug, project_id, issue_id, primary_event).await?;
     refs.extend(causal_refs);
+    // Failed or slow dependency calls around the issue's occurrences, counted from what the worker stored.
+    let dependency_context = crate::dependencies::api::issue_context(&mut tx, project_id, issue_id, issue_data["occurrence_count"].as_i64()).await?;
+    let (mut dependencies, dependency_refs) = crate::dependencies::api::bundle_summary(&dependency_context, &ctx.project.slug, issue_id);
+    refs.extend(dependency_refs);
 
     // Release bracket: first release that shows the issue and the latest release seen before it.
     let releases = q::list_releases(&mut tx, project_id).await?;
@@ -1608,10 +1623,12 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                  impact: &Value,
                  release_verdicts: &Value,
                  causal: &Value,
-                 suspect_commits: &Value| {
+                 suspect_commits: &Value,
+                 dependencies: &Value| {
         json!({
             "issue": issue_data,
             "causal": causal,
+            "dependencies": dependencies,
             "impact": impact,
             "release_verdicts": release_verdicts,
             "suspect_commits": suspect_commits,
@@ -1630,7 +1647,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     for s in samples.iter_mut() {
         compact_frames(&mut s["derived"], keep_context, max_frames);
     }
-    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits);
+    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
     for step in 0..12 {
         if serde_json::to_vec(&data).map(|v| v.len()).unwrap_or(0) <= budget {
             break;
@@ -1672,6 +1689,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 causal = crate::causal::api::slim_summary(&causal);
                 suspect_commits = json!({ "status": suspect_commits["status"], "summary": suspect_commits["summary"],
                                           "note": "omitted: over byte budget; use get_suspect_commits" });
+                dependencies = crate::dependencies::api::slim_summary(&dependencies);
             }
             8 => uncertainties_budget = 6,
             9 => {
@@ -1682,12 +1700,14 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                     }
                 });
                 causal = json!({ "status": causal["status"], "omitted": "over byte budget; use get_causal_graph" });
+                // What was found stays as one word; the rest is one get_dependency_context away.
+                dependencies = json!({ "status": dependencies["status"] });
             }
             // Everything dropped here is one get_issue away.
             10 => slim_issue = true,
             _ => uncertainties_budget = 3,
         }
-        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits);
+        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);
         if slim_issue && let Some(issue) = data["issue"].as_object_mut() {
             for key in ["fingerprints", "releases", "environments", "sample_event_ids", "symbolication"] {
                 issue.remove(key);

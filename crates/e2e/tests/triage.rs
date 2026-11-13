@@ -180,7 +180,10 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     // The run is audited: trigger, model, rounds, tokens, cost — and the cost is the month's spend.
     let run = &t["data"]["result_run"];
     assert_eq!((run["trigger"].as_str(), run["outcome"].as_str(), run["state"].as_str()), (Some("new_issue"), Some("hypotheses"), Some("finished")));
-    assert_eq!((run["provider"].as_str(), run["model"].as_str(), run["prompt_version"].as_i64()), (Some("fake"), Some("claude-sonnet-5-5"), Some(4)));
+    assert_eq!(
+        (run["provider"].as_str(), run["model"].as_str(), run["prompt_version"].as_i64()),
+        (Some("fake"), Some("claude-sonnet-5-5"), Some(argus_server::triage::PROMPT_VERSION as i64))
+    );
     assert_eq!((run["rounds"].as_i64(), run["tool_calls"].as_i64()), (Some(2), Some(2)));
     assert!(run["tokens"]["input"].as_i64().unwrap() > 0 && run["tokens"]["output"].as_i64().unwrap() > 0);
     assert!(run["duration_ms"].as_i64().is_some());
@@ -637,7 +640,8 @@ async fn an_event_that_gives_orders_gets_no_tools_and_no_claims() {
             "get_release_regressions",
             "get_fix_verification",
             "get_causal_graph",
-            "get_suspect_commits"
+            "get_suspect_commits",
+            "get_dependency_context"
         ]
     );
     let Turn::ToolResults { results, .. } = &calls[1].turns[2] else { panic!("tool results expected") };

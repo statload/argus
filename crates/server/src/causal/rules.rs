@@ -574,6 +574,13 @@ pub fn trace_propagated(ev: &Ev) -> bool {
     ev.attrs.get("trace_propagated") != Some(&Value::Bool(false))
 }
 
+/// A span that says which datastore it called (`attributes.db.system`, wire-v1 §3): a query or
+/// a cache command. It is an outgoing request like any other, except that nothing on the other
+/// side reports to Argus by design — so its failure is never a "no backend handling" gap.
+pub fn is_datastore_call(ev: &Ev) -> bool {
+    ev.kind == "span" && ev.attrs.get("db_system").and_then(Value::as_str).is_some_and(|s| !s.is_empty())
+}
+
 pub fn no_backend_handling(platform: Option<&str>, label: &str) -> String {
     let who = runtime_word(platform);
     format!(
@@ -856,5 +863,9 @@ mod tests {
         for attrs in [json!({}), json!({ "trace_propagated": true }), json!({ "trace_propagated": "false" }), json!({ "trace_propagated": 0 })] {
             assert!(trace_propagated(&request(attrs)));
         }
+        // A datastore call is not a request something should have answered for.
+        let call = |kind: &str, attrs: Value| Ev { attrs: attrs.as_object().unwrap().clone(), ..ev(kind, 1, 0) };
+        assert!(is_datastore_call(&call("span", json!({ "db_system": "postgresql" }))));
+        assert!(!is_datastore_call(&call("span", json!({}))) && !is_datastore_call(&call("network", json!({ "db_system": "redis" }))));
     }
 }

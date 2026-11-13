@@ -322,13 +322,18 @@ impl Coverage {
 /// Which dimensions a reference of a given kind rests on. A claim that cites `frame:` or
 /// `source:` is a claim about source locations; `edge:` and `trace:` are claims about what
 /// happened across runtimes; `session:` is a claim about what the user did; `commit:` and
-/// `artifact_set:` are claims about the build. `event:`, `issue:`, `release:` and `operation:`
-/// name stored facts that exist whatever the coverage is.
+/// `artifact_set:` are claims about the build. `dep:` (a dependency call, docs/adr/0016) is
+/// known to an issue only through the trace that joins the call to the failing work — the same
+/// evidence an `edge:` is made of — so it rests on backend linkage too: where the failing
+/// requests cannot be followed into the backend, "this query is why the user saw the error" is
+/// not a `high` claim. `event:`, `issue:`, `release:` and `operation:` name stored facts that
+/// exist whatever the coverage is.
 pub const REF_DEPENDENCIES: &[(&str, &[&str])] = &[
     ("frame", &[SYMBOLICATION]),
     ("source", &[SYMBOLICATION]),
     ("edge", &[BACKEND_LINKAGE]),
     ("trace", &[BACKEND_LINKAGE]),
+    ("dep", &[BACKEND_LINKAGE]),
     ("session", &[TIMELINE_WINDOW]),
     ("commit", &[BUILD_IDENTITY]),
     ("artifact_set", &[BUILD_IDENTITY]),

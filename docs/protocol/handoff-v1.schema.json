@@ -92,6 +92,20 @@
             "note": { "type": "string" }
           }
         },
+        "dependencies": {
+          "type": "object",
+          "required": ["status", "on_causal_path", "in_same_trace", "note"],
+          "properties": {
+            "status": { "type": "string" },
+            "summary": { "type": ["string", "null"] },
+            "occurrences": { "type": ["object", "null"] },
+            "on_causal_path": { "type": "array", "items": { "$ref": "#/$defs/dependency_entry" } },
+            "in_same_trace": { "type": "array", "items": { "$ref": "#/$defs/dependency_entry" } },
+            "queue": { "type": ["object", "null"] },
+            "full": { "type": ["string", "null"] },
+            "note": { "type": "string" }
+          }
+        },
         "artifact": { "type": ["object", "null"] }
       }
     },
@@ -345,6 +359,26 @@
         "evidence_ref": { "type": ["string", "null"] },
         "strength": { "enum": ["proven", "inferred", "correlation_only", null] },
         "edge_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "dependency_entry": {
+      "type": "object",
+      "required": ["ref", "system", "statement"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 39, "maxLength": 39 },
+        "system": { "type": ["string", "null"] },
+        "operation": { "type": ["string", "null"] },
+        "target": { "type": ["string", "null"] },
+        "shape": { "type": ["string", "null"] },
+        "error_class": { "type": ["string", "null"] },
+        "occurrences": { "type": ["integer", "null"] },
+        "of_examined": { "type": ["integer", "null"] },
+        "strength": { "type": ["object", "null"] },
+        "duration_ms": { "type": ["object", "null"] },
+        "baseline": { "type": ["object", "null"] },
+        "vs_baseline": { "type": ["object", "null"] },
+        "statement": { "type": ["string", "null"] },
+        "evidence_ref": { "type": ["string", "null"] }
       }
     },
     "count": {
