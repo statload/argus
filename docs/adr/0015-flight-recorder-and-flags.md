@@ -243,6 +243,15 @@ detail, on timeline rows and on bundle samples (for F9); `flags` summary in the 
 agent's tenth read tool of the same name (`PROMPT_VERSION` 6; flags add no evidence-reference kind of their own — a
 finding is cited through `issue:`, so the triage reference → coverage-dimension map of ADR 0014 is unchanged).
 
+Under the bundle's byte budget these sections are trimmed like the others, least valuable first: the timeline rows'
+copies of `flags` / `recorder` go in the second step (the sample keeps its own, `get_session_timeline` has every
+row's), the flag findings with the other per-section detail, the sample's copies with its attributes; `flags.status`
+stays to the end. Past the last ordinary step the bundle falls back to a floor of totals, statuses and identifiers
+with clipped strings, whose size does not depend on the data, so `max_bytes` holds whatever sections exist
+(`crates/e2e/tests/flags.rs`, `a_bundle_full_of_flags_and_recorder_accounts_still_fits_its_byte_budget`; the floor's
+worst case is a unit test in `crates/server/src/query.rs`). Before this, nothing trimmed the rows' copies and the
+ladder simply ended: such a bundle came out at 75 KB for a 4 KB or a 48 KB budget.
+
 ## What the other features read from these two fields
 
 * **Dependency context (ADR 0016).** Successful dependency calls are held "in the ring" by `EventInput.delivery:
