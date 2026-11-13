@@ -109,8 +109,11 @@ export function scanEntry(pkg, file, data) {
     const m = text.match(re);
     if (m) out.push(`${what} in ${file}: ${m[0].slice(0, 40)}`);
   }
+  // As in the scrubber (wire-v1 §10): digits inside a UUID are an identifier, never a card or a
+  // phone number. UUIDs are masked (same length) before the personal-data rules run.
+  const masked = text.replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, (u) => 'u'.repeat(u.length));
   for (const [re, what, real] of PERSONAL_CONTENT) {
-    for (const m of text.matchAll(re)) {
+    for (const m of masked.matchAll(re)) {
       if (real(m[0]) && !allowed(pkg, file, m[0])) out.push(`${what} in ${file}: ${m[0].slice(0, 40)} (personal-data shaped; if it is a reviewed constant, add it to ALLOWED in content-scan.mjs with the reason)`);
     }
   }

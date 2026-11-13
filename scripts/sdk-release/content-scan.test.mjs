@@ -58,6 +58,8 @@ test('personal-data-shaped content, with checksums', () => {
   assert.ok(scan('README.md', 'IBAN TR33 0006 1005 1978 6457 8413 26').length > 0);
   assert.ok(scan('README.md', 'IBAN DE89370400440532013000').length > 0);
   assert.deepEqual(scan('README.md', 'build DE00370400440532013000'), [], 'fails mod 97');
+  // UUIDs are identifiers (their last groups can pass Luhn), as in the scrubber.
+  assert.deepEqual(scan('dist/index.js', 'const NS = "0193b2c4-0000-7000-8000-000000000003";'), []);
   // Binary files are not read as text.
   assert.deepEqual(scan('native-core/android/jniLibs/x86_64/libargus_core.so', 'jane.doe@gmail.com'), []);
 });
