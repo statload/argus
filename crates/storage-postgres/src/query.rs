@@ -246,6 +246,7 @@ pub(crate) const TIMELINE_EVENT_JSON: &str = r#"
     'release', e.release, 'platform', e.platform,
     'attributes', NULLIF(e.payload -> 'attributes', '{}'::jsonb),
     'span', e.payload -> 'span',
+    'flags', e.payload -> 'flags', 'recorder', e.payload -> 'recorder',
     'exception', CASE WHEN e.payload ? 'exception' THEN jsonb_build_object(
         'type', e.payload #>> '{exception,values,0,type}',
         'message', e.payload #>> '{exception,values,0,message}',
