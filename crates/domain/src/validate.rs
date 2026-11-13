@@ -540,6 +540,32 @@ fn finish(event: Event, payload: Value, now: DateTime<Utc>, stats: ScrubStats) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The allow-lists above must name every field a real SDK sends: a field missing from them
+    /// would vanish from storage without an error. The fixtures are batches recorded from
+    /// published and packed SDKs (`fixtures/wire-compat`).
+    #[test]
+    fn nothing_a_recorded_sdk_batch_sends_is_dropped_as_undefined() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/wire-compat");
+        let mut events = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name == "compat.json" || !name.ends_with(".json") {
+                continue;
+            }
+            let rec: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            for batch in rec["batches"].as_array().unwrap() {
+                for event in batch["events"].as_array().unwrap() {
+                    let mut kept = event.as_object().unwrap().clone();
+                    drop_unknown_fields(&mut kept, &mut ScrubStats::default());
+                    assert_eq!(Value::Object(kept), *event, "{name}: a field of a real SDK event is not in the allow-lists");
+                    events += 1;
+                }
+            }
+        }
+        assert!(events >= 8, "only {events} recorded events were checked");
+    }
     use serde_json::json;
 
     fn now() -> DateTime<Utc> {
