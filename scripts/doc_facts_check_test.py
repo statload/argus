@@ -80,10 +80,11 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("prompt_version is 7 in the code, the document says 6")
 
     def test_a_migration_that_is_not_embedded(self):
-        with open(os.path.join(self.tmp, "crates/storage-postgres/migrations/0018_new.sql"), "w") as f:
+        # A number no real migration will take: the test must not depend on how many exist today.
+        with open(os.path.join(self.tmp, "crates/storage-postgres/migrations/9999_new.sql"), "w") as f:
             f.write("SELECT 1;\n")
-        self.assertDrift("misses ['0018_new.sql']")
-        self.assertDrift("migrations is 17 in the code")
+        self.assertDrift("misses ['9999_new.sql']")
+        self.assertDrift("highest_migration is 9999 in the code")
 
     def test_toolchains_that_disagree(self):
         self.edit(".github/workflows/ci.yml", "toolchain: 1.99.1", "toolchain: 1.98.0")

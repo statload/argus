@@ -109,7 +109,7 @@ address() {
 
 # remote ID STEP SCRIPT: runs SCRIPT as root over SSM, keeps the output as evidence, returns its status.
 remote() {
-  local id="$1" step="$2" script="$3" cmd status i out
+  local id="$1" step="$2" script="$3" cmd status out
   local params
   # SSM runs commands with /bin/sh (dash on Debian / Ubuntu): the step itself runs under bash.
   params="$(python3 -c "import json,sys;print(json.dumps({'commands':['mkdir -p /root/g4', 'cat > /root/g4/step.sh <<\'G4STEP\'\n' + sys.argv[1] + '\nG4STEP', 'bash /root/g4/step.sh'], 'executionTimeout':['3000']}))" "$ENVS
