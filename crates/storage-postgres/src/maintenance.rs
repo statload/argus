@@ -85,18 +85,26 @@ impl Db {
                 break;
             }
         }
-        let mut tx = self.tenant_tx(tenant_id).await?;
+        // The two tables that grow with every event: deleted in bounded steps of their own, like
+        // the ones above, so no step holds locks or a snapshot for long (docs/adr/0019 §4).
         // The ledger must outlive every retry/replay path of the events it guards.
-        report.ledger_rows = sqlx::query("DELETE FROM processing_ledger WHERE completed_at < $1")
-            .bind(error_cutoff - Duration::days(1))
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-        report.sessions = sqlx::query("DELETE FROM sessions WHERE last_seen_at < $1")
-            .bind(now - Duration::days(retention.aggregate_days))
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+        report.ledger_rows = self
+            .delete_in_steps(
+                tenant_id,
+                "DELETE FROM processing_ledger WHERE ctid IN (SELECT ctid FROM processing_ledger WHERE completed_at < $1 LIMIT $2)",
+                error_cutoff - Duration::days(1),
+                BATCH,
+            )
+            .await?;
+        report.sessions = self
+            .delete_in_steps(
+                tenant_id,
+                "DELETE FROM sessions WHERE ctid IN (SELECT ctid FROM sessions WHERE last_seen_at < $1 LIMIT $2)",
+                now - Duration::days(retention.aggregate_days),
+                BATCH,
+            )
+            .await?;
+        let mut tx = self.tenant_tx(tenant_id).await?;
         // Release rollups are aggregates without identities: kept as long as the session aggregate.
         for table in ["release_issues", "release_scopes"] {
             sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE last_seen_at < $1")))
@@ -124,6 +132,23 @@ impl Db {
         crate::flows::delete_expired(&mut tx, error_cutoff, now - Duration::days(retention.aggregate_days)).await?;
         tx.commit().await?;
         Ok(report)
+    }
+}
+
+impl Db {
+    /// Runs `sql` (`$1` the cutoff, `$2` the step size) in its own transaction until a step
+    /// deletes fewer rows than the step size. Returns the rows deleted.
+    async fn delete_in_steps(&self, tenant_id: Uuid, sql: &'static str, cutoff: DateTime<Utc>, step: i64) -> Result<u64> {
+        let mut total = 0;
+        loop {
+            let mut tx = self.tenant_tx(tenant_id).await?;
+            let n = sqlx::query(sql).bind(cutoff).bind(step).execute(&mut *tx).await?.rows_affected();
+            tx.commit().await?;
+            total += n;
+            if n < step as u64 {
+                return Ok(total);
+            }
+        }
     }
 }
 

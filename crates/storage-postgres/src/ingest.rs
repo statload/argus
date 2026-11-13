@@ -29,6 +29,21 @@ pub async fn tombstoned_subjects(tx: &mut Tx, project_id: Uuid, candidates: &[St
     Ok(rows.iter().map(|r| r.get("subject_id")).collect())
 }
 
+/// Event ids among `candidates` that are already durable for the project (`event_dedup`): a
+/// retry after a lost ACK. Looked up before the quota, so such a retry is answered `duplicate`
+/// and uses none of the budget (docs/adr/0019 §6).
+pub async fn already_stored(tx: &mut Tx, project_id: Uuid, candidates: &[Uuid]) -> Result<HashSet<Uuid>> {
+    if candidates.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let rows = sqlx::query("SELECT event_id FROM event_dedup WHERE project_id = $1 AND event_id = ANY($2)")
+        .bind(project_id)
+        .bind(candidates)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(rows.iter().map(|r| r.get("event_id")).collect())
+}
+
 fn row_of(p: &Prepared) -> Value {
     let e = &p.event;
     json!({
