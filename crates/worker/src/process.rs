@@ -118,6 +118,11 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         // The SDKs' per-minute call statistics: the baseline of the dependency context (docs/adr/0016).
         argus_server::dependencies::examine::fold_stats(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
+    // Flag evaluations travel on errors (the set in effect) and session events (exposure). After
+    // grouping and the session rollup: both rows this attaches to exist by now.
+    if error_like || p.kind == "session" {
+        argus_storage_postgres::flags::observe_event(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
+    }
     finish(tx, worker, job).await
 }
 

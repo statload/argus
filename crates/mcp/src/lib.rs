@@ -194,6 +194,19 @@ pub struct ReproRecipe {
     pub session_id: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+pub struct IssueFlags {
+    pub project: Option<String>,
+    /// Issue UUID or short numeric id.
+    pub issue_id: String,
+    /// Window start (RFC 3339). Default: 14 days before `to`.
+    pub from: Option<String>,
+    /// Window end (RFC 3339). Default: now.
+    pub to: Option<String>,
+    /// Only occurrences and exposure of this release.
+    pub release: Option<String>,
+}
+
 fn enc(segment: &str) -> String {
     // Path segments come from model input: percent-encode everything outside the unreserved set
     // so a value can never add path segments or a query string.
@@ -419,6 +432,14 @@ impl ArgusMcp {
             (None, None) => json!({ "error": { "code": "invalid_input", "message": "pass `issue_id` or `session_id`" } }).to_string(),
         }
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "Is an issue tied to a feature flag or experiment variant? Compares the sessions an issue affected with all sessions that declared the same flag, in the issue's releases and time window. `data.findings` lists variants the issue is over-represented in, worded `only` (no affected session had another variant) or `mostly`, each with the numbers: affected and exposed sessions with the variant and with the other variants, both rates, the p-value and the threshold it had to pass. `data.status` is `associated`, `no_association`, `insufficient_data` (below the minimum volume: 5 affected sessions, 30 sessions on each side), `exposure_unknown` (flags were reported with errors only, so there is no denominator — `warnings` say how to report exposure), `no_flags` or `no_occurrences`. `data.flags` lists every flag with its per-variant counts and why it was or was not compared; `data.thresholds` the rules. All comparisons of one answer are one family (Holm–Bonferroni, family-wise 0.01), so many unrelated flags do not produce findings by chance. A finding says where the issue occurs, never why: a variant is rolled out to a population and the population may be what differs — read `data.cannot_conclude`."
+    )]
+    async fn get_issue_flags(&self, Parameters(p): Parameters<IssueFlags>) -> String {
+        self.get(p.project.as_deref(), &format!("/issues/{}/flags", enc(&p.issue_id)), vec![("from", p.from), ("to", p.to), ("release", p.release)]).await
+    }
 }
 
 const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application errors: issues, events with symbolicated \
@@ -429,7 +450,9 @@ strength of every link; `correlation_only` is not a cause), build artifact statu
 touched an issue's failing path with the owners of that code (get_suspect_commits: overlap evidence from commit data the \
 builds uploaded, never a diagnosis), the failed or slow dependency calls around an issue's errors (get_dependency_context: \
 PostgreSQL statements as literal-free shapes, Redis commands, outgoing HTTP requests, with how many occurrences share each \
-and its duration against a baseline; no parameter values exist in Argus), and a handoff document for a coding agent \
+and its duration against a baseline; no parameter values exist in Argus), the feature flag variants an issue is \
+over-represented in (get_issue_flags: `only` / `mostly` with the session counts, or an explicit insufficient_data / \
+exposure_unknown; where an issue occurs, never why), and a handoff document for a coding agent \
 (get_issue_handoff: evidence, code locations, test expectations and how a fix will be judged; Argus itself changes no code), \
 how much of the truth was observed (get_coverage: eight dimensions and an explainable high / medium / low score) and a \
 reproduction recipe distilled from a failing session (get_repro_recipe: ordered steps with evidence, not a replay). Every response is an \
@@ -485,6 +508,7 @@ mod tests {
                 "get_fix_verification",
                 "get_investigation_bundle",
                 "get_issue",
+                "get_issue_flags",
                 "get_issue_handoff",
                 "get_issue_impact",
                 "get_issue_triage",

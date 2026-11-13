@@ -672,7 +672,8 @@ mod tests {
         assert!(p.stats.truncations >= 1);
 
         // Odd values are dropped field by field; the error is kept.
-        let p = prepare_event(error_event(json!({"recorder": {"window_ms": -5, "scope": "galaxy", "classes": "none", "recovered": "yes"}})), None, now()).unwrap();
+        let p =
+            prepare_event(error_event(json!({"recorder": {"window_ms": -5, "scope": "galaxy", "classes": "none", "recovered": "yes"}})), None, now()).unwrap();
         assert_eq!(p.payload["recorder"], json!({"classes": {}}));
         // At most 16 classes.
         let many: Map<String, Value> = (0..40).map(|i| (format!("class_{i:02}"), json!({"count": 1}))).collect();

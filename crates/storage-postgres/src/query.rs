@@ -660,7 +660,8 @@ pub async fn issue_samples(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, limit:
                                                'mechanism', e.payload #>> '{exception,mechanism}'),
           'crash_context', e.payload -> 'crash_context',
           'device', e.payload -> 'device', 'app', e.payload -> 'app',
-          'attributes', e.payload -> 'attributes')
+          'attributes', e.payload -> 'attributes',
+          'flags', e.payload -> 'flags', 'recorder', e.payload -> 'recorder')
         FROM error_events e
         WHERE e.project_id = $1 AND e.issue_id = $2
         ORDER BY (e.symbolication_status = 'symbolicated') DESC, e.occurred_at DESC

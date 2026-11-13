@@ -119,6 +119,18 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             description: "The failed or slow dependency calls (PostgreSQL statements, Redis commands, outgoing HTTP requests) around the occurrences of the issue under triage. data.on_causal_path: calls the causal graph links to the error, each with its kind, target, literal-free statement shape, error class (e.g. `57014 query_canceled`), how many of the examined occurrences share it and at which strength, and its duration next to that statement's baseline (p50 / p95 over every call the SDK counted). data.in_same_trace: failed or slow calls nothing links to the error. data.queue: the job attempts the errors were reported in (retry vs. final). Statement shapes carry no parameter values and none exist in Argus. Cite a call as dep:<fingerprint>; read data.cannot_conclude first.",
             input_schema: schema(json!({}), &[]),
         },
+        ToolSpec {
+            name: "get_issue_flags",
+            description: "Feature flag / experiment variants the issue under triage is over-represented in: for each flag the affected and the exposed sessions per variant, and findings worded `only` or `mostly` with the numbers. status says when nothing can be claimed: insufficient_data, exposure_unknown (flags were reported with errors only, so there is no denominator), no_association, no_flags. A finding is where the issue occurs, never why — a variant is rolled out to a population. The bundle's `flags` is the summary of this answer.",
+            input_schema: schema(
+                json!({
+                    "from": { "type": "string", "description": "Window start, RFC 3339." },
+                    "to": { "type": "string", "description": "Window end, RFC 3339." },
+                    "release": { "type": "string", "description": "Only occurrences and exposure of this release." }
+                }),
+                &[],
+            ),
+        },
     ]
 }
 
@@ -226,6 +238,11 @@ impl ProjectEvidence {
             "get_dependency_context" => {
                 fields(input, &[])?;
                 crate::dependencies::api::issue_envelope(&ctx, &issue).await
+            }
+            "get_issue_flags" => {
+                let p = fields(input, &["from", "to", "release"])?;
+                let params = crate::flags::api::FlagParams { from: time(p, "from")?, to: time(p, "to")?, release: text(p, "release")?.map(str::to_string) };
+                crate::flags::api::issue_flags_envelope(&ctx, &issue, &params).await
             }
             other => return Err(unknown_tool(other)),
         };
@@ -457,7 +474,8 @@ mod tests {
                 "get_fix_verification",
                 "get_causal_graph",
                 "get_suspect_commits",
-                "get_dependency_context"
+                "get_dependency_context",
+                "get_issue_flags"
             ]
         );
         for spec in tool_specs() {

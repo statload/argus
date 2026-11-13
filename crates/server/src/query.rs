@@ -71,6 +71,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::repro::api::router())
         // failed / slow dependency calls around an issue's occurrences
         .merge(crate::dependencies::api::router())
+        // feature flag variants an issue is over-represented in
+        .merge(crate::flags::api::router())
 }
 
 #[derive(Default)]
@@ -368,6 +370,10 @@ pub(crate) async fn event_envelope(ctx: &ReadCtx<'_>, event_id: &str) -> ApiResu
             .flat_map(|k| env.data["dependencies"][k].as_array().into_iter().flatten())
             .filter_map(|c| c["ref"].as_str().map(str::to_string)),
     );
+    // Flag evaluations in effect and the flight recorder's account, lifted out of the payload.
+    for key in ["flags", "recorder"] {
+        env.data[key] = env.data["raw"][key].clone();
+    }
     event_refs(&env.data.clone(), &mut env.evidence_refs);
     let status = env.data["symbolication_status"].as_str().unwrap_or("not_applicable").to_string();
     symbolication_warnings(&status, &env.data["derived"].clone(), &mut env.warnings);
@@ -1610,6 +1616,10 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     // list: when the budget cuts it, what is known about the stack and the trace stays.
     uncertainties.extend(insight.warnings.into_iter().map(|w| format!("impact: {w}")));
 
+    // Flag variants the issue is over-represented in: the verdict and the findings only.
+    // In a cell: the budget loop below replaces it without widening `build`.
+    let flag_summary = std::cell::RefCell::new(crate::flags::bundle_summary(&crate::flags::analyze(&mut tx, project_id, issue_id, None, (None, None)).await?));
+
     // Fit the byte budget by trimming the least valuable parts first.
     let mut truncated = false;
     let mut keep_context = true;
@@ -1632,6 +1642,7 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
             "impact": impact,
             "release_verdicts": release_verdicts,
             "suspect_commits": suspect_commits,
+            "flags": *flag_summary.borrow(),
             "fix_verification": insight.fix_verification,
             "samples": samples,
             "timeline_before_error": timeline,
@@ -1690,21 +1701,28 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 suspect_commits = json!({ "status": suspect_commits["status"], "summary": suspect_commits["summary"],
                                           "note": "omitted: over byte budget; use get_suspect_commits" });
                 dependencies = crate::dependencies::api::slim_summary(&dependencies);
+                let status = flag_summary.borrow()["status"].clone();
+                *flag_summary.borrow_mut() = json!({ "status": status, "omitted": "over byte budget; use get_issue_flags" });
             }
             8 => uncertainties_budget = 6,
             9 => {
                 samples.iter_mut().for_each(|s| {
                     if let Some(o) = s.as_object_mut() {
-                        o.remove("attributes");
-                        o.remove("device");
+                        for key in ["attributes", "device", "flags", "recorder"] {
+                            o.remove(key);
+                        }
                     }
                 });
                 causal = json!({ "status": causal["status"], "omitted": "over byte budget; use get_causal_graph" });
                 // What was found stays as one word; the rest is one get_dependency_context away.
                 dependencies = json!({ "status": dependencies["status"] });
             }
-            // Everything dropped here is one get_issue away.
-            10 => slim_issue = true,
+            // Everything dropped here is one get_issue (or get_issue_flags) away.
+            10 => {
+                slim_issue = true;
+                let status = flag_summary.borrow()["status"].clone();
+                *flag_summary.borrow_mut() = json!({ "status": status });
+            }
             _ => uncertainties_budget = 3,
         }
         data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal, &suspect_commits, &dependencies);

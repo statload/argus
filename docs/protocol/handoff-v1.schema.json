@@ -80,6 +80,16 @@
             "note": { "type": "string" }
           }
         },
+        "flags": {
+          "type": ["object", "null"],
+          "properties": {
+            "status": { "type": "string" },
+            "summary": { "type": "string" },
+            "exposure": { "type": "string" },
+            "findings": { "type": "array" },
+            "note": { "type": "string" }
+          }
+        },
         "causal": {
           "type": "object",
           "required": ["status", "root_candidates", "consequences", "also_happened_unproven", "note"],

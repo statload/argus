@@ -7,6 +7,7 @@ pub mod commits;
 pub mod coverage;
 pub mod dependencies;
 pub mod error;
+pub mod flags;
 pub mod handoff;
 pub mod ingest;
 pub mod insight;

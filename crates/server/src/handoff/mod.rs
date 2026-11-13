@@ -73,6 +73,8 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "evidence.dependencies.on_causal_path[]",
     "evidence.dependencies.in_same_trace[]",
     "evidence.dependencies.queue",
+    "evidence.flags.summary",
+    "evidence.flags.findings[]",
     "hypotheses.items[]",
     "hypotheses.summary",
     "code.locations[].file",
@@ -686,6 +688,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
             "impact": impact(bundle, &i.bundle_coverage["impact"]),
             "causal": causal,
             "dependencies": dependencies,
+            // Flag variants the issue is over-represented in (ADR 0015): where it occurs, not why.
+            "flags": bundle["flags"],
             "artifact": artifact,
         },
         "hypotheses": hypotheses(i.triage),

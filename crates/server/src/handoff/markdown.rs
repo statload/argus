@@ -360,6 +360,25 @@ pub(crate) fn render(doc: &Value) -> String {
         let _ = writeln!(o, "- critical operation {}: {}", inline(&op["name"]), inline(&op["outcomes"]));
     }
 
+    let flags = &doc["evidence"]["flags"];
+    if flags.is_object() {
+        let _ = writeln!(o, "\n## Feature flags — {} (where it occurs, not why)\n", plain(&flags["status"]));
+        let _ = writeln!(o, "{}", inline(&flags["summary"]));
+        for f in flags["findings"].as_array().into_iter().flatten() {
+            let _ = writeln!(
+                o,
+                "- {} {}={}: {} of {} sessions with it affected, {} of {} with another variant",
+                plain(&f["verdict"]),
+                inline(&f["flag"]),
+                inline(&f["variant"]),
+                plain(&f["affected_sessions"]),
+                plain(&f["exposed_sessions"]),
+                plain(&f["other_affected_sessions"]),
+                plain(&f["other_exposed_sessions"])
+            );
+        }
+    }
+
     let hyp = &doc["hypotheses"];
     let _ = writeln!(o, "\n## Hypotheses — {}\n", plain(&hyp["label"]));
     match hyp["items"].as_array().filter(|i| !i.is_empty()) {

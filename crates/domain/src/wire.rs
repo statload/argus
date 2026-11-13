@@ -307,23 +307,27 @@ pub struct RecorderClassSummary {
     pub evicted: u64,
 }
 
+/// Flag evaluations as text: `true` / `false` for booleans, the shortest decimal form for
+/// numbers. A string variant `"true"` and the boolean are deliberately the same variant.
+pub fn flag_variants(flags: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
+    flags
+        .iter()
+        .filter_map(|(k, v)| {
+            let variant = match v {
+                Value::String(s) => s.clone(),
+                Value::Bool(b) => b.to_string(),
+                Value::Number(n) => n.to_string(),
+                _ => return None,
+            };
+            Some((k.clone(), variant))
+        })
+        .collect()
+}
+
 impl Event {
-    /// Flag evaluations as text: `true` / `false` for booleans, the shortest decimal form for
-    /// numbers. A string variant `"true"` and the boolean are deliberately the same variant.
+    /// See [`flag_variants`].
     pub fn flag_variants(&self) -> Vec<(String, String)> {
-        let Some(flags) = &self.flags else { return Vec::new() };
-        flags
-            .iter()
-            .filter_map(|(k, v)| {
-                let variant = match v {
-                    Value::String(s) => s.clone(),
-                    Value::Bool(b) => b.to_string(),
-                    Value::Number(n) => n.to_string(),
-                    _ => return None,
-                };
-                Some((k.clone(), variant))
-            })
-            .collect()
+        self.flags.as_ref().map(flag_variants).unwrap_or_default()
     }
 }
 
