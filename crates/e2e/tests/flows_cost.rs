@@ -86,13 +86,22 @@ fn mix(name: &str) -> (Vec<Value>, Value) {
 }
 
 /// Milliseconds of wall time per event for the worker to process `EVENTS` events (4 jobs at a time).
-async fn measure(name: &str) -> f64 {
+/// `flush`: how often an hour bucket may be written from an event's transaction (`flows::fold`);
+/// zero writes it with every event, as before the deltas were folded.
+async fn measure(name: &str, flush: std::time::Duration) -> f64 {
     let h = Harness::start_with(ServerConfig { ingest_rate_per_sec: 1e6, ingest_burst: 1e6, ..Default::default() }).await;
     // Production debounce: release evaluation is not part of the per-event cost.
     let worker = Worker::new(
         h.db.clone(),
         h.blobs.clone(),
-        WorkerConfig { owner: "cost".into(), concurrency: 4, release_eval_delay_secs: 30.0, maintenance: false, ..Default::default() },
+        WorkerConfig {
+            owner: "cost".into(),
+            concurrency: 4,
+            release_eval_delay_secs: 30.0,
+            maintenance: false,
+            rollup_flush_interval: flush,
+            ..Default::default()
+        },
     );
     let (events, defaults) = mix(name);
     for chunk in events.chunks(200) {
@@ -116,12 +125,24 @@ async fn measure(name: &str) -> f64 {
 #[tokio::test]
 #[ignore = "a measurement; run with --release --ignored --nocapture"]
 async fn worker_cost_per_event() {
-    println!("worker cost per event: {EVENTS} events per mix, 4 jobs at a time, best of {ROUNDS} rounds");
+    println!("worker cost per event: {EVENTS} events per mix, 4 jobs at a time, best of {ROUNDS} rounds; bucket writes folded (1 s) / with every event");
+    let default = WorkerConfig::default().rollup_flush_interval;
+    // `ARGUS_COST_MIX=operations` measures one mix (comma separated for several).
+    let only = std::env::var("ARGUS_COST_MIX").ok();
     for name in ["other telemetry", "operations", "operations with steps", "backend spans", "web vitals"] {
-        let mut best = f64::MAX;
-        for _ in 0..ROUNDS {
-            best = best.min(measure(name).await);
+        if only.as_deref().is_some_and(|o| !o.split(',').any(|m| m.trim() == name)) {
+            continue;
         }
-        println!("{name:<24} {best:>7.3} ms/event {:>8.0} events/s", 1000.0 / best);
+        let (mut folded, mut every) = (f64::MAX, f64::MAX);
+        // Alternated, so a change of machine load hits both columns alike.
+        for _ in 0..ROUNDS {
+            folded = folded.min(measure(name, default).await);
+            every = every.min(measure(name, std::time::Duration::ZERO).await);
+        }
+        println!(
+            "{name:<24} folded {folded:>7.3} ms/event {:>6.0} events/s | every event {every:>7.3} ms/event {:>6.0} events/s",
+            1000.0 / folded,
+            1000.0 / every
+        );
     }
 }
