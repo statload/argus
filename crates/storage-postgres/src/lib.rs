@@ -14,6 +14,7 @@ pub mod dependencies;
 pub mod errors;
 pub mod fix_attempts;
 pub mod flags;
+pub mod flows;
 pub mod impact;
 pub mod ingest;
 pub mod jobs;

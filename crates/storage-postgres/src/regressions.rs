@@ -62,6 +62,8 @@ pub async fn count_session(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope
     .bind(at)
     .execute(&mut **tx)
     .await?;
+    // The same session in the hour it arrived: a release's adoption over time (docs/adr/0013).
+    crate::flows::count_session_hour(tx, tenant_id, project_id, scope, at).await?;
     Ok(())
 }
 

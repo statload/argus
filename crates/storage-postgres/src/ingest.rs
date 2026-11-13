@@ -205,6 +205,9 @@ pub async fn add_scope_traffic(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, t
     .bind(sorted.iter().map(|t| t.events).collect::<Vec<_>>())
     .execute(&mut **tx)
     .await?;
+    // The same traffic per hour, written exactly as often: a release's adoption over time
+    // (docs/adr/0013). Same rows in the same order, so no new lock order.
+    crate::flows::add_event_traffic(tx, tenant_id, project_id, &sorted).await?;
     Ok(())
 }
 

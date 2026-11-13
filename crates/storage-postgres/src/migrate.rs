@@ -25,6 +25,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { version: 10, name: "fix_attempts", sql: include_str!("../migrations/0010_fix_attempts.sql") },
     Migration { version: 11, name: "causal_links", sql: include_str!("../migrations/0011_causal_links.sql") },
     Migration { version: 12, name: "suspect_commits", sql: include_str!("../migrations/0012_suspect_commits.sql") },
+    Migration { version: 14, name: "flows_and_signals", sql: include_str!("../migrations/0014_flows_and_signals.sql") },
     Migration { version: 15, name: "health_reports_index", sql: include_str!("../migrations/0015_health_reports_index.sql") },
     Migration { version: 16, name: "issue_flags", sql: include_str!("../migrations/0016_issue_flags.sql") },
     Migration { version: 17, name: "dependency_context", sql: include_str!("../migrations/0017_dependency_context.sql") },

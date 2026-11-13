@@ -119,6 +119,9 @@ impl Db {
         crate::commits::delete_expired(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
         // Flag exposure is an aggregate of sessions: kept as long as the session aggregate.
         crate::flags::delete_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
+        // Flow runs carry session and subject ids: gone with the errors they are joined with.
+        // Flow, performance and traffic rollups are aggregates: kept as long as the release rollups.
+        crate::flows::delete_expired(&mut tx, error_cutoff, now - Duration::days(retention.aggregate_days)).await?;
         tx.commit().await?;
         Ok(report)
     }
@@ -223,6 +226,9 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
             .map(|r| (r.get("release"), r.get("environment"), r.get("platform")))
             .collect();
     crate::regressions::forget_sessions(tx, project_id, &forgotten).await?;
+    // Flow runs and per-actor flow counters name the subject and its sessions. After the session
+    // and release-scope rows: that is the order event processing takes them in (see `flows.rs`).
+    crate::flows::forget_subject(tx, project_id, subject_id, &sessions).await?;
     // A triage result may quote this subject's events.
     let triage_results = crate::triage::clear_results_for_issues(tx, project_id, &affected).await?;
     crate::causal::forget_deleted_occurrences(tx, project_id, &affected).await?;
