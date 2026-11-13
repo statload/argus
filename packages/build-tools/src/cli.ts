@@ -22,6 +22,8 @@ import {
 import { uploadCommits, type CommitIdentity, type UploadCommitsOptions } from './commits';
 import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
 import { runInit, type RunInitOptions } from './init';
+import { discover } from './setup/discover';
+import { renderDiscovery } from './setup/report';
 import { runUploads, type RunOptions } from './upload';
 
 export const USAGE = `argus-build <command>
@@ -258,6 +260,13 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         const confirm = io.confirm ?? (process.stdin.isTTY && process.stdout.isTTY && !io.out ? ttyConfirm : undefined);
         if (confirm) opts.confirm = confirm;
         await runInit(opts);
+        return 0;
+      }
+      case 'discover': {
+        const dir = resolve(cwd, (args.multi.dir ?? [])[0] ?? '.');
+        const apps = s(args.flags.app)?.split(',').map((a) => a.trim()).filter(Boolean);
+        const report = discover(apps ? { dir, apps } : { dir });
+        out(args.flags.json ? JSON.stringify(report, null, 2) : renderDiscovery(report));
         return 0;
       }
       case 'new-id':
