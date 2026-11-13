@@ -27,3 +27,10 @@ sha2.workspace = true
 hex.workspace = true
 tempfile.workspace = true
 flate2.workspace = true
+
+[dev-dependencies]
+# A real MCP client for the remote endpoint (tests/remote_mcp.rs); same pinned version as argus-mcp.
+argus-mcp.workspace = true
+rmcp = { version = "=3.9.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+base64.workspace = true
+serde_urlencoded = "0.7"

@@ -86,16 +86,22 @@ impl Harness {
     pub async fn start_custom(config: argus_server::ServerConfig, worker_config: WorkerConfig) -> Harness {
         // Release traffic is written with every batch, so a test reads exact counts right after
         // an ingest (production defers it; see `start_deferring_release_traffic`).
-        Self::start_inner(config, worker_config, 0.0).await
+        Self::start_inner(config, worker_config, 0.0, false).await
+    }
+
+    /// A server that also serves the remote MCP endpoint and its OAuth server, with the harness's
+    /// own `http://127.0.0.1:<port>` as public URL.
+    pub async fn start_with_remote_mcp() -> Harness {
+        Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), 0.0, true).await
     }
 
     /// A server that defers release traffic like production does, with the given interval.
     /// Nothing flushes in the background here: tests call `server.traffic.flush` themselves.
     pub async fn start_deferring_release_traffic(interval_secs: f64) -> Harness {
-        Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), interval_secs).await
+        Self::start_inner(argus_server::ServerConfig::default(), WorkerConfig::default(), interval_secs, false).await
     }
 
-    async fn start_inner(mut config: argus_server::ServerConfig, worker_config: WorkerConfig, release_traffic_interval_secs: f64) -> Harness {
+    async fn start_inner(mut config: argus_server::ServerConfig, worker_config: WorkerConfig, release_traffic_interval_secs: f64, remote_mcp: bool) -> Harness {
         let admin = admin_url();
         let name = format!("argus_t_{}", Uuid::new_v4().simple());
         let owner_url = with_db(&admin, &name, None);
@@ -128,10 +134,13 @@ impl Harness {
         config.secure_cookies = false;
         config.allow_insecure_webhooks = true;
         config.release_traffic_interval_secs = release_traffic_interval_secs;
-        let state = argus_server::build_state(db.clone(), blobs.clone(), config);
-        let server = state.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        if remote_mcp {
+            config.mcp_public_url = Some(base.clone());
+        }
+        let state = argus_server::build_state(db.clone(), blobs.clone(), config);
+        let server = state.clone();
         tokio::spawn(async move {
             let _ = argus_server::serve_on(listener, state).await;
         });
