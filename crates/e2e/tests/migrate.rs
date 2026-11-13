@@ -61,3 +61,32 @@ async fn a_version_below_the_applied_ones_is_still_applied_and_gives_the_fresh_s
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {db} WITH (FORCE)"))).execute(&mut conn).await.unwrap();
     }
 }
+
+/// The way back from an upgrade that ran migrations is the backup, never the old binary: a
+/// database that has a version this binary does not embed is neither served nor "migrated".
+#[tokio::test]
+async fn a_database_migrated_by_a_newer_binary_is_refused_and_left_unchanged() {
+    let admin = admin_url();
+    let name = format!("argus_m_{}", Uuid::new_v4().simple());
+    let mut conn = PgConnection::connect(&admin).await.unwrap_or_else(|e| panic!("cannot reach test Postgres at {admin}: {e}"));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&mut conn).await.unwrap();
+    let url = database(&admin, &name);
+
+    let fresh = migrate::status_at(&url).await.unwrap();
+    assert!(fresh.can_migrate() && !fresh.is_current() && fresh.pending.len() == migrate::versions().len(), "{fresh:?}");
+    migrate::run(&url).await.unwrap();
+    assert!(migrate::status_at(&url).await.unwrap().is_current());
+
+    // A newer binary added 0999.
+    let mut db = PgConnection::connect(&url).await.unwrap();
+    sqlx::query("INSERT INTO _argus_migrations (version, name, checksum) VALUES (999, 'from_the_future', 'x')").execute(&mut db).await.unwrap();
+    let status = migrate::status_at(&url).await.unwrap();
+    assert_eq!(status.unknown, [999]);
+    assert!(!status.is_current() && !status.can_migrate());
+    let err = migrate::run(&url).await.unwrap_err().to_string();
+    assert!(err.contains("refusing to migrate") && err.contains("0999"), "{err}");
+    assert_eq!(applied(&url).await.last(), Some(&999));
+
+    drop(db);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)"))).execute(&mut conn).await.unwrap();
+}
