@@ -112,6 +112,9 @@ impl Db {
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
         // Causal links name error events: gone with the errors.
         crate::causal::delete_before(&mut tx, error_cutoff).await?;
+        // Commit data of a release lives as long as the release's rollups (and at least as long
+        // after its upload, for a build whose events have not arrived yet).
+        crate::commits::delete_expired(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
         tx.commit().await?;
         Ok(report)
     }
