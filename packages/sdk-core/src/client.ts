@@ -1108,13 +1108,16 @@ export class ArgusClient {
       const startedMono = this.clock.monotonic();
       const epoch = this.identityEpoch;
       let done = false;
+      // `operation_event` marks the run's own start and result (wire-v1 "Operations"), so the
+      // server never takes a step named like a result (`op.track('payment.completed')`) for one.
+      // Set last: an app attribute of that name cannot change it. Steps carry no marker.
       const start: EventInput = { kind: 'domain', name: `${name}.started`, level: 'info', operation_id: operationId };
-      if (attrs || marked) start.attributes = { ...attrs, ...marked };
+      start.attributes = { ...attrs, ...marked, operation_event: 'start' };
       this.emit(start);
       const finish = (suffix: string, outcome: Outcome, level: Level, extra?: Record<string, unknown>, errorCode?: string): void => {
         if (done) return;
         done = true;
-        const attributes: Record<string, unknown> = { ...attrs, ...extra, ...marked };
+        const attributes: Record<string, unknown> = { ...attrs, ...extra, ...marked, operation_event: 'result' };
         // The user changed mid-operation: the result must not be attributed to the new subject.
 
         const input: EventInput = {
@@ -1125,7 +1128,7 @@ export class ArgusClient {
           outcome,
           duration_ms: this.clock.monotonic() - startedMono,
         };
-        if (Object.keys(attributes).length > 0) input.attributes = attributes;
+        input.attributes = attributes;
         if (errorCode) input.error_code = errorCode;
         if (epoch !== this.identityEpoch) {
           input.omitSubject = true;

@@ -286,9 +286,9 @@ describe('context mirror and identity', () => {
     startOperation('browse').succeed();
     const all = await events();
     const by = (name: string) => all.find((e) => e.name === name)!;
-    expect(by('payment.charge.started').attributes).toEqual({ amount: 5, critical: true });
-    expect(by('payment.charge.completed').attributes).toEqual({ amount: 5, critical: true });
-    expect(by('browse.started').attributes).toBeUndefined();
+    expect(by('payment.charge.started').attributes).toEqual({ amount: 5, critical: true, operation_event: 'start' });
+    expect(by('payment.charge.completed').attributes).toEqual({ amount: 5, critical: true, operation_event: 'result' });
+    expect(by('browse.started').attributes).toEqual({ operation_event: 'start' });
   });
 });
 

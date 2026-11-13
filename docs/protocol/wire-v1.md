@@ -229,10 +229,16 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
     else 3 × the p99 of its completed runs (60 s … 60 min), else 30 minutes. Nothing else abandons a run — not
     `session.end`, not `app.background`. A result that arrives later takes the abandonment back.
   * A result without a stored start still counts as a started run. A second result of the same run is ignored.
+  * `attributes.operation_event` marks the run's own events: `"start"` on `<name>.started`, `"result"` on the result.
+    The SDK sets it last, so an app attribute of that name cannot change it, and never sets it on a step. A marker that
+    contradicts the name (`"start"` on a result-shaped name, any other value) is ignored.
   * Any other `domain` event that carries the `operation_id` (`op.track(name)`) is a **step**; the last one, by
-    `(occurred_at, sequence)`, is where a stuck run stopped. Do not name a step `<something>.started | completed |
-    failed | cancelled`: before the run's own `.started` is processed the server cannot tell such a step from a result
-    (it corrects itself when the start arrives; a run whose start never arrives stays counted under the step's name).
+    `(occurred_at, sequence)`, is where a stuck run stopped. Once any event of a run carried the marker, every unmarked
+    event of that run is a step, whatever its name; a step processed before the first marked event, if named like a
+    result, is counted by the naming rule below and taken back when the marked event arrives.
+  * **Without the marker** (SDKs before it): a step named `<something>.started | completed | failed | cancelled` cannot
+    be told from a result before the run's own `.started` is processed (the server corrects itself when the start
+    arrives; a run whose start never arrives stays counted under the step's name). Do not name steps like that there.
   * An operation name is a flow name: keep ids out of it. A project tracks at most 200 flows.
 
 ### 3.1 `recorder` (kinds `error`, `crash`)

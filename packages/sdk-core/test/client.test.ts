@@ -122,10 +122,25 @@ describe('client', () => {
     client.startOperation('search').succeed();
     await client.flush();
     const by = (name: string) => transport.events.find((e) => e.name === name)!;
-    expect(by('checkout.pay.started').attributes).toEqual({ cart: 'C1', critical: true });
-    expect(by('checkout.pay.failed').attributes).toEqual({ cart: 'C1', step: 'charge', critical: true });
-    expect(by('search.started').attributes).toBeUndefined();
-    expect(by('search.completed').attributes).toBeUndefined();
+    expect(by('checkout.pay.started').attributes).toEqual({ cart: 'C1', critical: true, operation_event: 'start' });
+    expect(by('checkout.pay.failed').attributes).toEqual({ cart: 'C1', step: 'charge', critical: true, operation_event: 'result' });
+    expect(by('search.started').attributes).toEqual({ operation_event: 'start' });
+    expect(by('search.completed').attributes).toEqual({ operation_event: 'result' });
+  });
+
+  it("an operation's start and result are marked; its steps are not, whatever they are named", async () => {
+    const { client, transport } = make();
+    // An app attribute of the same name cannot change the marker.
+    const op = client.startOperation('checkout', { operation_event: 'result' });
+    op.track('payment.completed', { amount: 5 });
+    op.succeed();
+    await client.flush();
+    const ev = transport.events.filter((e) => e.operation_id === op.operation_id);
+    expect(ev.map((e) => [e.name, e.attributes?.operation_event])).toEqual([
+      ['checkout.started', 'start'],
+      ['payment.completed', undefined],
+      ['checkout.completed', 'result'],
+    ]);
   });
 
   it('startOperation emits typed domain events with duration/outcome', async () => {
