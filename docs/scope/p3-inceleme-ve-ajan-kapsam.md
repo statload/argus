@@ -305,8 +305,8 @@ ve `crates/server/src/repro/` birim testleri (boyut başına + puanlama kurallar
 - Sunucu örneklemesi projenin **şimdiki** ayarlarıyla değerlendirilir; kota düşmeleri oturuma atfedilemez.
 - Flag, yerel ayar, saat dilimi, tarayıcı adı/sürümü, ağ durumu değişiklikleri ve halka boyutu SDK tarafından
   gönderilmiyor: tarifte "yakalanmadı" yuvaları, kapsamada varsayılan halka boyutu (100) var. SDK değişiklikleri ayrı iş.
-- Beklenen davranış yalnız aynı operasyon aynı oturumda daha önce tamamlandıysa türetilir; akış tamamlanma
-  istatistikleri (F4) yok.
+- Beklenen davranış önce aynı oturumdaki önceki tamamlanmadan, yoksa akış istatistiklerinden (F4: aynı ortam + platform,
+  7 tam gün, en az 20 tamamlanan koşu ve yerleşenlerin en az yarısı) türetilir; ikisi de yoksa "türetilemez" der.
 - Sunucu tarafı hatalar için (oturum yok) tarif üretilmez; nedensellik grafiğine yönlendirilir.
 - Rakam içermeyen serbest metin (istisna mesajındaki bir ad, kullanıcı verisi gömülmüş bir olay adı) tanınamaz ve
   tarifte kalabilir; alan "güvenilmez" diye işaretlidir.
@@ -411,7 +411,7 @@ testleri (her karar kuralı + sabit tohumlu simülasyon). Ölçüm: `docs/STATUS
   `lower_bound`, terk `upper_bound` ve terk için karar verilmez (`unreliable_coverage`).
 - **Yüzeyler.** `GET …/flows`, `GET …/flows/{name}`, iki `flow-impact` ucu, `…/releases/{release}/regressions` içinde kapsam
   başına `adoption` + `signals`, `GET …/releases` içinde rozet verisi, inceleme paketinde ve devir belgesinde `flow_impact`
-  özeti, MCP `list_flows` / `get_flow_impact` (17 araç), triage ajanında dokuzuncu araç ve `flow:<ad>` referansı (prompt sürümü 4).
+  özeti, MCP `list_flows` / `get_flow_impact` (21 araç), triage ajanında on birinci araç ve `telemetry_loss` boyutuna dayanan `flow:<ad>` referansı (prompt sürümü 7).
 
 **Sınırlar (bilerek açık bırakılanlar)**
 - İstatistik, nedensellik değil. Eşzamanlı taban günün saatini ve ortak arızayı eler; farklı kullanıcı kitlesine yapılan
@@ -424,15 +424,17 @@ testleri (her karar kuralı + sabit tohumlu simülasyon). Ölçüm: `docs/STATUS
 - Kota düşüşleri proje düzeyinde sayılır (hangi akışın olayı düştüğü bilinmez; en kötüsü varsayılır). SDK'nın bildirdiği
   düşüşler yalnız okuma cevaplarını etiketler.
 - Route başına tek dağılım (durum kodu / metot ayrımı yok); kapsam ve saat başına 100 anahtar, fazlası `(other)`.
-- **Maliyet küçük değil.** Operation olayında worker işi bu makinede yaklaşık iki katına çıktı (0,48 → 0,92 ms; span %40, Web Vitals %60):
-  akış + release + saat kovası tek satırdır ve akışın her koşusu onu yazar, worker'lar o satırda sıraya girer. Sinyal
-  değerlendirmesi iki haftalık saatlik kovaları okur (100 bin satırda ≈ 1 sn); bu yüzden kapsam başına en çok 5 dakikada bir
-  çalışır, tespit gecikmesi ≤ ≈ 5,5 dk. Kovayı parçalama / eski kovaları günlüğe sıkıştırma yapılmadı.
+- **Maliyet — çözüldü, ölçüldü.** Saat kovası değişiklikleri worker süreci başına bellekte katlanıp kova başına en çok saniyede
+  bir yazılır; her olayda kilitlenen `releases` satırı yalnız değişince kilitlenir; operation olayının satırları işlemin sonunda
+  alınır. Operation olayı 0,40 → 0,46 ms (+%16; ilk sürümde 0,92 ms), span ve Web Vitals öncekinden ucuz; adımlı karışım +%32
+  (en kötü durum: bir koşunun bütün olayları aynı anda). Sert kapanış bir saniyelik kova değişikliğini kaybeder; koşu sayaçları
+  bakımda koşulardan onarılır, o aralığın ayrık oturum / kullanıcı sayıları onarılamaz. Üç günden eski günler güne sıkıştırılır
+  (kararlar aynı): değerlendirme 414 → 113 ms, aralık 5 dakikadan 1 dakikaya indi, tespit gecikmesi ≤ ≈ 1,5 dk.
 - Geriye dönük doldurma yok: akışlar migration'dan itibaren sayılır. Yük testi yok; maliyet tek geliştirme makinesinde ölçüldü.
 - Triage aracı ve yeni prompt gerçek modele karşı çalıştırılmadı (anahtar yok; ADR 0008 sınırı). Panel ekranı yok (D bölümü).
-- **SDK değişikliği yapılmadı.** Yararlı olacaklar ADR 0013'ün sonunda: operation olaylarında açık işaret (bugün
-  `x.completed` adlı bir adım, başlangıç olayı işlenene kadar sonuçtan ayırt edilemiyor; başlangıç gelince düzelir),
-  sonuç olayında başlangıç zamanı, her backend entegrasyonunda `server` span'inde `route`.
+- **SDK işareti:** `@getargus/core` operation'ın başlangıç ve sonuç olayına `attributes.operation_event` koyar, adımlara koymaz;
+  işaretli koşuda `x.completed` adlı adım asla sonuç sayılmaz. Eski SDK'lar için adlandırma kuralı kalır. Hâlâ yararlı olacaklar
+  ADR 0013'ün sonunda: sonuç olayında başlangıç zamanı, her backend entegrasyonunda `server` span'inde `route`.
 
 ## P4'ten öne alınanlar
 

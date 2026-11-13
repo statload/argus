@@ -37,7 +37,7 @@ Son güncelleme: 2026-11-13. "Geçiyor" = bu repodaki otomatik test gerçek Post
 | Aynı release, farklı OTA / rollback | **iOS simülatör ve Android emülatörde geçiyor** (gerçek expo-updates, yerel güncelleme sunucusu): gömülü → OTA 1 → OTA 2 → rollback; aynı satır her bundle'da farklı yerde ve her event kendi map'iyle çözülüyor, rollback eski map'e dönüyor; OTA sırasında native crash doğru çözülüyor (Android: R8 mapping parent set'ten, iOS: dSYM UUID ile); dört bundle'ın hatası tek issue. **Gerçek EAS Update servisiyle de geçiyor** (Android emülatör: `eas update` ile iki güncelleme + `eas update:republish` ile rollback; EAS'in verdiği update id event'te) | `scripts/ota-test.sh android\|ios`, `scripts/eas-ota-test.sh` |
 | Backup restore | Script'ler yazıldı (`deploy/backup.sh`, `restore-drill.sh`); **çalıştırılmadı** | — |
 | CH success + PG completion timeout | Uygulanamaz (ClickHouse yok) | — |
-| İş akışı: istisnasız bozulan akış → tek issue + tek alarm; terk (zaman aşımı, geç sonuç); issue için öncesi / sonrası; %10 benimsenmede kademeli yayın (karar yok → eşzamanlı karşılaştırmayla karar); etki tabanlı gecikme regresyonu; düzelme / yeniden açılma / `superseded`; örnekleme ve kota etiketleri; kiracı yalıtımı | Geçiyor (ADR 0013). Sayılar tek makine ölçümü; triage aracı gerçek modelle denenmedi | `e2e flows::*` (12 test), `domain::flow`, `domain::signal` (sabit tohumlu yanlış pozitif simülasyonu), `storage flows::evaluate::tests` |
+| İş akışı: istisnasız bozulan akış → tek issue + tek alarm; terk (zaman aşımı, geç sonuç); issue için öncesi / sonrası; %10 benimsenmede kademeli yayın (karar yok → eşzamanlı karşılaştırmayla karar); etki tabanlı gecikme regresyonu; düzelme / yeniden açılma / `superseded`; örnekleme ve kota etiketleri; kiracı yalıtımı (`perf_buckets` dahil); bellekte katlanan kova değişiklikleri iki worker, kapanış ve sert kapanışta tam (onarım dahil); günlük sıkıştırma kararları değiştirmez; SDK'nın operation işareti adımı sonuçtan ayırır; 0014, 0015–0017 uygulanmış veritabanına sonradan uygulanır | Geçiyor (ADR 0013). Sayılar tek makine ölçümü; triage aracı gerçek modelle denenmedi | `e2e flows::*` (16 test), `e2e migrate::*`, `domain::flow`, `domain::signal` (sabit tohumlu yanlış pozitif simülasyonu), `storage flows::evaluate::tests` |
 | Alert: fırtınada tek mesaj, imza, retry/dead, yapılandırılmadan gönderim yok | Geçiyor | `product::alerts_fire_once_per_incident_signed_and_only_when_configured`, `worker::alert::tests` (SSRF adres listesi) |
 | LLM quota / prompt injection | Bütçe dolunca yeni ücretli çağrı yapılmaz; olay içindeki talimat araç yetkisini genişletmez ve referanssız iddia saklanmaz (sahte sağlayıcıyla). MCP araçları salt-okunur, çıktılar "untrusted" uyarılı | `e2e triage::an_exhausted_budget_stops_the_call_and_says_why`, `triage::an_event_that_gives_orders_gets_no_tools_and_no_claims`, `mcp::tests` |
 
@@ -262,36 +262,57 @@ Sonuç:
 
 ### Worker: akış ve performans rollup maliyeti, öncesi / sonrası (2026-11-13, geliştirme makinesi, `fsync=off`)
 
-`cargo test --release -p argus-e2e --test flows_cost -- --ignored --nocapture` (ADR 0013). Aynı dosya bu işten önceki commit'in
-(`587e807`) ayrı bir kopyasında da derlendi; iki ikili art arda, ikişer kez çalıştırıldı. Karışım başına 4.000 olay ingest edilir,
-sonra worker (eşzamanlılık 4, olay başına bir iş; release değerlendirmesi üretimdeki gibi 30 sn gecikmeli, yani ölçüme girmez)
-kuyruğu boşaltır. Ölçülen: boşaltmanın duvar süresi ÷ olay sayısı; koşu başına 3 turun en iyisi, tabloda iki koşunun en iyisi.
+`cargo test --release -p argus-e2e --test flows_cost -- --ignored --nocapture` (ADR 0013). "Önce": aynı ölçüm dosyası, bu dalın
+altındaki `main` (`ad6befe`, akış rollup'ları yok) üzerinde derlendi; "Sonra": dalın ucu. İki ikili art arda ikişer kez çalıştırıldı.
+Karışım başına 4.000 olay ingest edilir, sonra worker (eşzamanlılık 4, olay başına bir iş; release değerlendirmesi üretimdeki gibi
+30 sn gecikmeli) kuyruğu boşaltır. Ölçülen: boşaltmanın duvar süresi ÷ olay sayısı; koşu başına 3 turun en iyisi, tabloda iki koşunun
+en iyisi. "Kova her olayla" sütunu aynı ikilide `rollup_flush_interval = 0` (katlama kapalı, turlar katlamalı ölçümle dönüşümlü).
+Önceki ölçüm (katlama ve aşağıdaki iki kilit düzeltmesi yokken): operation 0,477 → 0,915 ms.
 
-| Karışım | Önce | Sonra | Olay başına eklenen |
-|---|---|---|---|
-| Diğer telemetri (session, network, lifecycle) | 0,427 ms (2.340 olay/sn) | 0,420 ms (2.380 olay/sn) | 0 ifade; yalnız yeni oturum başına 1 (saatlik benimsenme sayacı) |
-| Operation: başlangıç + sonuç, tek akış | 0,477 ms (2.100 olay/sn) | 0,915 ms (1.090 olay/sn) | 3 ifade (koşuyu kilitle, oturum / kullanıcı sayaçları, koşu + saat kovası) |
-| Operation: başlangıç + 2 adım + sonuç | 0,408 ms (2.450 olay/sn) | 0,668 ms (1.500 olay/sn) | adım: 1 ifade |
-| Backend span (20 route) | 0,280 ms (3.560 olay/sn) | 0,392 ms (2.550 olay/sn) | 1 ifade |
-| Web Vitals (sayfa başına 3 metrik, 20 route) | 0,550 ms (1.820 olay/sn) | 0,897 ms (1.110 olay/sn) | 3 ifade |
+| Karışım | Önce | Sonra | Fark | Sonra, kova her olayla |
+|---|---|---|---|---|
+| Diğer telemetri (session, network, lifecycle) | 0,391 ms (2.560 olay/sn) | 0,340 ms (2.940 olay/sn) | −13 % | 0,347 ms |
+| Operation: başlangıç + sonuç, tek akış | 0,400 ms (2.500 olay/sn) | 0,464 ms (2.150 olay/sn) | **+16 %** | 0,516 ms |
+| Operation: başlangıç + 2 adım + sonuç | 0,378 ms (2.640 olay/sn) | 0,499 ms (2.000 olay/sn) | **+32 %** | 0,596 ms |
+| Backend span (20 route) | 0,262 ms (3.810 olay/sn) | 0,206 ms (4.850 olay/sn) | −21 % | 0,243 ms |
+| Web Vitals (sayfa başına 3 metrik, 20 route) | 0,426 ms (2.350 olay/sn) | 0,409 ms (2.440 olay/sn) | −4 % | 0,616 ms |
 
-* **Okuma:** rollup'a girmeyen olay türlerinin maliyeti değişmedi. Operation olayında maliyet bu makinede yaklaşık iki katına çıktı;
-  span'de %40, Web Vitals'ta %60 arttı. Olay başına iş sabittir (olay sayısıyla ya da tablo boyutuyla büyümez) ama küçük değildir.
-* **En kötü durum ölçüldü:** olayların tamamı tek bir akışın (ya da 20 route'un) olayıdır. Aynı akış + release + saat kovası tek satırdır
-  ve o akışın her koşusu onu yazar; dört worker bu satırda sıraya girer. Tek bağlantıda, çekişmesiz ölçüldüğünde üç ifade toplam
-  ≈ 0,3–0,4 ms tutuyor (`psql` ile, 2.000 yineleme); farkın kalanı satır kilidi beklemesidir. Kova bu yüzden işlemin **son** yazmasıdır
-  (işin tamamlanma kaydından da sonra): kilit yalnız commit süresince tutulur. Gerçek trafikte operation olayları toplamın küçük bir
-  payıdır; yalnız operation / span gönderen yoğun bir backend bu tablodaki oranı görür.
-* **Bulunan ve düzeltilen:** ilk sürümde akış satırları oturum ve release-scope satırlarından önce alınıyordu; e2e testleri `deadlock
-  detected` verdi (yeni oturumun ilk olayı ↔ başka oturumun sonraki olayı). Sıra tersine çevrildi ve her yerde aynı (ADR 0013 §3).
+* **Ne değişti (üç şey, hepsi kalıcı):**
+  1. **Saat kovası bellekte katlanıyor** (`flows::fold`): bir kova satırı, işlem başına değil, worker süreci başına en çok saniyede bir
+     yazılır; aradaki değişiklikler işaretli toplam olarak bellekte bekler, sonraki olayla, döngünün periyodik boşaltmasıyla,
+     kapanışta ve süreç bir değerlendirme yapmadan önce yazılır. Koşu durumu ve aktör sayaçları işlemle birlikte, tam.
+  2. **`releases` satırı her olayda kilitleniyordu** (bu daldan önce de vardı): `INSERT … ON CONFLICT DO UPDATE … WHERE`, WHERE yanlış
+     olsa da çakışan satırı kilitler ve kilit işlemin sonuna kadar sürer; release başına tek satırda tüm worker'lar sıraya giriyordu.
+     Artık önce kilitsiz okunur, yalnız satır yoksa ya da değişecekse (yoğun release'te dakikada bir) yazılır. Ölçümde "diğer
+     telemetri" ve span'in "önce"den hızlı çıkması bundandır.
+  3. **Operation / span / navigation olayında satırlar işlemin sonunda tek seferde alınır** (`rollup_signal_event`): bir koşunun
+     olayları birlikte gelir ve aynı koşu ve oturum satırını alır, yani eşzamanlılık ne olursa olsun sırayla işlenir; her birinin bu
+     satırları ne kadar tuttuğu koşunun maliyetidir. Okumalar ve işin tamamlanması önce, sonra koşu → aktörler → oturum → release
+     kapsamı (yeni oturumda sıcak satır) → kova. Kilit sırası her işlemde aynı (ADR 0013 §3); e2e testleri kilitlenmesiz geçti.
+* **Hedef (önceye göre ≈ %15 içinde):** operation başlangıç + sonuç +%16 ile sınırda; adımlı karışım **+%32 ile hedefin dışında**.
+  Kalan fark bekleme değil iş: başlangıç ve sonuç olayı başına üç ifade (koşuyu kilitle-oku, aktör sayaçları, koşuyu yaz), adım
+  başına bir ifade, ve bu ölçüm en kötü durum — bir koşunun bütün olayları aynı anda kuyrukta, dört worker aynı koşunun dört olayını
+  alıp koşu satırında sırayla bekliyor (örneklenen beklemelerin tamamı `flow_runs` satırı üzerinde; `pg_stat_activity` örneklemesi).
+  Gerçek trafikte bir koşunun olayları saniyeler arayla gelir.
+* **Sert kapanış (SIGKILL) neyi kaybeder:** o sürecin her kova için son yazımından beri katladığı kova değişiklikleri — en çok bir
+  aralık (1 sn). Koşu ve aktör sayacı asla. Bakım işi 2–4 saat önceki, 10 dakikadır sessiz saatlerin koşu sayaçlarını, hata
+  kodlarını ve süre histogramını `flow_runs`'tan yeniden hesaplar (`flows::upkeep::heal`, e2e testli). O aralığın **ayrık oturum /
+  kullanıcı sayıları ve route gecikme örnekleri geri gelmez** (koşulardan türetilemezler).
 * **Sinyal değerlendirmesi** (`cargo test --release -p argus-e2e --test flows -- --ignored --nocapture measure`): 2 release, 14 gün,
-  50 akış + 100 route = 100.500 saatlik kova satırı (satırlar sentetik; yalnız okuma ve karar ölçülür), 250 anahtar: salt-okunur
-  hesap ≈ 0,9 sn, değerlendirme + yazma ≈ 0,9 sn. Hata kararlarından (ADR 0007: iki küçük rollup) çok daha pahalı; bu yüzden bir
-  kapsam en çok **on gecikmede bir** (üretimde 5 dakikada bir) değerlendirilir, aradaki son olaylar için tek bir ertelenmiş
-  değerlendirme kuyruğa alınır. Tespit gecikmesi: en çok ≈ 5,5 dk.
-* **Güven:** ölçüm sırasında makine başka derlemelerle paylaşılıyordu (yük ortalaması 7–25; daha önceki denemelerde 100–250 iken
-  alınan sayılar atıldı). Aynı karışımın koşuları arasında ±%15 oynama görüldü. Büyüklük mertebesidir, kapasite kanıtı değildir;
-  `fsync` açıkken ve dolu tablolarla tekrarlanmadı.
+  50 akış + 100 route, 250 anahtar (satırlar sentetik; yalnız okuma ve karar ölçülür).
+
+  | | Kova satırı | Salt-okunur hesap (5 turun ortancası) | Değerlendirme + yazma |
+  |---|---|---|---|
+  | Saatlik (sıkıştırmadan önce) | 100.502 | 414 ms | 418 ms |
+  | Günlük sıkıştırmadan sonra (son 3 gün saatlik) | 27.902 | 113 ms | 121 ms |
+
+  İlk sıkıştırma (bütün günler bir kerede) 1,1 sn; 76.200 satır 3.600 satıra indi. İki görünümün kararları, kanıtları ve sayıları
+  aynı (ölçüm ve `compacting_old_hours_into_days_changes_no_verdict` bunu doğrular). Bu yüzden değerlendirme aralığı **on gecikmeden
+  ikiye** indi: üretimde kapsam başına en çok **dakikada bir** (önce 5 dk); aradaki son olaylar için tek ertelenmiş değerlendirme
+  kuyruğa alınır. Tespit gecikmesi ≤ ≈ 1,5 dk. (Önceki ölçümde saatlik okuma ≈ 0,9 sn idi; makine daha yüklüydü.)
+* **Güven:** makine ölçüm boyunca başka işlerle paylaşılıyordu (yük ortalaması 8–38). Aynı karışımın koşuları arasında ±%20 oynama
+  görüldü (ör. adımlı karışım sonra: 0,499 / 0,606 ms). Büyüklük mertebesidir, kapasite kanıtı değildir; `fsync` açıkken ve dolu
+  tablolarla tekrarlanmadı.
 
 ### Nedensellik grafiği (2026-11-13, geliştirme makinesi, `fsync=off`)
 
@@ -311,7 +332,8 @@ paylaşılıyordu; sayılar büyüklük mertebesidir, kapasite kanıtı değildi
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
 sırasında makinenin yük ortalaması 12–26 idi, aynı ifadenin tek koşuları 4 sn ile 87 sn arasında değişti. Sessiz makinede tekrarlanmalı.
 Akış / performans rollup'ları (ADR 0013): `fsync` açıkken, dolu tablolarla ve gerçek trafik karışımıyla **ölçülmedi**; `issue_occurrences_operation`
-kısmi indeksinin yazma maliyeti ayrıca ölçülmedi; sinyal değerlendirmesi yalnız sentetik kova satırlarıyla ölçüldü.
+kısmi indeksinin yazma maliyeti ayrıca ölçülmedi; sinyal değerlendirmesi yalnız sentetik kova satırlarıyla ölçüldü; birden çok worker
+sürecinin katlamayla birlikte üretim hacmindeki davranışı ölçülmedi (iki süreçli doğruluk e2e testli).
 Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
 Docker image'ı ve Compose profili yazıldı ama bu makinede build edilip çalıştırılmadı (Docker daemon kapalıydı).
 Lisans kaydı metadata düzeyinde; hukuki inceleme değil.

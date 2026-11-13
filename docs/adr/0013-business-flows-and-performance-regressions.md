@@ -82,14 +82,46 @@ Proof: `crates/e2e/tests/flows.rs` (12 tests + 1 measurement; real ingest, worke
   `span` / `navigation` events the one read of the stored event serves the session rollup too. Rare extras: the first
   run of a flow in an hour (+2, creating the bucket), a flow's first sight (+2), a new route in an hour (+2), a
   take-back. One more per **new session** of any kind: the hourly adoption counter.
-- **Lock order**, the same in every transaction: session row → release-scope row → run → actors (session before
-  subject) → bucket. The flow rollup is the **last** write of an event's transaction — after the job's own completion
-  too: the hour bucket of a busy flow is one row that every run of the flow writes, so it is held for nothing but the
-  commit. The
-  sweeper handles many runs per transaction: all actor rows in key order before any bucket row, and it asks for the
-  release's evaluation (a release-scope row) only after it committed. The signal evaluation runs in a transaction of
-  its own *before* the error evaluation: it opens issues (project + issue rows) and must not hold the release-scope row
-  while doing so. (Found the hard way: `deadlock detected` in the e2e tests, twice, before the order was fixed.)
+- **Lock order**, the same in every transaction: release row (read without a lock; written about once a minute) →
+  run → actors (session before subject) → session row → release-scope row → hour buckets. For an operation, span or
+  navigation event the reads and the job's completion come first and the rows are taken in one stretch at the end
+  (`rollup_signal_event`): the events of one run arrive together and take the same run and session rows, so they are
+  processed one after another whatever the concurrency, and what each holds those rows for is the cost of a run. The
+  release-scope row is hot (every new session counts there) and is taken after the run's own rows, so nothing that can
+  be done before it is done under it. The bucket rows are the **last** write, after the job's completion too, and only
+  when due (below). The sweeper handles many runs per transaction: all actor rows in key order before any bucket row,
+  and it asks for the release's evaluation (a release-scope row) only after it committed. The signal evaluation runs in
+  a transaction of its own *before* the error evaluation: it opens issues (project + issue rows) and must not hold the
+  release-scope row while doing so. (Found the hard way: `deadlock detected` in the e2e tests, twice, before the order
+  was fixed.)
+- **The release row is not locked by an event that does not change it.** `INSERT … ON CONFLICT DO UPDATE … WHERE`
+  locks the conflicting row even when the WHERE is false; every event of a release took that lock and held it to its
+  commit, so all workers queued on one row per release (found while measuring this ADR's cost; it predates it and hit
+  every kind, operations most because their transactions are longest). `errors::touch_release` reads first and
+  writes only when the row is missing or moves.
+- **Bucket deltas are folded in memory per worker process** (`flows::fold`, the pattern of `server::traffic`). A
+  bucket row is written from an event's transaction at most once per `rollup_flush_interval` (1 s) per process: the
+  first change of a bucket at once (the flow is visible from its first commit), the changes in between kept in memory
+  and carried by the next event that finds the bucket due, or by the worker loop's flush once the bucket goes quiet,
+  on shutdown, and before the process evaluates a release. Deltas are signed sums and the merge is plain addition
+  (`argus_counter_merge`, never clamped), so a take-back that reaches the row before the addition it takes back (two
+  workers) still leaves the exact count. A transaction that fails gives its claim back: nothing durable is lost,
+  nothing that was rolled back is counted. The run, its state machine and its actor counters stay in the event's
+  transaction and exact.
+- **A hard kill** (no shutdown flush) loses the bucket deltas of that process since its last write of each bucket —
+  at most one interval of them; never a run, never an actor counter. The maintenance job **heals** it: for hours two
+  to four hours old whose runs have been quiet for ten minutes it recomputes the run counters, error codes, duration
+  histogram and sum of every bucket that disagrees with `flow_runs` (`flows::upkeep::heal`). The distinct session /
+  subject counts of the lost interval are not recoverable from the runs (they record the order in which actors
+  crossed zero) and stay low by what was lost; performance buckets (`perf_buckets`) have no per-sample rows and are
+  not healed either.
+- **Closed days are compacted.** The maintenance job merges the hour rows of days older than three whole days into
+  one row per day (`hours` = 24), split at every hour in which a release of the scope appeared (`flows::upkeep::compact`).
+  Every window an evaluation reads begins on a release's first hour, a day boundary (the 14-day horizons are whole days
+  now) or inside the last three days, so it begins and ends on a row boundary: verdicts are identical before and after
+  (tested on the same data). Counters and histograms merge by integer addition; nothing is approximated. A late write
+  into a compacted day creates an hour row that the next run merges. Read surfaces that start mid-day inside the
+  compacted range (an issue's before/after window) count a stored day by its start and say so in a warning.
 - Retention: runs and nothing else carry identities → 30 days and removed with the subject (`delete_subject`); the
   aggregates live as long as the release rollups (90 days). No backfill: flows are counted from the migration on.
 
@@ -211,30 +243,36 @@ One engine (ADR 0007's): same release order, same `evaluate_release` job, rollup
 | `GET …/releases` | each release gains `signals` (per scope: adoption, regressed count, counts) |
 | `GET …/issues/{issue}/bundle`, `…/handoff` | `flow_impact` / `evidence.flow_impact` summary (additive; handoff schema v1) |
 | MCP | `list_flows`, `get_flow_impact` (flow \| issue \| release) — 21 read-only tools |
+| Reproduction recipe | `expected` derives from the flow when the session did not complete the operation earlier: ≥ 20 completed runs and ≥ half of the settled ones in the failing event's environment + platform over 7 whole days (`source: flow_statistics`, `evidence_ref: flow:<name>`; repro-v1) |
+| Bundle | `flow_impact` takes part in the byte-budget ladder: names at step 7, status at step 9, `status` + `omitted` at step 12, `status` at the floor |
 | Triage agent | eleventh tool `get_flow_impact`; `flow:<name>` is citable only when an answer lists it in `evidence_refs` (an attribute named `flow` is captured text) and rests on `telemetry_loss` in the coverage map. Prompt version 7 |
 
 ## Measured cost
 
 `cargo test --release -p argus-e2e --test flows_cost -- --ignored --nocapture`, development machine shared with other
-builds, Postgres `fsync=off`, 4 jobs at a time, release evaluation debounced as in production; the same file built on the
-commit before this ADR for "before", both binaries run alternately. Wall time of draining 4 000 events ÷ events:
+builds (load average 8–38), Postgres `fsync=off`, 4 jobs at a time, release evaluation debounced as in production; the
+same file built on the `main` this branch sits on for "before", both binaries run alternately. Wall time of draining
+4 000 events ÷ events, best of two runs:
 
-| Traffic | Before | After |
-|---|---|---|
-| kinds the rollups do not read (session, network, lifecycle) | 0.43 ms | 0.42 ms |
-| operations: start + result, one flow | 0.48 ms | 0.92 ms |
-| operations: start + 2 steps + result | 0.41 ms | 0.67 ms |
-| backend spans, 20 routes | 0.28 ms | 0.39 ms |
-| web vitals, 3 metrics per view, 20 routes | 0.55 ms | 0.90 ms |
+| Traffic | Before | After | After, bucket written with every event |
+|---|---|---|---|
+| kinds the rollups do not read (session, network, lifecycle) | 0.39 ms | 0.34 ms | 0.35 ms |
+| operations: start + result, one flow | 0.40 ms | 0.46 ms (+16 %) | 0.52 ms |
+| operations: start + 2 steps + result | 0.38 ms | 0.50 ms (+32 %) | 0.60 ms |
+| backend spans, 20 routes | 0.26 ms | 0.21 ms | 0.24 ms |
+| web vitals, 3 metrics per view, 20 routes | 0.43 ms | 0.41 ms | 0.62 ms |
 
-- Constant per event, and not small: an operation event costs about twice what it did. This is the worst case — every
-  event belongs to one flow, whose hour bucket is one row all four workers queue on. Uncontended, the three statements
-  take 0.3–0.4 ms together. In ordinary traffic operation events are a small share.
-- One signal evaluation over 100 500 bucket rows (2 releases, 14 days, 50 flows + 100 routes, 250 keys): ≈ 0.9 s to
-  compute, ≈ 0.9 s with persistence. Hence **a scope's signals are evaluated at most once per ten debounces** (5 minutes
-  in production); events in between queue ONE deferred evaluation for the end of the interval, so the last events of a
-  burst are still judged. Detection latency ≤ ≈ 5.5 minutes. Error verdicts keep their 30 s.
-- Caveats, and the same table in more detail: `docs/STATUS.md` ("Worker: akış ve performans rollup maliyeti").
+- The first version of this ADR measured 0.48 → 0.92 ms for operations: every run of a flow queued on its hour
+  bucket. Three changes took it back: bucket deltas folded per process (§3); the release row no longer locked by every
+  event (a lock that predates this ADR and slowed every kind — hence "after" below "before" for kinds without flow
+  work); and an operation event's rows taken in one stretch at the end of its transaction. The remainder is work —
+  three statements per start or result, one per step — in the worst case where all events of a run are processed at
+  the same moment and wait on the run's row in turn. Steps stay above the 15 % aimed at.
+- One signal evaluation over 100 500 hour rows (2 releases, 14 days, 50 flows + 100 routes, 250 keys): 0.41 s to
+  compute; after daily compaction 27 900 rows and 0.11 s, with identical verdicts. Hence **a scope's signals are
+  evaluated at most once per two debounces** (1 minute in production, was 5); events in between queue ONE deferred
+  evaluation for the end of the interval. Detection latency ≤ ≈ 1.5 minutes. Error verdicts keep their 30 s.
+- Caveats, and the same tables in Turkish with more detail: `docs/STATUS.md` ("Worker: akış ve performans rollup maliyeti").
 
 ## Known limits
 
@@ -245,12 +283,9 @@ commit before this ADR for "before", both binaries run alternately. Wall time of
   evidence (the dominant one is in the title). A new code that appears while the total stays within the floors is not
   a verdict.
 - **Events without `release`** are counted and readable, never judged: the engine is per release scope.
-- **One hot row per flow and hour.** Every run of a flow in a release scope writes the same bucket row; workers queue
-  on it (measured above). Sharding the row or folding insert-only deltas would remove the queue at the price of more
-  rows to read per evaluation; not done.
-- **An evaluation reads two weeks of hour buckets** of the release and up to four earlier ones. Bounded by keys × hours,
-  but ≈ 1 s at 100 000 rows; daily compaction of old buckets or a cached historical baseline would cut it. Not done; the
-  5-minute interval is the guard.
+- **Rollup counters can lag by one flush interval** (1 s) per worker process, and a hard kill loses that interval of
+  bucket deltas: run counters are healed by maintenance within hours, distinct session / subject counts and route
+  latency samples of that interval are not (§3).
 - **Hour buckets.** "Concurrent" and "before the release" are whole hours of the server's receive time; a release that
   replaces another within the hour is compared with traffic that partly preceded it. Offline devices land in the hour
   their events arrive.
@@ -271,10 +306,13 @@ commit before this ADR for "before", both binaries run alternately. Wall time of
 - No backfill, no dashboard screens (API and MCP only), no load test: the cost numbers are from one development
   machine. The triage tool and prompt were not run against a real model (no provider key; ADR 0008's limit).
 
-## SDK notes (no SDK change was made)
+## SDK notes
 
-- Works with what SDKs send today (`startOperation`, `op.track`, `attributes.critical`, `sequence`, spans, vitals).
-- Would help: (1) an explicit marker on operation events (`attributes.operation: true` or a wire field) so a step named
-  `x.completed` can never be mistaken for a result — today the start disambiguates after the fact; (2) the operation's
-  own start time on the result event, so a run whose start was dropped has an exact duration window; (3) `route` on
-  `server` spans from every backend integration (today the span name is the fallback key).
+- `@getargus/core` marks an operation's own start and result with `attributes.operation_event: "start" | "result"`
+  (wire-v1 "Operations"); steps (`op.track`) carry no marker. Once a run has a marked event, every unmarked event of
+  it is a step whatever its name, and what unmarked result-shaped events counted before is taken back; a marker that
+  contradicts the name is ignored. Older SDKs keep the naming rule (a step named `x.completed` before the start is
+  counted under `x` until the start arrives).
+- Would still help: (1) the operation's own start time on the result event, so a run whose start was dropped has an
+  exact duration window; (2) `route` on `server` spans from every backend integration (today the span name is the
+  fallback key).
