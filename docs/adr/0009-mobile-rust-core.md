@@ -39,11 +39,11 @@ decides fitting, eviction and batch cuts. That required JS semantics, not just t
 * patterns compiled with the JS meanings (`\d`, `\b`, `/i` ASCII; `\s` = the JS whitespace set), key segmentation
   by `\p{L}` / `\p{N}`.
 
-**Conformance corpus** — `fixtures/conformance`, 2283 cases (2.1 MB): generated from the TypeScript, checked in,
+**Conformance corpus** — `fixtures/conformance`, 2362 cases (2.1 MB): generated from the TypeScript, checked in,
 replayed by `cargo test -p argus-mobile-core` **and** regenerated-and-compared by the vitest suites of
 `@getargus/core` and `@getargus/react-native`. A change on either side fails until both agree
-(`fixtures/conformance/README.md`). It covers JSON round trips, text measures, timestamps, 1797 scrubbing cases
-(287 whole events, random and hand-written, including mistyped fields), 150 fitting cases, queue scenarios
+(`fixtures/conformance/README.md`). It covers JSON round trips, text measures, timestamps, 1874 scrubbing cases
+(364 whole events, random and hand-written, including mistyped fields), 150 fitting cases, queue scenarios
 (256 steps, each also against the log file with a close/reopen after every step), batch building, 24 delivery
 scenarios (118 steps on a virtual clock with injected jitter and a scripted server) and the crash-event mapping.
 

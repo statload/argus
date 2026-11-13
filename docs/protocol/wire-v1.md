@@ -75,6 +75,8 @@ Unknown fields are ignored (forward compatibility). Missing optional fields are 
   "fingerprint": ["teklif-odeme-degismez", "tutar"], // error|crash: application-chosen grouping key, ≤ 8 parts × 128 chars.
                                                      // Replaces computed grouping (scoped by platform); never scrubbed, so no personal data here.
   "attributes": { "any": "bounded JSON" }, // ≤ 64 keys/object, key ≤ 64 chars, string ≤ 2048 bytes, depth ≤ 6
+  "flags": { "checkout_v2": "on", "new_nav": true },  // §3.2, error | crash | session: flag evaluations in effect
+  "recorder": { /* §3.1, error | crash: what the flight recorder flushed with this event */ },
 
   "exception": { /* §4, kinds error|crash */ },
   "report":    { /* §5, kind crash */ },
@@ -101,7 +103,10 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `navigation` | `web_vitals` | one per page view, see below |
 | `navigation` | `app_start` \| `screen_vitals` | mobile vitals: one per app start / per screen view, see below |
 | `lifecycle` | `app.foreground` \| `app.background` \| `app.cold_start` | |
-| `session` | `session.start` \| `session.heartbeat` \| `session.end` | |
+| `lifecycle` | app-defined state mark, e.g. `connectivity.offline`, `memory.warning`, `auth.signed_out` | `mark()`: held in the flight recorder (§9.1), sent only with an error |
+| `session` | `session.start` \| `session.heartbeat` \| `session.end` | `flags` on `session.start` (§3.2) |
+| `session` | `session.flags` | `flags`: the set after it changed within the session (§3.2) |
+| `domain` | `console.error` \| `console.warn` | `attributes.message`; only when the app opted in, only with an error (§9.1) |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities` |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
@@ -216,6 +221,57 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
 * Impact analysis (`GET /api/v1/projects/{project}/issues/{issue}/impact`) lists the operations an issue's errors
   happened in by name, with the outcome split. `domain` events are subject to project sampling and quotas (§12) and to
   the timeline retention; errors are not, so an affected operation can be known by id only.
+
+### 3.1 `recorder` (kinds `error`, `crash`)
+
+What the SDK's flight recorder (§9.1) flushed with this event — and what it could no longer flush. It is the SDK's
+own account, so that a reader can tell "nothing happened before the error" from "what happened was not kept".
+
+```jsonc
+"recorder": {
+  "window_ms": 41200,          // time between the oldest flushed entry and the error
+  "scope": "process",          // process: everything the runtime held · trace: the error's own trace (servers)
+  "classes": {                 // only classes that held or evicted something; `{}` = the recorder was empty
+    "network":    { "count": 40, "bytes": 18230, "evicted": 340 },  // 40 newest kept, 340 older ones evicted
+    "breadcrumb": { "count": 100, "bytes": 35314, "evicted": 32 },
+    "state":      { "count": 1, "bytes": 356, "evicted": 0 }
+  },
+  "evicted_exact": false,      // only ever `false`: scope `trace`, and evictions of this trace can no longer be told apart
+  "recovered": true            // only ever `true`: crash events — the entries were read back from the device's store
+}
+```
+
+* `count` entries were sent ahead of the event, in creation order, as ordinary events carrying
+  `attributes.argus_recorder = "<class>"` (set by the SDK after scrubbing; an application attribute of that name is
+  overwritten). `bytes` is their size as the recorder budgeted it — an estimate of the serialized size, exact for
+  entries that were persisted. `evicted` counts entries of the class dropped since the previous flush because the
+  class was over budget (or switched off).
+* Absent: an SDK without the recorder, a disabled recorder, or a crash whose run left nothing in the store.
+* Class names are `[a-z][a-z0-9_]{0,31}`; at most 16. The server keeps exactly these fields, as non-negative
+  integers and booleans, and drops everything else in the object (it is never free text). A `recorder` that is not
+  an object rejects the event (`invalid_schema`).
+
+### 3.2 `flags` (kinds `error`, `crash`, `session`)
+
+The feature flag / experiment evaluations the user had: `{ "<flag key>": "<variant>" }`.
+
+| | |
+|---|---|
+| Entries | ≤ 64 per event; the SDK keeps the first 64 in the order they were set |
+| Key | 1..64 characters (UTF-16 units in the SDKs) |
+| Variant | a string (≤ 64 characters after scrubbing), a boolean or a finite number. Objects, arrays and `null` are not variants |
+
+* On `error` / `crash`: the set in effect when the error happened. For a native crash it is the set the crashed run
+  last wrote to the device (§9.1), attached by the launch that reports it.
+* On `session.start`, and on one `session.flags` event after the set changed during the session (changes within one
+  second are one event; at most 20 per session): the session **declares** its flags. This is what gives the server
+  a denominator — `GET /api/v1/projects/{project}/issues/{issue}/flags` compares the sessions an issue affected with
+  all sessions that declared the same flag, and answers `exposure_unknown` for flags that arrive on errors only.
+* Not on any other event: flags are context for failures, not a telemetry dimension.
+* Flag keys are application configuration, not personal data: they are **not** matched against the sensitive-key
+  list (§10) — `new_token_flow: true` is kept as it is. String variants go through the value rules of §10.
+* The server stores a variant as text (`true`, `2`, `0.25`): a string `"true"` and the boolean are one variant. An
+  entry that does not fit the table is dropped; `flags` that is not an object rejects the event (`invalid_schema`).
 
 ### `web_vitals` (kind `navigation`, browser)
 
@@ -470,9 +526,47 @@ Events with `occurred_at` older than 8 days are rejected with `too_old`.
 | spool cap | 10 MiB (RN SQLite), IndexedDB best-effort (web) |
 | retry | exponential backoff, full jitter, base 1 s, cap 5 min |
 | drop priority | debug/network first → normal domain → errors last (reserved share for crashes) |
-| breadcrumb ring | 100 events: breadcrumbs, sampled-out telemetry and successful dependency calls, sent only when an error follows (servers: the error's own trace) |
+| flight recorder | §9.1: breadcrumbs, state marks, sampled-out telemetry and successful dependency calls, held per record class and sent only when an error follows (servers: the error's own trace) |
 
 SDK must never instrument its own ingest requests. Data is scrubbed **before** it is written to the local spool.
+
+### 9.1 Flight recorder
+
+What an SDK keeps in memory for a possible later error. Nothing in it is sent unless an `error` or `crash` is
+captured; then it is flushed ahead of that event, in creation order, and the event says what was flushed (§3.1).
+
+| Class | Holds | Default budget (browser, mobile) | Servers (`ringScope: 'trace'`) |
+|---|---|---|---|
+| `navigation` | navigation, vitals and lifecycle events held back by sampling | 30 entries / 16 KiB | 30 / 16 KiB |
+| `network` | request summaries held back by sampling, failures included | 40 / 32 KiB | 200 / 128 KiB |
+| `operation` | domain events and spans held back by sampling | 40 / 32 KiB | 200 / 128 KiB |
+| `breadcrumb` | `breadcrumb()` | 100 / 64 KiB | 200 / 128 KiB |
+| `state` | `mark()`: connectivity, memory warnings, app and auth state — never the identity | 20 / 8 KiB | 20 / 8 KiB |
+| `console` | `console.error` / `console.warn`, off unless `recorder.console` is set | 20 / 16 KiB | 50 / 32 KiB |
+
+* A class is over budget when it exceeds its entries **or** its bytes; its own oldest entry is evicted. No class can
+  evict another's entries, so a polling request cannot push out the last navigation or a state mark. An optional total
+  cap (`recorder.maxEntries`; the legacy `ringSize` is that cap with every class allowed to fill it) evicts the oldest
+  entry of any class.
+* Budgets are set per class in `init({ recorder: { classes: { network: { maxEntries, maxBytes } } } })`;
+  `maxEntries: 0` switches a class off, `recorder.enabled: false` (or `ringSize: 0`) the whole recorder.
+* **Scrubbing is deferred, never skipped.** An entry is held as a bounded structural copy of what the application
+  passed (taken when it is recorded, so later mutation cannot change it); `beforeSend` and the scrubber of §10 run
+  when it leaves memory — on its way to the spool, to the device's recorder store, or out of the debugging accessor.
+  There is no other way out. An entry estimated above 16 KiB is scrubbed at once, which bounds its strings.
+* **Servers** flush per trace: an error takes the entries of its own trace and those without one; `evicted` counts
+  the same entries. More than 2048 traces with evictions at once make that count a lower bound (`evicted_exact: false`).
+* **Mobile, across a native crash.** With native crash capture and a store (SQLite or MMKV), the recorder is mirrored
+  to the device under the native `process_run_id`: scrubbed entries, in batches — at most once per
+  `recorder.persistIntervalMs` (default 1 s) or 32 entries, at once when the app goes to the background and after an
+  error flushed the recorder — and the flag set (§3.2) at every change. The next launch reads the store of the run a
+  drained crash report belongs to, sends its entries ahead of the report and puts `flags` and `recorder`
+  (`recovered: true`) on it. Entries recorded within the last batch interval before the process died are lost; a run
+  without a crash report leaves nothing behind.
+* **Browser, across a page load.** On `pagehide` the newest 50 entries / 32 KiB are written once to `sessionStorage`
+  (scrubbed) and taken back by the next document of the same tab and product session. Nothing is written while the
+  page is alive: an error flushes the recorder into the durable spool by itself.
+* `logout` (`reset()`) empties the recorder, its store and the flag set.
 
 ## 10. Scrubbing (applies in SDK before spool, and again in server before durable write)
 
@@ -498,6 +592,10 @@ SDK must never instrument its own ingest requests. Data is scrubbed **before** i
   * `stack.raw`, `component_stack`: rules 1–3 and 5–7 only (URLs there are code locations);
   * frame `file`: query string and fragment removed, nothing else (hashed chunk names must survive for artifact matching);
   * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves;
+  * `flags` (§3.2): all string-value rules on string variants, then the length bound. Keys are **not** checked
+    against the sensitive-key list: they are flag names. `__proto__` is never a flag key;
+  * `recorder` (§3.1): not scrubbed by the SDK (it produces only numbers and two booleans); the server rebuilds it
+    from the named fields, so nothing else can ride along;
   * `device`, `app`: as `attributes`, in the server only (the SDKs take both from the platform).
 * Identifier fields (`event_id`, `trace_id`, `subject_id`, …) are validated, never pattern-scrubbed.
 * **Protocol identifiers inside scrubbed objects** are left as they are — exactly the positions below, and only while
@@ -536,6 +634,7 @@ number) or 13 (card) digits — a card or phone number may have spaces or dashes
 Shared tests: `crates/domain/src/scrub.rs` and `packages/sdk-core/test/scrub.test.ts` generate these forms from the
 same description; `packages/sdk-node/test/identifiers.test.ts` runs the SDK code paths that produce them. The Rust mobile
 core (`crates/mobile-core`) applies the same identifier positions; `fixtures/conformance/scrub.json` holds the cases.
+`attributes.argus_recorder` (§3.1) is one of the six class names: letters only.
 
 ## 11. Monitor check-ins (scheduled jobs)
 

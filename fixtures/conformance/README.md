@@ -28,12 +28,12 @@ One JSON object per file, `{"cases": [...]}`, one case per line.
 | `json.json` | `JSON.parse` → `JSON.stringify`: key order, number printing, escapes, rejected texts | `{text, out}` or `{text, throws}` |
 | `text.json` | `utf8Length`, `truncateUtf8`, `truncateChars` (never splits a surrogate pair) | `{fn, s, max?, out}` |
 | `time.json` | `Date.parse` of the ECMAScript date-time format, `toISOString`, `parseRetryAfter` | `{fn, …, out}` |
-| `scrub.json` | wire-v1 §10: key rules, value rules, URL normalisation, attributes, report payloads, whole events (random and hand-written, including fields of the wrong type) | `{fn, …, out}`; `scrubValue` has `attributes` + `payload`; `scrubEvent` has `{event, options?, out}` or `throws` |
+| `scrub.json` | wire-v1 §10: key rules, value rules, URL normalisation, attributes, report payloads, whole events (random and hand-written, including fields of the wrong type), `flags` (§3.2: bounds, variant types, value rules, keys that are not secrets) | `{fn, …, out}`; `scrubValue` has `attributes` + `payload`; `scrubEvent` has `{event, options?, out}` or `throws` |
 | `fit.json` | `priorityOf`, `maxBytesFor`, `fitEvent`: every shrinking step, the 32 KiB / 512 KiB limits, events that cannot fit | `{name, event, maxBytes?, priority, maxBytesFor, bytes, out}`, `out: null` = cannot fit, or `throws` |
 | `queue.json` | spool semantics: upsert in place, oldest-first peek with both bounds, TTL, eviction by drop priority then age | `{name, steps: [{op, …, result, size, queue}]}` |
 | `batch.json` | `buildBatch`: hoisting into `defaults`, key order of the envelope | `{name, events, batchId, sdk, sentAt, out}` |
 | `delivery.json` | `DeliveryEngine` on a virtual clock with a scripted server: flush timing, batch cuts, batch id reuse, backoff with injected jitter, `Retry-After`, circuit breaker, 413 halving, 400, per-event results, TTL, overflow | `{name, config?, random, script, steps: [{t, …, expect}]}` |
-| `crash-events.json` | `toCrashEvent`: drained native report → `crash` event | `{name, report, environment?, out}` |
+| `crash-events.json` | `toCrashEvent`: drained native report → `crash` event, `flags` and `recorder` included | `{name, report, environment?, out}` |
 
 Conventions:
 

@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArgusErrorBoundary, captureException, flush, getHealth, identify, ready, reset, startOperation, track } from '@getargus/react-native';
+import {
+  ArgusErrorBoundary,
+  breadcrumb,
+  captureException,
+  flush,
+  getHealth,
+  identify,
+  mark,
+  ready,
+  reset,
+  setFlags,
+  startOperation,
+  track,
+} from '@getargus/react-native';
 import { getAppStartTiming } from '@getargus/expo';
 import { NavigationContainer } from '@react-navigation/native';
 import { CrashLab } from './src/crash-lab';
@@ -103,6 +116,18 @@ function Home() {
         (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
         return;
       }
+      case 'recorder_native':
+        // Flight recorder across a native crash. None of this is sent while the app runs: the
+        // recorder holds it in memory and mirrors it to disk in batches (about once a second).
+        // The launch after the crash sends it with the crash report — see scripts/mobile-recorder-crash.sh.
+        setFlags({ checkout_v2: 'on', new_nav: true });
+        mark('connectivity.offline');
+        breadcrumb('cart.opened', { items: 2 });
+        for (let i = 0; i < 130; i++) breadcrumb('cart.scroll', { position: i });
+        breadcrumb('cart.pay.tapped', { contact: 'buyer@example.com' });
+        await sleep(2500); // more than one batch interval: the recorder is on disk
+        (CrashLab?.crashNative ?? CrashLab?.crashJava)?.();
+        return;
       case 'vitals':
         // Screen transition, then (on the detail screen) a main-thread hang and a JS stall.
         await sleep(1500);
