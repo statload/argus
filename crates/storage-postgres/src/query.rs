@@ -236,7 +236,7 @@ pub async fn set_issue_state(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, stat
     Ok(col(row))
 }
 
-const TIMELINE_EVENT_JSON: &str = r#"
+pub(crate) const TIMELINE_EVENT_JSON: &str = r#"
   jsonb_strip_nulls(jsonb_build_object(
     'event_id', e.event_id, 'kind', e.kind, 'name', e.name, 'level', e.level,
     'occurred_at', e.occurred_at, 'received_at', e.received_at, 'sequence', e.sequence,

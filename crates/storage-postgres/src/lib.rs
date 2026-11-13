@@ -9,6 +9,7 @@ pub mod artifacts;
 pub mod auth;
 pub mod causal;
 pub mod commits;
+pub mod coverage;
 pub mod errors;
 pub mod fix_attempts;
 pub mod impact;
