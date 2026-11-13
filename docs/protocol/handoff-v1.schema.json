@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argus.dev/schemas/handoff-v1.schema.json",
+  "title": "Argus handoff document, version 1",
+  "description": "The `data` of GET /api/v1/projects/{project}/issues/{issue}/handoff. See docs/protocol/handoff-v1.md. Objects accept additional properties: version 1 may grow fields, it never removes or re-types one.",
+  "type": "object",
+  "required": [
+    "schema", "schema_version", "generated_at", "digest", "project", "issue", "strength", "evidence", "hypotheses", "code",
+    "test_expectations", "constraints", "verification", "fix_attempts", "untrusted", "evidence_refs", "coverage", "warnings"
+  ],
+  "properties": {
+    "schema": { "const": "argus.handoff" },
+    "schema_version": { "const": 1 },
+    "generated_at": { "type": "string", "minLength": 20 },
+    "digest": { "type": "string", "minLength": 64, "maxLength": 64 },
+    "project": {
+      "type": "object",
+      "required": ["id", "slug"],
+      "properties": { "id": { "type": "string" }, "slug": { "type": "string" } }
+    },
+    "issue": {
+      "type": "object",
+      "required": ["id", "short_id", "title", "state", "provisional", "occurrence_count", "first_seen_at", "last_seen_at"],
+      "properties": {
+        "id": { "type": "string", "minLength": 36 },
+        "short_id": { "type": "integer", "minimum": 1 },
+        "title": { "type": ["string", "null"] },
+        "culprit": { "type": ["string", "null"] },
+        "error_type": { "type": ["string", "null"] },
+        "level": { "type": ["string", "null"] },
+        "platform": { "type": ["string", "null"] },
+        "state": { "enum": ["new", "acknowledged", "resolved", "regressed"] },
+        "provisional": { "type": "boolean" },
+        "occurrence_count": { "type": "integer", "minimum": 0 },
+        "first_seen_at": { "type": "string" },
+        "last_seen_at": { "type": "string" },
+        "first_release": { "type": ["string", "null"] },
+        "last_release": { "type": ["string", "null"] },
+        "resolved_at": { "type": ["string", "null"] },
+        "resolved_in_release": { "type": ["string", "null"] }
+      }
+    },
+    "strength": {
+      "type": "object",
+      "required": ["level", "reasons"],
+      "properties": {
+        "level": { "enum": ["strong", "partial", "weak"] },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["samples", "timeline", "releases", "impact", "artifact"],
+      "properties": {
+        "samples": { "type": "array", "items": { "$ref": "#/$defs/sample" } },
+        "timeline": { "type": "array", "items": { "$ref": "#/$defs/timeline_event" } },
+        "releases": {
+          "type": "object",
+          "required": ["first_observed_in", "last_release_seen_before", "last_seen_in", "verdicts", "note"],
+          "properties": {
+            "first_observed_in": { "type": ["string", "null"] },
+            "last_release_seen_before": { "type": ["string", "null"] },
+            "last_seen_in": { "type": ["string", "null"] },
+            "verdicts": { "type": ["array", "integer"] },
+            "note": { "type": "string" }
+          }
+        },
+        "impact": {
+          "type": "object",
+          "required": ["window", "occurrences", "sessions", "subjects", "operations", "critical_operations", "note"],
+          "properties": {
+            "occurrences": { "$ref": "#/$defs/count" },
+            "sessions": { "$ref": "#/$defs/count" },
+            "subjects": { "$ref": "#/$defs/count" },
+            "operations": { "$ref": "#/$defs/count" },
+            "critical_operations": { "type": ["array", "null"] },
+            "note": { "type": "string" }
+          }
+        },
+        "artifact": { "type": ["object", "null"] }
+      }
+    },
+    "hypotheses": {
+      "type": "object",
+      "required": ["status", "label", "items"],
+      "properties": {
+        "status": { "enum": ["none", "no_hypothesis", "present"] },
+        "label": { "const": "hypothesis, needs verification" },
+        "summary": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] },
+        "source": { "type": ["object", "null"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rank", "label", "statement", "confidence", "supporting_evidence", "contradicting_evidence"],
+            "properties": {
+              "rank": { "type": "integer", "minimum": 1 },
+              "label": { "const": "hypothesis, needs verification" },
+              "statement": { "type": "string" },
+              "confidence": { "enum": ["low", "medium", "high"] },
+              "supporting_evidence": { "type": "array", "items": { "type": "string" } },
+              "contradicting_evidence": { "type": "array", "items": { "type": "string" } },
+              "missing_data": { "type": ["array", "null"] },
+              "suggested_next_checks": { "type": ["array", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": ["locations", "suspected_scope", "repository"],
+      "properties": {
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "line", "function", "resolution", "role", "evidence_ref", "source_ref", "repo_path_hint"],
+            "properties": {
+              "file": { "type": "string" },
+              "line": { "type": ["integer", "null"] },
+              "column": { "type": ["integer", "null"] },
+              "function": { "type": ["string", "null"] },
+              "resolution": { "$ref": "#/$defs/resolution" },
+              "role": { "enum": ["failure_site", "caller"] },
+              "evidence_ref": { "type": "string" },
+              "source_ref": { "type": ["string", "null"] },
+              "repo_path_hint": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "suspected_scope": {
+          "type": "object",
+          "required": ["files", "functions", "basis"],
+          "properties": {
+            "files": { "type": "array", "items": { "type": "string" } },
+            "functions": { "type": "array", "items": { "type": "object", "required": ["file", "function"] } },
+            "basis": { "type": "string" }
+          }
+        },
+        "repository": {
+          "type": "object",
+          "required": ["git_sha", "source", "note"],
+          "properties": { "git_sha": { "type": ["string", "null"] }, "source": { "type": ["string", "null"] }, "note": { "type": "string" } }
+        }
+      }
+    },
+    "test_expectations": {
+      "type": "object",
+      "required": ["regression_test", "expected", "actual", "known_inputs", "unknown"],
+      "properties": {
+        "regression_test": {
+          "type": "object",
+          "required": ["required", "should_assert"],
+          "properties": { "required": { "const": true }, "should_assert": { "type": "array", "items": { "type": "string" } } }
+        },
+        "expected": { "type": "string" },
+        "actual": {
+          "type": "object",
+          "required": ["exception_type", "message", "at", "evidence_ref"],
+          "properties": {
+            "exception_type": { "type": ["string", "null"] },
+            "message": { "type": ["string", "null"] },
+            "at": { "type": ["object", "null"] },
+            "evidence_ref": { "type": ["string", "null"] }
+          }
+        },
+        "known_inputs": {
+          "type": "object",
+          "required": ["note", "attributes", "operation", "preceding_events", "environment"],
+          "properties": { "note": { "type": "string" }, "preceding_events": { "type": "array" } }
+        },
+        "unknown": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "required": ["authority", "known", "unknown"],
+      "properties": {
+        "authority": { "type": "string" },
+        "known": { "type": "array", "items": { "type": "string" } },
+        "unknown": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": ["judged_by", "fix_carrying_releases", "states", "required_traffic", "current", "report"],
+      "properties": {
+        "judged_by": { "type": "string" },
+        "fix_carrying_releases": { "type": "string" },
+        "states": { "type": "object", "required": ["awaiting_traffic", "verified", "recurred", "not_tracked"] },
+        "required_traffic": {
+          "type": "object",
+          "required": ["rule", "minimum", "estimate"],
+          "properties": {
+            "minimum": { "type": "object", "required": ["sessions", "events"] },
+            "estimate": {
+              "type": "object",
+              "required": ["basis", "required_exposure", "pre_fix", "as_of", "note"],
+              "properties": {
+                "basis": { "enum": ["sessions", "events", null] },
+                "required_exposure": { "type": ["integer", "null"] }
+              }
+            }
+          }
+        },
+        "current": { "type": ["object", "null"] },
+        "report": {
+          "type": "object",
+          "required": ["credential", "steps", "read_back"],
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["step", "when", "method", "path", "body"],
+                "properties": { "step": { "enum": ["register_attempt", "mark_merged", "name_release", "abandon"] }, "method": { "enum": ["POST", "PATCH"] }, "path": { "type": "string" } }
+              }
+            },
+            "read_back": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "fix_attempts": { "type": "array", "items": { "$ref": "#/$defs/fix_attempt" } },
+    "untrusted": {
+      "type": "object",
+      "required": ["notice", "fields"],
+      "properties": { "notice": { "type": "string" }, "fields": { "type": "array", "items": { "type": "string" } } }
+    },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "coverage": {
+      "type": "object",
+      "required": ["samples_included", "timeline_events_included", "in_app_frames", "evidence_truncated", "uncertainties"],
+      "properties": {
+        "samples_included": { "type": "integer", "minimum": 0 },
+        "timeline_events_included": { "type": "integer", "minimum": 0 },
+        "in_app_frames": { "type": "object", "required": ["total", "resolved", "as_reported", "unresolved"] },
+        "evidence_truncated": { "type": "boolean" },
+        "uncertainties": { "type": ["array", "null"] }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "resolution": { "enum": ["resolved", "as_reported", "unresolved"] },
+    "count": {
+      "type": "object",
+      "required": ["value", "bound"],
+      "properties": { "value": { "type": ["integer", "null"] }, "bound": { "enum": ["exact", "lower_bound"] } }
+    },
+    "sample": {
+      "type": "object",
+      "required": ["event_id", "occurred_at", "symbolication_status", "exceptions", "captured_context"],
+      "properties": {
+        "event_id": { "type": "string" },
+        "occurred_at": { "type": "string" },
+        "release": { "type": ["string", "null"] },
+        "environment": { "type": ["string", "null"] },
+        "platform": { "type": ["string", "null"] },
+        "symbolication_status": { "type": "string" },
+        "artifact_set_id": { "type": ["string", "null"] },
+        "exceptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "message", "frames", "frames_omitted"],
+            "properties": {
+              "type": { "type": ["string", "null"] },
+              "message": { "type": ["string", "null"] },
+              "frames_omitted": { "type": "integer", "minimum": 0 },
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["ref", "in_app", "resolution"],
+                  "properties": {
+                    "ref": { "type": "string" },
+                    "function": { "type": ["string", "null"] },
+                    "file": { "type": ["string", "null"] },
+                    "line": { "type": ["integer", "null"] },
+                    "column": { "type": ["integer", "null"] },
+                    "in_app": { "type": "boolean" },
+                    "resolution": { "$ref": "#/$defs/resolution" },
+                    "context": { "type": ["object", "null"] }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "captured_context": { "type": "object", "required": ["attributes"] }
+      }
+    },
+    "timeline_event": {
+      "type": "object",
+      "required": ["event_id", "occurred_at", "kind", "attributes_omitted"],
+      "properties": {
+        "event_id": { "type": "string" },
+        "occurred_at": { "type": "string" },
+        "kind": { "type": "string" },
+        "name": { "type": ["string", "null"] },
+        "attributes_omitted": { "type": "boolean" }
+      }
+    },
+    "fix_attempt": {
+      "type": "object",
+      "required": ["id", "issue_id", "state", "stage", "status_line", "pr_url", "commit_sha", "release", "tracks_current_fix", "verification", "created_at"],
+      "properties": {
+        "id": { "type": "string" },
+        "issue_id": { "type": "string" },
+        "state": { "enum": ["opened", "merged", "abandoned"] },
+        "stage": { "enum": ["opened", "abandoned", "merged_awaiting_release", "awaiting_traffic", "verified", "recurred", "not_tracked", "superseded"] },
+        "status_line": { "type": "string" },
+        "pr_url": { "type": ["string", "null"] },
+        "pr_number": { "type": ["integer", "null"] },
+        "commit_sha": { "type": ["string", "null"] },
+        "branch": { "type": ["string", "null"] },
+        "agent": { "type": ["string", "null"] },
+        "summary": { "type": ["string", "null"] },
+        "merge_commit_sha": { "type": ["string", "null"] },
+        "release": { "type": ["string", "null"] },
+        "tracks_current_fix": { "type": "boolean" },
+        "verification": { "type": ["object", "null"] }
+      }
+    }
+  }
+}

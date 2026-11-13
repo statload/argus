@@ -3,6 +3,8 @@
 //! * ingest key  — public, selects project + quota, nothing else.
 //! * upload key  — artifact upload for one project.
 //! * read/admin  — query API and MCP (PAT). `admin` may change issue state / request deletions.
+//! * fix         — reads like a read key and may report fix attempts (docs/adr/0010): the key a
+//!   fix runner holds next to a coding agent, so it can do nothing an admin key can.
 //! * dashboard   — HttpOnly session cookie + CSRF header for mutations.
 //!
 //! The tenant always comes from the credential. A project reference in a URL is only ever looked
@@ -85,6 +87,18 @@ pub struct Access {
     pub project: Project,
     pub actor: String,
     pub can_write: bool,
+    /// May register and update fix attempts: writers, and `fix` keys.
+    pub can_report_fix: bool,
+}
+
+/// What a request needs from its credential.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Need {
+    Read,
+    Write,
+    /// Report a fix attempt. Its strongest effect is naming the release that carries a fix,
+    /// which resolves the issue; a wrong report is undone by the next occurrence.
+    ReportFix,
 }
 
 pub enum Principal {
@@ -94,7 +108,7 @@ pub enum Principal {
 
 pub async fn principal(state: &AppState, headers: &HeaderMap) -> ApiResult<Principal> {
     if let Some(token) = bearer(headers) {
-        let key = require_key(state, Some(token), &[KeyKind::Read, KeyKind::Admin]).await?;
+        let key = require_key(state, Some(token), &[KeyKind::Read, KeyKind::Admin, KeyKind::Fix]).await?;
         return Ok(Principal::Key(key));
     }
     if let Some(token) = cookie(headers, SESSION_COOKIE)
@@ -107,6 +121,15 @@ pub async fn principal(state: &AppState, headers: &HeaderMap) -> ApiResult<Princ
 
 /// Authorizes access to one project for the query API / dashboard.
 pub async fn authorize_project(state: &AppState, headers: &HeaderMap, project_ref: &str, write: bool) -> ApiResult<Access> {
+    authorize(state, headers, project_ref, if write { Need::Write } else { Need::Read }).await
+}
+
+/// Authorizes reporting a fix attempt: an admin key, a `fix` key, or a dashboard writer.
+pub async fn authorize_fix_report(state: &AppState, headers: &HeaderMap, project_ref: &str) -> ApiResult<Access> {
+    authorize(state, headers, project_ref, Need::ReportFix).await
+}
+
+async fn authorize(state: &AppState, headers: &HeaderMap, project_ref: &str, need: Need) -> ApiResult<Access> {
     match principal(state, headers).await? {
         Principal::Key(key) => {
             let project = state.db.find_project(key.tenant_id, project_ref).await?.ok_or_else(|| ApiError::not_found("project"))?;
@@ -114,16 +137,20 @@ pub async fn authorize_project(state: &AppState, headers: &HeaderMap, project_re
                 return Err(ApiError::not_found("project"));
             }
             let can_write = key.kind == KeyKind::Admin;
-            if write && !can_write {
-                return Err(ApiError::forbidden("a read key cannot modify data"));
+            let can_report_fix = can_write || key.kind == KeyKind::Fix;
+            if need == Need::Write && !can_write {
+                return Err(ApiError::forbidden(format!("a {} key cannot modify data", key.kind.as_str())));
             }
-            Ok(Access { project, actor: format!("key:{}", key.key_id), can_write })
+            if need == Need::ReportFix && !can_report_fix {
+                return Err(ApiError::forbidden("reporting a fix attempt needs a fix or admin key"));
+            }
+            Ok(Access { project, actor: format!("key:{}", key.key_id), can_write, can_report_fix })
         }
         Principal::User(session) => {
             for (tenant_id, role) in &session.memberships {
                 if let Some(project) = state.db.find_project(*tenant_id, project_ref).await? {
                     let can_write = role != "viewer";
-                    if write {
+                    if need != Need::Read {
                         if !can_write {
                             return Err(ApiError::forbidden("viewer role cannot modify data"));
                         }
@@ -132,7 +159,7 @@ pub async fn authorize_project(state: &AppState, headers: &HeaderMap, project_re
                             return Err(ApiError::forbidden("missing or wrong CSRF token"));
                         }
                     }
-                    return Ok(Access { project, actor: format!("user:{}", session.email), can_write });
+                    return Ok(Access { project, actor: format!("user:{}", session.email), can_write, can_report_fix: can_write });
                 }
             }
             Err(ApiError::not_found("project"))

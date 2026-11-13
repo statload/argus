@@ -3,6 +3,7 @@
 pub mod artifacts;
 pub mod auth;
 pub mod error;
+pub mod handoff;
 pub mod ingest;
 pub mod insight;
 pub mod metrics;

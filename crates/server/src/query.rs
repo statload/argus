@@ -59,6 +59,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::triage::api::router())
         // regressions per release, impact, fix verification
         .merge(crate::insight::router())
+        // agent handoff document and the fix attempts reported back
+        .merge(crate::handoff::api::router())
 }
 
 #[derive(Default)]
@@ -212,6 +214,8 @@ async fn get_issue(State(state): State<SharedState>, Path((project, issue)): Pat
     env.data["fix_verification"] = insight.fix_verification;
     // Latest root-cause hypotheses, if the triage agent ran (full document: …/issues/{issue}/triage).
     env.data["triage"] = crate::triage::api::issue_summary(&mut tx, access.project.id, id).await?;
+    // Reported fix attempts and where each stands ("PR #12 merged in release R → awaiting traffic").
+    env.data["fix_attempts"] = json!(crate::handoff::api::decorated_attempts(&mut tx, access.project.id, id, &env.data["fix_verification"].clone()).await?);
     env.coverage = json!({ "occurrence_retention_days": maintenance::Retention::default().error_days, "counts": "exact (idempotent occurrence ledger)",
                            "impact": insight.impact_coverage });
     env.warnings.extend(insight.warnings);
