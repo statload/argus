@@ -76,6 +76,38 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## G7: mobil semboller build'in kendisinden, artifact teşhis raporu, doğruluk fixture'ları (2026-11-14)
+
+Kanıt: `docs/evidence/g7-mobile-symbols-2026-11-14/` (VERIFICATION anahtarı G7-SYMBOLS), ADR 0020. Yerel sunucu (Postgres 18),
+`examples/rn-expo` (Expo SDK 57 / RN 0.86.3, Hermes), paketler bu dalın tarball'larından.
+
+**Önceden olan / eksik olan.** Config plugin artifact set id'sini yalnız *prebuild* sırasında (ortamdan) Info.plist /
+manifest'e yazıyordu; `withArgus` aynı id'yi bundle'a koyuyordu; `argus-build upload ios | android | expo-export`
+vardı. Ama hiçbiri build'e bağlı değildi: id elle üretilip prebuild, build ve upload boyunca ortamda taşınmalı,
+iOS'ta `SOURCEMAP_FILE` elle verilmeli, upload build'den sonra elle koşulmalı ve dSYM / mapping / `.so` için build
+makinesinde Rust `argus` binary'si olmalıydı (Node yükleyicisi yalnız JS taşıyordu). EAS kancası, Gradle / Xcode adımı,
+OTA adımı yoktu; aynı native projeden ikinci build aynı id'yi kullanıp `409` alırdı.
+
+| Ne | Sonuç | Kanıt |
+|---|---|---|
+| iOS Release (simülatör, `xcodebuild`, id verilmeden, `ARGUS_BIN` yok) | Xcode fazı id üretti (`ios-1.0.0-1-01a1d6bb…`), **imzadan önce** build'in Info.plist'ine yazdı (`codesign -v` geçiyor), dSYM (UUID `7b89b552…`, `dwarfdump` ile aynı) + `main.jsbundle` + Hermes map'i yükledi. Ayrı simülatörde: JS hatası → `App.tsx:92`, native crash → `CrashLabModule.swift:14` | `ios-*.txt/json` |
+| İlk iOS build'de sunucu tarafı hata | Upload `HTTP 500` (sunucunun doğrulayıcı binary'si silinmişti): build durmadı, **tek uyarı** + `failed` kaydı; `argus-build retry-upload --platform ios` aynı set'i tamamladı. İkinci build yeni id aldı (artımlı build'de eski id'yi taşımadı — bu koşuda bulunan hata, kaynak Info.plist okunarak düzeltildi) | `ios-first-build-failed-upload.txt` |
+| Android Release (R8 açık, `gradlew assembleRelease`, id verilmeden) | `argusArtifactSetIdRelease` id'yi manifest'e birleştirdi, `argusUploadRelease` R8 mapping + Hermes map + bundle + DWARF/symtab taşıyan 29 `.so` yükledi (toplam 32 dosya) (33 stripped `.so` atlandı). AVD'nin salt-okunur kopyasında: JS → `App.tsx:92`, Java → `CrashLabModule.kt:22` (R8), kendi `.so` → `crashlab.cpp:9 ← :17` (build id `78d65c5e…`) | `android-*.txt/json` |
+| EAS `eas-build-on-success` | EAS'ın çalıştırdığı gibi (`npm run`, `EAS_BUILD*` değişkenleri, proje dizini) iki platformda: kayıttaki set sunucuda `ready`, dSYM UUID / build id'ler basıldı; anahtar yokken tek uyarı, `required` ile çıkış 1. **Gerçek EAS bulut build'i koşulmadı** (hesap yok) | `eas-build-hook-*.txt` |
+| OTA 1 → OTA 2 → rollback (`argus-build eas-update --no-publish`, yerel güncelleme sunucusu, Android) | her hata kendi set'inin map'iyle: `App.tsx:95 / 100 / 95` (gömülü: 92); OTA 1 sırasındaki Java crash OTA set'iyle geldi ve **parent** native set'in R8 mapping'iyle çözüldü. `scripts/ota-check.py` bu projede eski olayları da saydığı için 11 hata verdi; olay başına kendi-map kontrolü `scripts/ota-own-map-check.py` geçti. **Gerçek `eas update` bu komutla koşulmadı** | `android-ota-own-map.txt` |
+| Geç gelen artifact (gerçek) | OTA 3 upload anahtarı olmadan yayınlandı (tek uyarı), hata geldi: rapor `not_uploaded`, bekleme anahtarı `set:…`; `argus-build upload expo-export` → finalize "2 waiting event(s) queued" → olay `App.tsx:97`, `derived_version` 2 | `late-*.txt/json` |
+| Dağıtılan çıktıda map yok | APK'da 0, `.app`'te 0 map / dSYM / mapping; APK'daki `libcrashlab.so` 4232 bayt (stripped), yüklenen 8456 bayt; OTA export dizinindeki `.map` `metadata.json`'da yok, yayınlanmıyor | `shipped-artifacts-no-maps.txt` |
+
+Fixture'lar ve testler (CI'da): `fixtures/hermes` (iki OTA'nın gerçek Hermes yığınları: **aynı bytecode offset'i**,
+doğru set ile 95 / 100), `e2e symbolication.rs` 6 test: OTA'lar kendi map'iyle; yanlış platform / bozuk / eksik map
+satır üretmiyor ve rapor nedeni söylüyor; başka build'in dSYM'i aday olarak gösteriliyor ama kullanılmıyor; dSYM geç
+gelince tek iş, ikinci finalize iş eklemiyor, doğrulanmış native byte'lar yeniden yüklenmiyor; OTA'da parent yoksa
+`no_mapping`; asılı / öldürülen doğrulayıcı 2 sn'de kesiliyor, sunucu bu sırada cevap veriyor. Bulunan yanlış satır
+hatası yok; yanlış platform set'i önceden **çözülürdü** (iOS olayı Android map'iyle) — artık `invalid_artifact`.
+
+Kalan: gerçek EAS Build / EAS Update; fiziksel cihaz; doğrulayıcıda bellek sınırı yok; ELF için statik fixture yok
+(cihazda kanıtlı); Kotlin `build.gradle.kts`; OTA'nın parent set'i otomatik bulunmuyor.
+
 ## G4: sunucu kurulumu, ikinci çalıştırma, güncelleme, geri dönüş, geri yükleme (2026-11-13)
 
 `deploy/install.sh` (release paketinden), `.github/workflows/install-test.yml` ile **taze GitHub-hosted VM'lerde**

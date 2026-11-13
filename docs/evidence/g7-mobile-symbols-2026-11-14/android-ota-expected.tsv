@@ -1,0 +1,4 @@
+embedded	android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad	92	
+ota1	android-ota-01a1d6d109af7769ab99dd50eedbad3c	95	facfebd0-a7d6-41b4-9f43-d87b226d3302
+ota2	android-ota-01a1d6d24a037e88a3d391180b07afe9	100	eddac2f4-ad49-453c-9253-f50162b5e950
+rollback	android-ota-01a1d6d109af7769ab99dd50eedbad3c	95	ebe1fd2a-cda5-4d28-9ff5-af6dd66a12f5

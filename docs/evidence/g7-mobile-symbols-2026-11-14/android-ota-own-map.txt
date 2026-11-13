@@ -1,0 +1,9 @@
+    SIGSEGV: SEGV_MAPERR at 0x0 — null point set …d669a38ed4ad (embedded) → crashlab::read_through crashlab.cpp:9 [symbolicated]
+    java.lang.RuntimeException: Argus crash  set …d669a38ed4ad (embedded) → crashOnMainThread$lambda$0 CrashLabModule.kt:22 [symbolicated]
+    java.lang.RuntimeException: Argus crash  set …dd50eedbad3c (ota1) → crashOnMainThread$lambda$0 CrashLabModule.kt:22 [symbolicated]
+ok  handled  embedded  set …d669a38ed4ad  → /App.tsx:92 (own map says 92)  update=b1731aca-3592-4df9-b76a-3e1b8611b9ed embedded=True
+ok  handled  embedded  set …d669a38ed4ad  → /App.tsx:92 (own map says 92)  update=b1731aca-3592-4df9-b76a-3e1b8611b9ed embedded=True
+ok  handled  ota1      set …dd50eedbad3c  → /App.tsx:95 (own map says 95)  update=ebe1fd2a-cda5-4d28-9ff5-af6dd66a12f5 embedded=False
+ok  handled  ota1      set …dd50eedbad3c  → /App.tsx:95 (own map says 95)  update=facfebd0-a7d6-41b4-9f43-d87b226d3302 embedded=False
+ok  handled  ota2      set …91180b07afe9  → /App.tsx:100 (own map says 100)  update=eddac2f4-ad49-453c-9253-f50162b5e950 embedded=False
+PASS

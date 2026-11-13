@@ -1,0 +1,6 @@
+[argus] Argus: PUT /v1/artifact-sets/ios-1.0.0-1-01a1d6b90df270d890378f3a170fef06/files/ecd273d5cd0a14cfceebbdb257d7ab010f0e2dced75fd54d9c2a6ea3d8ca491f → HTTP 500 {"error":{"code":"internal","message":"cannot start artifact checker: No such file or directory (os error 2)"}}
+[argus] iOS build identity: artifact set ios-1.0.0-1-01a1d6b90df270d890378f3a170fef06 (generated for this build), release argus-rn-example@1.0.0+1
+[argus] no artifact set id for "ios" in this bundle. An embedded Release bundle reports the native build's id (the @getargus/expo build step uploads its map); an OTA export needs ARGUS_ARTIFACT_SET_ID_IOS (argus-build eas-update sets it)
+[argus] uploading ArgusRNExample.app.dSYM/Contents/Resources/DWARF/ArgusRNExample (16503415 bytes)
+[argus] xcode:ios: 3 file(s) → set ios-1.0.0-1-01a1d6b90df270d890378f3a170fef06
+warning: [argus] symbol upload FAILED for artifact set ios-1.0.0-1-01a1d6b90df270d890378f3a170fef06: Argus: PUT /v1/artifact-sets/ios-1.0.0-1-01a1d6b90df270d890378f3a170fef06/files/ecd273d5cd0a14cfceebbdb257d7ab010f0e2dced75fd54d9c2a6ea3d8ca491f → HTTP 500 {"error":{"code":"internal","message":"cannot start artifact checker: No such file or directory (os error 2)"}}. Crashes of this build stay unsymbolicated until the upload succeeds (EAS: the eas-build-on-success hook retries; locally: argus-build retry-upload --platform ios).

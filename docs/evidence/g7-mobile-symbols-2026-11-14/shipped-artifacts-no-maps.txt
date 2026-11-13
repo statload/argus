@@ -1,0 +1,5 @@
+APK app-release-g7.apk: 0 map/mapping/dSYM entries
+  ships lib/arm64-v8a/libcrashlab.so (4232 bytes)
+  ships assets/index.android.bundle (1710016 bytes)
+iOS .app: 0 map/dSYM entries; ships main.jsbundle
+OTA export: metadata.json references _expo/static/js/android/index-1bad390ebb45b99c96147723287c0e0a.hbc + 0 assets; maps in the export dir (not referenced, not published): 1

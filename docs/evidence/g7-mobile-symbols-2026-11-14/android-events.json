@@ -1,0 +1,62 @@
+[
+ {
+  "event_id": "01fd1bf5-b5a0-5c68-bd7a-c6797b3ac2ed",
+  "issue": "SIGSEGV: SEGV_MAPERR at 0x0 \u2014 null pointer dereference",
+  "platform": "android",
+  "set": "android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad",
+  "status": "symbolicated",
+  "detail": null,
+  "artifacts": [
+   {
+    "kind": "native_symbols",
+    "request": "debug_id:78d65c5ed9373f391386e227e3ddcf64ee2d9351",
+    "resolution": "resolved",
+    "sha256": "66e4a2b1b5f0e69612152f099633d10d4f0ee2f9ea2d99915ebeabe26a622895"
+   }
+  ],
+  "in_app_top": [
+   "crashlab::read_through <repo>/examples/rn-expo/modules/crash-lab/android/src/main/cpp/crashlab.cpp:9 [symbolicated]",
+   "crashlab::crash_in_native_library <repo>/examples/rn-expo/modules/crash-lab/android/src/main/cpp/crashlab.cpp:17 [symbolicated]"
+  ]
+ },
+ {
+  "event_id": "23aafe0f-123f-51d4-b805-d175b1ca3aed",
+  "issue": "java.lang.RuntimeException: Argus crash lab: Java crash",
+  "platform": "android",
+  "set": "android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad",
+  "status": "symbolicated",
+  "detail": null,
+  "artifacts": [
+   {
+    "kind": "proguard",
+    "request": "proguard:android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad",
+    "resolution": "resolved",
+    "sha256": "5099b970a3eec527d6c2e40c28b063d7080c9af3a520230ab402b6c4c26a52cf"
+   }
+  ],
+  "in_app_top": [
+   "crashOnMainThread$lambda$0 CrashLabModule.kt:22 [symbolicated]",
+   "crashOnMainThread$lambda$0 CrashLabModule.kt:22 [symbolicated]"
+  ]
+ },
+ {
+  "event_id": "01a1d6ce-94d0-76a1-9db0-e075d684a500",
+  "issue": "SyntaxError: JSON Parse error: Unexpected character: o",
+  "platform": "android",
+  "set": "android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad",
+  "status": "symbolicated",
+  "detail": null,
+  "artifacts": [
+   {
+    "kind": "sourcemap",
+    "request": "set:android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad:index.android.bundle",
+    "resolution": "resolved",
+    "sha256": "b6af96267f5e01e24738e17bd359f52cb288a6c37687d976f2e291d8aeac0ee4"
+   }
+  ],
+  "in_app_top": [
+   "runScenario /App.tsx:92 [symbolicated]",
+   "runScenario /App.tsx:72 [symbolicated]"
+  ]
+ }
+]

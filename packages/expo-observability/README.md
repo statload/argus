@@ -38,11 +38,38 @@ It is consumed by `@getargus/react-native`; applications normally do not call it
 {
   "expo": {
     "plugins": [
-      ["@getargus/expo", { "artifactSetId": "ios-1.2.0-34-7f3a", "release": "app@1.2.0+34" }]
+      ["@getargus/expo", { "release": "app@1.2.0+34" }]
     ]
   }
 }
 ```
+
+### Symbols upload from the build (`uploadSymbols`, default on)
+
+Every Release build uploads its own symbols, with no manual step (ADR 0020):
+
+* **iOS**: the plugin exports `SOURCEMAP_FILE` in "Bundle React Native code and images" and adds a last run-script
+  phase "Argus: build identity and symbols". It gives the build a new artifact set id in the built Info.plist (before
+  code signing) and uploads the app's dSYM, `main.jsbundle` and its Hermes-composed map.
+* **Android**: `app/build.gradle` applies `@getargus/expo/android/argus.gradle`. Each non-debuggable variant gets a
+  new id merged into the manifest and `argusUpload<Variant>` (run before `assemble<Variant>` / `bundle<Variant>`)
+  uploads the R8 mapping, the Hermes map + bundle, and the merged `.so` files that carry DWARF or a symbol table.
+* Both run on `expo run:ios --configuration Release`, `expo run:android --variant release`, plain `xcodebuild` /
+  `gradlew`, CI and EAS Build. Both need `@getargus/build-tools` installed in the app.
+
+| Build environment | Meaning |
+|---|---|
+| `ARGUS_URL`, `ARGUS_UPLOAD_KEY` | server and upload key. Only read by the build; never written into the app. EAS: environment variables of the profile's environment, the key with secret visibility |
+| `ARGUS_SYMBOL_UPLOAD` | `auto` (default: one warning when not configured or when the upload fails, the build continues), `required` (fail the build), `off`. The plugin's `uploadSymbols: 'required'` sets the default |
+| `ARGUS_ARTIFACT_SET_ID_IOS` / `_ANDROID` | use this id instead of a generated one (one id = one build) |
+| `ARGUS_NATIVE_LIBS` | `debug` (default), `all`, `none` |
+
+What a build uploaded is in `.argus/builds/<platform>.json` (git-ignored). For EAS add
+`"eas-build-on-success": "argus-build eas-build-hook"` to `package.json`: it confirms the set is ready on the server
+and uploads again if the build step could not. OTA updates: `npx argus-build eas-update --platform all -- --branch
+production --environment production` (export with fresh ids, publish those bytes, upload their maps). Was a crash
+symbolicated, and if not, why: `npx argus-build verify --event <id>` (read key in `ARGUS_API_KEY`).
+`uploadSymbols: false` restores the manual flow below.
 
 Autolinking does the wiring that needs code: `expo-module.config.json` registers the iOS
 `ExpoAppDelegateSubscriber` and the module classes, and `ArgusObservabilityPackage.kt` is discovered as an Expo
@@ -54,7 +81,8 @@ JavaScript exists*.
 
 | Plugin prop | Env override (wins) | Info.plist | AndroidManifest `<meta-data>` |
 |---|---|---|---|
-| `artifactSetId`, `ios.artifactSetId`, `android.artifactSetId` | `ARGUS_ARTIFACT_SET_ID_IOS` / `_ANDROID`, then `ARGUS_ARTIFACT_SET_ID` | `ArgusArtifactSetId` | `dev.argus.ARTIFACT_SET_ID` |
+| `artifactSetId`, `ios.artifactSetId`, `android.artifactSetId` (with `uploadSymbols` the build generates one when none is given) | `ARGUS_ARTIFACT_SET_ID_IOS` / `_ANDROID`, then `ARGUS_ARTIFACT_SET_ID` | `ArgusArtifactSetId` | `dev.argus.ARTIFACT_SET_ID` (with `uploadSymbols`: `${argusArtifactSetId}`, filled by Gradle) |
+| `uploadSymbols` (`true` default, `'required'`, `false`) | `ARGUS_SYMBOL_UPLOAD` | — | — |
 | `release` | `ARGUS_RELEASE` | `ArgusRelease` | `dev.argus.RELEASE` |
 | `enabled` (default `true`) | — | `ArgusNativeCaptureEnabled` | `dev.argus.NATIVE_CAPTURE_ENABLED` |
 | `ios.maxCrashReports` (1–50, default 10) | — | `ArgusMaxCrashReports` | — |

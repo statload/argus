@@ -60,8 +60,8 @@ class DocFactsCheck(unittest.TestCase):
     def test_a_wrong_tool_count_in_the_readme(self):
         text = doc_facts_check.slurp(os.path.join(self.tmp, "README.md"))
         word = re.search(r"(\S+) read-only tools:", text).group(1)
-        self.edit("README.md", f"{word} read-only tools:", "Twenty-two read-only tools:")
-        self.assertDrift("says Twenty-two MCP tools")
+        self.edit("README.md", f"{word} read-only tools:", "Twenty-three read-only tools:")
+        self.assertDrift("says Twenty-three MCP tools")
 
     def test_a_tool_missing_from_the_readme_list(self):
         self.edit("README.md", "`get_trace`,", "")
@@ -73,7 +73,7 @@ class DocFactsCheck(unittest.TestCase):
             "    #[tool(",
             '    #[tool(description = "new")]\n    async fn get_something_new(&self) {}\n    #[tool(',
         )
-        self.assertDrift("mcp_tools is 22 in the code")
+        self.assertDrift("mcp_tools is 23 in the code")
 
     def test_a_stale_prompt_version_in_the_document(self):
         self.edit("docs/VERIFICATION.md", "| Triage `PROMPT_VERSION` | 7 |", "| Triage `PROMPT_VERSION` | 6 |")

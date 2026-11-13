@@ -1,0 +1,44 @@
+[
+ {
+  "event_id": "d38a40f0-5ae4-5a6c-9d48-80ab361f8413",
+  "issue": "EXC_BAD_ACCESS: KERN_INVALID_ADDRESS at 0x10",
+  "platform": "ios",
+  "set": "ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e",
+  "status": "symbolicated",
+  "detail": null,
+  "artifacts": [
+   {
+    "kind": "native_symbols",
+    "request": "debug_id:7b89b552995133a0b103ad679e545ad1",
+    "resolution": "resolved",
+    "sha256": "ecd273d5cd0a14cfceebbdb257d7ab010f0e2dced75fd54d9c2a6ea3d8ca491f"
+   }
+  ],
+  "in_app_top": [
+   "specialized static CrashLab.crashNow <repo>/examples/rn-expo/modules/crash-lab/ios/CrashLabModule.swift:14 [symbolicated]",
+   "thunk for @escaping @callee_guaranteed () -> () <compiler-generated>:None [symbolicated]",
+   "specialized static UIApplicationDelegate.main <repo>/examples/rn-expo/ios/ArgusRNExample/AppDelegate.swift:None [symbolicated]",
+   "static AppDelegate.$main <compiler-generated>:5 [symbolicated]"
+  ]
+ },
+ {
+  "event_id": "01a1d6bd-db2f-7187-919e-545a466a2e69",
+  "issue": "SyntaxError: JSON Parse error: Unexpected character: o",
+  "platform": "ios",
+  "set": "ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e",
+  "status": "symbolicated",
+  "detail": null,
+  "artifacts": [
+   {
+    "kind": "sourcemap",
+    "request": "set:ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e:~/Library/Developer/CoreSimulator/Devices/26C39A18-9EDC-49B0-A6C1-C59960B3E1C2/data/Containers/Bundle/Application/81C4109E-D1E2-45E9-AB70-F25D42EDE6DD/ArgusRNExample.app/main.jsbundle",
+    "resolution": "resolved",
+    "sha256": "87f84747b6a7261bd2425256aa614b4785c4e47098711c3788fa7fe1c3dfdc94"
+   }
+  ],
+  "in_app_top": [
+   "runScenario /App.tsx:92 [symbolicated]",
+   "runScenario /App.tsx:72 [symbolicated]"
+  ]
+ }
+]

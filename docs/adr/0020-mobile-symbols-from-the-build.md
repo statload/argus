@@ -1,4 +1,4 @@
-# ADR 0019 — Mobile symbols are uploaded by the build itself; every unresolved frame says why
+# ADR 0020 — Mobile symbols are uploaded by the build itself; every unresolved frame says why
 
 Status: accepted · 2026-11-14 · Builds on `docs/protocol/artifacts-v1.md`, ADR 0003 (symbolication libraries), ADR 0009 (mobile core)
 Code: `packages/build-tools/src/mobile.ts`, `native-ids.ts`, `http-upload.ts`; `packages/expo-observability/plugin/index.js`,
@@ -63,7 +63,9 @@ machines have none of that.
    `too_large`, `timed_out`, `unsupported`, `blob_missing`, `no_artifact_set_id`) and the fix.
 9. **Two resolver rules made explicit.** A set of the other mobile platform is refused (`invalid_artifact`,
    `wrong_platform`): one id shared by iOS and Android would otherwise map an iOS stack through an Android map.
-   Re-resolution on finalize queues at most one job per waiting event (a repeated finalize adds none).
+   Re-resolution on finalize queues at most one job per waiting event (a repeated finalize adds none). Those jobs
+   are ordinary `process_event` jobs of an `error` / `crash`, so they run in the symbolication lane under its slots
+   and time limit (ADR 0019); no job kind was added.
 10. **Verified native bytes are reused.** A dSYM / ELF / mapping whose sha256 the project already stored and verified as
    the same kind is `uploaded` at manifest time with the ids found in it then (not when the new manifest declares an id
    the earlier verification did not find). An unchanged 140 MB `libreactnative.so` is sent once, not per build.
@@ -84,5 +86,7 @@ machines have none of that.
   only run without it. Kotlin build scripts (`build.gradle.kts`) get a warning and no automatic apply.
 * The OTA set's parent (needed for R8 frames of a native crash during an OTA) is not discovered: pass
   `--android-parent-set-id` or the report says `no_mapping` with that fix.
-* Validation runs in a time-limited child process; there is still no memory limit on it (an OOM is reported as a failed
-  validation, the server survives, but the machine's memory is shared).
+* Upload-time validation runs in the server's existing time-limited child process (`artifact_check_timeout_secs`;
+  `e2e symbolication::a_hanging_or_dying_artifact_validation_is_isolated_and_reported`); worker-side parsing of a large
+  artifact relies on the symbolication lane's time limit (ADR 0019). Neither has a memory limit (a killed validator is a
+  failed validation and the server survives, but the machine's memory is shared).

@@ -185,21 +185,29 @@ uploaded and nothing is printed.
 * **Names** — browser chunks are named `<urlPrefix>static/...`; `urlPrefix` defaults to
   `/_next/` below the path of `assetPrefix`, else `basePath`.
 
-### Expo / React Native: upload after the build
+### Expo / React Native: the build uploads its own symbols
 
-There is no Metro upload hook yet; run one command after the build, with `ARGUS_URL` and
-`ARGUS_UPLOAD_KEY` set:
+With the `@getargus/expo` config plugin (`uploadSymbols`, default on) a Release build uploads its dSYM / R8 mapping /
+`.so` / Hermes map itself (`argus-build xcode` from an Xcode phase, `argus-build gradle` from a Gradle task) when
+`ARGUS_URL` and `ARGUS_UPLOAD_KEY` are in the build environment; `ARGUS_SYMBOL_UPLOAD=required` fails builds whose
+symbols cannot be uploaded. EAS: `"eas-build-on-success": "argus-build eas-build-hook"`. OTA:
+`argus-build eas-update --platform all -- <eas update args>` (`--no-publish` for self-hosted updates). A failed or
+skipped upload: `argus-build retry-upload --platform ios|android`. Diagnosis of one event:
+`argus-build verify --event <id>`.
+
+The manual commands remain, with `ARGUS_URL` and `ARGUS_UPLOAD_KEY` set (native symbols go over HTTP from Node; set
+`ARGUS_BIN` to use the `argus` CLI instead):
 
 ```sh
 # after `expo export` (OTA update); ids are the ones the bundles were built with
 npx argus-build upload expo-export --ios-set-id "$ARGUS_ARTIFACT_SET_ID_IOS" --android-set-id "$ARGUS_ARTIFACT_SET_ID_ANDROID"
 
-# after an EAS / native build (needs the argus binary for dSYMs and mapping.txt)
+# after a native build
 npx argus-build upload ios     --set-id "$ARGUS_ARTIFACT_SET_ID" --dir <xcarchive or dSYMs folder>
 npx argus-build upload android --set-id "$ARGUS_ARTIFACT_SET_ID" --dir android/app/build
 ```
 
-On EAS, the `eas-build-on-success` npm script is the place for it.
+
 
 ## CLI
 

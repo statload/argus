@@ -1,0 +1,9 @@
+[argus]   dsym ArgusRNExample.app.dSYM/Contents/Resources/DWARF/ArgusRNExample: debug id 7b89b552995133a0b103ad679e545ad1 (arm64)
+[argus] iOS build identity: artifact set ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e (generated for this build), release argus-rn-example@1.0.0+1
+[argus] ios symbols uploaded: artifact set ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e (3 file(s))
+[argus] no artifact set id for "ios" in this bundle. An embedded Release bundle reports the native build's id (the @getargus/expo build step uploads its map); an OTA export needs ARGUS_ARTIFACT_SET_ID_IOS (argus-build eas-update sets it)
+[argus] set ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e: ready, 3 file(s), 3 uploaded
+[argus] uploading ArgusRNExample.app.dSYM/Contents/Resources/DWARF/ArgusRNExample (16503415 bytes)
+[argus] uploading main.jsbundle (1705656 bytes)
+[argus] uploading main.jsbundle.map (5096688 bytes)
+[argus] xcode:ios: 3 file(s) → set ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e

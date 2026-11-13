@@ -1,0 +1,4 @@
+PASS  JS map  set android-ota-01a1d6dc271a70f5b4526fda6ff559e3  file e0281c74f22c0aa0b0ad71ca3b4c1b4e: exact artifact  → index-783e270fa8bda0c2374c3df3af605be1.hbc.map in set android-ota-01a1d6dc271a70f5b4526fda6ff559e3
+
+All 1 checks passed.
+resolved frame: runScenario /App.tsx 97 symbolicated | derived_version 2 | expected line 97

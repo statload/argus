@@ -1,0 +1,3 @@
+[argus] EAS build local-ios-proof: artifact set ios-1.0.0-1-01a1d6bbbb617363a3b81037e2b72c8e is ready on http://127.0.0.1:8797 (3 file(s))
+[argus]   dsym ArgusRNExample.app.dSYM/Contents/Resources/DWARF/ArgusRNExample: 7b89b552995133a0b103ad679e545ad1 (arm64)
+hook exit 0

@@ -1,0 +1,5 @@
+[argus] EAS build local-android-proof: artifact set android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad is ready on http://127.0.0.1:8797 (32 file(s))
+[argus]   elf arm64-v8a/libappmodules.so: 524e4f4a91350967033cb8334eb7e6f3a1cedcea (arm64)
+[argus]   elf arm64-v8a/libc++_shared.so: 6783a7f3a0d9c67c55a74cadc441ed55aaa493da (arm64)
+[argus]   elf arm64-v8a/libcrashlab.so: 78d65c5ed9373f391386e227e3ddcf64ee2d9351 (arm64)
+[argus]   elf arm64-v8a/libexpo-modules-core.so: 901e71ae38230c8702e58fe47aca2cb5790a902d (arm64)

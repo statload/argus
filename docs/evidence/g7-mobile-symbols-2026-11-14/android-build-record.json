@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "platform": "android",
+  "source": "gradle",
+  "artifact_set_id": "android-1.0.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad",
+  "release": "dev.argus.example.rn@1.0.0+1",
+  "native_release": "1.0.0",
+  "native_build": "1",
+  "variant": "release",
+  "created_at": "2026-11-13T21:21:14.575Z",
+  "status": "uploaded",
+  "files": [
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/generated/assets/react/release/index.android.bundle",
+      "kind": "js_bundle",
+      "size": 1710016
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map",
+      "kind": "sourcemap",
+      "size": 5110980
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libappmodules.so",
+      "kind": "elf",
+      "size": 430800
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libc++_shared.so",
+      "kind": "elf",
+      "size": 1794776
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libcrashlab.so",
+      "kind": "elf",
+      "size": 8456
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libexpo-modules-core.so",
+      "kind": "elf",
+      "size": 22339672
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libexpo-updates.so",
+      "kind": "elf",
+      "size": 513984
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libfbjni.so",
+      "kind": "elf",
+      "size": 2179840
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libjsi.so",
+      "kind": "elf",
+      "size": 4253400
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libreactnative.so",
+      "kind": "elf",
+      "size": 140693272
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libappmodules.so",
+      "kind": "elf",
+      "size": 382456
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libc++_shared.so",
+      "kind": "elf",
+      "size": 1301936
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libexpo-modules-core.so",
+      "kind": "elf",
+      "size": 20049728
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libexpo-updates.so",
+      "kind": "elf",
+      "size": 421520
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libfbjni.so",
+      "kind": "elf",
+      "size": 1928272
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libjsi.so",
+      "kind": "elf",
+      "size": 3727704
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libreactnative.so",
+      "kind": "elf",
+      "size": 125402740
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libappmodules.so",
+      "kind": "elf",
+      "size": 409156
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libc++_shared.so",
+      "kind": "elf",
+      "size": 1581744
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libexpo-modules-core.so",
+      "kind": "elf",
+      "size": 19883688
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libexpo-updates.so",
+      "kind": "elf",
+      "size": 458364
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libfbjni.so",
+      "kind": "elf",
+      "size": 1925944
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libjsi.so",
+      "kind": "elf",
+      "size": 3769712
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libreactnative.so",
+      "kind": "elf",
+      "size": 123975364
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libappmodules.so",
+      "kind": "elf",
+      "size": 420784
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libc++_shared.so",
+      "kind": "elf",
+      "size": 1617608
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libexpo-modules-core.so",
+      "kind": "elf",
+      "size": 21773616
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libexpo-updates.so",
+      "kind": "elf",
+      "size": 514072
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libfbjni.so",
+      "kind": "elf",
+      "size": 2101664
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libjsi.so",
+      "kind": "elf",
+      "size": 4181536
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libreactnative.so",
+      "kind": "elf",
+      "size": 131724800
+    },
+    {
+      "path": "<repo>/examples/rn-expo/android/app/build/outputs/mapping/release/mapping.txt",
+      "kind": "proguard",
+      "size": 24477135
+    }
+  ],
+  "debug_ids": [
+    {
+      "name": "arm64-v8a/libappmodules.so",
+      "kind": "elf",
+      "debug_id": "524e4f4a91350967033cb8334eb7e6f3a1cedcea",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libc++_shared.so",
+      "kind": "elf",
+      "debug_id": "6783a7f3a0d9c67c55a74cadc441ed55aaa493da",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libcrashlab.so",
+      "kind": "elf",
+      "debug_id": "78d65c5ed9373f391386e227e3ddcf64ee2d9351",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libexpo-modules-core.so",
+      "kind": "elf",
+      "debug_id": "901e71ae38230c8702e58fe47aca2cb5790a902d",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libexpo-updates.so",
+      "kind": "elf",
+      "debug_id": "abbafba7bfbc2a24b72f819d60ee3b51f2431991",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libfbjni.so",
+      "kind": "elf",
+      "debug_id": "e438f6554af1d86b210a05412e96c4251e570157",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libjsi.so",
+      "kind": "elf",
+      "debug_id": "81795fe48959464d74a8a5465130ccee44be87de",
+      "arch": "arm64"
+    },
+    {
+      "name": "arm64-v8a/libreactnative.so",
+      "kind": "elf",
+      "debug_id": "89dd2a6210340221565500c9f9f21b1bf299c568",
+      "arch": "arm64"
+    },
+    {
+      "name": "armeabi-v7a/libappmodules.so",
+      "kind": "elf",
+      "debug_id": "7f2f828414183ca887cca22fc7c4150339a8a4ce",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libc++_shared.so",
+      "kind": "elf",
+      "debug_id": "b173eb5eb81feab46ad25ecced0664b7da0ada0b",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libexpo-modules-core.so",
+      "kind": "elf",
+      "debug_id": "de1e908d82415e15df817769d923553c7fe6a0a1",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libexpo-updates.so",
+      "kind": "elf",
+      "debug_id": "7d52d8dd7736b5601d7d9f2d5e229fe7eab9c124",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libfbjni.so",
+      "kind": "elf",
+      "debug_id": "bc1f23c0c45e1c7ad496193c948e61d7f39b15e9",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libjsi.so",
+      "kind": "elf",
+      "debug_id": "2c0362545b6b6ac3ca8c60b050badfe959fab75a",
+      "arch": "arm"
+    },
+    {
+      "name": "armeabi-v7a/libreactnative.so",
+      "kind": "elf",
+      "debug_id": "6fd051ba311b898df057de29de010369c4156e07",
+      "arch": "arm"
+    },
+    {
+      "name": "x86/libappmodules.so",
+      "kind": "elf",
+      "debug_id": "ff7fe538194d55fe58e8c9b43e1439e014f8f715",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libc++_shared.so",
+      "kind": "elf",
+      "debug_id": "7aea7e5e26c88ba854ff9e8e2a73b2ef125b18d0",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libexpo-modules-core.so",
+      "kind": "elf",
+      "debug_id": "ae58fd6a76d30ffb056ab33a1a46de6e0f9d6772",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libexpo-updates.so",
+      "kind": "elf",
+      "debug_id": "012edc4934db530da84f64acbf6d317ff5769336",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libfbjni.so",
+      "kind": "elf",
+      "debug_id": "17bd6fa76abc96886eca413e322f2cc34f70ff6a",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libjsi.so",
+      "kind": "elf",
+      "debug_id": "5fe4a11bb5e5e9bad3ce0ffda8231a4718a287e7",
+      "arch": "x86"
+    },
+    {
+      "name": "x86/libreactnative.so",
+      "kind": "elf",
+      "debug_id": "0d353257c9c1857e3967b4a61e6a4e07b8c9e2f8",
+      "arch": "x86"
+    },
+    {
+      "name": "x86_64/libappmodules.so",
+      "kind": "elf",
+      "debug_id": "ebe4cbff08c22131ce80e786b705a78f9912317f",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libc++_shared.so",
+      "kind": "elf",
+      "debug_id": "734ab2eaa203afbb89147d313e46146617bd1a2c",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libexpo-modules-core.so",
+      "kind": "elf",
+      "debug_id": "957def06d2a48a7542cdbde26af5266202c632d3",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libexpo-updates.so",
+      "kind": "elf",
+      "debug_id": "281828500d8d8eed17e0454ec673c67ac19f348f",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libfbjni.so",
+      "kind": "elf",
+      "debug_id": "2f4b0da170c8a1af5bf245a5dba7c30a6974f2f2",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libjsi.so",
+      "kind": "elf",
+      "debug_id": "da8cb3a08efb2d7927dc60590e0ef73f9086b48b",
+      "arch": "x86_64"
+    },
+    {
+      "name": "x86_64/libreactnative.so",
+      "kind": "elf",
+      "debug_id": "6d4b14432c6565c52cb395c3e64087c1a9a5b6e8",
+      "arch": "x86_64"
+    }
+  ],
+  "server": "http://127.0.0.1:8797"
+}

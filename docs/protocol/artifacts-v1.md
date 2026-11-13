@@ -17,7 +17,9 @@ Auth: `Authorization: Bearer <upload key>` (kind `upload`; never the public inge
   map describes one bundle (a React Native build, an OTA update); every JS frame of an event carrying that
   `artifact_set_id` resolves through it, whatever path the device loaded the bundle from.
 * A set is immutable once created. Re-posting an identical manifest is idempotent; a different manifest for the
-  same id returns `409 manifest_conflict`.
+  same id returns `409 manifest_conflict`. An id therefore belongs to exactly one build.
+* A set belongs to one platform. For mobile events the resolver refuses a set of the other mobile platform
+  (`invalid_artifact`, detail `wrong_platform: …`): an iOS stack is never mapped through an Android build's map.
 
 ## 2. Manifest — `POST /v1/artifact-sets`
 
@@ -47,6 +49,10 @@ Auth: `Authorization: Bearer <upload key>` (kind `upload`; never the public inge
 }
 ```
 
+A `dsym` / `elf` / `proguard` file whose sha256 this project already stored and verified as the same kind starts as
+`uploaded` (with the debug ids found in it then), unless the manifest declares a debug id that verification did not
+find; the client skips its PUT. JavaScript files are always uploaded.
+
 Response `201` (or `200` when identical manifest already exists):
 
 ```jsonc
@@ -71,7 +77,8 @@ Blobs already present for the project are deduplicated; the PUT is idempotent.
 ## 4. Finalize — `POST /v1/artifact-sets/{artifact_set_id}/finalize`
 
 All files `uploaded` and valid → set becomes `ready` and events waiting on it (`missing_artifact`) are queued for
-reprocessing. Otherwise `409 not_ready` with per-file states.
+reprocessing (`reprocess_queued`): at most one queued job per waiting event, so finalizing again queues nothing new.
+Otherwise `409 not_ready` with per-file states.
 
 ## 5. Status — `GET /v1/artifact-sets/{artifact_set_id}`
 
@@ -97,3 +104,25 @@ reprocessing. Otherwise `409 not_ready` with per-file states.
 
 Per-frame status: `symbolicated | missing_artifact | invalid_artifact | unmapped | not_applicable`.
 Raw frames are immutable; derived frames carry `derived_version`, which increases on reprocess.
+
+## 7. Diagnosis report (read key) — `GET /api/v1/projects/{project}/events/{event_id}/symbolication`
+
+Also `…/issues/{issue}/symbolication` (the issue's newest event), MCP `get_symbolication_report`, `argus-build verify
+--event | --issue`. The identities are recomputed with the worker's own planning code:
+
+```jsonc
+{ "event_id": "…", "platform": "ios", "artifact_set_id": "ios-1.0.0-1-…", "symbolication_status": "missing_artifact",
+  "summary": "1 of 2 lookup(s) unresolved: wrong_id",
+  "lookups": [ {
+      "kind": "native_symbols",
+      "identity": { "type": "macho_uuid", "debug_id": "7b89…", "image": "/…/App.app/App", "arch": "arm64" },  // js_map | macho_uuid | debug_id | r8_mapping | artifact_set_id
+      "at_processing": { "resolution": "missing" },        // what the worker found when it processed the event
+      "now": { "reason": "wrong_id", "explanation": "…", "found": null,
+               "candidates": [ { "artifact_set_id": "…", "name": "App.app.dSYM/Contents/Resources/DWARF/App", "debug_ids": ["0a1b…"] } ] },
+      "fix": "Symbols for this binary were uploaded, but for another build …" } ],
+  "reprocess": { "waiting_on": ["debug:7b89…"], "queued": false },
+  "frames": { "symbolicated": 3, "missing_artifact": 2, "not_applicable": 9 } }
+```
+
+`now.reason`: `resolved | not_uploaded | wrong_id | wrong_platform | not_ready | file_not_in_set | no_mapping | corrupt |
+too_large | timed_out | unsupported | blob_missing | no_artifact_set_id`. A candidate is shown, never used.

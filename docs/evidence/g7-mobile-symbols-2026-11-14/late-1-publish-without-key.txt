@@ -1,0 +1,3 @@
+[argus] exporting android with artifact set android=android-ota-01a1d6dc271a70f5b4526fda6ff559e3
+[argus] warning: the update is published but its source maps were NOT uploaded: ARGUS_UPLOAD_KEY is not set in the build environment. JS errors of this update will stay minified. Set ARGUS_URL and ARGUS_UPLOAD_KEY (an upload key, never the ingest key) for the build: in the shell for local builds, as EAS environment variables (ARGUS_UPLOAD_KEY with secret visibility) for EAS Build. ARGUS_SYMBOL_UPLOAD=off silences this; ARGUS_SYMBOL_UPLOAD=required fails the build instead.
+exit 0
