@@ -39,6 +39,7 @@ over the change stays with the coding agent and the people who run it.
 | `evidence.timeline[]` | At most 25 events of the same session before the error, oldest first: kind, name, outcome, error code; attributes only when small |
 | `evidence.releases` | `first_observed_in`, `last_release_seen_before`, `last_seen_in`, and the stored release verdicts (`introduced`, `regressed`, `escalated`, …; ADR 0007) |
 | `evidence.impact` | `occurrences`, `sessions`, `subjects`, `operations`, each `{ value, bound }` with `bound` = `exact \| lower_bound`; critical operations; the window |
+| `evidence.causal` | Cause and effect from the causal graph (ADR 0011), added within version 1: `status`, `root_candidates[]`, `consequences[]`, `also_happened_unproven[]` — each entry with `label`, `type`, `issue`, `evidence_ref`, `edge_refs` and `strength` (`proven \| inferred \| correlation_only`) — `origin` (the request / job chain that started the work), `across_occurrences` (stored counts: "n of m examined occurrences follow issue B", lower bounds), `gaps` (where the chain breaks) and `full_graph` (the endpoint). A root candidate is the earliest failure the evidence links, not an established root cause |
 | `evidence.artifact` | The build's artifact set: status, files, `git_sha` if the build declared one |
 | `hypotheses` | Stored triage results (ADR 0008), if any. `status`: `none \| no_hypothesis \| present`. Every item carries `label: "hypothesis, needs verification"`, a confidence word, supporting and contradicting evidence refs, missing data, suggested checks |
 | `code.locations[]` | In-app frames as places to look: `file`, `line`, `function`, `role` (`failure_site \| caller`), `resolution`, `evidence_ref`, `source_ref` (only when resolved), `repo_path_hint` |
@@ -164,3 +165,6 @@ personal data.
 - The evidence is bounded (128 KB bundle, 3 samples, 30 frames per exception, 25 timeline events, messages cut at
   2000 characters); `coverage.evidence_truncated` and `warnings` say when something was dropped.
 - Hypotheses are model output (ADR 0008): referenced evidence exists, relevance is unchecked.
+- `evidence.causal` covers one sample event and what its identifiers reach. If the issue is a consequence of another
+  issue, the fix may belong there: read `root_candidates` before changing the code where the error surfaced. An empty
+  list of causes means "none linked by an identifier", not "none".

@@ -221,6 +221,34 @@ pub(crate) fn render(doc: &Value) -> String {
     }
     let _ = writeln!(o, "\n{}", plain(&releases["note"]));
 
+    let causal = &doc["evidence"]["causal"];
+    if causal.is_object() {
+        let _ = writeln!(o, "\n## Cause and effect — {}\n", plain(&causal["status"]));
+        let who = |e: &Value| {
+            let issue =
+                if e["issue"].is_object() { format!(" · issue #{} {}", plain(&e["issue"]["short_id"]), inline(&e["issue"]["title"])) } else { String::new() };
+            format!("{} ({}, {}){issue}", inline(&e["label"]), plain(&e["type"]), plain(&e["platform"]))
+        };
+        for r in causal["root_candidates"].as_array().into_iter().flatten() {
+            if r["is_this_failure"] == true {
+                let _ = writeln!(o, "- Root candidate: this failure itself. {}", plain(&r["why_the_chain_ends_here"]));
+            } else {
+                let _ = writeln!(o, "- Root candidate [{}]: {} · {}", plain(&r["strength"]), who(r), plain(&r["evidence_ref"]));
+                let _ = writeln!(o, "  - Above it: {}", plain(&r["why_the_chain_ends_here"]));
+            }
+        }
+        for c in causal["consequences"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- Consequence [{}]: {} · {}", plain(&c["strength"]), who(c), plain(&c["evidence_ref"]));
+        }
+        for u in causal["also_happened_unproven"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- Also happened, no proven link [{}]: {}", plain(&u["relation"]), who(u));
+        }
+        for g in causal["gaps"].as_array().into_iter().flatten() {
+            let _ = writeln!(o, "- Gap: {}", inline(g));
+        }
+        let _ = writeln!(o, "\n{}", plain(&causal["note"]));
+    }
+
     let impact = &doc["evidence"]["impact"];
     let _ = writeln!(o, "\n## Impact ({} → {})\n", plain(&impact["window"]["from"]), plain(&impact["window"]["to"]));
     for key in ["occurrences", "sessions", "subjects", "operations"] {

@@ -84,11 +84,16 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
     for (i, h) in proposed.iter().take(MAX_PROPOSED).enumerate() {
         let position = i + 1;
         let statement = h["statement"].as_str().map(|s| clip(s, MAX_STATEMENT)).unwrap_or_default();
-        let (supporting, unresolved_support) = resolve(&h["supporting_evidence"], known);
+        let (cited_support, unresolved_support) = resolve(&h["supporting_evidence"], known);
+        // Temporal adjacency is not evidence of cause (docs/adr/0011): a `correlation_only` edge
+        // may be mentioned, but it supports nothing and a hypothesis cannot rest on it.
+        let (correlated, supporting): (Vec<String>, Vec<String>) = cited_support.into_iter().partition(|r| known.is_correlation_only(r));
         let (contradicting, unresolved_contra) = resolve(&h["contradicting_evidence"], known);
         let unresolved: Vec<String> = unresolved_support.iter().chain(&unresolved_contra).take(MAX_REPORTED_UNRESOLVED).cloned().collect();
         let reason = if statement.is_empty() {
             Some("no statement")
+        } else if supporting.is_empty() && !correlated.is_empty() {
+            Some("the only supporting references are correlation_only edges: temporal adjacency is not evidence of cause")
         } else if supporting.is_empty() {
             Some("no supporting evidence reference resolves to data Argus returned in this run")
         } else if kept.len() >= MAX_HYPOTHESES {
@@ -107,6 +112,9 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
             flags.push("unresolved_refs_removed");
             removed_refs += unresolved_support.len() + unresolved_contra.len();
         }
+        if !correlated.is_empty() {
+            flags.push("correlation_only_edges_not_counted_as_support");
+        }
         let confidence = match h["confidence"].as_str() {
             Some("high") if supporting.len() >= 2 => "high",
             Some("high") => {
@@ -120,7 +128,7 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
                 "low"
             }
         };
-        cited.extend(supporting.iter().chain(&contradicting).cloned());
+        cited.extend(supporting.iter().chain(&contradicting).chain(&correlated).cloned());
         kept.push(json!({
             "rank": kept.len() + 1,
             "statement": statement,
@@ -128,6 +136,7 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
             "confidence_rationale": h["confidence_rationale"].as_str().map(|s| clip(s, MAX_ITEM)),
             "supporting_evidence": supporting,
             "contradicting_evidence": contradicting,
+            "correlation_only_evidence": correlated,
             "missing_data": strings(&h["missing_data"], MAX_ITEMS, MAX_ITEM),
             "suggested_next_checks": strings(&h["suggested_next_checks"], MAX_ITEMS, MAX_ITEM),
             "flags": flags,
@@ -203,6 +212,41 @@ mod tests {
         let mut index = RefIndex::default();
         index.harvest(&json!({ "evidence_refs": refs, "data": {} }));
         index
+    }
+
+    #[test]
+    fn a_correlation_only_edge_supports_nothing() {
+        let mut index = known(&["event:e1"]);
+        index.harvest(&json!({
+            "evidence_refs": [],
+            "data": { "graph": { "edges": [
+                { "ref": "edge:1111111111111111", "kind": "caused_failure", "strength": "proven" },
+                { "ref": "edge:2222222222222222", "kind": "preceded", "strength": "correlation_only" }
+            ] } }
+        }));
+        let proposal = json!({
+            "outcome": "hypotheses",
+            "hypotheses": [
+                // Rests on "it happened right before": not a finding.
+                { "statement": "The failed request caused the render error.", "confidence": "high", "supporting_evidence": ["edge:2222222222222222"] },
+                // A proven edge and an event carry it; the adjacency is kept apart and cannot make it `high`.
+                { "statement": "The payment error surfaced in the browser.", "confidence": "high",
+                  "supporting_evidence": ["edge:1111111111111111", "edge:2222222222222222"] },
+                { "statement": "Both the edge and the event agree.", "confidence": "high", "supporting_evidence": ["edge:1111111111111111", "event:e1"] }
+            ]
+        });
+        let v = validate(&proposal, &index);
+        let kept = v.document["hypotheses"].as_array().unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(v.document["validation"]["dropped"][0]["position"], 1);
+        assert!(v.document["validation"]["dropped"][0]["reason"].as_str().unwrap().contains("temporal adjacency is not evidence of cause"));
+        assert_eq!(kept[0]["supporting_evidence"], json!(["edge:1111111111111111"]));
+        assert_eq!(kept[0]["correlation_only_evidence"], json!(["edge:2222222222222222"]));
+        assert_eq!(kept[0]["confidence"], "medium", "one supporting reference: capped");
+        let flags = kept[0]["flags"].as_array().unwrap();
+        assert!(flags.contains(&json!("correlation_only_edges_not_counted_as_support")) && flags.contains(&json!("confidence_capped_single_reference")));
+        assert_eq!((kept[1]["confidence"].as_str(), kept[1]["correlation_only_evidence"].clone()), (Some("high"), json!([])));
+        assert!(v.cited_refs.contains(&"edge:2222222222222222".to_string()));
     }
 
     #[test]

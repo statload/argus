@@ -46,6 +46,10 @@ pub struct WorkerConfig {
     /// Wait between an issue transition and its automatic triage run, so the rest of the batch
     /// (timeline, trace, session rollup) is processed before the evidence is read. 0 in tests.
     pub triage_delay_secs: f64,
+    /// Wait between grouping an error and examining it for causal links to other errors
+    /// (docs/adr/0011): the spans and the other runtimes' errors that prove a link arrive in
+    /// other batches. 0 in tests.
+    pub causal_link_delay_secs: f64,
 }
 
 impl Default for WorkerConfig {
@@ -63,6 +67,7 @@ impl Default for WorkerConfig {
             release_eval_delay_secs: 30.0,
             triage: None,
             triage_delay_secs: 30.0,
+            causal_link_delay_secs: 30.0,
         }
     }
 }

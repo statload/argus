@@ -61,6 +61,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::insight::router())
         // agent handoff document and the fix attempts reported back
         .merge(crate::handoff::api::router())
+        // causal graph of an issue / an event
+        .merge(crate::causal::api::router())
 }
 
 #[derive(Default)]
@@ -1527,6 +1529,12 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
         }
     }
 
+    // Cause and effect around the primary sample: what the stored identifiers prove about where
+    // the failure came from and what followed it (docs/adr/0011). Evidence, labelled by strength.
+    let primary_event = primary.as_ref().and_then(|p| p["event_id"].as_str()).and_then(|s| Uuid::parse_str(s).ok());
+    let (mut causal, causal_refs) = crate::causal::api::bundle_summary(&mut tx, &ctx.project.slug, project_id, issue_id, primary_event).await?;
+    refs.extend(causal_refs);
+
     // Release bracket: first release that shows the issue and the latest release seen before it.
     let releases = q::list_releases(&mut tx, project_id).await?;
     let first_bad = issue_data["first_release"].as_str().map(str::to_string);
@@ -1558,27 +1566,29 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
     let mut max_frames = 40usize;
     let mut uncertainties_budget = usize::MAX;
     let mut slim_issue = false;
-    let build = |samples: &[Value], timeline: &[Value], trace: &Option<Value>, operation: &[Value], impact: &Value, release_verdicts: &Value| {
-        json!({
-            "issue": issue_data,
-            "impact": impact,
-            "release_verdicts": release_verdicts,
-            "fix_verification": insight.fix_verification,
-            "samples": samples,
-            "timeline_before_error": timeline,
-            "session": session_summary,
-            "trace": trace,
-            "operation_events": operation,
-            "artifact": artifact,
-            "releases": { "first_bad_release": first_bad, "last_release_seen_before": last_good },
-            "triage": triage,
-            "uncertainties": uncertainties,
-        })
-    };
+    let build =
+        |samples: &[Value], timeline: &[Value], trace: &Option<Value>, operation: &[Value], impact: &Value, release_verdicts: &Value, causal: &Value| {
+            json!({
+                "issue": issue_data,
+                "causal": causal,
+                "impact": impact,
+                "release_verdicts": release_verdicts,
+                "fix_verification": insight.fix_verification,
+                "samples": samples,
+                "timeline_before_error": timeline,
+                "session": session_summary,
+                "trace": trace,
+                "operation_events": operation,
+                "artifact": artifact,
+                "releases": { "first_bad_release": first_bad, "last_release_seen_before": last_good },
+                "triage": triage,
+                "uncertainties": uncertainties,
+            })
+        };
     for s in samples.iter_mut() {
         compact_frames(&mut s["derived"], keep_context, max_frames);
     }
-    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts);
+    let mut data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal);
     for step in 0..12 {
         if serde_json::to_vec(&data).map(|v| v.len()).unwrap_or(0) <= budget {
             break;
@@ -1616,6 +1626,8 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                 }
                 impact["operations"]["other"] = json!([]);
                 release_verdicts = json!(release_verdicts.as_array().map(|v| v.len()).unwrap_or(0));
+                // Root candidates stay; the rest is one get_causal_graph away.
+                causal = crate::causal::api::slim_summary(&causal);
             }
             8 => uncertainties_budget = 6,
             9 => {
@@ -1625,12 +1637,13 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
                         o.remove("device");
                     }
                 });
+                causal = json!({ "status": causal["status"], "omitted": "over byte budget; use get_causal_graph" });
             }
             // Everything dropped here is one get_issue away.
             10 => slim_issue = true,
             _ => uncertainties_budget = 3,
         }
-        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts);
+        data = build(&samples, &timeline, &trace, &operation, &impact, &release_verdicts, &causal);
         if slim_issue && let Some(issue) = data["issue"].as_object_mut() {
             for key in ["fingerprints", "releases", "environments", "sample_event_ids", "symbolication"] {
                 issue.remove(key);
@@ -1646,8 +1659,10 @@ pub(crate) async fn bundle_envelope(ctx: &ReadCtx<'_>, issue: &str, max_bytes: O
         }
     }
     if truncated {
-        warnings
-            .push("Bundle was trimmed to fit max_bytes. Use get_event / get_session_timeline / get_trace with the evidence_refs for the omitted parts.".into());
+        warnings.push(
+            "Bundle was trimmed to fit max_bytes. Use get_event / get_session_timeline / get_trace / get_causal_graph with the evidence_refs for the omitted parts."
+                .into(),
+        );
     }
     warnings.push(UNTRUSTED_NOTICE.into());
     warnings

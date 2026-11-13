@@ -77,6 +77,18 @@
             "note": { "type": "string" }
           }
         },
+        "causal": {
+          "type": "object",
+          "required": ["status", "root_candidates", "consequences", "also_happened_unproven", "note"],
+          "properties": {
+            "status": { "type": "string" },
+            "root_candidates": { "type": "array", "items": { "$ref": "#/$defs/causal_entry" } },
+            "consequences": { "type": "array", "items": { "$ref": "#/$defs/causal_entry" } },
+            "also_happened_unproven": { "type": "array", "items": { "$ref": "#/$defs/causal_entry" } },
+            "gaps": { "type": ["array", "null"] },
+            "note": { "type": "string" }
+          }
+        },
         "artifact": { "type": ["object", "null"] }
       }
     },
@@ -245,6 +257,18 @@
   },
   "$defs": {
     "resolution": { "enum": ["resolved", "as_reported", "unresolved"] },
+    "causal_entry": {
+      "type": "object",
+      "required": ["label", "type", "strength", "edge_refs"],
+      "properties": {
+        "label": { "type": ["string", "null"] },
+        "type": { "type": ["string", "null"] },
+        "issue": { "type": ["object", "null"] },
+        "evidence_ref": { "type": ["string", "null"] },
+        "strength": { "enum": ["proven", "inferred", "correlation_only", null] },
+        "edge_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "count": {
       "type": "object",
       "required": ["value", "bound"],

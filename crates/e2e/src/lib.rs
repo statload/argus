@@ -147,6 +147,7 @@ impl Harness {
                 allow_private_webhook_targets: true,
                 release_eval_delay_secs: 0.0,
                 triage_delay_secs: 0.0,
+                causal_link_delay_secs: 0.0,
                 ..worker_config
             },
         );

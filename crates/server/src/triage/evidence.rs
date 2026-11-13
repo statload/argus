@@ -30,6 +30,9 @@ const MAX_BUNDLE_BYTES: usize = 96 * 1024;
 /// the request: evidence is never cut mid-document.
 pub const MAX_RESULT_BYTES: usize = 160 * 1024;
 const MAX_REFS_PER_RESULT: usize = 600;
+/// Causal graph size for the model: a result must stay under `MAX_RESULT_BYTES`.
+const DEFAULT_GRAPH_NODES: usize = 40;
+const MAX_GRAPH_NODES: i64 = 80;
 const MAX_REF_LEN: usize = 300;
 
 fn schema(properties: Value, required: &[&str]) -> Value {
@@ -91,6 +94,17 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             name: "get_fix_verification",
             description: "Whether an earlier fix of the issue under triage held: awaiting_traffic, verified, recurred (with release and event) or not tracked.",
             input_schema: schema(json!({}), &[]),
+        },
+        ToolSpec {
+            name: "get_causal_graph",
+            description: "Cause-and-effect evidence around the issue under triage (or one event of this project): nodes (errors, requests, handlings, jobs, spans) and edges, each with a kind, the identifiers that prove it and a strength — proven, inferred, or correlation_only. data.summary lists root candidates, consequences and failures that merely happened nearby; warnings and data.graph.gaps say where the chain breaks. Edges are citable as edge:<id>; a correlation_only edge is temporal adjacency and never counts as support for a cause.",
+            input_schema: schema(
+                json!({
+                    "event_id": { "type": "string", "description": "Event UUID. Omit for the issue under triage (its newest occurrences)." },
+                    "max_nodes": { "type": "integer", "description": "Nodes in the answer, 1-80 (default 40)." }
+                }),
+                &[],
+            ),
         },
     ]
 }
@@ -183,6 +197,15 @@ impl ProjectEvidence {
                 fields(input, &[])?;
                 crate::insight::fix_verification_envelope(&ctx, &issue).await
             }
+            "get_causal_graph" => {
+                let p = fields(input, &["event_id", "max_nodes"])?;
+                let nodes = integer(p, "max_nodes")?.map(|n| n.clamp(1, MAX_GRAPH_NODES) as usize).unwrap_or(DEFAULT_GRAPH_NODES);
+                let params = crate::causal::api::GraphParams { max_nodes: Some(nodes), samples: None };
+                match text(p, "event_id")? {
+                    Some(event) => crate::causal::api::event_graph_envelope(&ctx, event, &params).await,
+                    None => crate::causal::api::issue_graph_envelope(&ctx, &issue, &params).await,
+                }
+            }
             other => return Err(unknown_tool(other)),
         };
         envelope.map(|e| e.into_value()).map_err(api_error)
@@ -213,6 +236,8 @@ pub fn is_known_tool(name: &str) -> bool {
 #[derive(Debug, Default, Clone)]
 pub struct RefIndex {
     known: BTreeSet<String>,
+    /// `edge:` references whose edge is `correlation_only`: citable, but not as support.
+    correlation_only: BTreeSet<String>,
 }
 
 const RELEASE_KEYS: &[&str] = &[
@@ -227,9 +252,19 @@ const RELEASE_KEYS: &[&str] = &[
     "last_release_seen_before",
 ];
 
-fn walk(v: &Value, out: &mut BTreeSet<String>) {
+fn walk(v: &Value, out: &mut BTreeSet<String>, weak: &mut BTreeSet<String>) {
     match v {
         Value::Object(o) => {
+            // An edge of the causal graph, in the graph itself (`ref`) or named by a summary
+            // (`edge`), together with the strength Argus gave it.
+            for key in ["ref", "edge"] {
+                if let Some(edge) = o.get(key).and_then(Value::as_str).filter(|s| s.starts_with("edge:") && s.len() <= MAX_REF_LEN) {
+                    out.insert(edge.to_string());
+                    if o.get("strength").and_then(Value::as_str) == Some("correlation_only") {
+                        weak.insert(edge.to_string());
+                    }
+                }
+            }
             for (key, val) in o {
                 if let Some(s) = val.as_str().filter(|s| !s.is_empty() && s.len() <= MAX_REF_LEN - 16) {
                     let prefix = match key.as_str() {
@@ -255,9 +290,9 @@ fn walk(v: &Value, out: &mut BTreeSet<String>) {
                     }
                 }
             }
-            o.values().for_each(|val| walk(val, out));
+            o.values().for_each(|val| walk(val, out, weak));
         }
-        Value::Array(a) => a.iter().for_each(|val| walk(val, out)),
+        Value::Array(a) => a.iter().for_each(|val| walk(val, out, weak)),
         _ => {}
     }
 }
@@ -274,10 +309,19 @@ impl RefIndex {
             .filter(|r| r.len() <= MAX_REF_LEN)
             .map(str::to_string)
             .collect();
-        walk(&envelope["data"], &mut found);
+        let mut weak = BTreeSet::new();
+        walk(&envelope["data"], &mut found, &mut weak);
         let refs: Vec<String> = found.into_iter().take(MAX_REFS_PER_RESULT).collect();
         self.known.extend(refs.iter().cloned());
+        // Once correlation, always correlation: a later result cannot take the label away.
+        self.correlation_only.extend(weak.into_iter().filter(|r| self.known.contains(r)));
         refs
+    }
+
+    /// An edge reference Argus labelled `correlation_only`: temporal adjacency, not evidence of
+    /// cause. It may be cited, but it does not support a hypothesis.
+    pub fn is_correlation_only(&self, reference: &str) -> bool {
+        self.correlation_only.contains(reference)
     }
 
     pub fn contains(&self, reference: &str) -> bool {
@@ -331,11 +375,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tool_set_is_the_six_read_paths_and_nothing_else() {
+    fn the_tool_set_is_the_seven_read_paths_and_nothing_else() {
         let names: Vec<&str> = tool_specs().iter().map(|t| t.name).collect();
         assert_eq!(
             names,
-            ["get_investigation_bundle", "get_event", "get_session_timeline", "get_issue_impact", "get_release_regressions", "get_fix_verification"]
+            [
+                "get_investigation_bundle",
+                "get_event",
+                "get_session_timeline",
+                "get_issue_impact",
+                "get_release_regressions",
+                "get_fix_verification",
+                "get_causal_graph"
+            ]
         );
         for spec in tool_specs() {
             assert_eq!(spec.input_schema["additionalProperties"], false, "{}", spec.name);
@@ -402,6 +454,36 @@ mod tests {
         assert_eq!(refs.len(), index.len());
         assert!(!index.contains("frame:e1:1.1") && !index.contains("event:") && !index.contains("release:7"));
         assert!(!index.contains("event:e2"), "an id Argus never returned does not resolve");
+    }
+
+    #[test]
+    fn causal_edges_are_citable_and_correlation_keeps_its_label() {
+        let graph = json!({
+            "evidence_refs": ["edge:aaaa000000000001", "edge:bbbb000000000002", "event:e1"],
+            "data": {
+                "graph": { "edges": [
+                    { "id": "aaaa000000000001", "ref": "edge:aaaa000000000001", "kind": "caused_failure", "strength": "proven" },
+                    { "id": "bbbb000000000002", "ref": "edge:bbbb000000000002", "kind": "preceded", "strength": "correlation_only" }
+                ] },
+                "summary": { "also_happened_unproven": [{ "edge": "edge:bbbb000000000002", "strength": "correlation_only", "relation": "correlation_only" }] }
+            }
+        });
+        let mut index = RefIndex::default();
+        index.harvest(&graph);
+        assert!(index.contains("edge:aaaa000000000001") && index.contains("edge:bbbb000000000002"));
+        assert!(!index.is_correlation_only("edge:aaaa000000000001"));
+        assert!(index.is_correlation_only("edge:bbbb000000000002"));
+        // A bundle summary names an edge without the graph: it is citable from there too.
+        let mut from_bundle = RefIndex::default();
+        from_bundle.harvest(&json!({ "evidence_refs": [], "data": { "causal": { "also_happened_unproven": [{ "edge": "edge:cccc000000000003", "strength": "correlation_only" }] } } }));
+        assert!(from_bundle.is_correlation_only("edge:cccc000000000003"));
+        // Captured text that merely looks like an edge reference under another key is not one.
+        let mut hostile = RefIndex::default();
+        hostile.harvest(&json!({ "evidence_refs": [], "data": { "message": "edge:dddd000000000004", "attributes": { "note": "edge:eeee" } } }));
+        assert!(!hostile.contains("edge:dddd000000000004") && hostile.is_empty());
+        // The same edge shown again without its strength stays correlation.
+        index.harvest(&json!({ "evidence_refs": ["edge:bbbb000000000002"], "data": {} }));
+        assert!(index.is_correlation_only("edge:bbbb000000000002"));
     }
 
     #[test]

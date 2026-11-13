@@ -59,6 +59,15 @@ pub(crate) const UNTRUSTED_FIELDS: &[&str] = &[
     "evidence.timeline[].attributes",
     "evidence.releases",
     "evidence.impact.critical_operations[].name",
+    "evidence.causal.root_candidates[].label",
+    "evidence.causal.root_candidates[].issue.title",
+    "evidence.causal.consequences[].label",
+    "evidence.causal.consequences[].issue.title",
+    "evidence.causal.also_happened_unproven[].label",
+    "evidence.causal.also_happened_unproven[].issue.title",
+    "evidence.causal.origin[]",
+    "evidence.causal.across_occurrences",
+    "evidence.causal.gaps[]",
     "hypotheses.items[]",
     "hypotheses.summary",
     "code.locations[].file",
@@ -225,6 +234,53 @@ fn impact(bundle: &Value, coverage: &Value) -> Value {
         "unattributed": i["unattributed"],
         "first_seen_at": i["first_seen_at"], "last_seen_at": i["last_seen_at"],
         "note": "`bound` is `exact` or `lower_bound`; a lower bound is at least that large, never exactly that. `subjects` counts unverified client-supplied ids.",
+    })
+}
+
+/// Cause and effect from the causal graph (docs/adr/0011): where the failure comes from as far
+/// as stored identifiers prove it, what followed it, and what merely happened nearby. Every
+/// entry carries the strength of its link; `correlation_only` never appears among causes.
+fn causal(bundle: &Value) -> Value {
+    let c = &bundle["causal"];
+    let entry = |e: &Value| {
+        json!({
+            "label": clipped(&e["label"]), "type": e["type"], "platform": e["platform"], "issue": e["issue"],
+            "evidence_ref": e["event_id"].as_str().map(|id| format!("event:{id}")),
+            "strength": e["strength"], "edge_refs": e["edges"], "distance": e["distance"],
+        })
+    };
+    let list = |key: &str| c[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    let roots: Vec<Value> = list("root_candidates")
+        .iter()
+        .map(|r| {
+            let mut v = entry(r);
+            v["is_this_failure"] = json!(r["is_focus"] == true);
+            v["why_the_chain_ends_here"] = r["why_the_chain_ends_here"].clone();
+            v
+        })
+        .collect();
+    let unproven: Vec<Value> = list("also_happened_unproven")
+        .iter()
+        .map(|u| {
+            let mut v = entry(u);
+            v["relation"] = u["relation"].clone();
+            v["shares"] = u["shares"].clone();
+            v["edge_refs"] = json!(u["edge"].as_str().into_iter().collect::<Vec<_>>());
+            v
+        })
+        .collect();
+    json!({
+        "status": c["status"].as_str().unwrap_or("not_available"),
+        "root_candidates": roots,
+        "consequences": list("consequences").iter().map(entry).collect::<Vec<_>>(),
+        "consequences_total": c["consequences_total"],
+        "also_happened_unproven": unproven,
+        "also_happened_unproven_total": c["also_happened_unproven_total"],
+        "origin": c["origin"],
+        "across_occurrences": c["across_occurrences"],
+        "gaps": c["gaps"],
+        "full_graph": c["full_graph"],
+        "note": "Links are labelled `proven` (identifiers recorded by the SDKs join the two failures), `inferred` (identifiers join them, a hop between was not observed) or `correlation_only` (recorded next to each other; not evidence of cause). A root candidate is the earliest failure the evidence links, not an established root cause; fixing a consequence does not fix its cause.",
     })
 }
 
@@ -485,6 +541,13 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         refs.extend(s["artifact_set_id"].as_str().map(|e| format!("artifact_set:{e}")));
     }
     refs.extend(locations.iter().flat_map(|l| [l["evidence_ref"].as_str(), l["source_ref"].as_str()]).flatten().map(str::to_string));
+    let causal = causal(bundle);
+    for key in ["root_candidates", "consequences", "also_happened_unproven"] {
+        for e in causal[key].as_array().into_iter().flatten() {
+            refs.extend(e["evidence_ref"].as_str().map(str::to_string));
+            refs.extend(e["edge_refs"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
+        }
+    }
     refs.sort();
     refs.dedup();
 
@@ -517,6 +580,7 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
                 "note": "`first_observed_in` is where the issue was first OBSERVED within retention, not proof of where the defect was written. Verdicts (`introduced`, `regressed`, `escalated`) are statistical statements about traffic (docs/adr/0007).",
             },
             "impact": impact(bundle, &i.bundle_coverage["impact"]),
+            "causal": causal,
             "artifact": artifact,
         },
         "hypotheses": hypotheses(i.triage),

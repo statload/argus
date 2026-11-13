@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, maintenance, monitors};
+use argus_storage_postgres::{Tx, causal, maintenance, monitors};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -31,6 +31,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_EVALUATE_MONITORS => evaluate_monitors(worker, job).await,
         jobs::KIND_EVALUATE_RELEASE => evaluate_release(worker, job).await,
         jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
+        causal::KIND_LINK_CAUSAL => link_causal(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -87,6 +88,9 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
             let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, worker.config.triage_delay_secs).await?;
+            // Links to other errors are looked for once the rest of the request's telemetry had
+            // time to arrive; a regrouped event is examined again under its new issue.
+            causal::request_link(&mut tx, tenant_id, project_id, p.event_id, worker.config.causal_link_delay_secs).await?;
             crashed_override = Some(grouped.fatal);
             new_in_release = grouped.new_in_release;
             touched = Some((row.release, row.environment, row.platform));
@@ -172,6 +176,24 @@ async fn triage_issue(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let project_id = job.project_id.ok_or_else(|| anyhow!("triage_issue job without project"))?;
     argus_server::triage::run_job(&worker.db, worker.config.triage.as_ref(), job.tenant_id, project_id, p.run_id).await?;
     let tx = worker.db.tenant_tx(job.tenant_id).await?;
+    finish(tx, worker, job).await
+}
+
+#[derive(Deserialize)]
+struct LinkCausal {
+    event_id: Uuid,
+}
+
+/// Examines one error occurrence for links to other errors and stores them (docs/adr/0011).
+/// Bounded reads, a handful of row writes, all inside the job's transaction.
+async fn link_causal(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let p: LinkCausal = serde_json::from_value(job.payload.clone()).context("link_causal payload")?;
+    let project_id = job.project_id.ok_or_else(|| anyhow!("link_causal job without project"))?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let outcome = argus_server::causal::link::examine(&mut tx, job.tenant_id, project_id, p.event_id).await?;
+    if outcome.causes + outcome.effects > 0 {
+        tracing::debug!(event = %p.event_id, causes = outcome.causes, effects = outcome.effects, lookups = outcome.lookups, "causal links stored");
+    }
     finish(tx, worker, job).await
 }
 
@@ -264,6 +286,7 @@ async fn group(
         Some("observation") => {
             // Reprocessing may turn an earlier "crash" into an observation: take its occurrence back.
             errors::unassign_issue(tx, project_id, row.event_id).await?;
+            causal::forget_event(tx, project_id, row.event_id).await?;
             return Ok(Grouped { fatal: false, new_in_release: None });
         }
         Some(_) => false,

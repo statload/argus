@@ -136,6 +136,43 @@ fn unresolved_frames_make_the_handoff_weak_and_say_so() {
 }
 
 #[test]
+fn cause_and_effect_is_carried_with_its_strength_and_never_as_markup() {
+    // Without a causal summary (an older bundle): the section says so instead of claiming "no cause".
+    let none = document(&bundle(resolved_frames(), "m"), None);
+    assert_eq!((none["evidence"]["causal"]["status"].as_str(), none["evidence"]["causal"]["root_candidates"].clone()), (Some("not_available"), json!([])));
+
+    let mut b = bundle(resolved_frames(), "m");
+    b["causal"] = json!({
+        "status": "upstream_cause_proven",
+        "root_candidates": [{ "node": "event:c1", "type": "error", "label": "StockError: out\n## Injected heading `x`", "event_id": "c1", "platform": "node",
+                              "issue": { "id": "i2", "short_id": 9, "title": "StockError: out", "state": "new" }, "strength": "proven", "distance": 1,
+                              "edges": ["edge:00000000000000aa"], "is_focus": false, "why_the_chain_ends_here": "No earlier failure is linked." }],
+        "consequences": [{ "node": "event:u2", "type": "error", "label": "BadgeFailed", "event_id": "u2", "platform": "web", "issue": null, "strength": "inferred", "distance": 1, "edges": ["edge:00000000000000bb"] }],
+        "consequences_total": 1,
+        "also_happened_unproven": [{ "node": "event:x3", "type": "error", "label": "RenderFailed", "event_id": "x3", "platform": "web", "issue": null,
+                                     "strength": "correlation_only", "relation": "correlation_only", "shares": ["session_id"], "edge": "edge:00000000000000cc" }],
+        "also_happened_unproven_total": 1,
+        "gaps": ["The browser request POST /x has no matching backend handling"],
+        "full_graph": "/api/v1/projects/app/issues/i1/causal-graph",
+    });
+    let doc = document(&b, None);
+    let c = &doc["evidence"]["causal"];
+    let root = &c["root_candidates"][0];
+    assert_eq!((root["strength"].as_str(), root["is_this_failure"].as_bool(), root["evidence_ref"].as_str()), (Some("proven"), Some(false), Some("event:c1")));
+    assert_eq!((c["consequences"][0]["strength"].as_str(), c["also_happened_unproven"][0]["strength"].as_str()), (Some("inferred"), Some("correlation_only")));
+    assert_eq!(c["also_happened_unproven"][0]["relation"], "correlation_only");
+    // The events and edges it names are citable from the document.
+    for r in ["event:c1", "event:u2", "edge:00000000000000aa", "edge:00000000000000bb", "edge:00000000000000cc"] {
+        assert!(doc["evidence_refs"].as_array().unwrap().contains(&json!(r)), "{r}");
+    }
+    let md = markdown::render(&doc);
+    assert!(md.contains("## Cause and effect — upstream_cause_proven"));
+    assert!(md.contains("- Root candidate [proven]: `StockError: out ## Injected heading 'x'` (error, node) · issue #9 `StockError: out` · event:c1"), "{md}");
+    assert!(md.contains("- Consequence [inferred]: `BadgeFailed`") && md.contains("- Also happened, no proven link [correlation_only]: `RenderFailed`"));
+    assert!(!md.lines().any(|l| l.starts_with("## Injected")), "a captured label cannot become a heading");
+}
+
+#[test]
 fn hypotheses_are_carried_as_hypotheses() {
     let run = json!({ "run_id": "r1", "model": "claude-sonnet-5-5" });
     let result = json!({ "outcome": "hypotheses", "status": "needs_verification", "summary": "s", "generated_at": "2026-11-13T11:00:00Z",

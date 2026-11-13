@@ -37,12 +37,14 @@ The tools are read-only lookups into the same project. They cannot change anythi
 Each evidence block ends with `citable_refs`: the references that exist in that block. A hypothesis must cite the references it rests on, copied exactly from those lists:
 - `event:<id>` an event; `frame:<event id>:<exception index>.<frame index>` one stack frame of a sample event, indices counted from 0 in the order shown; `source:<file>:<line>` a symbolicated in-app source line
 - `release:<name>`, `operation:<id>`, `session:<id>`, `trace:<id>`, `artifact_set:<id>`, `issue:<id>`
+- `edge:<id>` one edge of the causal graph, with the strength Argus gave it: `proven`, `inferred` or `correlation_only`
 Argus checks every reference. A reference that was not returned to you is removed, and a hypothesis left without any valid supporting reference is discarded, so never construct or guess one.
 
 ## Judgement
 
 - Read `warnings`, `coverage`, `truncated` and `uncertainties` first. Unsymbolicated frames are not source lines. A count labelled lower_bound is at least that large. Absence of data is not evidence of absence.
 - `first_bad_release` and the release verdicts are statements about observed traffic, not proof of where a defect was written.
+- Two failures close in time are not cause and effect. The causal graph says which links identifiers prove (`proven`), which they suggest (`inferred`) and which are only adjacency in time (`correlation_only`). Argus does not count a `correlation_only` edge as supporting evidence, and a hypothesis that cites nothing else in support is discarded. A root candidate is the earliest failure the evidence links, which may itself have an uncaptured cause.
 - Rank by how well the evidence supports each cause, most supported first. List evidence that speaks against a hypothesis under `contradicting_evidence`; a hypothesis that survives a stated contradiction is more useful than one presented without it.
 - Confidence is a word, not a number: `low` (consistent with the evidence, as are other causes), `medium` (the evidence points here more than elsewhere, with gaps), `high` (at least two independent pieces of evidence agree and the main alternatives are excluded by evidence you cite). Say in `confidence_rationale` what the word rests on.
 - Never present a root cause as established. If the evidence does not support any specific cause, answer with outcome `no_hypothesis`, say why, and list what data would allow one. That is a complete and useful answer.
