@@ -3,7 +3,9 @@
  * upload step (`upload`: HTTP from Node for JS sets, the Rust `argus` binary for native symbols).
  */
 import { rmSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve, sep } from 'node:path';
+import { isDir, isFile } from './setup/fsx';
 import { createInterface } from 'node:readline';
 import {
   browserSourceMaps,
@@ -23,6 +25,8 @@ import { uploadCommits, type CommitIdentity, type UploadCommitsOptions } from '.
 import { newArtifactSetId, writeArtifactSetModule, type BuildPlatform } from './ids';
 import { runInit, type RunInitOptions } from './init';
 import { discover } from './setup/discover';
+import { VERIFY_MARKERS } from './setup/templates';
+import { checkAppError, checkDsn, checkIngest, checkReadKey, checkTraceLink, markerLine, renderChecks, triggerBrowserCheck, triggerServerCheck, type CheckResult, type VerifyContext } from './setup/verify';
 import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
 import { runUploads, type RunOptions } from './upload';
@@ -33,7 +37,21 @@ export const USAGE = `argus-build <command>
                                             set a Next.js / Node / Expo project up for Argus: prints every file it
                                             would write; writes with --yes (or after asking, on a terminal); never
                                             overwrites a file, never installs anything
-  new-id [--prefix <p>]                     print a new artifact set id (same format as \`argus artifacts new-id\`)
+  discover [--dir <path>] [--app <name,…>] [--json]
+                                            read-only: apps, versions against the support matrix, entry points and
+                                            whether Argus reaches them, tRPC procedures, BullMQ workers, build config,
+                                            artifact upload, DSN wiring, flow suggestions (guesses). No network.
+  setup [--dir <app>] [--preset next-trpc|node-bullmq|expo-router] [--dry-run | --yes] [--no-install]
+        [--packages-from <dir of .tgz>] [--browser-dsn runtime|build] [--with-verify-route]
+        [--entry <file>]… [--flow <procedure>]… [--json] | --undo
+                                            proposes the changes for every gap as a diff; --yes applies them inside the
+                                            app only, journaled in .argus/setup/; a second run changes nothing; --undo
+                                            restores the files of the last run. Configs it cannot parse are not edited.
+  verify [--dir <app>] [--dsn <dsn>] [--url <api>] [--project <slug>] [--app-url <url>] [--browser <chrome>]
+         [--expect "<title>@<file>[:<line>]"]… [--timeout <s>] [--json]
+                                            sends a labelled test error and checks what arrived: release, source line,
+                                            browser → backend trace; prints the issue links. Read key: $ARGUS_API_KEY
+  new-id [--prefix <p>]                  print a new artifact set id (same format as \`argus artifacts new-id\`)
   prelude --set-id <id> --out <file>        write the generated module that defines globalThis.__ARGUS_ARTIFACT_SET_ID__
   collect <target> [options]                print what would be uploaded, per artifact set (no network)
   upload  <target> [options]                upload each artifact set (JS sets over HTTP, native symbols via the argus CLI)
@@ -322,6 +340,59 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         out(renderPlan(plan, 'applied', false));
         if (!install && plan.install) out(`\nNot installed (--no-install): ${plan.install.commands.map((c) => c.join(' ')).join(' && ')}`);
         return 0;
+      }
+      case 'verify': {
+        const dir = resolve(cwd, (args.multi.dir ?? [])[0] ?? '.');
+        const dsn = s(args.flags.dsn) ?? env.ARGUS_DSN;
+        if (!dsn) throw new Error('a DSN is needed: --dsn or ARGUS_DSN');
+        let origin: string;
+        try {
+          const u = new URL(dsn);
+          origin = `${u.protocol}//${u.host}`;
+        } catch {
+          origin = '';
+        }
+        const ctx: VerifyContext = {
+          dsn,
+          url: (s(args.flags.url) ?? env.ARGUS_URL ?? origin).replace(/\/+$/, ''),
+          readKey: env[s(args.flags['read-key-env']) ?? 'ARGUS_API_KEY'],
+          project: s(args.flags.project) ?? env.ARGUS_PROJECT,
+          fetch: globalThis.fetch,
+          timeoutMs: Number(s(args.flags.timeout) ?? 60) * 1000,
+        };
+        const results: CheckResult[] = [];
+        const step = (r: CheckResult | CheckResult[]): boolean => {
+          for (const x of ([] as CheckResult[]).concat(r)) results.push(x);
+          return !([] as CheckResult[]).concat(r).some((x) => x.status === 'fail');
+        };
+        const nonce = `v${Date.now().toString(36)}`;
+        if (step(await checkDsn(ctx)) && step(await checkReadKey(ctx))) {
+          step(await checkIngest(ctx, nonce, s(args.flags.release) ?? env.ARGUS_RELEASE));
+          const appUrl = s(args.flags['app-url'])?.replace(/\/+$/, '');
+          const base = ['src/app', 'app'].map((d) => join(dir, d)).find((d) => isDir(join(d, 'api/argus-verify')));
+          if (appUrl && base && ctx.project) {
+            const route = ['ts', 'js'].map((e) => join(base, `api/argus-verify/route.${e}`)).find(isFile)!;
+            if (step(await triggerServerCheck(ctx, appUrl, nonce))) {
+              step(await checkAppError(ctx, 'server', { title: `Argus verification error (server) ${nonce}`, platform: 'node', file: relative(dir, route), line: markerLine(route, VERIFY_MARKERS.server)! }));
+            }
+            const chrome = s(args.flags.browser);
+            if (chrome && !args.flags['no-browser']) {
+              const client = ['tsx', 'jsx'].map((e) => join(base, `argus-verify/verify-client.${e}`)).find(isFile)!;
+              if (step(await triggerBrowserCheck(chrome, appUrl, nonce, s(args.flags['work-dir']) ?? tmpdir()))) {
+                const title = `Argus verification error (browser) ${nonce}`;
+                if (step(await checkAppError(ctx, 'browser', { title, platform: 'web', file: relative(dir, client), line: markerLine(client, VERIFY_MARKERS.browser)! }))) step(await checkTraceLink(ctx, title));
+              }
+            } else results.push({ id: 'browser', title: 'browser check', status: 'skip', detail: 'no --browser <chrome binary>' });
+          } else if (appUrl) results.push({ id: 'route', title: 'app check route', status: 'skip', detail: 'no app/api/argus-verify in the app: run setup with --with-verify-route' });
+          for (const e of args.multi.expect ?? []) {
+            const m = /^(.*)@([^@:]+)(?::(\d+))?$/.exec(e);
+            if (!m) throw new Error(`--expect must be "<title text>@<file>[:<line>]", got ${e}`);
+            step(await checkAppError(ctx, `expect:${m[1]}`, { title: m[1]!, file: m[2]!, ...(m[3] ? { line: Number(m[3]) } : {}) }));
+          }
+        }
+        if (args.flags.json) out(JSON.stringify({ nonce, results }, null, 2));
+        else out(renderChecks(results));
+        return results.some((r) => r.status === 'fail') ? 1 : 0;
       }
       case 'new-id':
         out(newArtifactSetId(s(args.flags.prefix) ?? 'build'));
