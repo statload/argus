@@ -259,6 +259,31 @@ describe('context mirror and identity', () => {
     expect(order.lastIndexOf('persistContext')).toBeGreaterThan(resetAt);
   });
 
+  it('operations: once a critical start is `persisted`, its start event is in the durable queue too', async () => {
+    const native = new FakeNative();
+    const put: string[] = [];
+    const spool = new MemorySpool();
+    const slow = {
+      kind: 'slow',
+      put: async (records: Parameters<MemorySpool['put']>[0]) => {
+        await tick(30); // a SQLite write that takes a while
+        put.push(...records.map((r) => r.event.name ?? r.kind));
+        return spool.put(records);
+      },
+      peekBatch: spool.peekBatch.bind(spool),
+      ack: spool.ack.bind(spool),
+      delete: spool.delete.bind(spool),
+      size: spool.size.bind(spool),
+      prune: spool.prune.bind(spool),
+    };
+    start({ native, spool: slow });
+    await ready();
+    const op = startOperation('checkout.pay', { cart: 'C1' }, { critical: true });
+    expect(await op.persisted).toBe(true);
+    // A crash may follow right now: the event that says what the operation was must survive it.
+    expect(put).toContain('checkout.pay.started');
+  });
+
   it('operations: critical start is durable, finish restores the enclosing operation or clears', async () => {
     const native = new FakeNative();
     start({ native });

@@ -525,7 +525,11 @@ export function startOperation(name: string, attrs?: Record<string, unknown>, op
   const op = client ? client.startOperation(name, attrs, opts.critical === true ? { critical: true } : undefined) : noop;
   const bridge = c?.bridge;
   if (!bridge || !op.operation_id) return { ...op, persisted: Promise.resolve(false) };
-  const persisted = bridge.operationStarted(op.operation_id, opts.critical === true);
+  const native = bridge.operationStarted(op.operation_id, opts.critical === true);
+  // Critical: the operation's own start event must be in the durable queue too, or a crash right
+  // after `await persisted` keeps the operation id but loses the event that says what it was
+  // (found by the G6 crash matrix, `op_logout` cell: the spool write had not finished).
+  const persisted = opts.critical === true && client ? Promise.all([native, client.settled()]).then(([p]) => p) : native;
   const done = (): void => bridge.operationFinished(op.operation_id);
   return {
     ...op,
