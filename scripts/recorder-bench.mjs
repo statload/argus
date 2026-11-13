@@ -30,7 +30,7 @@ export function measure(core, now = () => performance.now()) {
   const bare = make();
   out.breadcrumb_no_attributes = run(() => bare.breadcrumb('checkout.step'));
   const marks = make();
-  out.mark = run(() => marks.mark('connectivity.offline', { type: 'wifi' }));
+  out.mark = run(() => marks.mark('network.offline', { type: 'wifi' }));
   // What the ring did before the recorder: build + scrub every entry when it is recorded.
   const eager = make();
   out.breadcrumb_scrubbed_when_recorded = run(() => {

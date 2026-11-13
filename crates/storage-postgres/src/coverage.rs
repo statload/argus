@@ -106,6 +106,7 @@ pub async fn error_facts(tx: &mut Tx, project_id: Uuid, event_ids: &[Uuid]) -> R
                                                'mechanism', left(e.payload #>> '{exception,mechanism}', 64)),
           'error_code', left(e.payload ->> 'error_code', 100), 'dist', left(e.payload ->> 'dist', 64),
           'device', e.payload -> 'device', 'app', e.payload -> 'app',
+          'recorder', e.payload -> 'recorder', 'flags', e.payload -> 'flags',
           'identified', e.subject_id IS NOT NULL)
         FROM error_events e
         WHERE e.project_id = $1 AND e.event_id = ANY($2)

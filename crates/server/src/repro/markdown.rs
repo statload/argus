@@ -169,6 +169,9 @@ pub(crate) fn render(doc: &Value) -> String {
         plain(&env["timezone"]["status"]),
         plain(&env["browser"]["status"])
     );
+    for f in env["feature_flags"]["flags"].as_array().into_iter().flatten() {
+        let _ = writeln!(o, "  - flag {} = {}", code(&f["flag"]), code(&f["variant"]));
+    }
     let changes = env["network_changes"]["changes"].as_array().map(Vec::as_slice).unwrap_or_default();
     if changes.is_empty() {
         let _ = writeln!(o, "- Network state changes: {}", plain(&env["network_changes"]["status"]));

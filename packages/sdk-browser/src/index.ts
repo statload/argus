@@ -42,7 +42,7 @@ export interface BrowserOptions extends ArgusOptions {
     xhr?: boolean;
     navigation?: boolean;
     lifecycle?: boolean;
-    /** `connectivity.offline` / `connectivity.online` state marks in the flight recorder. Default true. */
+    /** `network.offline` / `network.online` state marks in the flight recorder. Default true. */
     connectivity?: boolean;
   };
   /**
@@ -235,8 +235,8 @@ export function init(options: BrowserOptions): ArgusClient {
   safely('connectivity', collect.connectivity !== false, () => {
     // State marks, not events: they cost nothing unless an error follows, and "the device was
     // offline when it failed" is the first thing asked about a failed request.
-    const offline = (): void => client.mark('connectivity.offline');
-    const online = (): void => client.mark('connectivity.online');
+    const offline = (): void => client.mark('network.offline');
+    const online = (): void => client.mark('network.online');
     win.addEventListener('offline', offline);
     win.addEventListener('online', online);
     return () => {

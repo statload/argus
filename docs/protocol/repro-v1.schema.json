@@ -71,7 +71,18 @@
         "feature_flags": {
           "type": "object",
           "required": ["status", "flags"],
-          "properties": { "status": { "enum": ["captured", "not_captured"] }, "flags": { "type": "array" } }
+          "properties": {
+            "status": { "enum": ["captured", "not_captured"] },
+            "flags": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["flag", "variant"],
+                "properties": { "flag": { "type": "string" }, "variant": { "type": "string" } }
+              }
+            },
+            "note": { "type": "string" }
+          }
         },
         "network_changes": {
           "type": "object",

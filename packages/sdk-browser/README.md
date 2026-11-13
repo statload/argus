@@ -49,7 +49,7 @@ Call `init` before the framework boots so the global listeners are in place.
 
 * **Flight recorder** — `breadcrumb()`, `mark()` and sampled-out telemetry wait in memory, per record class, and
   are sent only with an error, which then says what was kept and what had been evicted (`@getargus/core` README).
-  The browser adds `connectivity.offline` / `connectivity.online` state marks (`collect.connectivity`) and carries
+  The browser adds `network.offline` / `network.online` state marks (`collect.connectivity`) and carries
   the newest 50 entries over a full page load of the same tab and session: one scrubbed `sessionStorage` write on
   `pagehide` (0.5–0.6 ms in Chrome), nothing while the page lives (`recorderTail: false` switches it off).
   `recorder: { console: true }` also records `console.error` / `console.warn` — off by default.

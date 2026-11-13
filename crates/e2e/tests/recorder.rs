@@ -24,7 +24,7 @@ async fn an_errors_timeline_holds_the_recorder_entries_and_the_error_says_what_w
     let started = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let mut events = vec![
         json!({ "event_id": Uuid::now_v7(), "kind": "session", "name": "session.start", "occurred_at": started, "session_id": session, "sequence": 1 }),
-        entry(session, "lifecycle", "connectivity.offline", "state", 2, 4000),
+        entry(session, "lifecycle", "network.offline", "state", 2, 4000),
         entry(session, "network", "http.client", "network", 3, 3000),
         entry(session, "network", "http.client", "network", 4, 2000),
         entry(session, "domain", "cart.opened", "breadcrumb", 5, 1000),
@@ -45,7 +45,7 @@ async fn an_errors_timeline_holds_the_recorder_entries_and_the_error_says_what_w
         .collect();
     let expected = [
         ("session.start", "-"),
-        ("connectivity.offline", "state"),
+        ("network.offline", "state"),
         ("http.client", "network"),
         ("http.client", "network"),
         ("cart.opened", "breadcrumb"),
@@ -68,6 +68,98 @@ async fn an_errors_timeline_holds_the_recorder_entries_and_the_error_says_what_w
     let before: Vec<&str> =
         bundle["data"]["timeline_before_error"].as_array().unwrap().iter().filter_map(|e| e["attributes"]["argus_recorder"].as_str()).collect();
     assert_eq!(before, ["state", "network", "network", "breadcrumb"]);
+
+    // Coverage (F8) reads the account instead of assuming a ring size: what was kept, what was
+    // evicted, per class — and that every entry the SDK says it sent is stored.
+    let coverage = h.get(&format!("/events/{error_id}/coverage")).await;
+    let dims = &coverage["data"]["dimensions"];
+    let codes =
+        |dimension: &str| -> Vec<String> { dims[dimension]["gaps"].as_array().unwrap().iter().map(|g| g["code"].as_str().unwrap().to_string()).collect() };
+    let message = |dimension: &str, code: &str| -> String {
+        dims[dimension]["gaps"].as_array().unwrap().iter().find(|g| g["code"] == code).unwrap_or_else(|| panic!("{code}: {coverage}"))["message"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!((dims["timeline_window"]["status"].as_str(), codes("timeline_window")), (Some("partial"), vec!["recorder_evicted".to_string()]));
+    let evicted = message("timeline_window", "recorder_evicted");
+    assert!(
+        evicted.contains("evicted 340 older entries")
+            && evicted.contains("network: 2 kept, 340 evicted")
+            && evicted.contains("starts 41200 ms before the failure"),
+        "{evicted}"
+    );
+    assert_eq!(dims["timeline_window"]["evidence"]["recorder"]["classes"]["network"], json!({ "kept": 2, "evicted": 340 }));
+    assert_eq!(dims["timeline_window"]["evidence"]["ring_size_default"], Value::Null, "no default is assumed when the SDK gave its own account");
+    assert!(
+        codes("telemetry_loss").contains(&"recorder_evicted_telemetry".to_string())
+            && !codes("telemetry_loss").contains(&"recorder_entries_not_stored".to_string())
+    );
+    assert_eq!(dims["telemetry_loss"]["evidence"]["sdk"]["recorder"]["stored"], json!({ "breadcrumb": 1, "network": 2, "state": 1 }));
+
+    // The reproduction recipe (F9) names the flags in effect and the network change the state mark recorded.
+    let recipe = h.get(&format!("/sessions/{session}/repro")).await;
+    let env = &recipe["data"]["environment"];
+    assert_eq!(
+        env["feature_flags"],
+        json!({ "status": "captured", "flags": [{ "flag": "checkout_v2", "variant": "on" }], "note": env["feature_flags"]["note"] })
+    );
+    assert_eq!(
+        (env["network_changes"]["status"].as_str(), env["network_changes"]["changes"][0]["state"].as_str()),
+        (Some("captured"), Some("network.offline"))
+    );
+}
+
+#[tokio::test]
+async fn coverage_says_when_recorder_entries_the_sdk_sent_are_not_stored_and_when_a_crash_recovered_them() {
+    let h = Harness::start().await;
+    let (session, crashed) = (Uuid::now_v7(), Uuid::now_v7());
+    let (error_id, crash_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let started = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let start =
+        |s: Uuid| json!({ "event_id": Uuid::now_v7(), "kind": "session", "name": "session.start", "occurred_at": started, "session_id": s, "sequence": 1 });
+    h.ingest(
+        vec![
+            // The SDK says it sent 5 network entries with the error; only 2 arrived.
+            start(session),
+            entry(session, "network", "http.client", "network", 2, 3000),
+            entry(session, "network", "http.client", "network", 3, 2000),
+            json!({ "event_id": error_id, "kind": "error", "occurred_at": now_iso(), "session_id": session, "sequence": 9,
+                    "recorder": { "window_ms": 4000, "scope": "process", "classes": { "network": { "count": 5, "bytes": 2000, "evicted": 0 } } },
+                    "exception": { "values": [{ "type": "Error", "message": "short" }] } }),
+            // A native crash whose context the next launch read back from the device.
+            start(crashed),
+            entry(crashed, "domain", "cart.opened", "breadcrumb", 2, 1500),
+            json!({ "event_id": crash_id, "kind": "crash", "occurred_at": now_iso(), "session_id": crashed,
+                    "exception": { "values": [{ "type": "SIGSEGV", "message": "segfault" }] },
+                    "recorder": { "window_ms": 1500, "scope": "process", "recovered": true, "classes": { "breadcrumb": { "count": 1, "bytes": 300, "evicted": 0 } } } }),
+        ],
+        json!({ "release": "web@1.0.0", "platform": "web" }),
+    )
+    .await;
+    h.drain().await;
+    let gaps = |doc: &Value, dimension: &str| -> Vec<(String, String)> {
+        doc["data"]["dimensions"][dimension]["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| (g["code"].as_str().unwrap().to_string(), g["message"].as_str().unwrap().to_string()))
+            .collect()
+    };
+    let short = h.get(&format!("/events/{error_id}/coverage")).await;
+    let loss = gaps(&short, "telemetry_loss");
+    let not_stored = loss.iter().find(|g| g.0 == "recorder_entries_not_stored").unwrap_or_else(|| panic!("{short}"));
+    assert!(not_stored.1.contains("network: 2 of 5"), "{}", not_stored.1);
+    assert!(short["data"]["score"]["lowered_by"].as_array().unwrap().iter().any(|g| g["code"] == "recorder_entries_not_stored"), "{}", short["data"]["score"]);
+    // Nothing was evicted, so the window itself is not bounded by the recorder.
+    assert!(gaps(&short, "timeline_window").iter().all(|g| !g.0.starts_with("recorder_")));
+
+    let recovered = h.get(&format!("/events/{crash_id}/coverage")).await;
+    let window = gaps(&recovered, "timeline_window");
+    let gap = window.iter().find(|g| g.0 == "recorder_recovered").unwrap_or_else(|| panic!("{recovered}"));
+    assert!(gap.1.contains("1 recorder entry") && gap.1.contains("last batch interval"), "{}", gap.1);
+    assert_eq!(recovered["data"]["dimensions"]["timeline_window"]["evidence"]["recorder"]["recovered"], true);
+    assert!(gaps(&recovered, "telemetry_loss").iter().all(|g| !g.0.starts_with("recorder_")));
 }
 
 #[tokio::test]

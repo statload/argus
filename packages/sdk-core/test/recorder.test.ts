@@ -86,7 +86,7 @@ describe('flight recorder', () => {
 
   it('holds every class within its own budget: a chatty class evicts only its own oldest entries', async () => {
     const { client, transport } = make({ recorder: { classes: { breadcrumb: { maxEntries: 3 }, state: { maxEntries: 2 } } } });
-    client.mark('connectivity.offline');
+    client.mark('network.offline');
     client.mark('auth.signed_in');
     for (let i = 0; i < 10; i++) client.breadcrumb(`crumb.${i}`);
     expect(client.getRecorder().classes.breadcrumb).toMatchObject({ count: 3, evicted: 7, maxEntries: 3 });
@@ -98,7 +98,7 @@ describe('flight recorder', () => {
     await client.flush();
     const events = transport.events;
     // creation order across classes, the error last
-    expect(names(events)).toEqual(['connectivity.offline', 'auth.signed_in', 'crumb.7', 'crumb.8', 'crumb.9', 'error']);
+    expect(names(events)).toEqual(['network.offline', 'auth.signed_in', 'crumb.7', 'crumb.8', 'crumb.9', 'error']);
     expect(events.slice(0, 5).map((e) => e.attributes?.argus_recorder)).toEqual(['state', 'state', 'breadcrumb', 'breadcrumb', 'breadcrumb']);
     expect(events[0]).toMatchObject({ kind: 'lifecycle', level: 'info' });
     const seqs = events.map((e) => e.sequence!);
@@ -410,7 +410,7 @@ describe('flight recorder', () => {
       const first = make({ recorder: { store, classes: { network: { maxEntries: 2 } } }, sampleRate: 0 });
       first.client.setRecorderRun('run-crashed');
       first.client.setFlags({ checkout_v2: 'on', dark_mode: true });
-      first.client.mark('connectivity.offline');
+      first.client.mark('network.offline');
       for (let i = 0; i < 4; i++) first.client.emit({ kind: 'network', name: 'http.client', attributes: { i } });
       first.client.breadcrumb('cart.opened', { email: 'ali@example.com' });
       await vi.advanceTimersByTimeAsync(1000);
@@ -422,7 +422,7 @@ describe('flight recorder', () => {
       expect(await second.client.recorderRuns()).toEqual(['run-crashed']);
       const crashAt = Date.parse('2026-11-12T10:00:02.000Z');
       const back = (await second.client.recoverRecorder('run-crashed', crashAt))!;
-      expect(names(back.entries)).toEqual(['connectivity.offline', 'http.client', 'http.client', 'cart.opened']);
+      expect(names(back.entries)).toEqual(['network.offline', 'http.client', 'http.client', 'cart.opened']);
       expect(back.entries[3]!.attributes).toEqual({ email: '[email]', argus_recorder: 'breadcrumb' });
       expect(back.flags).toEqual({ checkout_v2: 'on', dark_mode: true });
       expect(back.recorder).toMatchObject({
@@ -439,7 +439,7 @@ describe('flight recorder', () => {
         back.entries,
       );
       await second.client.flush();
-      expect(names(second.transport.events)).toEqual(['connectivity.offline', 'http.client', 'http.client', 'cart.opened', 'crash']);
+      expect(names(second.transport.events)).toEqual(['network.offline', 'http.client', 'http.client', 'cart.opened', 'crash']);
       expect(second.transport.events.at(-1)).toMatchObject({ flags: { checkout_v2: 'on', dark_mode: true }, recorder: { recovered: true } });
       expect(second.client.getRecorder().entries).toBe(1);
       await second.client.forgetRecorderRun('run-crashed');

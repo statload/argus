@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 use super::linkage::{self, RequestLink};
-use super::model::{self, BuildFacts, Coverage, Dimension, ErrorFacts, IdentityFacts, TelemetryFacts, TimelineDelivery, WindowFacts};
+use super::model::{self, BuildFacts, Coverage, Dimension, ErrorFacts, IdentityFacts, RecorderFacts, TelemetryFacts, TimelineDelivery, WindowFacts};
 use crate::error::ApiResult;
 use crate::query::{TIMELINE_RETENTION_DAYS, minute_floor};
 use crate::quota::IngestSettings;
@@ -120,6 +120,24 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
     let settings = quota_store::get_ingest_settings(tx, project.id).await?.and_then(|v| serde_json::from_value::<IngestSettings>(v).ok()).unwrap_or_default();
     let server_sampled_out_kinds =
         session_id.map(|sid| crate::quota::session_sampled_out_kinds(&settings, sid).into_iter().map(str::to_string).collect()).unwrap_or_default();
+    // The flight recorder's own account on the failing event, and how many of the entries it
+    // says it sent are stored. Counted only when the whole session up to the failure was read.
+    let mut recorder = RecorderFacts::from_value(&p["recorder"]).or_else(|| RecorderFacts::from_value(&raw["recorder"]));
+    if let Some(r) = &mut recorder
+        && session_id.is_some()
+        && !more
+        && !expired
+    {
+        // Entries an earlier error of the session flushed are older than this flush's window.
+        let from = occurred.zip(r.window_ms).map(|(at, ms)| at - Duration::milliseconds(ms.min(86_400_000) as i64 + 1));
+        let mut stored: BTreeMap<String, u64> = BTreeMap::new();
+        for e in tail.iter().filter(|e| from.is_none_or(|from| time_of(&e["occurred_at"]).is_none_or(|at| at >= from))) {
+            if let Some(class) = e["attributes"]["argus_recorder"].as_str() {
+                *stored.entry(class.to_string()).or_default() += 1;
+            }
+        }
+        r.stored = Some(stored);
+    }
     let telemetry = TelemetryFacts {
         has_session: session_id.is_some(),
         health_reports: health.len(),
@@ -127,6 +145,7 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         sdk_sampled,
         sdk_sample_rate: own_attrs.and_then(|a| a["sample_rate"].as_f64()).filter(|rate| (0.0..=1.0).contains(rate)),
         ring_depth: own_attrs.and_then(|a| a["ring_depth"].as_i64()),
+        recorder: recorder.clone(),
         queue_depth: own_attrs.and_then(|a| a["queue_depth"].as_i64()),
         server_drops,
         server_window,
@@ -184,6 +203,7 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         limit: TAIL_EVENTS as usize,
         ring_limited: sdk_sampled == Some(false),
         retention_days: TIMELINE_RETENTION_DAYS,
+        recorder,
     };
 
     let dimensions = vec![

@@ -121,7 +121,7 @@ function Home() {
         // recorder holds it in memory and mirrors it to disk in batches (about once a second).
         // The launch after the crash sends it with the crash report — see scripts/mobile-recorder-crash.sh.
         setFlags({ checkout_v2: 'on', new_nav: true });
-        mark('connectivity.offline');
+        mark('network.offline');
         breadcrumb('cart.opened', { items: 2 });
         for (let i = 0; i < 130; i++) breadcrumb('cart.scroll', { position: i });
         breadcrumb('cart.pay.tapped', { contact: 'buyer@example.com' });

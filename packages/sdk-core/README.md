@@ -23,7 +23,7 @@ What happened before an error, kept in memory and sent **only** if an error foll
 
 ```ts
 breadcrumb('cart.opened', { items: 2 });          // class `breadcrumb`: 100 entries / 64 KiB
-mark('connectivity.offline');                     // class `state`: connectivity, memory, auth state — never who
+mark('network.offline');                     // class `state`: connectivity, memory, auth state — never who
 init({ recorder: { classes: { network: { maxEntries: 80 } }, console: ['error'] } }); // budgets per class; console is opt-in
 getRecorder();                                    // { entries, bytes, classes: { network: { count, bytes, evicted, maxEntries, maxBytes }, … } }
 ```

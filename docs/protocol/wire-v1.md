@@ -103,7 +103,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `navigation` | `web_vitals` | one per page view, see below |
 | `navigation` | `app_start` \| `screen_vitals` | mobile vitals: one per app start / per screen view, see below |
 | `lifecycle` | `app.foreground` \| `app.background` \| `app.cold_start` | |
-| `lifecycle` | app-defined state mark, e.g. `connectivity.offline`, `memory.warning`, `auth.signed_out` | `mark()`: held in the flight recorder (§9.1), sent only with an error |
+| `lifecycle` | app-defined state mark, e.g. `network.offline`, `memory.warning`, `auth.signed_out` | `mark()`: held in the flight recorder (§9.1), sent only with an error |
 | `session` | `session.start` \| `session.heartbeat` \| `session.end` | `flags` on `session.start` (§3.2) |
 | `session` | `session.flags` | `flags`: the set after it changed within the session (§3.2) |
 | `domain` | `console.error` \| `console.warn` | `attributes.message`; only when the app opted in, only with an error (§9.1) |

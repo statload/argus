@@ -18,6 +18,93 @@ pub const COVERAGE_SCHEMA_VERSION: u32 = 1;
 pub const LATE_DELIVERY_SECS: i64 = 600;
 /// A client clock this far ahead of the server is reported (below the 24 h clamp of ingest).
 pub const CLOCK_AHEAD_SECS: i64 = 300;
+/// What the SDK's flight recorder said about itself on the failing event (`recorder`, wire-v1
+/// §3.1): per record class how many entries it sent with the failure and how many older ones it
+/// had already evicted. With it the model states what was kept instead of assuming a ring size.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecorderFacts {
+    /// class → (entries flushed with the failure, older entries evicted before it).
+    pub classes: BTreeMap<String, (u64, u64)>,
+    pub window_ms: Option<u64>,
+    /// `trace`: a server flushed only the failing trace's entries.
+    pub trace_scope: bool,
+    /// Evictions could not be told apart per trace: `evicted` is a lower bound.
+    pub evicted_lower_bound: bool,
+    /// Read back from the device's store by the launch after a crash.
+    pub recovered: bool,
+    /// Recorder entries of the session stored on the server at or before the failure, per class.
+    /// `None` when that cannot be counted (no session, or more events than were examined).
+    pub stored: Option<BTreeMap<String, u64>>,
+}
+
+/// Classes whose entries are telemetry that sampling (or a collector) held back: losing one is
+/// losing an event the server would otherwise have had with this failure.
+const TELEMETRY_CLASSES: [&str; 4] = ["navigation", "network", "operation", "dependency"];
+
+impl RecorderFacts {
+    /// Reads the stored (server-sanitized) account. `None` when the event carries none: an SDK
+    /// from before the recorder, a disabled recorder, or a crash whose run left nothing.
+    pub fn from_value(v: &Value) -> Option<RecorderFacts> {
+        let classes = v.get("classes")?.as_object()?;
+        Some(RecorderFacts {
+            classes: classes
+                .iter()
+                .filter(|(name, _)| name.len() <= 32 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+                .map(|(name, c)| (name.clone(), (c["count"].as_u64().unwrap_or(0), c["evicted"].as_u64().unwrap_or(0))))
+                .collect(),
+            window_ms: v["window_ms"].as_u64(),
+            trace_scope: v["scope"] == "trace",
+            evicted_lower_bound: v["evicted_exact"] == false,
+            recovered: v["recovered"] == true,
+            stored: None,
+        })
+    }
+
+    pub fn kept(&self) -> u64 {
+        self.classes.values().map(|c| c.0).sum()
+    }
+
+    pub fn evicted(&self) -> u64 {
+        self.classes.values().map(|c| c.1).sum()
+    }
+
+    fn evicted_telemetry(&self) -> u64 {
+        self.classes.iter().filter(|(name, _)| TELEMETRY_CLASSES.contains(&name.as_str())).map(|(_, c)| c.1).sum()
+    }
+
+    /// `network: 40 kept, 340 evicted; breadcrumb: 100 kept, 32 evicted`.
+    fn per_class(&self, only: impl Fn(&str, (u64, u64)) -> bool) -> String {
+        self.classes
+            .iter()
+            .filter(|(name, c)| only(name, **c))
+            .map(|(name, (kept, evicted))| format!("{name}: {kept} kept, {evicted} evicted"))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// Entries the SDK sent with the failure that are not stored: `(sent, stored)` over the
+    /// classes that are short. `None` when nothing is short or it cannot be counted.
+    fn not_stored(&self) -> Option<(u64, u64, String)> {
+        let stored = self.stored.as_ref()?;
+        let short: Vec<(&String, u64, u64)> =
+            self.classes.iter().map(|(name, (kept, _))| (name, *kept, stored.get(name).copied().unwrap_or(0))).filter(|(_, kept, have)| have < kept).collect();
+        if short.is_empty() {
+            return None;
+        }
+        let list = short.iter().map(|(name, kept, have)| format!("{name}: {have} of {kept}")).collect::<Vec<_>>().join("; ");
+        Some((short.iter().map(|s| s.1).sum(), short.iter().map(|s| s.2).sum(), list))
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "window_ms": self.window_ms, "scope": if self.trace_scope { "trace" } else { "process" }, "recovered": self.recovered,
+            "evicted_is_lower_bound": self.evicted_lower_bound, "kept": self.kept(), "evicted": self.evicted(),
+            "classes": self.classes.iter().map(|(name, (kept, evicted))| (name.clone(), json!({ "kept": kept, "evicted": evicted }))).collect::<serde_json::Map<_, _>>(),
+            "stored": self.stored,
+        })
+    }
+}
+
 /// Breadcrumb ring of the SDKs unless the app configured another size (wire-v1 §9). The
 /// configured size is not reported by the SDK.
 pub const DEFAULT_RING_SIZE: u32 = 100;
@@ -142,6 +229,8 @@ gap_rules! {
     BACKEND_LINKAGE, "no_inbound_request_observed", High, "No client request or producer is linked to the failing server work.";
     TELEMETRY_LOSS, "session_not_sampled", Medium, "The SDK did not sample this session: non-error telemetry was only kept in the breadcrumb ring.";
     TELEMETRY_LOSS, "sdk_sampled_out", Medium, "The SDK reports events sampled out or aged out of the breadcrumb ring.";
+    TELEMETRY_LOSS, "recorder_evicted_telemetry", Medium, "The SDK's flight recorder had evicted held telemetry before the failure could send it.";
+    TELEMETRY_LOSS, "recorder_entries_not_stored", Medium, "The SDK sent more flight recorder entries with the failure than the server has stored.";
     TELEMETRY_LOSS, "sdk_spool_eviction", Medium, "The SDK reports events evicted from its queue or spool, expired, or lost to a storage error.";
     TELEMETRY_LOSS, "sdk_rejected_by_server", Medium, "The SDK reports events the server rejected by quota or sampling.";
     TELEMETRY_LOSS, "sdk_other_drops", Medium, "The SDK reports events dropped for another reason.";
@@ -159,6 +248,8 @@ gap_rules! {
     TIMELINE_WINDOW, "no_events_before_error", Medium, "Nothing but errors is stored for the session before the failure.";
     TIMELINE_WINDOW, "timeline_limit", High, "The session has more events before the failure than were examined.";
     TIMELINE_WINDOW, "ring_limited", High, "At most one breadcrumb ring of events can exist before the failure.";
+    TIMELINE_WINDOW, "recorder_evicted", High, "The SDK's flight recorder had evicted older entries before the failure: the context starts later than the session.";
+    TIMELINE_WINDOW, "recorder_recovered", High, "The pre-crash context was read back from the device by a later run: the last moments before the crash may be missing.";
     TIMELINE_WINDOW, "bundle_truncated", High, "The evidence was trimmed to fit a size budget.";
     IDENTITY, "anonymous_session", High, "No subject id was sent for the session.";
     IDENTITY, "subjects_deleted", High, "Subject deletions were executed: the deleted subjects' events are gone.";
@@ -717,6 +808,8 @@ pub struct TelemetryFacts {
     pub sdk_sample_rate: Option<f64>,
     pub ring_depth: Option<i64>,
     pub queue_depth: Option<i64>,
+    /// The flight recorder's account on the failing event, when it carries one.
+    pub recorder: Option<RecorderFacts>,
     /// Server drops of the project while the evidence was received, by reason.
     pub server_drops: BTreeMap<String, i64>,
     pub server_window: Option<(DateTime<Utc>, DateTime<Utc>)>,
@@ -767,10 +860,38 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
     }
     if t.sdk_sampled == Some(false) {
         let rate = t.sdk_sample_rate.map(|r| format!(" (sample rate {r})")).unwrap_or_default();
-        gaps.push(gap(
-            "session_not_sampled",
-            format!("The SDK did not sample this session{rate}: its non-error telemetry was held in the breadcrumb ring (at most {DEFAULT_RING_SIZE} events unless configured) and sent only because an error followed."),
-        ));
+        // With the recorder's own account the bound is what it says; without one (an SDK from
+        // before the recorder) only the documented default is known.
+        let held = match &t.recorder {
+            Some(r) => format!(
+                "held in the SDK's flight recorder and sent only because an error followed: {} entr{} kept, {} evicted",
+                r.kept(),
+                if r.kept() == 1 { "y" } else { "ies" },
+                r.evicted()
+            ),
+            None => format!("held in the breadcrumb ring (at most {DEFAULT_RING_SIZE} events unless configured) and sent only because an error followed"),
+        };
+        gaps.push(gap("session_not_sampled", format!("The SDK did not sample this session{rate}: its non-error telemetry was {held}.")));
+    }
+    if let Some(r) = &t.recorder {
+        if r.evicted_telemetry() > 0 {
+            gaps.push(gap(
+                "recorder_evicted_telemetry",
+                format!(
+                    "Before this failure the SDK's flight recorder evicted {}{} held telemetry entr{} that would have been sent with it ({}).",
+                    if r.evicted_lower_bound { "at least " } else { "" },
+                    r.evicted_telemetry(),
+                    if r.evicted_telemetry() == 1 { "y" } else { "ies" },
+                    r.per_class(|name, c| TELEMETRY_CLASSES.contains(&name) && c.1 > 0)
+                ),
+            ));
+        }
+        if let Some((sent, stored, list)) = r.not_stored() {
+            gaps.push(gap(
+                "recorder_entries_not_stored",
+                format!("The SDK sent {sent} flight recorder entries with this failure in classes of which only {stored} are stored ({list}): the rest were dropped by server-side sampling or quota, rejected, or have not arrived."),
+            ));
+        }
     }
     if !t.server_sampled_out_kinds.is_empty() {
         gaps.push(gap(
@@ -816,6 +937,7 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
     let evidence = json!({
         "sdk": { "health_reports": t.health_reports, "drops_by_reason": t.sdk_drops.iter().filter(|(r, _)| safe_reason(r).is_some()).collect::<BTreeMap<_, _>>(),
                  "sampled": t.sdk_sampled, "sample_rate": t.sdk_sample_rate, "ring_depth": t.ring_depth, "queue_depth": t.queue_depth,
+                 "recorder": t.recorder.as_ref().map(RecorderFacts::to_json),
                  "note": "Self-reported by the SDK; counters are cumulative since the runtime started, not limited to this session." },
         "server": { "drops_by_reason": t.server_drops, "window": t.server_window.map(|(from, to)| json!({ "from": from, "to": to })),
                     "sampling_configured": t.server_sampling_configured, "session_sampled_out_kinds": t.server_sampled_out_kinds,
@@ -952,11 +1074,16 @@ pub struct WindowFacts {
     /// The SDK did not sample the session: only ring content can precede the failure.
     pub ring_limited: bool,
     pub retention_days: i64,
+    /// The flight recorder's account on the failing event, when it carries one.
+    pub recorder: Option<RecorderFacts>,
 }
 
 pub fn timeline_window(w: &WindowFacts) -> Dimension {
     let evidence = json!({ "events_examined": w.events, "activity_events": w.activity_events, "more_before": w.more_before, "examined_limit": w.limit,
-                           "timeline_retention_days": w.retention_days, "ring_size_default": DEFAULT_RING_SIZE, "ring_limited": w.ring_limited });
+                           "timeline_retention_days": w.retention_days, "ring_limited": w.ring_limited,
+                           // The documented default is only an assumption worth stating when the SDK gave no account of its own.
+                           "ring_size_default": if w.recorder.is_some() { Value::Null } else { json!(DEFAULT_RING_SIZE) },
+                           "recorder": w.recorder.as_ref().map(RecorderFacts::to_json) });
     let mut gaps = Vec::new();
     if !w.has_session {
         if w.server_focus {
@@ -986,12 +1113,48 @@ pub fn timeline_window(w: &WindowFacts) -> Dimension {
         gaps.push(gap("timeline_limit", format!("The session has more than {} events before the failure; the newest {} were examined.", w.limit, w.limit)));
     }
     if w.ring_limited {
-        gaps.push(gap(
-            "ring_limited",
-            format!("The session was not sampled by the SDK: what precedes the failure is the content of its breadcrumb ring, at most {DEFAULT_RING_SIZE} events unless the app configured another size (the configured size is not reported)."),
-        ));
+        let bound = match &w.recorder {
+            Some(r) => format!(
+                "what its flight recorder held when the error was captured — {} entr{} ({})",
+                r.kept(),
+                if r.kept() == 1 { "y" } else { "ies" },
+                r.per_class(|_, c| c.0 > 0 || c.1 > 0)
+            ),
+            None => format!(
+                "the content of its breadcrumb ring, at most {DEFAULT_RING_SIZE} events unless the app configured another size (the configured size is not reported)"
+            ),
+        };
+        gaps.push(gap("ring_limited", format!("The session was not sampled by the SDK: what precedes the failure is {bound}.")));
     }
-    let partial = w.more_before || w.ring_limited;
+    let mut recorder_bounded = false;
+    if let Some(r) = &w.recorder {
+        if r.evicted() > 0 {
+            recorder_bounded = true;
+            let window = r.window_ms.map(|ms| format!("; what it kept starts {ms} ms before the failure")).unwrap_or_default();
+            gaps.push(gap(
+                "recorder_evicted",
+                format!(
+                    "The SDK's flight recorder had evicted {}{} older entr{} before the failure ({}){window}.",
+                    if r.evicted_lower_bound { "at least " } else { "" },
+                    r.evicted(),
+                    if r.evicted() == 1 { "y" } else { "ies" },
+                    r.per_class(|_, c| c.1 > 0)
+                ),
+            ));
+        }
+        if r.recovered {
+            recorder_bounded = true;
+            gaps.push(gap(
+                "recorder_recovered",
+                format!(
+                    "The {} recorder entr{} before this crash were written to the device in batches and sent by a later launch: entries recorded within the last batch interval (one second by default) before the process died are not among them.",
+                    r.kept(),
+                    if r.kept() == 1 { "y" } else { "ies" }
+                ),
+            ));
+        }
+    }
+    let partial = w.more_before || w.ring_limited || recorder_bounded;
     let status = if partial { Status::Partial } else { Status::Complete };
     let summary = format!("{} event(s) of the session precede the failure{}.", w.events, if partial { ", and the window is bounded" } else { "" });
     Dimension::new(TIMELINE_WINDOW, status, summary, evidence, gaps)
@@ -1417,6 +1580,55 @@ mod tests {
         let d = telemetry_loss(&TelemetryFacts { sdk_sampled: Some(false), sdk_sample_rate: Some(0.1), ..healthy.clone() });
         assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["session_not_sampled"]));
         assert!(d.gaps[0].message.contains("sample rate 0.1"));
+        // Without the recorder's account only the documented default can be named.
+        assert!(d.gaps[0].message.contains("at most 100 events unless configured"));
+
+        // With it, the model says what was kept and what was evicted — per class.
+        let account = json!({ "window_ms": 41200, "scope": "process", "classes": {
+            "network": { "count": 40, "bytes": 18230, "evicted": 340 }, "breadcrumb": { "count": 100, "bytes": 35000, "evicted": 32 },
+            "state": { "count": 2, "bytes": 700, "evicted": 0 }, "Not A Class": { "count": 9, "evicted": 9 } } });
+        let recorder = RecorderFacts::from_value(&account).unwrap();
+        assert_eq!((recorder.kept(), recorder.evicted(), recorder.classes.len()), (142, 372, 3));
+        let d = telemetry_loss(&TelemetryFacts { sdk_sampled: Some(false), recorder: Some(recorder.clone()), ..healthy.clone() });
+        assert_eq!(codes(&d), ["session_not_sampled", "recorder_evicted_telemetry"]);
+        assert!(
+            d.gaps[0].message.contains("flight recorder")
+                && d.gaps[0].message.contains("142 entries kept, 372 evicted")
+                && !d.gaps[0].message.contains("at most 100")
+        );
+        // Only held telemetry is a loss here: evicted breadcrumbs were never owed to the server.
+        assert!(
+            d.gaps[1].message.contains("evicted 340 held telemetry entries")
+                && d.gaps[1].message.contains("network: 40 kept, 340 evicted")
+                && !d.gaps[1].message.contains("breadcrumb")
+        );
+        assert_eq!(d.evidence["sdk"]["recorder"]["classes"]["network"], json!({ "kept": 40, "evicted": 340 }));
+        // A sampled session whose recorder evicted nothing that was telemetry: complete.
+        let quiet = RecorderFacts::from_value(&json!({ "classes": { "breadcrumb": { "count": 100, "evicted": 32 } } })).unwrap();
+        assert_eq!(telemetry_loss(&TelemetryFacts { recorder: Some(quiet), ..healthy.clone() }).status, Status::Complete);
+        // The SDK sent 40 network entries; the server has 12 of them (sampling, quota).
+        let short = RecorderFacts {
+            stored: Some(BTreeMap::from([("network".to_string(), 12), ("breadcrumb".to_string(), 100), ("state".to_string(), 2)])),
+            ..recorder.clone()
+        };
+        let d = telemetry_loss(&TelemetryFacts { recorder: Some(short), ..healthy.clone() });
+        assert_eq!(codes(&d), ["recorder_evicted_telemetry", "recorder_entries_not_stored"]);
+        assert!(d.gaps[1].message.contains("network: 12 of 40"), "{}", d.gaps[1].message);
+        let all_there = RecorderFacts {
+            stored: Some(BTreeMap::from([("network".to_string(), 40), ("breadcrumb".to_string(), 101), ("state".to_string(), 2)])),
+            ..recorder.clone()
+        };
+        assert_eq!(codes(&telemetry_loss(&TelemetryFacts { recorder: Some(all_there), ..healthy.clone() })), ["recorder_evicted_telemetry"]);
+        // A trace-scoped (server) account whose evictions are a lower bound says so.
+        let server =
+            RecorderFacts::from_value(&json!({ "scope": "trace", "evicted_exact": false, "classes": { "dependency": { "count": 5, "evicted": 495 } } }))
+                .unwrap();
+        let d = telemetry_loss(&TelemetryFacts { recorder: Some(server), ..healthy.clone() });
+        assert!(d.gaps[0].message.contains("at least 495 held telemetry entries") && d.evidence["sdk"]["recorder"]["scope"] == "trace");
+        // No account: an older SDK. Not an object, or without classes: none either.
+        for none in [json!(null), json!("x"), json!({ "window_ms": 5 })] {
+            assert!(RecorderFacts::from_value(&none).is_none());
+        }
 
         // Server side: sampling is exact per session, quota drops are not attributable.
         let server = BTreeMap::from([("sampled".to_string(), 40), ("quota_exceeded".to_string(), 6)]);
@@ -1494,6 +1706,34 @@ mod tests {
         let d = timeline_window(&WindowFacts { more_before: true, ring_limited: true, ..base });
         assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["timeline_limit", "ring_limited"]));
         assert!(d.gaps[1].message.contains("at most 100 events"));
+        assert!(d.gaps.iter().all(|g| g.rule.caps == Level::High));
+        assert_eq!(d.evidence["ring_size_default"], 100);
+        // The failing event carries the recorder's account: the window is what it says, not the default.
+        let base = WindowFacts { has_session: true, events: 30, activity_events: 20, limit: 200, retention_days: 14, ..Default::default() };
+        let recorder = RecorderFacts::from_value(&json!({ "window_ms": 41200, "classes": {
+            "network": { "count": 40, "evicted": 340 }, "breadcrumb": { "count": 100, "evicted": 32 }, "state": { "count": 2, "evicted": 0 } } }))
+        .unwrap();
+        let d = timeline_window(&WindowFacts { ring_limited: true, recorder: Some(recorder.clone()), ..base.clone() });
+        assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["ring_limited", "recorder_evicted"]));
+        assert!(
+            d.gaps[0].message.contains("142 entries (breadcrumb: 100 kept, 32 evicted; network: 40 kept, 340 evicted; state: 2 kept, 0 evicted)")
+                && !d.gaps[0].message.contains("at most 100"),
+            "{}",
+            d.gaps[0].message
+        );
+        assert!(
+            d.gaps[1].message.contains("evicted 372 older entries") && d.gaps[1].message.contains("starts 41200 ms before the failure"),
+            "{}",
+            d.gaps[1].message
+        );
+        assert_eq!((d.evidence["ring_size_default"].clone(), d.evidence["recorder"]["evicted"].clone()), (Value::Null, json!(372)));
+        // Nothing evicted: everything the recorder ever held is there, and the dimension stays complete.
+        let whole = RecorderFacts::from_value(&json!({ "window_ms": 900, "classes": { "breadcrumb": { "count": 7, "evicted": 0 } } })).unwrap();
+        assert_eq!(timeline_window(&WindowFacts { recorder: Some(whole.clone()), ..base.clone() }).status, Status::Complete);
+        // Read back after a crash: bounded by the batch interval, and said so.
+        let d = timeline_window(&WindowFacts { recorder: Some(RecorderFacts { recovered: true, ..whole }), ..base });
+        assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["recorder_recovered"]));
+        assert!(d.gaps[0].message.contains("7 recorder entries") && d.gaps[0].message.contains("last batch interval"));
         assert!(d.gaps.iter().all(|g| g.rule.caps == Level::High));
         // An answer that was trimmed says so in the model it carries.
         let mut cov = complete();

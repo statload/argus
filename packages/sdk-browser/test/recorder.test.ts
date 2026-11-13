@@ -53,7 +53,7 @@ describe('browser flight recorder', () => {
     expect(client.getRecorder().classes.state.count).toBe(2);
     captureException(new Error('boom'));
     const all = await events();
-    expect(names(all)).toEqual(['session.start', 'connectivity.offline', 'connectivity.online', 'cart.opened', 'error']);
+    expect(names(all)).toEqual(['session.start', 'network.offline', 'network.online', 'cart.opened', 'error']);
     expect(all[1]).toMatchObject({ kind: 'lifecycle', attributes: { argus_recorder: 'state' } });
     expect(all.at(-1)!.recorder).toMatchObject({ scope: 'process', classes: { state: { count: 2, evicted: 0 }, breadcrumb: { count: 1, evicted: 0 } } });
     expect((await client.getHealth()).capabilities).toMatchObject({ connectivity: true, recorder_tail: true, recorder_console: false });

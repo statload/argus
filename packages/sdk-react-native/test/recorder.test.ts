@@ -90,7 +90,7 @@ describe('flight recorder across a native crash', () => {
     const a = start({ native, persist: true, sqlite: first, sessions: true, recorder: { persistIntervalMs: 20, classes: { breadcrumb: { maxEntries: 3 } } } });
     await ready();
     setFlags({ checkout_v2: 'on', new_nav: true });
-    mark('connectivity.offline');
+    mark('network.offline');
     for (let i = 0; i < 5; i++) breadcrumb(`cart.step.${i}`, { email: 'ali@example.com', password: 'hunter2' });
     a.client.track('seen.by.server'); // sent normally: not part of the recorder
     await tick(60); // the batch interval passes: the recorder is on disk
@@ -115,7 +115,7 @@ describe('flight recorder across a native crash', () => {
     const sent = transportB.events as ArgusEvent[];
     const crashAt = sent.findIndex((e) => e.kind === 'crash');
     const context = sent.filter((e) => e.attributes?.argus_recorder !== undefined);
-    expect(names(context)).toEqual(['connectivity.offline', 'cart.step.2', 'cart.step.3', 'cart.step.4']);
+    expect(names(context)).toEqual(['network.offline', 'cart.step.2', 'cart.step.3', 'cart.step.4']);
     // context first, then the crash
     expect(sent.indexOf(context.at(-1)!)).toBeLessThan(crashAt);
     for (const e of context) expect(e).toMatchObject({ session_id: sessionA, process_run_id: RUN_A });

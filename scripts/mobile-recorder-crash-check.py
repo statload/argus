@@ -66,11 +66,11 @@ check(raw.get("flags") == {"checkout_v2": "on", "new_nav": True}, label, f"flags
 
 events = timeline_of(raw["session_id"])
 held = [e for e in events if (e.get("attributes") or {}).get("argus_recorder")]
-mine = [e for e in held if e["name"].startswith("cart.") or e["name"] == "connectivity.offline"]
+mine = [e for e in held if e["name"].startswith("cart.") or e["name"] == "network.offline"]
 names = [e["name"] for e in mine]
 check(names.count("cart.scroll") == 99 and "cart.pay.tapped" in names and "cart.opened" not in names, label,
       f"the newest 100 breadcrumbs must be in the crash's timeline and the oldest 32 not: {len(names)} entries, first {names[:3]}, last {names[-2:]}")
-check(any(e["name"] == "connectivity.offline" and e["kind"] == "lifecycle" and e["attributes"]["argus_recorder"] == "state" for e in mine), label, "the state mark is not in the timeline")
+check(any(e["name"] == "network.offline" and e["kind"] == "lifecycle" and e["attributes"]["argus_recorder"] == "state" for e in mine), label, "the state mark is not in the timeline")
 check(all(when(e["occurred_at"]) <= when(raw["occurred_at"]) for e in mine), label, "a recorder entry is stamped after the crash")
 seqs = [e["sequence"] for e in mine]
 check(seqs == sorted(seqs), label, "recorder entries are not in creation order")
