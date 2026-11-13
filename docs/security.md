@@ -74,6 +74,8 @@
 | GET | `/api/v1/projects/{project}/issues/{issue}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/sessions/{session_id}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/issues/{issue}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/events/{event_id}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/flags` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/flows` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/flows/{name}` | read / admin / fix key, dashboard session | probe matrix |

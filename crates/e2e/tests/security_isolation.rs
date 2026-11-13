@@ -150,6 +150,8 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/issues/{issue}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/dependencies", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/symbolication", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/events/{event_id}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/flags", Gate::Read),
     r("GET", "/api/v1/projects/{project}/flows", Gate::Read),
     r("GET", "/api/v1/projects/{project}/flows/{name}", Gate::Read),
@@ -324,7 +326,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
         "get_fix_verification" => vec![i(), json!({})],
         "get_artifact_status" => vec![json!({ "artifact_set_id": ids.set_id })],
         "get_investigation_bundle" => vec![json!({ "issue_id": ids.issue, "max_bytes": 4000 }), json!({ "issue_id": ids.issue, "max_bytes": 200000 })],
-        "get_causal_graph" => vec![i(), json!({ "event_id": ids.event })],
+        "get_causal_graph" | "get_symbolication_report" => vec![i(), json!({ "event_id": ids.event })],
         "get_coverage" => vec![i(), json!({ "event_id": ids.event }), json!({ "session_id": ids.session })],
         "get_repro_recipe" => vec![i(), json!({ "session_id": ids.session })],
         "list_flows" => vec![json!({}), json!({ "release": ids.release2 })],
@@ -337,7 +339,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
 fn every_mcp_tool_is_probed() {
     let ids = Ids::random();
     let tools = argus_mcp::ArgusMcp::tools();
-    assert!(tools.len() >= 21, "{} tools", tools.len());
+    assert!(tools.len() >= 22, "{} tools", tools.len());
     for tool in &tools {
         // Panics for a tool without probe arguments.
         let sets = tool_args(&tool.name, &ids);
@@ -819,6 +821,17 @@ async fn isolation_scenario(plain_owner: bool) {
     assert!(status == 200 || status == 201, "{body}");
     let (status, body) = send(&h, &a_upload, "POST", "/v1/artifact-sets", body_for("POST", "/v1/artifact-sets", &ids).as_ref()).await;
     assert_eq!(status, 201, "{body}");
+    // A verified native artifact (R8 mapping): the bytes a "reuse what is already stored" rule
+    // could hand to another project that merely names their hash.
+    let mapping = std::fs::read(argus_e2e::fixtures().join("android/mapping.txt")).unwrap();
+    let native = |set: &str| {
+        json!({ "schema_version": 1, "artifact_set_id": set, "platform": "android",
+                "files": [{ "kind": "proguard", "name": "mapping.txt", "sha256": argus_e2e::sha256(&mapping), "size": mapping.len() }] })
+    };
+    h.upload_set(a, native("vz9q-android-1"), &[("mapping.txt", mapping.clone())]).await;
+    // Positive control: the victim's own next build reuses it without sending the bytes.
+    let (status, body) = send(&h, &a_upload, "POST", "/v1/artifact-sets", Some(&native("vz9q-android-2"))).await;
+    assert_eq!((status, body["files"][0]["state"].as_str()), (201, Some("uploaded")), "{body}");
     drain_all(&h).await;
     let event = h.event(&ids.event).await;
     ids.issue = event["issue_id"].as_str().unwrap_or_else(|| panic!("no issue: {event}")).to_string();
@@ -899,6 +912,14 @@ async fn isolation_scenario(plain_owner: bool) {
     }
     attackers.push(Attacker { label: "B dashboard owner".into(), cred: b_user.clone(), projects: vec!["app".into(), victim_id.clone()] });
 
+    // ---- 0. a file hash the victim's project stored does not let another project claim it ----
+    for t in [&b, &o] {
+        let (status, body) = send(&h, &Cred::Key(t.upload_key.clone()), "POST", "/v1/artifact-sets", Some(&native("vz9q-android-2"))).await;
+        assert_eq!((status, body["files"][0]["state"].as_str()), (201, Some("missing")), "{} reused the victim's bytes: {body}", t.slug);
+        let (status, body) = send(&h, &Cred::Key(t.upload_key.clone()), "POST", "/v1/artifact-sets/vz9q-android-2/finalize", None).await;
+        assert_eq!(status, 409, "a set naming only the victim's hash became ready in {}: {body}", t.slug);
+    }
+
     // ---- 1. every MCP tool, as attacker read keys and attacker OAuth connections ---------------
     let o_email = "a-other-user@example.com";
     let _ = login(&h, &o, o_email).await;
@@ -941,7 +962,7 @@ async fn isolation_scenario(plain_owner: bool) {
             }
         }
     }
-    assert!(tool_calls >= 21 * 12, "{tool_calls} tool calls");
+    assert!(tool_calls >= 22 * 12, "{tool_calls} tool calls");
 
     // ---- 2. every route × every attacker × every project reference ----------------------------
     // Reads first: an attacker's own writes below may reuse the victim's names in its own project
@@ -1206,7 +1227,6 @@ const DEFINERS: &[(&str, &str)] = &[
 /// Tables the scenario cannot fill, and why. Every other tenant table must hold rows of the
 /// victim, so that "tenant B sees none of them" is not vacuous.
 const UNPOPULATED: &[(&str, &str)] = &[
-    ("blobs", "an artifact file upload (artifact tests)"),
     ("artifact_debug_ids", "a native artifact upload (symbolication tests)"),
     ("alert_deliveries", "the victim's rule never fires (its issue predates it)"),
     ("ingest_drops", "no quota is configured"),
