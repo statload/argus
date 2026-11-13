@@ -118,6 +118,100 @@ fn bound_field(obj: &mut Map<String, Value>, key: &str, max: usize, stats: &mut 
     }
 }
 
+/// The fields of an event wire-v1 defines (§3–§6), per object. Everything else is dropped
+/// before the event is stored: §3 says unknown fields are ignored, and a field the server does
+/// not know is a field §10 does not scrub — a `beforeSend` hook or another client adding
+/// `user`, `request.headers` or frame `vars` must not have them stored and served verbatim.
+const EVENT_FIELDS: &[&str] = &[
+    "event_id",
+    "kind",
+    "name",
+    "occurred_at",
+    "monotonic_ms",
+    "sequence",
+    "session_id",
+    "runtime_id",
+    "process_run_id",
+    "operation_id",
+    "subject_id",
+    "trace_id",
+    "span_id",
+    "parent_span_id",
+    "request_id",
+    "release",
+    "dist",
+    "environment",
+    "platform",
+    "artifact_set_id",
+    "level",
+    "duration_ms",
+    "outcome",
+    "error_code",
+    "device",
+    "app",
+    "fingerprint",
+    "attributes",
+    "flags",
+    "recorder",
+    "exception",
+    "report",
+    "crash_context",
+    "span",
+];
+const EXCEPTION_FIELDS: &[&str] = &["handled", "fatal", "mechanism", "capture_id", "values", "component_stack", "debug_images"];
+const EXCEPTION_VALUE_FIELDS: &[&str] = &["type", "message", "stack"];
+const STACK_FIELDS: &[&str] = &["format", "premapped", "frames", "raw"];
+const FRAME_FIELDS: &[&str] =
+    &["function", "module", "file", "line", "column", "debug_id", "in_app", "instruction_addr", "image_addr", "image_uuid", "symbol_addr", "package"];
+const DEBUG_IMAGE_FIELDS: &[&str] = &["type", "uuid", "build_id", "arch", "image_addr", "image_size", "name"];
+const REPORT_FIELDS: &[&str] = &["format", "version", "payload", "payload_b64"];
+const CRASH_CONTEXT_FIELDS: &[&str] = &["context_revision", "context_persisted_at", "identity_epoch", "collector_report_id", "installation_id", "uncertain"];
+const SPAN_FIELDS: &[&str] = &["kind", "start", "status", "links"];
+const SPAN_LINK_FIELDS: &[&str] = &["trace_id", "span_id"];
+
+fn retain_fields(map: &mut Map<String, Value>, known: &[&str], stats: &mut ScrubStats) {
+    let before = map.len();
+    map.retain(|k, _| known.contains(&k.as_str()));
+    stats.redactions += u32::try_from(before - map.len()).unwrap_or(u32::MAX);
+}
+
+fn each_object(v: Option<&mut Value>) -> impl Iterator<Item = &mut Map<String, Value>> {
+    v.and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut)
+}
+
+/// Drops every field wire-v1 does not define, at every level of the typed event. `attributes`,
+/// `device`, `app`, `flags` and `report.payload` are open objects and are scrubbed instead.
+fn drop_unknown_fields(obj: &mut Map<String, Value>, stats: &mut ScrubStats) {
+    retain_fields(obj, EVENT_FIELDS, stats);
+    if let Some(Value::Object(exc)) = obj.get_mut("exception") {
+        retain_fields(exc, EXCEPTION_FIELDS, stats);
+        for value in each_object(exc.get_mut("values")) {
+            retain_fields(value, EXCEPTION_VALUE_FIELDS, stats);
+            if let Some(Value::Object(stack)) = value.get_mut("stack") {
+                retain_fields(stack, STACK_FIELDS, stats);
+                for frame in each_object(stack.get_mut("frames")) {
+                    retain_fields(frame, FRAME_FIELDS, stats);
+                }
+            }
+        }
+        for image in each_object(exc.get_mut("debug_images")) {
+            retain_fields(image, DEBUG_IMAGE_FIELDS, stats);
+        }
+    }
+    if let Some(Value::Object(report)) = obj.get_mut("report") {
+        retain_fields(report, REPORT_FIELDS, stats);
+    }
+    if let Some(Value::Object(cc)) = obj.get_mut("crash_context") {
+        retain_fields(cc, CRASH_CONTEXT_FIELDS, stats);
+    }
+    if let Some(Value::Object(span)) = obj.get_mut("span") {
+        retain_fields(span, SPAN_FIELDS, stats);
+        for link in each_object(span.get_mut("links")) {
+            retain_fields(link, SPAN_LINK_FIELDS, stats);
+        }
+    }
+}
+
 fn sanitize_exception(exc: &mut Map<String, Value>, stats: &mut ScrubStats) {
     if let Some(Value::Array(values)) = exc.get_mut("values") {
         if values.len() > limits::MAX_EXCEPTION_CHAIN {
@@ -292,6 +386,7 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
 
     // --- sanitize in place -------------------------------------------------------------------
     let mut stats = ScrubStats::default();
+    drop_unknown_fields(obj, &mut stats);
     bound_field(obj, "name", limits::MAX_NAME_LEN, &mut stats);
     for key in ["release", "dist", "environment", "platform", "level", "outcome"] {
         bound_field(obj, key, limits::MAX_SHORT_FIELD_LEN, &mut stats);
@@ -551,6 +646,39 @@ mod tests {
         e["occurred_at"] = json!("2031-01-01T00:00:00Z");
         let p = prepare_event(e, None, now()).unwrap();
         assert_eq!(p.occurred_at, now());
+    }
+
+    /// wire-v1 §3: unknown fields are ignored — and therefore not stored, at any level: what the
+    /// server does not know, §10 does not scrub.
+    #[test]
+    fn fields_wire_v1_does_not_define_are_not_stored() {
+        let mut raw = base();
+        raw["kind"] = json!("crash");
+        raw["user"] = json!({ "email": "jane@example.com" });
+        raw["request"] = json!({ "headers": { "authorization": "Bearer abcdefghijkl" } });
+        raw["exception"] = json!({ "handled": false, "extra": "x", "values": [{ "type": "E", "message": "m", "value": "jane@example.com",
+            "stack": { "format": "js", "frames": [{ "function": "f", "file": "a.js", "line": 1, "vars": { "password": "hunter2" }, "context_line": "pw" }], "registers": {} } }],
+            "debug_images": [{ "type": "elf", "build_id": "ab", "path": "/home/jane/lib.so" }] });
+        raw["report"] = json!({ "format": "argus_android_uncaught", "version": "1", "payload": { "thread": { "name": "main" } }, "note": "x" });
+        raw["crash_context"] = json!({ "context_revision": 1, "collector_report_id": "r", "user_name": "jane" });
+        raw["span"] = json!({ "kind": "server", "status": "ok", "note": "x", "links": [{ "trace_id": "t", "span_id": "s", "attrs": "x" }] });
+        raw["device"] = json!({ "model": "Pixel", "custom": "kept and scrubbed: jane@example.com" });
+        let p = prepare_event(raw, None, now()).unwrap();
+        let stored = p.payload.to_string();
+        for gone in
+            ["\"user\"", "\"request\"", "\"extra\"", "\"value\"", "\"vars\"", "context_line", "registers", "\"path\"", "\"note\"", "user_name", "\"attrs\""]
+        {
+            assert!(!stored.contains(gone), "{gone} stored: {stored}");
+        }
+        assert!(!stored.contains("jane@example.com") && !stored.contains("hunter2"), "{stored}");
+        // What wire-v1 defines stays, open objects included.
+        assert_eq!(p.payload["exception"]["values"][0]["stack"]["frames"][0]["function"], "f");
+        assert_eq!(p.payload["exception"]["debug_images"][0]["build_id"], "ab");
+        assert_eq!(p.payload["span"]["links"][0], json!({ "trace_id": "t", "span_id": "s" }));
+        assert_eq!(p.payload["crash_context"]["collector_report_id"], "r");
+        assert_eq!(p.payload["report"]["payload"]["thread"]["name"], "main");
+        assert_eq!(p.payload["device"]["custom"], "kept and scrubbed: [email]");
+        assert_eq!(p.payload["attributes"]["error_code"], "OFFER_LIMIT");
     }
 
     #[test]
