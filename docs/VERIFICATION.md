@@ -141,8 +141,8 @@ noted, and is not production).
 | Android | other vendors (Samsung, Xiaomi, Huawei …) | Unverified | SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified |
 | Expo Go / web target | — | Unverified | native module should report unavailable; device checklist item never run |
 
-Verified vs unverified in this matrix: 25 rows Supported (one of them "one run"), 1 "Development only", 1 "Partly
-verified", 1 "Limited", 16 Unverified or Expected-unverified, 4 Unsupported.
+Verified vs unverified in this matrix: 21 rows Supported (one of them on a single run, one on Android only),
+1 "Development only", 1 "Partly verified", 1 "Limited", 16 Unverified or Expected-unverified, 4 Unsupported.
 
 ## Feature status on five rungs
 
@@ -268,6 +268,7 @@ noted.
 | Backlog A1, F7, F11 ("0.5.0 is the release") vs wire-v1 §"Client requests", §"Job attempts", ADR 0011 addendum ("SDKs up to 0.5.0 sent …") | **the version 0.5.0 means two things**: the protocol texts call the code before `c2b0de6` / `88dc292` "0.5.0", but those changes landed after the bump and nothing was published as 0.5.0. The texts now say "published SDKs (0.3.0 / core 0.4.0) and `main` before the change" |
 | Backlog A2, A4 | SNK web "moves to 0.4.0", "#924 waits for A2 (0.4.0)" | A1 says 0.4.0 `react-native` must not be published and all six go out as 0.5.0; SNK web waits for 0.5.0 (SNK) |
 | Backlog A6, first line | "draft PR #927 … never tried on a device; iOS never built" | superseded by its own sub-item: #932 merged, iOS simulator and Android builds ran; delivery proven from iOS only (SNK) |
+| `p4-saglamlastirma-kapsam.md` §G18 | (no "Bitti sayılması" line, unlike G1–G17) | not fixed: the criterion is the owner's to write; the backlog says so and uses the section's items meanwhile |
 | `p2.5` C2 / C3 limits | "Recovery … sends no recovered message"; "a rule cannot be edited" | `notify_recovery` and `PATCH …/alert-rules/{id}` exist (backlog A11, README "Alerts") |
 | `docs/STATUS.md` language | the owner's brief says STATUS is in English | it is in Turkish; kept Turkish. This page is English |
 
