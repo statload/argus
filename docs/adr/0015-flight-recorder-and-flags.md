@@ -133,6 +133,12 @@ Consequences that had to be decided with it:
 * A breadcrumb recorded before the first event created the session gets the session of the error that flushes it;
   otherwise it would be missing from that error's timeline.
 
+Run for real (`scripts/mobile-recorder-crash.sh`): the example app records a state mark, 132 breadcrumbs and two
+flags, waits 2.5 s and dies natively — `EXC_BAD_ACCESS` on the iOS 26.4 simulator, an uncaught Java exception on an
+API 34 emulator. On both, the next launch delivered the crash with 101 recorder entries in its timeline (scrubbed),
+`recorder: { recovered: true, breadcrumb: { count: 100, evicted: 32 }, state: { count: 1 } }` and the two flags;
+the clean run before it left nothing on the server. SQLite store on both; MMKV only against a fake.
+
 Without the native module, with `persist: false`, or without SQLite / MMKV there is no store; health says which
 (`recorder_persist`, `recorder_store`). A failing store switches persistence off for the run; recording continues.
 

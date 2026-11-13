@@ -232,8 +232,9 @@ report leaves nothing behind. `persistRecorder: false` switches the mirror off; 
 crash reports then come through JavaScript (as with a `beforeSend` hook) because that is where the context is
 joined. iOS memory warnings are recorded as `memory.warning` state marks.
 
-Verified on the iOS simulator with a real native crash (`scripts/mobile-recorder-crash.sh ios`), not on a
-physical device.
+Verified with a real native crash on the iOS simulator and on an Android emulator
+(`scripts/mobile-recorder-crash.sh ios|android`, SQLite store); not on a physical device, and the MMKV store only
+against a fake MMKV.
 
 ## Mobile vitals
 

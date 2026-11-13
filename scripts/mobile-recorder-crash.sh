@@ -7,22 +7,25 @@
 # the recorder's account on it. scripts/mobile-recorder-crash-check.py asserts what Argus stored.
 #
 # Usage: scripts/mobile-recorder-crash.sh ios|android
+#        ARGUS_WAIT_FACTOR=3 stretches every wait (a slow emulator, a busy machine).
 # Env:   ARGUS_URL, ARGUS_API_KEY (read key), ARGUS_PROJECT — a project of its own is best: the
 #        crash matrix checks count native crashes and would see this one.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLATFORM="${1:?usage: $0 ios|android}"
 B=dev.argus.example.rn
+F="${ARGUS_WAIT_FACTOR:-1}"
+pause() { sleep "$(( $1 * F ))"; }
 case "$PLATFORM" in
   ios)
-    run() { xcrun simctl terminate booted $B 2>/dev/null || true; SIMCTL_CHILD_ARGUS_SCENARIO="$1" xcrun simctl launch booted $B >/dev/null; sleep "${2:-9}"; }
+    run() { xcrun simctl terminate booted $B 2>/dev/null || true; SIMCTL_CHILD_ARGUS_SCENARIO="$1" xcrun simctl launch booted $B >/dev/null; pause "${2:-9}"; }
     stop() { xcrun simctl terminate booted $B 2>/dev/null || true; }
     ;;
   android)
     export PATH="${ANDROID_HOME:?}/platform-tools:$PATH"
     PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['ARGUS_URL']).port or 80)")"
     adb reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
-    run() { adb shell am force-stop $B; adb shell am start -n $B/.MainActivity --es ARGUS_SCENARIO "$1" >/dev/null 2>&1; sleep "${2:-10}"; }
+    run() { adb shell am force-stop $B; adb shell am start -n $B/.MainActivity --es ARGUS_SCENARIO "$1" >/dev/null 2>&1; pause "${2:-10}"; }
     stop() { adb shell am force-stop $B; }
     run idle 20   # warm-up: the first start after install is slow (dex optimisation)
     ;;
