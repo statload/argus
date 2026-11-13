@@ -38,6 +38,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      # README / docs/VERIFICATION.md against the code: versions, pins, tool counts, migrations, cited tests.
+      - name: Documents agree with the code
+        run: |
+          python3 scripts/doc_facts_check.py
+          python3 -m unittest discover -s scripts -p 'doc_facts_check_test.py'
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
