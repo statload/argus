@@ -184,8 +184,9 @@ off.
   `publish.yml` builds them from the tagged commit and puts them into the package before packing. `prepack`
   (`native-core.js check`) refuses to pack `@getargus/expo` when they are missing, altered, or built from other
   sources than the checkout — a tarball cannot carry stale binaries.
-* **Reproducible**: `[profile.mobile]`, `--locked`, one codegen unit, remapped source paths; a clean rebuild
-  gives the same sha256 for every file.
+* **Reproducible**: `[profile.mobile]`, `--locked`, one codegen unit, remapped source paths, one NDK version
+  (27.1.12297006), an XCFramework assembled by the script; a rebuild from a clean target directory gives the same
+  sha256 for every file (verified on the authoring machine).
 * **iOS archive**: a raw Rust `staticlib` is 6.4 MB per architecture (all of `compiler_builtins`, std's DWARF) and
   defines the global `rust_eh_personality`, so a second Rust static library in the same app is a duplicate-symbol
   link error. The build keeps the one LTO object, gives the personality routine a name of our own, makes every
@@ -229,6 +230,6 @@ Limits of this first step, stated plainly:
 
 * A behaviour change to scrubbing, fitting, queueing or delivery is now made twice (TypeScript and Rust) and is
   proven equal by the corpus — instead of once, or three times unproven.
-* The `@getargus/expo` tarball grows from about 80 KB to about 1.9 MB.
+* The `@getargus/expo` tarball grows from 106 KB to 2.2 MB (4.3 MB unpacked), whether or not an app opts in.
 * Publishing `@getargus/expo` needs the artefacts: the publish workflow builds them; a manual `pnpm publish`
   needs `scripts/mobile-core-build.sh` first (rustup, Xcode, an Android NDK), enforced by `prepack`.

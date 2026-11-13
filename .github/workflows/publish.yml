@@ -13,11 +13,43 @@ permissions:
   id-token: write # OIDC for npm trusted publishing (and provenance once the repository is public)
 
 jobs:
+  # @getargus/expo ships the prebuilt Rust mobile core (docs/adr/0009). It is build output, not
+  # committed: built here from the tagged commit, handed to the publish job below.
+  mobile-core:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: llvm-tools
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Android NDK (the version the build script pins)
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+      - run: scripts/mobile-core-build.sh
+      - run: node packages/expo-observability/scripts/native-core.js report --budget
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-core
+          path: packages/expo-observability/native-core
+          if-no-files-found: error
+
   publish:
+    needs: mobile-core
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-core
+          path: packages/expo-observability/native-core
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -40,7 +72,9 @@ jobs:
       - name: Publish
         # No token: npm trusts this workflow through OIDC ("Trusted Publisher", configured once
         # per package on npmjs.com: organisation Saati-Ne-Kadar, repository argus, workflow
-        # publish.yml). Packed with pnpm so `workspace:*` ranges become real versions.
+        # publish.yml). Packed with pnpm so `workspace:*` ranges become real versions. Packing
+        # @getargus/expo runs its `prepack`: the mobile core downloaded above must be complete and
+        # built from exactly this commit, or nothing is published.
         run: |
           npm install -g npm@latest   # trusted publishing needs npm 11.5.1 or newer
           mkdir -p "$RUNNER_TEMP/pack"

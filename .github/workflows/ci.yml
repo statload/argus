@@ -47,3 +47,38 @@ jobs:
       - run: pnpm -r build
       - run: pnpm -r typecheck
       - run: pnpm -r test
+
+  # The Rust mobile core as it ships inside @getargus/expo (docs/adr/0009): XCFramework + Android
+  # .so files, built from the pinned toolchain, smoke-tested, measured against the size budget.
+  # Nothing is published from here; the artefact is kept so a change can be tried on a device.
+  mobile-core:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: llvm-tools
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mobile-core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Android NDK (the version the build script pins)
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+      - run: scripts/mobile-core-build.sh
+      - name: Size budget
+        run: node packages/expo-observability/scripts/native-core.js report --budget
+      - name: Artefacts are complete and built from this commit
+        run: node packages/expo-observability/scripts/native-core.js check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-core
+          path: packages/expo-observability/native-core
+          if-no-files-found: error
+          retention-days: 14

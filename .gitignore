@@ -22,5 +22,8 @@ build/
 fixtures/native/build
 .cxx
 
+# Prebuilt Rust mobile core: build output of scripts/mobile-core-build.sh (ADR 0009).
+packages/expo-observability/native-core/
+
 # Agent worktrees are local scratch checkouts.
 .claude/worktrees/

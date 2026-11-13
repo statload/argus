@@ -27,13 +27,15 @@
     "ios",
     "android/build.gradle",
     "android/src",
+    "native-core",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test plugin/__tests__/plugin.test.js"
+    "test": "node --test plugin/__tests__/plugin.test.js",
+    "prepack": "node scripts/native-core.js check"
   },
   "peerDependencies": {
     "expo": ">=57.0.0 <58.0.0",
