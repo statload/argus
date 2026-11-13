@@ -18,9 +18,12 @@
 #     upgrade again -> restore of A's backup from S3 (a separate machine) -> checks -> terminated
 # Every resource is tagged Project=argus-g4-test, Name=argus-g4-…, and written to the ledger
 # before it is used; `teardown` deletes the ledger's resources and lists what is left by tag.
-# Ports: 80 and 443 are open to the internet while a machine runs (the public CA must reach
-# them to issue the certificate); no SSH, access is SSM only. Cost: two small instances for about
-# an hour, an S3 bucket with < 1 GB for a day at most.
+# Ports: by default NONE are opened. The machine is named after its private address
+# (<private-ip>.sslip.io) and Caddy uses its internal CA (ARGUS_TLS=internal), so nothing outside
+# the machine needs to reach it; access is SSM only, no SSH. PUBLIC_TLS=1 instead opens 80/443 to
+# the internet while the machines run and names them after their public address, so the public
+# CA can issue a real certificate: only with the owner's explicit go-ahead.
+# Cost: two small instances for about an hour, an S3 bucket with < 1 GB for a day at most.
 set -euo pipefail
 export AWS_PAGER=""
 REGION="${AWS_REGION:-$(aws configure get region)}"; export AWS_DEFAULT_REGION="$REGION"
@@ -53,10 +56,10 @@ setup_shared() {
   aws iam add-role-to-instance-profile --instance-profile-name "$NAME" --role-name "$NAME"
 
   VPC="$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text)"
-  SG="$(aws ec2 create-security-group --group-name "$NAME" --description "Argus G4 install test: 80/443 for ACME, no SSH" --vpc-id "$VPC" \
+  SG="$(aws ec2 create-security-group --group-name "$NAME" --description "Argus G4 install test, no SSH" --vpc-id "$VPC" \
         --tag-specifications "$(tags security-group "$NAME")" --query GroupId --output text)"
   ledger sg "$SG"
-  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
+  [ "${PUBLIC_TLS:-0}" = 1 ] && aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
     'IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=0.0.0.0/0,Description=https}]' \
     'IpProtocol=tcp,FromPort=80,ToPort=80,IpRanges=[{CidrIp=0.0.0.0/0,Description="http (ACME)"}]' >/dev/null
   sleep 15 # instance profiles take a moment to become usable
@@ -97,7 +100,12 @@ terminate() {
   log "terminating $1"
 }
 
-public_ip() { aws ec2 describe-instances --instance-ids "$1" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text; }
+# The name the machine is installed under: its private address unless PUBLIC_TLS=1.
+address() {
+  local field=PrivateIpAddress
+  [ "${PUBLIC_TLS:-0}" = 1 ] && field=PublicIpAddress
+  aws ec2 describe-instances --instance-ids "$1" --query "Reservations[0].Instances[0].$field" --output text
+}
 
 # remote ID STEP SCRIPT: runs SCRIPT as root over SSM, keeps the output as evidence, returns its status.
 remote() {
@@ -125,68 +133,54 @@ $script")"
 
 presign() { aws s3 presign "s3://$BUCKET/$1" --expires-in 7200; }
 
-fetch_bundles() { # on the machine, without curl: python3 is in every cloud image
-  echo "python3 -c \"import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], 'prev.tgz'); urllib.request.urlretrieve(sys.argv[2], 'next.tgz')\" '$(presign "bundles/prev-$ARCH.tgz")' '$(presign "bundles/next-$ARCH.tgz")'
-mkdir -p prev next && tar -xzf prev.tgz -C prev && tar -xzf next.tgz -C next
-PREV=\$(ls -d /root/g4/prev/argus-*) NEXT=\$(ls -d /root/g4/next/argus-*)
-echo \"PREV=\$PREV NEXT=\$NEXT\" > /root/g4/dirs
-uname -m; . /etc/os-release; echo \"\$PRETTY_NAME\"; command -v docker curl || true"
+# On the machine, without curl (python3 is in every cloud image): the bundles and the scenario.
+fetch() {
+  echo "python3 -c \"import urllib.request,sys; [urllib.request.urlretrieve(u, f) for u, f in zip(sys.argv[1::2], sys.argv[2::2])]\" \
+'$(presign "bundles/prev-$ARCH.tgz")' prev.tgz '$(presign "bundles/next-$ARCH.tgz")' next.tgz '$(presign bundles/install-scenario.sh)' install-scenario.sh
+rm -rf prev next && mkdir -p prev next && tar -xzf prev.tgz -C prev && tar -xzf next.tgz -C next
+uname -m; . /etc/os-release; echo \"\$PRETTY_NAME\"; command -v docker curl || echo '(no docker / curl)'"
 }
 
-# The selftest of NEXT as a plain client, against an installation of any version.
-CLIENT='client() { gunzip -c $NEXT/images/argus-$ARCH.tar.gz | docker load -q >/dev/null; docker run --rm -i argus:export selftest --url https://$DOMAIN --keys - "$@" < /opt/argus/selftest.json; }'
-
-field() { sed -n "s/.*$2=\([^ ]*\).*/\1/p" "$EVID/$ARCH/$1.txt" | tail -1; }
-deleted_in() { sed -n 's/.*subject deletion: \([^:]*\):.*/\1/p' "$EVID/$ARCH/$1.txt" | tail -1; }
+# Evidence of a phase, copied out through the bucket (SSM output is cut at 24 kB).
+collect() { # collect ID PHASE
+  remote "$1" "collect-$2" "docker run --rm --network host -v /root/g4/evidence-$2:/e:ro amazon/aws-cli:2.39.7 s3 cp --only-show-errors --recursive /e s3://$BUCKET/evidence/$ARCH/$2/" || true
+  aws s3 cp --only-show-errors --recursive "s3://$BUCKET/evidence/$ARCH/$2/" "$EVID/$ARCH/$2/" || true
+}
 
 run_arch() {
   ARCH="$1"
   mkdir -p "$EVID/$ARCH"
   aws s3 cp --only-show-errors "$(ls "$PREV_DIR"/argus-*-linux-"$ARCH".tar.gz)" "s3://$BUCKET/bundles/prev-$ARCH.tgz"
   aws s3 cp --only-show-errors "$(ls "$NEXT_DIR"/argus-*-linux-"$ARCH".tar.gz)" "s3://$BUCKET/bundles/next-$ARCH.tgz"
-  local a c ip domain backup
-  # ---------------- machine A ----------------
+  aws s3 cp --only-show-errors "$(dirname "$0")/install-scenario.sh" "s3://$BUCKET/bundles/install-scenario.sh"
+  local a c domain backup rc=0
+  # Machine A: empty -> fresh install -> second run -> data -> backups to S3 -> terminated.
   a="$(launch "$ARCH" a)"
-  ip="$(public_ip "$a")"; domain="$(echo "$ip" | tr . -).sslip.io"
-  ENVS="export ARCH=$ARCH DOMAIN=$domain BUCKET=$BUCKET ARGUS_YES=1 ARGUS_ADMIN_EMAIL=admin@example.com; [ -f /root/g4/dirs ] && . /root/g4/dirs; $CLIENT"
-  remote "$a" 00-fetch "$(fetch_bundles)"
-  remote "$a" 01-check-empty-machine 'cd $NEXT && ARGUS_DOMAIN=$DOMAIN ./install.sh check; echo "check exit=$? (expected 1: no Docker yet)"' || true
-  remote "$a" 02-fresh-install 'cd $NEXT && ARGUS_DOMAIN=$DOMAIN ./install.sh --install-docker; s=$?; echo "install exit=$s"; exit $s'
-  remote "$a" 03-second-run 'B=$(sha256sum /opt/argus/.env /opt/argus/bootstrap.json /opt/argus/selftest.json); C=$(docker ps --format "{{.ID}} {{.Names}} {{.CreatedAt}}" | sort)
-cd $NEXT && ./install.sh; s=$?
-[ "$B" = "$(sha256sum /opt/argus/.env /opt/argus/bootstrap.json /opt/argus/selftest.json)" ] && echo "SAME secrets and keys" || { echo "CHANGED secrets"; s=1; }
-[ "$C" = "$(docker ps --format "{{.ID}} {{.Names}} {{.CreatedAt}}" | sort)" ] && echo "SAME containers: $(echo "$C" | wc -l)" || { echo "CHANGED containers"; s=1; }
-echo "second run exit=$s"; exit $s'
-  remote "$a" 04-data '/opt/argus/install.sh verify --keep && /opt/argus/install.sh verify'
-  remote "$a" 05-enable-backups '/opt/argus/install.sh enable-backups --s3 s3://$BUCKET/backups/$ARCH && ls /var/backups/argus
-ARGUS_DISK_ALARM_PCT=1 /opt/argus/install.sh disk-check; echo "disk-check at 1% exit=$? (expected 1)"
-journalctl -t argus -n 2 --no-pager -o cat
-/opt/argus/install.sh status'
-  backup="$(sed -n 's#^backup copied to s3://[^/]*/backups/[a-z0-9]*/\([^/]*\)/$#\1#p' "$EVID/$ARCH/05-enable-backups.txt" | tail -1)"
+  domain="$(address "$a" | tr . -).sslip.io"
+  ENVS="export ARGUS_ADMIN_EMAIL=admin@example.com BACKUP_S3=s3://$BUCKET/backups/$ARCH"
+  [ "${PUBLIC_TLS:-0}" = 1 ] || ENVS="$ENVS ARGUS_TLS=internal"
+  remote "$a" 00-fetch "$(fetch)"
+  remote "$a" phase-a "bash install-scenario.sh a next/argus-* /root/g4/evidence-a $domain" || rc=1
+  collect "$a" a
+  backup="$(sed -n 's#^A_BACKUP=.*/##p' "$EVID/$ARCH/a/results.env" 2>/dev/null)"
   terminate "$a"
-  # ---------------- machine C ----------------
+  [ -n "$backup" ] || { log "$ARCH: machine A left no backup; machine C skipped"; return 1; }
+  # Machine C (a separate, empty machine): previous version -> upgrades, rollbacks -> restore of A's backup.
   c="$(launch "$ARCH" c)"
-  ip="$(public_ip "$c")"; domain="$(echo "$ip" | tr . -).sslip.io"
-  ENVS="export ARCH=$ARCH DOMAIN=$domain BUCKET=$BUCKET ARGUS_YES=1 ARGUS_ADMIN_EMAIL=admin@example.com; [ -f /root/g4/dirs ] && . /root/g4/dirs; $CLIENT; pg() { docker compose --project-directory /opt/argus exec -T postgres psql -U argus_owner -d argus -v ON_ERROR_STOP=1 \"\$@\"; }"
-  remote "$c" 10-fetch "$(fetch_bundles)"
-  remote "$c" 11-fresh-install-prev 'cd $PREV && ARGUS_DOMAIN=$DOMAIN ./install.sh --install-docker'
-  remote "$c" 12-data-prev 'client --keep && client'
-  remote "$c" 13-failed-upgrade 'pg -c "CREATE TABLE flow_runs (blocker int)"; cd $NEXT && ./install.sh upgrade; echo "upgrade exit=$? (expected 1: migration 0014 collides with the table made above)"' || true
-  remote "$c" 14-rollback-failed '/opt/argus/install.sh rollback; s=$?; grep ^ARGUS_VERSION= /opt/argus/.env; docker compose --project-directory /opt/argus ps --format "{{.Service}} {{.Image}} {{.State}} {{.Health}}"
-client --check-event '"$(field 12-data-prev event)"' --check-set '"$(field 12-data-prev set)"' --check-deleted-subject '"$(deleted_in 12-data-prev)"'; echo "rollback exit=$s"; exit $s'
-  remote "$c" 15-upgrade 'pg -c "DROP TABLE flow_runs"; cd $NEXT && ./install.sh upgrade'
-  remote "$c" 16-data-after-upgrade '/opt/argus/install.sh verify --check-event '"$(field 12-data-prev event)"' --check-set '"$(field 12-data-prev set)"' --check-deleted-subject '"$(deleted_in 12-data-prev)"
-  remote "$c" 17-rollback-good-upgrade '/opt/argus/install.sh rollback; s=$?; grep ^ARGUS_VERSION= /opt/argus/.env
-client --check-event '"$(field 12-data-prev event)"' --check-deleted-subject '"$(deleted_in 15-upgrade)"'; echo "rollback exit=$s"; exit $s'
-  remote "$c" 18-upgrade-again 'cd $NEXT && ./install.sh upgrade'
-  if [ -n "$backup" ]; then
-    remote "$c" 19-restore-from-a 'mkdir -p /root/g4/restore && docker run --rm --network host -v /root/g4/restore:/r amazon/aws-cli:2.39.7 s3 cp --only-show-errors --recursive s3://$BUCKET/backups/$ARCH/'"$backup"'/ /r/'"$backup"'/ && ls -la /root/g4/restore/'"$backup"'
-/opt/argus/install.sh restore /root/g4/restore/'"$backup"'; s=$?; echo "restore exit=$s"; exit $s'
-    remote "$c" 20-checks-after-restore '/opt/argus/install.sh verify --check-event '"$(field 04-data event)"' --check-set '"$(field 04-data set)"' --check-deleted-subject '"$(deleted_in 04-data)"
-  else
-    log "$ARCH: no backup name found in 05-enable-backups; restore skipped"
-  fi
+  domain="$(address "$c" | tr . -).sslip.io"
+  remote "$c" 10-fetch "$(fetch)"
+  # A's backup and results, file by file through presigned URLs (no aws CLI on the machine).
+  local f get="" key
+  for f in argus.pgdump blobs.tar config.tar MANIFEST SHA256SUMS; do
+    key="backups/$ARCH/$backup/$f"
+    get="$get '$(presign "$key")' restore/$backup/$f"
+  done
+  get="$get '$(presign "evidence/$ARCH/a/results.env")' a-results.env"
+  remote "$c" phase-c "mkdir -p restore/$backup && chmod 700 restore && python3 -c \"import urllib.request,sys; [urllib.request.urlretrieve(u, f) for u, f in zip(sys.argv[1::2], sys.argv[2::2])]\" $get
+bash install-scenario.sh c prev/argus-* next/argus-* /root/g4/evidence-c $domain /root/g4/restore/$backup /root/g4/a-results.env" || rc=1
+  collect "$c" c
   terminate "$c"
+  return $rc
 }
 
 teardown() {

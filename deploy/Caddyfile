@@ -1,4 +1,7 @@
 {$ARGUS_DOMAIN} {
+	# Empty: a public certificate (ACME). "tls internal" (install.sh ARGUS_TLS=internal): Caddy's
+	# own CA, for hosts the public CA cannot reach; clients must trust $ARGUS_DIR/caddy-root.crt.
+	{$ARGUS_CADDY_TLS}
 	encode zstd gzip
 
 	# Operational endpoints stay on the internal network.

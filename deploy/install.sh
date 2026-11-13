@@ -29,6 +29,7 @@ DIR="${ARGUS_DIR:-/opt/argus}"
 BACKUP_DIR="${ARGUS_BACKUP_DIR:-/var/backups/argus}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK_FAILED=0
+CURL_CA=()
 
 say() { printf '%s\n' "$*"; }
 ok() { printf 'ok    %s\n' "$*"; }
@@ -314,10 +315,10 @@ wait_healthy() {
 wait_https() {
   local domain="$1" i
   for i in $(seq 1 60); do
-    curl -fsS --max-time 10 "https://$domain/health" >/dev/null 2>&1 && return 0
+    curl -fsS --max-time 10 "${CURL_CA[@]}" "https://$domain/health" >/dev/null 2>&1 && return 0
     sleep 3
   done
-  curl -sS --max-time 10 "https://$domain/health" || true
+  curl -sS --max-time 10 "${CURL_CA[@]}" "https://$domain/health" || true
   return 1
 }
 
@@ -337,18 +338,36 @@ bootstrap_projects() {
 
 supports_selftest() { dc run --rm --no-deps -T bootstrap selftest --help >/dev/null 2>&1; }
 
+# With `tls internal` clients trust Caddy's own root (copied out of its volume); otherwise the
+# system trust store, exactly as applications will.
+internal_tls() { case "$(env_get "$DIR/.env" ARGUS_CADDY_TLS)" in *internal*) return 0 ;; *) return 1 ;; esac; }
+fetch_internal_ca() {
+  local i
+  for i in $(seq 1 30); do
+    dc exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$DIR/caddy-root.crt" 2>/dev/null && [ -s "$DIR/caddy-root.crt" ] && return 0
+    sleep 2
+  done
+  return 1
+}
+
 cmd_verify() {
-  local domain extra=("$@")
+  local domain extra=("$@") tls=() trust="the system trust store"
   domain="$(env_get "$DIR/.env" ARGUS_DOMAIN)"
   say "== verification through https://$domain"
+  if internal_tls; then
+    fetch_internal_ca || die "Caddy's internal CA root did not appear"
+    CURL_CA=(--cacert "$DIR/caddy-root.crt")
+    tls=(-v "$DIR/caddy-root.crt:/etc/argus/ca.crt:ro" -e SSL_CERT_FILE=/etc/argus/ca.crt)
+    trust="Caddy's internal CA ($DIR/caddy-root.crt)"
+  fi
   wait_https "$domain" || die "https://$domain/health does not answer with a valid certificate"
-  ok "TLS certificate for $domain accepted by the system trust store (curl)"
+  ok "TLS certificate for $domain accepted by $trust (curl)"
   if ! supports_selftest; then
     warn "version $(env_get "$DIR/.env" ARGUS_VERSION) has no selftest; checked TLS + health only"
     dc run --rm --no-deps -T bootstrap doctor
     return
   fi
-  dc run --rm --no-deps -T bootstrap selftest --url "https://$domain" --keys - --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" "${extra[@]}" <"$DIR/selftest.json"
+  dc run --rm --no-deps -T "${tls[@]}" bootstrap selftest --url "https://$domain" --keys - --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" "${extra[@]}" <"$DIR/selftest.json"
 }
 
 # Long-running containers of this installation: a re-run that changes nothing keeps all of them.
@@ -391,6 +410,11 @@ cmd_install() {
   env_set "$DIR/.env" ARGUS_DOMAIN "$domain"
   env_set "$DIR/.env" ARGUS_IMAGE "$REL_IMAGE"
   env_set "$DIR/.env" ARGUS_VERSION "$REL_VERSION"
+  case "${ARGUS_TLS:-acme}" in
+    acme) ;;
+    internal) env_set "$DIR/.env" ARGUS_CADDY_TLS "tls internal" ;;
+    *) die "ARGUS_TLS must be acme (default) or internal" ;;
+  esac
   dc pull -q postgres caddy
   dc up -d --no-build --remove-orphans
   wait_healthy || die "the server did not become healthy (logs above)"
