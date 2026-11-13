@@ -460,12 +460,9 @@ async fn native_wrapper_of_a_fatal_js_error_is_not_a_second_issue() {
     h.ingest(vec![wrapper(first, run)], json!({})).await;
     h.drain().await;
     assert_eq!(h.count("SELECT count(*) FROM issue_occurrences").await, 1);
-    // The JS event of the same run shows up; reprocessing takes the wrapper's occurrence back.
+    // The JS event of the same run shows up later: processing it queues the wrapper again by
+    // itself (no manual reprocess), and that takes the wrapper's occurrence back.
     h.ingest(vec![js_fatal(run)], json!({})).await;
-    h.drain().await;
-    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
-    argus_storage_postgres::errors::enqueue_reprocess_all(&mut tx, h.a.tenant_id, h.a.project_id, None).await.unwrap();
-    tx.commit().await.unwrap();
     h.drain().await;
     assert_eq!(h.count("SELECT count(*) FROM issue_occurrences").await, 1);
     assert_eq!(h.get("/issues").await["data"].as_array().unwrap().len(), 1, "only the JS error remains an issue");

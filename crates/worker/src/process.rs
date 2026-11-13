@@ -87,6 +87,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         if let Some(row) = errors::load_error_event(&mut tx, project_id, p.event_id).await? {
             derived.derived_version = row.derived_version + 1;
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
+            requeue_native_wrappers_of_js_fatal(&mut tx, tenant_id, project_id, &p.kind, &event).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
             let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, worker.config.triage_delay_secs).await?;
             // Links to other errors are looked for once the rest of the request's telemetry had
@@ -371,6 +372,22 @@ async fn demote_js_fatal_duplicate(tx: &mut Tx, project_id: Uuid, event: &Event,
     if errors::run_has_fatal_js_error(tx, project_id, run, since).await? {
         crash.classification = "observation".into();
         crash.exit_reason = Some("js_fatal_error_reported_separately".into());
+    }
+    Ok(())
+}
+
+/// The other order of the same pair: the native wrapper was processed first (alone it is the
+/// only record of the failure, so it counted) and the fatal JS error of that run arrives later —
+/// a later batch, a retried upload. The wrapper is queued for processing again, where
+/// `demote_js_fatal_duplicate` now finds the JS event and takes its occurrence back. Without this
+/// the order of arrival decided whether one failure became one issue or two.
+async fn requeue_native_wrappers_of_js_fatal(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, kind: &str, event: &Event) -> anyhow::Result<()> {
+    let fatal = event.exception.as_ref().and_then(|e| e.fatal).unwrap_or(false);
+    let (true, true, Some(run)) = (kind == "error", fatal, event.process_run_id) else { return Ok(()) };
+    let since = event.occurred_at - chrono::Duration::days(8);
+    let n = errors::enqueue_reprocess_js_fatal_wrappers(tx, tenant_id, project_id, run, since).await?;
+    if n > 0 {
+        tracing::info!(%run, wrappers = n, "fatal JS error arrived after its native wrapper; wrapper queued for reprocessing");
     }
     Ok(())
 }

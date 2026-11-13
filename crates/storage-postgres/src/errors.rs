@@ -502,6 +502,38 @@ pub async fn run_has_fatal_js_error(tx: &mut Tx, project_id: Uuid, process_run_i
     Ok(row.is_some())
 }
 
+/// Queues the crash events of one process run that only wrap a fatal JS exception (iOS
+/// `RCTFatalException…`, Android `com.facebook.react.common.JavascriptException`) and still count
+/// as crashes, so that reprocessing demotes them now that the JS error of that run exists.
+/// Idempotent like `enqueue_reprocess_for_keys`: an event already queued is not queued twice.
+pub async fn enqueue_reprocess_js_fatal_wrappers(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, process_run_id: Uuid, since: DateTime<Utc>) -> Result<u64> {
+    let n = sqlx::query(
+        r#"
+        INSERT INTO jobs (tenant_id, project_id, kind, payload)
+        SELECT $1, $2, 'process_event',
+               jsonb_build_object('event_id', e.event_id, 'received_at', e.received_at, 'kind', e.kind, 'reprocess', true)
+        FROM error_events e
+        WHERE e.project_id = $2 AND e.kind = 'crash'
+          AND e.event_id IN (SELECT ev.event_id FROM events ev
+                             WHERE ev.tenant_id = $1 AND ev.project_id = $2 AND ev.process_run_id = $3
+                               AND ev.occurred_at >= $4 AND ev.kind = 'crash')
+          AND e.derived #>> '{crash,classification}' = 'crash'
+          AND (e.derived #>> '{exceptions,0,type}' LIKE 'RCTFatalException%'
+               OR e.derived #>> '{exceptions,0,type}' = 'com.facebook.react.common.JavascriptException')
+          AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = $2 AND j.kind = 'process_event' AND j.state = 'queued'
+                            AND j.payload ->> 'event_id' = e.event_id::text)
+        "#,
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(process_run_id)
+    .bind(since)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(n)
+}
+
 /// Queues every retained error/crash event of a project for reprocessing (after a processor
 /// upgrade, for example). Raw events are untouched; derived output gets a new version and
 /// occurrence counts stay exact. Returns the number of jobs queued.
