@@ -1,0 +1,479 @@
+{
+  "$comment": "The version support matrix. docs/VERIFICATION.md shows it verbatim (scripts/doc_facts_check.py fails when they differ; `--print-matrix` prints the table) and `argus-build discover` classifies the versions it finds with it. A row's `match` says which detected package version it covers; the first matching row wins, rows without `match` are documentation only.",
+  "classes": {
+    "supported": "CI or a recorded real run exercised that exact version",
+    "expected-unverified": "inside a range the package declares (or nothing excludes it), but nothing here has ever run it",
+    "unsupported": "outside a declared range, or known not to work"
+  },
+  "rows": [
+    {
+      "group": "Server",
+      "component": "PostgreSQL",
+      "version": "18",
+      "status": "Supported",
+      "evidence": "CI-rust, CI-image, STAGING",
+      "class": "supported"
+    },
+    {
+      "group": "Server",
+      "component": "PostgreSQL",
+      "version": "17 and older",
+      "status": "Expected, unverified",
+      "evidence": "nothing declares or tests it",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Server",
+      "component": "Server OS / arch",
+      "version": "Linux x86_64 (Debian bookworm image)",
+      "status": "Supported",
+      "evidence": "CI-image (amd64), CI-rust (ubuntu-24.04, from source)",
+      "class": "supported"
+    },
+    {
+      "group": "Server",
+      "component": "Server OS / arch",
+      "version": "Linux arm64 (Debian bookworm image)",
+      "status": "Supported",
+      "evidence": "CI-image (arm64 Compose smoke), STAGING (Amazon Linux 2023 host)",
+      "class": "supported"
+    },
+    {
+      "group": "Server",
+      "component": "Server OS / arch",
+      "version": "macOS arm64, from source",
+      "status": "Development only",
+      "evidence": "every recorded real run used `argus all` on macOS",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Server",
+      "component": "Server OS",
+      "version": "Windows",
+      "status": "Unsupported",
+      "evidence": "never built",
+      "class": "unsupported"
+    },
+    {
+      "group": "Server",
+      "component": "Rust (to build the server)",
+      "version": "1.99.1",
+      "status": "Supported",
+      "evidence": "pinned; CI-rust",
+      "class": "supported"
+    },
+    {
+      "group": "Server",
+      "component": "One-command installer `deploy/install.sh`",
+      "version": "—",
+      "status": "Unverified",
+      "evidence": "never run on an empty machine (`p2.5-kurulum-kapasite-kapsam.md` A6; G4)",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Node",
+      "version": "24",
+      "status": "Supported",
+      "evidence": "CI-js; P1 (Node 24.22)",
+      "match": {
+        "package": "node",
+        "range": ">=24.0.0 <25.0.0"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Node",
+      "version": "18.17 – 22",
+      "status": "Expected, unverified",
+      "evidence": "`engines` says `>=18.17`; never run (`publish.yml` would use 22, has never run)",
+      "match": {
+        "package": "node",
+        "range": ">=18.17.0 <23.0.0"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "15.5.29, App Router, webpack, `next build` + `next start`",
+      "status": "Supported",
+      "evidence": "P1 (SSR, RSC, route handler, server action, React boundary; source lines resolved)",
+      "match": {
+        "package": "next",
+        "range": "15.5.29",
+        "when": [
+          {
+            "router": "app",
+            "bundler": "webpack"
+          }
+        ]
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "15.5, Turbopack or `output: 'standalone'`",
+      "status": "Partly verified",
+      "evidence": "BUILD: upload and artifact set id in the bundle verified; capture and symbolication of a Turbopack frame never run",
+      "match": {
+        "package": "next",
+        "range": ">=15.5.0 <15.6.0",
+        "when": [
+          {
+            "bundler": "turbopack"
+          },
+          {
+            "output": "standalone"
+          }
+        ]
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "15.4",
+      "status": "Expected, unverified",
+      "evidence": "upload hook checked to exist in the package, not run (BUILD)",
+      "match": {
+        "package": "next",
+        "range": ">=15.4.0 <15.5.0"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "below 15.4",
+      "status": "Limited",
+      "evidence": "no upload hook: warning, manual `argus-build upload next` (build-tools README)",
+      "match": {
+        "package": "next",
+        "range": "<15.4.0"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "16",
+      "status": "Unverified",
+      "evidence": "never run (BUILD)",
+      "match": {
+        "package": "next",
+        "range": ">=16.0.0 <17.0.0"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "Pages Router, Edge runtime, `next dev`",
+      "status": "Unverified",
+      "evidence": "unit tests only (CI-js); README: Edge has no process / FS capture",
+      "match": {
+        "package": "next",
+        "range": "*",
+        "when": [
+          {
+            "router": "pages"
+          }
+        ]
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "React (browser SDK)",
+      "version": "19.3.1",
+      "status": "Supported",
+      "evidence": "P1; CI-js (dev dependency `^19`)",
+      "match": {
+        "package": "react",
+        "range": "19.3.1",
+        "appliesTo": [
+          "next"
+        ]
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "React (browser SDK)",
+      "version": "18",
+      "status": "Expected, unverified",
+      "evidence": "peer range `>=18`; never run",
+      "match": {
+        "package": "react",
+        "range": ">=18.0.0 <19.0.0",
+        "appliesTo": [
+          "next"
+        ]
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Browser",
+      "version": "Chrome (headless, macOS)",
+      "status": "Supported",
+      "evidence": "P1; version not recorded",
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Browser",
+      "version": "Safari, Firefox, mobile browsers",
+      "status": "Unverified",
+      "evidence": "happy-dom unit tests only (CI-js); STATUS \"P1\" lists them as not covered",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "tRPC",
+      "version": "11.28.0",
+      "status": "Supported",
+      "evidence": "P1 (HTTP batch included); CI-js",
+      "match": {
+        "package": "@trpc/server",
+        "range": "11.28.0"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "tRPC",
+      "version": "other",
+      "status": "Unverified",
+      "evidence": "no peer range declared",
+      "match": {
+        "package": "@trpc/server",
+        "range": "*"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "BullMQ",
+      "version": "6.7.5",
+      "status": "Supported",
+      "evidence": "P1 (attempts, worker); SDK unit tests use structural fakes",
+      "match": {
+        "package": "bullmq",
+        "range": "6.7.5"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "BullMQ",
+      "version": "other",
+      "status": "Unverified",
+      "evidence": "no peer range declared",
+      "match": {
+        "package": "bullmq",
+        "range": "*"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "`pg`",
+      "version": "8.23.1",
+      "status": "Supported",
+      "evidence": "P1; real-driver SDK test runs locally only (skipped in CI-js)",
+      "match": {
+        "package": "pg",
+        "range": "8.23.1"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "`ioredis`",
+      "version": "5.11.1",
+      "status": "Supported",
+      "evidence": "P1; real-driver SDK test runs locally only (skipped in CI-js)",
+      "match": {
+        "package": "ioredis",
+        "range": "5.11.1"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "`postgres` (porsager), `pg-native`, `pg-cursor`, Prisma / Drizzle themselves, Redis Cluster",
+      "version": "—",
+      "status": "Unsupported",
+      "evidence": "not instrumented or never tried (ADR 0016; backlog F11)",
+      "class": "unsupported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Expo SDK",
+      "version": "57",
+      "status": "Supported",
+      "evidence": "IOS-SIM, AND-EMU, AND-PHYS (example pins `~57.0.0`, installed without a lockfile: exact patch not recorded)",
+      "match": {
+        "package": "expo",
+        "range": ">=57.0.0 <58.0.0"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Expo SDK",
+      "version": "56 or 58",
+      "status": "Unsupported",
+      "evidence": "outside `@getargus/expo` peer range",
+      "match": {
+        "package": "expo",
+        "range": "<57.0.0 || >=58.0.0"
+      },
+      "class": "unsupported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "React Native",
+      "version": "0.86.3, New Architecture",
+      "status": "Supported",
+      "evidence": "IOS-SIM, AND-EMU, AND-PHYS",
+      "match": {
+        "package": "react-native",
+        "range": "0.86.3"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "React Native",
+      "version": "0.86.x, other patch",
+      "status": "Expected, unverified",
+      "evidence": "inside the `@getargus/expo` peer range; never run",
+      "match": {
+        "package": "react-native",
+        "range": ">=0.86.0 <0.87.0"
+      },
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "React Native",
+      "version": "outside 0.86",
+      "status": "Unsupported",
+      "evidence": "outside `@getargus/expo` peer range (`@getargus/react-native` itself declares no React Native range)",
+      "match": {
+        "package": "react-native",
+        "range": "*"
+      },
+      "class": "unsupported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Hermes",
+      "version": "as bundled with RN 0.86.3",
+      "status": "Supported",
+      "evidence": "bytecode offset + composed map resolved to `App.tsx` lines (IOS-SIM, AND-EMU)",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "JavaScriptCore",
+      "version": "—",
+      "status": "Unverified",
+      "evidence": "never built",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Metro",
+      "version": "as bundled with Expo SDK 57",
+      "status": "Supported",
+      "evidence": "METRO (packed tarball, both platforms)",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "EAS Update",
+      "version": "—",
+      "status": "Supported on Android",
+      "evidence": "OTA (`eas-ota-test.sh`, Android emulator); iOS through EAS never run",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "iOS",
+      "version": "26.4 simulator",
+      "status": "Supported",
+      "evidence": "IOS-SIM, OTA, CORE-DEV, REC-DEV",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "iOS",
+      "version": "physical iPhone, any version",
+      "status": "Unverified",
+      "evidence": "never run (no device; STATUS \"P0-B\")",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "iOS",
+      "version": "16.4 – 26.3",
+      "status": "Expected, unverified",
+      "evidence": "podspec minimum 16.4; never run",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Android",
+      "version": "14 / API 34 emulator",
+      "status": "Supported",
+      "evidence": "AND-EMU, OTA, ACK-DEV, CORE-DEV, REC-DEV",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Android",
+      "version": "12 / API 31, physical General Mobile G510",
+      "status": "Supported (one run)",
+      "evidence": "AND-PHYS at `b8cad8e`: crash matrix 7/7; later SDK changes (recorder, flags, Rust core) not run on it",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Android",
+      "version": "10 / API 29 emulator",
+      "status": "Supported",
+      "evidence": "AND-EMU (`b8cad8e`); no tombstone and no OS exit reason on this version, by design",
+      "class": "supported"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Android",
+      "version": "API 24 – 28, 30, 32, 33, 35+",
+      "status": "Expected, unverified",
+      "evidence": "`minSdk` 24 (Expo SDK 57); never run. README's API 30 row (exit info only) is unverified",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Android",
+      "version": "other vendors (Samsung, Xiaomi, Huawei …)",
+      "status": "Unverified",
+      "evidence": "SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified",
+      "class": "expected-unverified"
+    },
+    {
+      "group": "Mobile SDKs",
+      "component": "Expo Go / web target",
+      "version": "—",
+      "status": "Unverified",
+      "evidence": "native module should report unavailable; device checklist item never run",
+      "class": "expected-unverified"
+    }
+  ]
+}

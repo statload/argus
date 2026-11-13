@@ -4,8 +4,10 @@ enforces"): package versions on main, the pins the support matrix rests on, MCP 
 PROMPT_VERSION, the migration set, the Rust toolchain, and the end-to-end tests the README and
 docs/VERIFICATION.md cite by name.
 
-Usage: scripts/doc_facts_check.py [--root DIR] [--npm]
-  --npm  also compare the npm column of docs/VERIFICATION.md with `npm view` (network; not in CI)
+Usage: scripts/doc_facts_check.py [--root DIR] [--npm] [--print-matrix]
+  --npm           also compare the npm column of docs/VERIFICATION.md with `npm view` (network; not in CI)
+  --print-matrix  print the support matrix table as docs/VERIFICATION.md must show it (from
+                  packages/build-tools/src/setup/support-matrix.json, which `argus-build discover` also reads)
 """
 import glob
 import json
@@ -20,6 +22,7 @@ INPUTS = [
     "docs/VERIFICATION.md",
     "packages/*/package.json",
     "packages/*/src/*.ts",
+    "packages/build-tools/src/setup/support-matrix.json",
     "examples/next-trpc/package.json",
     "examples/rn-expo/package.json",
     "crates/mcp/src/lib.rs",
@@ -235,7 +238,60 @@ def check_verification(root, facts, errors, npm):
             if str(stated[key]) != str(want):
                 errors.append(f"{rel}: {key} is {want} in the code, the document says {stated[key]}")
 
+    check_matrix(root, text, errors)
     check_test_refs_verification(root, text, errors)
+
+
+# ------------------------------------------------------------------ the support matrix (one data source)
+
+MATRIX_JSON = "packages/build-tools/src/setup/support-matrix.json"
+MATRIX_CLASSES = ("supported", "expected-unverified", "unsupported")
+
+
+def render_matrix(root):
+    """The matrix table of docs/VERIFICATION.md, exactly as it must appear, from the data `argus-build discover` uses."""
+    data = json.loads(read(root, MATRIX_JSON))
+    lines = ["| Component | Version | Status | Evidence / limit |", "|---|---|---|---|"]
+    group = None
+    counts = {}
+    for r in data["rows"]:
+        if r["group"] != group:
+            group = r["group"]
+            lines.append(f"| **{group}** | | | |")
+        lines.append(f"| {r['component']} | {r['version']} | {r['status']} | {r['evidence']} |")
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    by_class = {c: sum(1 for r in data["rows"] if r["class"] == c) for c in MATRIX_CLASSES}
+    lines += [
+        "",
+        "Rows by status: " + ", ".join(f'{n} "{s}"' for s, n in counts.items()) + ". "
+        + f"As `argus-build discover` reports them: {by_class['supported']} supported, "
+        + f"{by_class['expected-unverified']} expected-unverified, {by_class['unsupported']} unsupported.",
+    ]
+    return "\n".join(lines)
+
+
+def check_matrix(root, text, errors):
+    rel = "docs/VERIFICATION.md"
+    try:
+        data = json.loads(read(root, MATRIX_JSON))
+    except (OSError, ValueError) as e:
+        errors.append(f"{MATRIX_JSON}: {e}")
+        return
+    for n, r in enumerate(data.get("rows", [])):
+        if r.get("class") not in MATRIX_CLASSES:
+            errors.append(f"{MATRIX_JSON}: row {n} ({r.get('component')} {r.get('version')}) has class {r.get('class')!r}")
+    m = re.search(r"<!-- doc-facts:matrix -->\n(.*?)\n<!-- /doc-facts:matrix -->", text, re.S)
+    if not m:
+        errors.append(f"{rel}: no doc-facts:matrix section")
+        return
+    want = render_matrix(root)
+    if m.group(1).strip() != want:
+        got = m.group(1).strip().splitlines()
+        first = next((i for i, (a, b) in enumerate(zip(got, want.splitlines())) if a != b), min(len(got), len(want.splitlines())))
+        errors.append(
+            f"{rel}: the support matrix differs from {MATRIX_JSON} (first difference at table line {first + 1}); "
+            "edit the JSON and paste `scripts/doc_facts_check.py --print-matrix`"
+        )
 
 
 def check_readme(root, facts, errors):
@@ -319,6 +375,9 @@ def main(argv):
     npm = "--npm" in argv
     if "--root" in argv:
         root = argv[argv.index("--root") + 1]
+    if "--print-matrix" in argv:
+        print(render_matrix(root))
+        return 0
     errors = check(root, npm)
     for e in errors:
         print(f"doc drift: {e}", file=sys.stderr)

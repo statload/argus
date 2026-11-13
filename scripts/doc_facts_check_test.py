@@ -105,6 +105,18 @@ class DocFactsCheck(unittest.TestCase):
         self.edit("docs/VERIFICATION.md", "| `@getargus/expo` | 0.5.0 | 0.3.0 |\n", "")
         self.assertDrift("@getargus/expo is missing")
 
+    def test_a_matrix_row_edited_only_in_the_document(self):
+        self.edit("docs/VERIFICATION.md", "| BullMQ | 6.7.5 | Supported |", "| BullMQ | 6.8.0 | Supported |")
+        self.assertDrift("the support matrix differs from packages/build-tools/src/setup/support-matrix.json")
+
+    def test_a_matrix_row_edited_only_in_the_data(self):
+        self.edit(doc_facts_check.MATRIX_JSON, '"status": "Unsupported"', '"status": "Supported"')
+        self.assertDrift("the support matrix differs")
+
+    def test_a_matrix_row_with_an_unknown_class(self):
+        self.edit(doc_facts_check.MATRIX_JSON, '"class": "unsupported"', '"class": "maybe"')
+        self.assertDrift("has class 'maybe'")
+
     def test_number_words(self):
         self.assertEqual(doc_facts_check.word_to_int("Twenty-one"), 21)
         self.assertEqual(doc_facts_check.word_to_int("eleven"), 11)

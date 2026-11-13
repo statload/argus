@@ -91,6 +91,7 @@ noted, and is not production).
 | React Native peer range | >=0.86.0 <0.87.0 | `@getargus/expo` |
 <!-- /doc-facts:pins -->
 
+<!-- doc-facts:matrix -->
 | Component | Version | Status | Evidence / limit |
 |---|---|---|---|
 | **Server** | | | |
@@ -126,7 +127,8 @@ noted, and is not production).
 | Expo SDK | 57 | Supported | IOS-SIM, AND-EMU, AND-PHYS (example pins `~57.0.0`, installed without a lockfile: exact patch not recorded) |
 | Expo SDK | 56 or 58 | Unsupported | outside `@getargus/expo` peer range |
 | React Native | 0.86.3, New Architecture | Supported | IOS-SIM, AND-EMU, AND-PHYS |
-| React Native | other | Unsupported | outside `@getargus/expo` peer range (`@getargus/react-native` itself declares no React Native range) |
+| React Native | 0.86.x, other patch | Expected, unverified | inside the `@getargus/expo` peer range; never run |
+| React Native | outside 0.86 | Unsupported | outside `@getargus/expo` peer range (`@getargus/react-native` itself declares no React Native range) |
 | Hermes | as bundled with RN 0.86.3 | Supported | bytecode offset + composed map resolved to `App.tsx` lines (IOS-SIM, AND-EMU) |
 | JavaScriptCore | — | Unverified | never built |
 | Metro | as bundled with Expo SDK 57 | Supported | METRO (packed tarball, both platforms) |
@@ -141,8 +143,8 @@ noted, and is not production).
 | Android | other vendors (Samsung, Xiaomi, Huawei …) | Unverified | SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified |
 | Expo Go / web target | — | Unverified | native module should report unavailable; device checklist item never run |
 
-Verified vs unverified in this matrix: 21 rows Supported (one of them on a single run, one on Android only),
-1 "Development only", 1 "Partly verified", 1 "Limited", 16 Unverified or Expected-unverified, 4 Unsupported.
+Rows by status: 19 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 10 "Unverified", 1 "Partly verified", 1 "Limited", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 21 supported, 20 expected-unverified, 4 unsupported.
+<!-- /doc-facts:matrix -->
 
 ## Feature status on five rungs
 
@@ -232,6 +234,8 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 
 * a value in the three `doc-facts` tables above differs from the code (package versions on `main`, the pins of the
   matrix, the counts);
+* the version support matrix differs from `packages/build-tools/src/setup/support-matrix.json`, the data
+  `argus-build discover` classifies detected versions with (`--print-matrix` prints the table to paste);
 * the README's MCP tool count or tool list, its count of triage lookups, or its "`main` is x.y.z" differs from the
   code;
 * an SDK's in-code version (`SDK_VERSION`, `CORE_SDK_VERSION`, the Edge `sdk.version`) differs from its
