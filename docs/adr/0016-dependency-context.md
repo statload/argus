@@ -163,7 +163,7 @@ effect is cosmetic and documented: a shape that happens to read like a rule's in
 | handoff `evidence.dependencies` | the same, labelled (additive in v1; schema and Markdown updated) |
 | MCP `get_dependency_context { issue_id }` | the issue GET |
 | reproduction recipe `failure.dependency_calls[]` (ADR 0014) | the failed calls on the causal path of the recipe's failing event, by shape and error class (additive in `argus.repro` v1; a comment line in the Playwright skeleton) |
-| triage tool `get_dependency_context {}` | the same function through `ReadCtx`; the ninth tool, prompt version 5 |
+| triage tool `get_dependency_context {}` | the same function through `ReadCtx`; the ninth tool, prompt version 5 (6 with `get_issue_flags`, ADR 0015) |
 
 A call is citable as `dep:<fingerprint>`. Like every reference it resolves only if an answer of the run listed it
 (`evidence_refs`); a fingerprint that merely appears in captured text is not one.

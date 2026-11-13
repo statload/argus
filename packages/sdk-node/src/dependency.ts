@@ -6,7 +6,7 @@
  *   - a FAILED or SLOW call (per-integration `slowMs`) is always sent — up to
  *     `maxSentPerMinute` per fingerprint; beyond that (a dependency that is down fails every
  *     call) it is treated like a successful one, and still counted;
- *   - a successful call inside a request / job waits in the breadcrumb ring and is sent only
+ *   - a successful call inside a request / job waits in the flight recorder (class `dependency`) and is sent only
  *     with an error of the same trace (`ringScope: 'trace'`), unless its trace falls into
  *     `sampleRate` (deterministic by trace id, default 0);
  *   - a successful call outside any request / job context produces no event at all.

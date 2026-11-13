@@ -179,7 +179,7 @@ within `schema_version` 1: a server that does not know these attributes stores t
   carries no `outcome` (an answer, not a failure of the dependency); a call the caller aborted is `cancelled`.
 * **Sampling in the SDK.** A failed or slow call is always sent — at most 30 per fingerprint per minute and process
   (`maxSentPerMinute`); beyond that it is treated like a successful one. A successful call inside a request / job is
-  held in the breadcrumb ring and sent only with an error of the same trace, unless its trace falls into the
+  held in the flight recorder's `dependency` class (§9.1) and sent only with an error of the same trace, unless its trace falls into the
   integration's `sampleRate` (deterministic by trace id, default 0). A successful call outside any request / job
   produces no event. Every call is counted in the statistics below, whatever happens to its event.
 * **`argus.dependency.stats`** (kind `health`): because of that sampling the stored calls are a biased sample, so the
@@ -540,6 +540,7 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
 | `navigation` | navigation, vitals and lifecycle events held back by sampling | 30 entries / 16 KiB | 30 / 16 KiB |
 | `network` | request summaries held back by sampling, failures included | 40 / 32 KiB | 200 / 128 KiB |
 | `operation` | domain events and spans held back by sampling | 40 / 32 KiB | 200 / 128 KiB |
+| `dependency` | events a collector holds on purpose (`EventInput.delivery: 'ring'`): successful database, cache and outgoing HTTP calls of the Node SDK | 40 / 32 KiB | 400 / 256 KiB |
 | `breadcrumb` | `breadcrumb()` | 100 / 64 KiB | 200 / 128 KiB |
 | `state` | `mark()`: connectivity, memory warnings, app and auth state — never the identity | 20 / 8 KiB | 20 / 8 KiB |
 | `console` | `console.error` / `console.warn`, off unless `recorder.console` is set | 20 / 16 KiB | 50 / 32 KiB |
@@ -548,6 +549,9 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
   evict another's entries, so a polling request cannot push out the last navigation or a state mark. An optional total
   cap (`recorder.maxEntries`; the legacy `ringSize` is that cap with every class allowed to fill it) evicts the oldest
   entry of any class.
+* `dependency` is its own class because these events are the highest-volume ones on a server: a request that makes
+  two hundred queries evicts older queries, never the breadcrumbs or operations of its own or another request. A
+  collector's `delivery: 'always'` (a failed or slow call) is sent whatever the SDK's sample rate says and is not held.
 * Budgets are set per class in `init({ recorder: { classes: { network: { maxEntries, maxBytes } } } })`;
   `maxEntries: 0` switches a class off, `recorder.enabled: false` (or `ringSize: 0`) the whole recorder.
 * **Scrubbing is deferred, never skipped.** An entry is held as a bounded structural copy of what the application
@@ -636,7 +640,7 @@ number) or 13 (card) digits — a card or phone number may have spaces or dashes
 Shared tests: `crates/domain/src/scrub.rs` and `packages/sdk-core/test/scrub.test.ts` generate these forms from the
 same description; `packages/sdk-node/test/identifiers.test.ts` runs the SDK code paths that produce them. The Rust mobile
 core (`crates/mobile-core`) applies the same identifier positions; `fixtures/conformance/scrub.json` holds the cases.
-`attributes.argus_recorder` (§3.1) is one of the six class names: letters only.
+`attributes.argus_recorder` (§3.1) is one of the seven class names: letters only.
 
 ## 11. Monitor check-ins (scheduled jobs)
 

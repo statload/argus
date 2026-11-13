@@ -34,13 +34,14 @@ was captured. Three things were wrong with it as a recorder:
 | `navigation` | navigation, vitals, lifecycle held back by sampling | 30 / 16 KiB | 30 / 16 KiB |
 | `network` | request summaries held back by sampling, failures included | 40 / 32 KiB | 200 / 128 KiB |
 | `operation` | domain events and spans held back by sampling | 40 / 32 KiB | 200 / 128 KiB |
+| `dependency` | events a collector holds on purpose (`delivery: 'ring'`, ADR 0016): successful database / cache / HTTP calls | 40 / 32 KiB | 400 / 256 KiB |
 | `breadcrumb` | `breadcrumb()` | 100 / 64 KiB | 200 / 128 KiB |
 | `state` | `mark()`: connectivity, memory warning, app / auth state | 20 / 8 KiB | 20 / 8 KiB |
 | `console` | `console.error` / `warn`, **opt-in** | 20 / 16 KiB | 50 / 32 KiB |
 
 Entries **and** bytes; eviction is per class, oldest first; an error flushes everything in creation order (servers:
-the error's own trace and the traceless entries — `ringScope: 'trace'` works as before). At most 250 entries /
-168 KiB in a browser or app. The breadcrumb class keeps the 100 the ring had. Server budgets are larger because one
+the error's own trace and the traceless entries — `ringScope: 'trace'` works as before). At most 290 entries /
+200 KiB in a browser or app. The breadcrumb class keeps the 100 the ring had. Server budgets are larger because one
 recorder is shared by every request in the process. `ringSize` still works: it is the total cap, with every class
 allowed to fill it; `0` switches the recorder off.
 
@@ -239,7 +240,27 @@ alone would have been reported as "mostly", and is not.
 `GET /api/v1/projects/{project}/issues/{issue}/flags[?from&to&release]`; `flags` (and `recorder`) on the event
 detail, on timeline rows and on bundle samples (for F9); `flags` summary in the investigation bundle and
 `evidence.flags` in the handoff document (additive within `argus.handoff` v1); MCP `get_issue_flags`; the triage
-agent's ninth read tool of the same name (`PROMPT_VERSION` 4).
+agent's tenth read tool of the same name (`PROMPT_VERSION` 6; flags add no evidence-reference kind of their own — a
+finding is cited through `issue:`, so the triage reference → coverage-dimension map of ADR 0014 is unchanged).
+
+## What the other features read from these two fields
+
+* **Dependency context (ADR 0016).** Successful dependency calls are held "in the ring" by `EventInput.delivery:
+  'ring'`. The ring is now the recorder, and those events are the highest-volume ones a server produces, so they get
+  a class of their own, `dependency`, with the largest server budget (400 / 256 KiB): they can evict neither
+  breadcrumbs nor operations. `delivery: 'always'` bypasses SDK sampling as before. A held call is no longer built
+  and scrubbed when it is recorded — only if an error sends it.
+* **Coverage (ADR 0014).** `timeline_window` and `telemetry_loss` read the `recorder` account of the failing event
+  instead of assuming the documented ring size: "what precedes the failure is what the recorder held — 142 entries
+  (network: 40 kept, 340 evicted; …)", `recorder_evicted` (the context starts later than the session, with
+  `window_ms`), `recorder_recovered` (read back after a crash: the last batch interval may be missing),
+  `recorder_evicted_telemetry` (held telemetry the error could no longer send) and `recorder_entries_not_stored` (the
+  SDK says it sent N entries of a class and fewer are stored — server-side sampling or quota, counted only when the
+  whole session up to the failure was examined). An event without the field (older SDK) is judged as before, with
+  the default stated as an assumption.
+* **Reproduction recipe (ADR 0014, repro-v1).** `environment.feature_flags` is `captured` with the failing event's
+  `flags`; the browser's state marks are named `network.offline` / `network.online`, the names the recipe already
+  reads for `environment.network_changes`.
 
 # What this does not do
 

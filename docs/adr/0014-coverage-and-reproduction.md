@@ -33,7 +33,7 @@ independent dimensions**. Each has a **status** — `complete`, `partial`, `miss
 | `backend_linkage` | Client requests of the session that have a matching backend handling; for a server-side failure, whether a request or job is linked to it | the causal graph engine (below) |
 | `telemetry_loss` | Drops the reporting runtime reported, by reason; server quota and sampling drops while the evidence was received; whether the session was sampled at all | newest `sdk.health` report per runtime, `ingest_drops`, the project's sample rates |
 | `delivery` | Events delivered long after they occurred, crash reports recovered by a later run, `crash_context.uncertain`, a clamped or fast client clock | `occurred_at` vs `received_at`, the time the client sent, the crash context |
-| `timeline_window` | Whether what preceded the failure is still there: retention, the examined limit, the breadcrumb ring | the session's events before the failure |
+| `timeline_window` | Whether what preceded the failure is still there: retention, the examined limit, and what the SDK's flight recorder kept and evicted (its `recorder` account on the failing event, ADR 0015; the default ring size only for SDKs that send none) | the session's events before the failure |
 | `identity` | Identified or anonymous; subject deletions executed since the issue was first seen. Never the subject | `sessions`, `deletion_requests` |
 | `build_identity` | Release, artifact set and its state, commit data and whether its range is complete | the event, `artifact_sets`, ADR 0012 data |
 | `instrumentation` | What the runtime says it cannot see (`unhandled_rejection: not_covered`, no native crash capture, no durable spool) | `capabilities` of the newest health report |

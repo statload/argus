@@ -28,7 +28,7 @@ init({ recorder: { classes: { network: { maxEntries: 80 } }, console: ['error'] 
 getRecorder();                                    // { entries, bytes, classes: { network: { count, bytes, evicted, maxEntries, maxBytes }, … } }
 ```
 
-Six classes (`navigation`, `network`, `operation`, `breadcrumb`, `state`, `console`), each with its own budget in
+Seven classes (`navigation`, `network`, `operation`, `dependency`, `breadcrumb`, `state`, `console`), each with its own budget in
 entries and bytes: a chatty class evicts only its own oldest entries. An error flushes the recorder in creation
 order and carries `recorder` — per class what was sent and what had been evicted. Recording costs about a
 microsecond: an entry is a bounded copy of what you passed, and `beforeSend` + the scrubber run when it leaves
