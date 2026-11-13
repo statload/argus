@@ -5,7 +5,10 @@
 //!
 //! Lifetimes: authorization request 10 min, code 60 s (single use), access token 1 h, refresh
 //! token 30 days from its last use (rotated on every use; a replayed old one revokes the grant).
-//! Pending requests and codes live in memory: a restart only means signing in again.
+//! A pending authorization request lives in the browser, not on the server: it is carried
+//! between the pages as a value signed with a per-process key, so that anonymous requests to
+//! `/oauth/authorize` cannot fill any server-side table and lock real sign-ins out. Codes live in
+//! memory (they exist only after a signed-in user approved). A restart means signing in again.
 
 use argus_storage_postgres::auth::hash_token;
 use argus_storage_postgres::mcp::{IssuedTokens, NewGrant, Refreshed};
@@ -15,7 +18,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{Duration as ChronoDuration, Utc};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -37,9 +40,12 @@ const REFRESH_TTL_DAYS: i64 = 30;
 /// Registered clients kept at most (never-used ones are dropped after a day).
 const MAX_CLIENTS: i64 = 5_000;
 const MAX_IN_MEMORY: usize = 10_000;
-const MAX_FORM_BYTES: usize = 8 * 1024;
+/// Large enough for a signed request (redirect URI, client name and `state` at their limits).
+const MAX_FORM_BYTES: usize = 32 * 1024;
+const MAX_REQUEST_CHARS: usize = 16 * 1024;
 
-#[derive(Clone)]
+/// An authorization request that passed validation, waiting for sign-in and consent.
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Pending {
     client_id: String,
     client_name: String,
@@ -47,7 +53,8 @@ pub(crate) struct Pending {
     state: Option<String>,
     code_challenge: String,
     scope: String,
-    at: Instant,
+    /// Unix seconds when it was issued.
+    issued: i64,
 }
 
 struct Code {
@@ -60,37 +67,68 @@ struct Code {
 }
 
 pub(crate) struct Store {
-    pending: Mutex<HashMap<String, Pending>>,
+    /// HMAC-SHA256 key for pending requests (random per process).
+    key: [u8; 32],
     codes: Mutex<HashMap<Vec<u8>, Code>>,
-    /// Registrations per client address: 20, then one every 6 s. Behind a reverse proxy every
-    /// request has the proxy's address, so this is also the bound for the whole server.
+    /// Registrations per client address (see `ratelimit::client_key`): 20, then one every 6 s.
     registrations: Limiter,
-    /// Token and revocation requests per client address.
+    /// Token and revocation requests per client id: one client's traffic, or garbage sent in its
+    /// name, never throttles another client.
     limiter: Limiter,
+    /// Approvals per signed-in user (each one is a code held in memory until redeemed).
+    approvals: Limiter,
 }
 
 impl Default for Store {
     fn default() -> Self {
-        Store { pending: Mutex::default(), codes: Mutex::default(), registrations: Limiter::new(1.0 / 6.0, 20.0), limiter: Limiter::new(2.0, 60.0) }
+        let mut key = [0u8; 32];
+        key[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+        key[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+        Store {
+            key,
+            codes: Mutex::default(),
+            registrations: Limiter::new(1.0 / 6.0, 20.0),
+            limiter: Limiter::new(2.0, 60.0),
+            approvals: Limiter::new(1.0 / 3.0, 20.0),
+        }
     }
 }
 
+fn hmac_sha256(key: &[u8; 32], msg: &[u8]) -> [u8; 32] {
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for (i, k) in key.iter().enumerate() {
+        ipad[i] ^= k;
+        opad[i] ^= k;
+    }
+    let inner = Sha256::new().chain_update(ipad).chain_update(msg).finalize();
+    Sha256::new().chain_update(opad).chain_update(inner).finalize().into()
+}
+
 impl Store {
-    fn put_pending(&self, p: Pending) -> Option<String> {
-        let mut map = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        map.retain(|_, v| v.at.elapsed() < PENDING_TTL);
-        if map.len() >= MAX_IN_MEMORY {
+    /// The request as the value the pages carry: `base64url(json).base64url(hmac)`.
+    fn seal(&self, p: &Pending) -> String {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let body = b64.encode(serde_json::to_vec(p).unwrap_or_default());
+        let mac = b64.encode(hmac_sha256(&self.key, body.as_bytes()));
+        format!("{body}.{mac}")
+    }
+    /// The request a value names, if this process signed it and it has not expired.
+    fn pending(&self, sealed: &str) -> Option<Pending> {
+        use base64::Engine;
+        if sealed.len() > MAX_REQUEST_CHARS {
             return None;
         }
-        let id = random_token("");
-        map.insert(id.clone(), p);
-        Some(id)
-    }
-    fn pending(&self, id: &str) -> Option<Pending> {
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).get(id).filter(|p| p.at.elapsed() < PENDING_TTL).cloned()
-    }
-    fn take_pending(&self, id: &str) -> Option<Pending> {
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(id).filter(|p| p.at.elapsed() < PENDING_TTL)
+        let (body, mac) = sealed.split_once('.')?;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let mac = b64.decode(mac).ok()?;
+        if !super::constant_time_eq(&mac, &hmac_sha256(&self.key, body.as_bytes())) {
+            return None;
+        }
+        let p: Pending = serde_json::from_slice(&b64.decode(body).ok()?).ok()?;
+        let age = Utc::now().timestamp() - p.issued;
+        ((0..PENDING_TTL.as_secs() as i64).contains(&age)).then_some(p)
     }
     fn put_code(&self, code: &str, c: Code) -> bool {
         let mut map = self.codes.lock().unwrap_or_else(|e| e.into_inner());
@@ -128,8 +166,20 @@ fn remote(state: &SharedState) -> &Remote {
     state.mcp.as_ref().expect("oauth routes are mounted only with remote MCP enabled")
 }
 
-fn client_ip(req_ext: Option<&ConnectInfo<SocketAddr>>) -> String {
-    req_ext.map(|c| c.0.ip().to_string()).unwrap_or_else(|| "unknown".into())
+fn client_ip(state: &SharedState, req: &Request) -> String {
+    crate::ratelimit::client_key(state.config.trust_forwarded_for, req.headers(), req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0))
+}
+
+/// A client name as shown on the consent page: no control characters and no invisible
+/// formatting or bidirectional overrides (which could reorder the warning next to it), at most
+/// 100 characters.
+fn display_name(raw: &str) -> String {
+    let invisible = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}')
+    };
+    let name: String = raw.chars().filter(|c| !invisible(*c)).take(100).collect();
+    if name.trim().is_empty() { "Unnamed client".to_string() } else { name.trim().to_string() }
 }
 
 // --- discovery -------------------------------------------------------------------------------
@@ -221,7 +271,7 @@ fn redirect_matches(registered: &str, presented: &str) -> bool {
 }
 
 async fn register(State(state): State<SharedState>, req: Request) -> Response {
-    let ip = client_ip(req.extensions().get::<ConnectInfo<SocketAddr>>());
+    let ip = client_ip(&state, &req);
     let r = remote(&state);
     if let Err(wait) = r.oauth.registrations.take(&ip, 1.0) {
         return crate::error::ApiError::throttled(wait).into_response();
@@ -245,8 +295,7 @@ async fn register(State(state): State<SharedState>, req: Request) -> Response {
     if reg.response_types.as_ref().is_some_and(|t| t.iter().any(|t| t != "code")) {
         return registration_error("invalid_client_metadata", "supported response type: code");
     }
-    let name: String = reg.client_name.as_deref().unwrap_or("").chars().filter(|c| !c.is_control()).take(100).collect();
-    let name = if name.trim().is_empty() { "Unnamed client".to_string() } else { name.trim().to_string() };
+    let name = display_name(reg.client_name.as_deref().unwrap_or(""));
     let client_id = random_token("argus_cl_");
     match state.db.register_oauth_client(&client_id, &name, &reg.redirect_uris, MAX_CLIENTS).await {
         Err(e) => crate::error::ApiError::from(e).into_response(),
@@ -317,6 +366,19 @@ fn redirect_with(redirect_uri: &str, params: &[(&str, &str)]) -> Response {
     }
 }
 
+/// An error in an authorization request whose client and redirect URI are valid. It is shown,
+/// not sent back to the client: the redirect URI of a dynamically registered client is whatever
+/// an anonymous registrant chose, and redirecting there before anyone signed in would make this
+/// server an open redirector (RFC 9700 §4.11.2: redirect only to a trusted URI, after
+/// authenticating the user). Errors after consent (`access_denied`) do go back to the client.
+fn request_error(error: &str, description: &str) -> Response {
+    page::message(
+        "Invalid request",
+        &format!("The client sent an invalid request ({error}: {description}). Start connecting again from your client."),
+        StatusCode::BAD_REQUEST,
+    )
+}
+
 fn redirect_error(r: &Remote, redirect_uri: &str, state: Option<&str>, error: &str, description: &str) -> Response {
     let mut params = vec![("error", error), ("error_description", description), ("iss", r.issuer.as_str())];
     if let Some(s) = state {
@@ -351,42 +413,39 @@ async fn authorize(State(state): State<SharedState>, headers: HeaderMap, Query(p
         None if client.redirect_uris.len() == 1 => client.redirect_uris[0].clone(),
         _ => return page::message("Invalid redirect", "The redirect address is not one this client registered.", StatusCode::BAD_REQUEST),
     };
-    let st = p.state.as_deref();
     if p.response_type.as_deref() != Some("code") {
-        return redirect_error(r, &redirect_uri, st, "unsupported_response_type", "only response_type=code is supported");
+        return request_error("unsupported_response_type", "only response_type=code is supported");
     }
     let Some(challenge) = p.code_challenge.filter(|c| (43..=128).contains(&c.len())) else {
-        return redirect_error(r, &redirect_uri, st, "invalid_request", "PKCE code_challenge is required");
+        return request_error("invalid_request", "PKCE code_challenge is required");
     };
     if p.code_challenge_method.as_deref() != Some("S256") {
-        return redirect_error(r, &redirect_uri, st, "invalid_request", "code_challenge_method must be S256");
+        return request_error("invalid_request", "code_challenge_method must be S256");
     }
     let Some(scope) = normalize_scope(p.scope.as_deref()) else {
-        return redirect_error(r, &redirect_uri, st, "invalid_scope", "the only scope is argus:read");
+        return request_error("invalid_scope", "the only scope is argus:read");
     };
     if !resource_ok(r, p.resource.as_deref()) {
-        return redirect_error(r, &redirect_uri, st, "invalid_target", "resource must be this server's /mcp endpoint");
+        return request_error("invalid_target", "resource must be this server's /mcp endpoint");
     }
     if p.state.as_ref().is_some_and(|s| s.len() > 1024) {
-        return redirect_error(r, &redirect_uri, None, "invalid_request", "state too long");
+        return request_error("invalid_request", "state too long");
     }
     let pending = Pending {
         client_id: client.client_id,
-        client_name: client.client_name,
+        client_name: display_name(&client.client_name),
         redirect_uri,
         state: p.state,
         code_challenge: challenge,
         scope,
-        at: Instant::now(),
+        issued: Utc::now().timestamp(),
     };
-    let Some(id) = r.oauth.put_pending(pending.clone()) else {
-        return page::message("Busy", "Too many sign-ins in progress. Try again in a few minutes.", StatusCode::SERVICE_UNAVAILABLE);
-    };
+    let id = r.oauth.seal(&pending);
     match user_session(&state, &headers).await {
         Ok(Some(session)) => consent_for(&state, &id, &pending, &session, None).await,
         // The session cookie is SameSite=Strict, so it is not sent on the cross-site navigation
         // that brought the user here. Continue with a same-site navigation that carries it.
-        Ok(None) => page::continue_to(&format!("/oauth/consent?request={id}")),
+        Ok(None) => page::continue_to(&format!("/oauth/consent?{}", serde_urlencoded::to_string([("request", id.as_str())]).unwrap_or_default())),
         Err(e) => e.into_response(),
     }
 }
@@ -451,10 +510,18 @@ async fn consent_page(State(state): State<SharedState>, headers: HeaderMap, Quer
     }
 }
 
-/// Forms on these pages are only ever posted by the pages themselves.
+/// Forms on these pages are only ever posted by the pages themselves. Proof is either the
+/// `Origin` of this server, or, where a browser sends `Origin: null` (a page under a
+/// `no-referrer` policy, e.g. one a proxy set) or none, `Sec-Fetch-Site: same-origin`, which a
+/// browser always computes itself. A request with neither is refused: no browser posts the form
+/// that way, and accepting it would leave sign-in open to login CSRF from old browsers.
 fn same_origin(r: &Remote, headers: &HeaderMap) -> bool {
+    let fetch_site = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok());
+    if fetch_site.is_some_and(|s| s != "same-origin") {
+        return false;
+    }
     match headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
-        None => true,
+        None | Some("null") => fetch_site == Some("same-origin"),
         Some(o) => {
             let normalized = reqwest::Url::parse(o).ok().and_then(|u| Some(format!("{}://{}:{}", u.scheme(), u.host_str()?, u.port_or_known_default()?)));
             normalized.as_deref() == Some(r.origin.as_str())
@@ -471,7 +538,7 @@ struct LoginForm {
 
 async fn login(State(state): State<SharedState>, req: Request) -> Response {
     let r = remote(&state);
-    let ip = client_ip(req.extensions().get::<ConnectInfo<SocketAddr>>());
+    let ip = client_ip(&state, &req);
     if !same_origin(r, req.headers()) {
         return page::message("Forbidden", "Cross-site form submission refused.", StatusCode::FORBIDDEN);
     }
@@ -545,13 +612,17 @@ async fn consent(State(state): State<SharedState>, req: Request) -> Response {
     if !super::constant_time_eq(form.csrf.as_bytes(), session.csrf_token.as_bytes()) {
         return page::message("Forbidden", "Missing or wrong form token. Reload the page from your client.", StatusCode::FORBIDDEN);
     }
-    let Some(p) = r.oauth.take_pending(&form.request) else {
-        return page::message(
-            "Expired",
-            "This sign-in request has expired or was already used. Start connecting again from your client.",
-            StatusCode::BAD_REQUEST,
-        );
+    let Some(p) = r.oauth.pending(&form.request) else {
+        return page::message("Expired", "This sign-in request has expired. Start connecting again from your client.", StatusCode::BAD_REQUEST);
     };
+    if let Err(wait) = r.oauth.approvals.take(&session.user_id.to_string(), 1.0) {
+        let mut res =
+            page::message("Too many requests", &format!("Too many approvals in a short time. Wait {wait} s and try again."), StatusCode::TOO_MANY_REQUESTS);
+        if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
+            res.headers_mut().insert(header::RETRY_AFTER, v);
+        }
+        return res;
+    }
     if form.decision != "approve" {
         return redirect_error(r, &p.redirect_uri, p.state.as_deref(), "access_denied", "the user denied the request");
     }
@@ -637,16 +708,17 @@ fn token_response(access: &str, refresh: &str, scope: &str) -> Response {
 
 async fn token(State(state): State<SharedState>, req: Request) -> Response {
     let r = remote(&state);
-    let ip = client_ip(req.extensions().get::<ConnectInfo<SocketAddr>>());
-    if let Err(wait) = r.oauth.limiter.take(&format!("token:{ip}"), 1.0) {
-        return crate::error::ApiError::throttled(wait).into_response();
-    }
     let Some(form) = read_form::<TokenForm>(req).await else {
         return token_error(StatusCode::BAD_REQUEST, "invalid_request", "send application/x-www-form-urlencoded parameters");
     };
-    let Some(client_id) = form.client_id.as_deref() else {
+    let Some(client_id) = form.client_id.as_deref().filter(|c| c.len() <= 128) else {
         return token_error(StatusCode::UNAUTHORIZED, "invalid_client", "client_id is required");
     };
+    // Per client, not per address: behind the proxy every caller has one address, and a
+    // per-address bucket would let anybody stop every connection's refresh.
+    if let Err(wait) = r.oauth.limiter.take(&format!("token:{client_id}"), 1.0) {
+        return crate::error::ApiError::throttled(wait).into_response();
+    }
     match state.db.find_oauth_client(client_id).await {
         Err(e) => return crate::error::ApiError::from(e).into_response(),
         Ok(None) => return token_error(StatusCode::UNAUTHORIZED, "invalid_client", "unknown client"),
@@ -733,16 +805,15 @@ struct RevokeForm {
 /// RFC 7009: always `200`, whether or not the token was known.
 async fn revoke(State(state): State<SharedState>, req: Request) -> Response {
     let r = remote(&state);
-    let ip = client_ip(req.extensions().get::<ConnectInfo<SocketAddr>>());
-    if let Err(wait) = r.oauth.limiter.take(&format!("token:{ip}"), 1.0) {
-        return crate::error::ApiError::throttled(wait).into_response();
-    }
     let Some(form) = read_form::<RevokeForm>(req).await else {
         return token_error(StatusCode::BAD_REQUEST, "invalid_request", "send application/x-www-form-urlencoded parameters");
     };
-    let Some(client_id) = form.client_id.as_deref() else {
+    let Some(client_id) = form.client_id.as_deref().filter(|c| c.len() <= 128) else {
         return token_error(StatusCode::UNAUTHORIZED, "invalid_client", "client_id is required");
     };
+    if let Err(wait) = r.oauth.limiter.take(&format!("token:{client_id}"), 1.0) {
+        return crate::error::ApiError::throttled(wait).into_response();
+    }
     if form.token.len() <= 128 {
         match state.db.revoke_mcp_token(&form.token, client_id).await {
             Err(e) => return crate::error::ApiError::from(e).into_response(),
@@ -791,6 +862,40 @@ mod tests {
         assert!(pkce_ok("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
         assert!(!pkce_ok("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXl", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
         assert!(!pkce_ok("short", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
+    }
+
+    #[test]
+    fn client_names_lose_invisible_and_reordering_characters() {
+        // U+202E (right-to-left override) would flip the "not verified" note that follows it.
+        assert_eq!(display_name("Clau\u{200B}de\u{202E} (official)\u{2066}"), "Claude (official)");
+        assert_eq!(display_name("\u{202E}\u{200F} "), "Unnamed client");
+        assert_eq!(display_name(&"x".repeat(300)).len(), 100);
+    }
+
+    #[test]
+    fn a_sealed_request_is_tamper_proof_and_expires() {
+        let store = Store::default();
+        let mut p = Pending {
+            client_id: "c".into(),
+            client_name: "n".into(),
+            redirect_uri: "https://c.example/cb".into(),
+            state: Some("s".into()),
+            code_challenge: "x".repeat(43),
+            scope: SCOPE.into(),
+            issued: Utc::now().timestamp(),
+        };
+        let sealed = store.seal(&p);
+        assert_eq!(store.pending(&sealed).map(|q| q.redirect_uri).as_deref(), Some("https://c.example/cb"));
+        let (body, mac) = sealed.split_once('.').unwrap();
+        let other = Store::default().seal(&p);
+        assert!(store.pending(&other).is_none(), "another process's key");
+        assert!(store.pending(&format!("{body}x.{mac}")).is_none());
+        let mut evil = p.clone();
+        evil.redirect_uri = "https://evil.example/cb".into();
+        let evil_body = store.seal(&evil).split_once('.').unwrap().0.to_string();
+        assert!(store.pending(&format!("{evil_body}.{mac}")).is_none(), "a changed request with the old signature");
+        p.issued -= PENDING_TTL.as_secs() as i64 + 1;
+        assert!(store.pending(&store.seal(&p)).is_none(), "expired");
     }
 
     #[test]

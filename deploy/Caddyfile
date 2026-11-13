@@ -11,9 +11,12 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "no-referrer"
+		# `?`: a default, kept only where the server sent none. The OAuth sign-in and consent
+		# pages send their own (Referrer-Policy same-origin, so that a browser's form POST carries
+		# the real Origin instead of `null`, and a stricter CSP).
+		?Referrer-Policy "no-referrer"
 		X-Frame-Options "DENY"
-		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
+		?Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
 		-Server
 	}
 

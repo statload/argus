@@ -35,7 +35,10 @@ fn html(status: StatusCode, title: &str, body: &str) -> Response {
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    // `same-origin`, not `no-referrer`: under `no-referrer` a browser posts the forms with
+    // `Origin: null` (Fetch, "append a request Origin header"), and the forms check Origin. Still
+    // no referrer leaves for another site, the client's redirect URI included.
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     // No `form-action`: the consent form's answer is a redirect to the client.
     h.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -57,7 +60,7 @@ pub fn continue_to(path: &str) -> Response {
 
 fn client_line(client_name: &str, redirect_host: &str) -> String {
     format!(
-        "<p><b>{}</b> <span class=\"muted\">(name given by the client, not verified)</span> asks for <b>read-only</b> access to one Argus project. \
+        "<p><b><bdi>{}</bdi></b> <span class=\"muted\">(name given by the client, not verified)</span> asks for <b>read-only</b> access to one Argus project. \
 After you decide you are sent to <code>{}</code>.</p>",
         escape(client_name),
         escape(redirect_host)
