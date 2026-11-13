@@ -152,6 +152,12 @@ object ArgusCapture {
         if (enabled) {
           val runDir = p.runDir(processRunId)
           runDir.mkdirs()
+          // Synchronously, before anything can crash: this run starts with the consent the app last
+          // set (`setConsent` updates it). A run that dies before JavaScript must still be judged by
+          // the decision that held when it ran, not by whatever the next launch decides.
+          ConsentPolicy.read(p.consentFile)?.let {
+            try { p.runConsentFile(processRunId).writeText(it + "\n", Charsets.UTF_8) } catch (_: Exception) {}
+          }
           // Pre-open the crash record so the fatal path never has to create a file.
           val out = try { FileOutputStream(p.uncaughtFile(processRunId)) } catch (_: Exception) { null }
           val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -231,8 +237,6 @@ object ArgusCapture {
       ),
       p
     ) // first: shrinks the "run without descriptor" window
-    // This run starts with the consent the app last set; `setConsent` updates it.
-    ConsentPolicy.read(p.consentFile)?.let { RunStore.atomicWrite(p.runConsentFile(processRunId), (it + "\n").toByteArray(Charsets.UTF_8)) }
     installationId = RunStore.loadOrCreateInstallationId(p)
 
     store = ContextStore(p.contextFile(processRunId))

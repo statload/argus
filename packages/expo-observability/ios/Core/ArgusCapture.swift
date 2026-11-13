@@ -158,6 +158,13 @@ public final class ArgusCapture {
     if config.enabled, config.rustCore, coreOpener != nil { setCoreDecision(.pending) }
     self.paths = ArgusPaths(root: root)
     self.startedAtMs = now()
+    // Synchronously, before anything can crash: this run starts with the consent the app last set
+    // (`setConsent` updates it). A run that dies before JavaScript must still be judged by the
+    // decision that held when it ran, not by whatever the next launch decides. Two tiny files.
+    if config.enabled, let consent = ConsentPolicy.read(self.paths!.consentFile) {
+      try? FileManager.default.createDirectory(at: self.paths!.runDir(processRunId), withIntermediateDirectories: true)
+      try? Data((consent + "\n").utf8).write(to: self.paths!.runConsentFile(processRunId), options: .atomic)
+    }
     var collectorRunId: String?
     var installError: String?
     if config.enabled, let collector = collector {
@@ -205,10 +212,6 @@ public final class ArgusCapture {
           version: (info["CFBundleShortVersionString"] as? String) ?? "",
           build: (info["CFBundleVersion"] as? String) ?? ""))
       try RunStore.writeMeta(meta, paths: paths)  // first: shrinks the "run without descriptor" window
-      // This run starts with the consent the app last set; `setConsent` updates it.
-      if let consent = ConsentPolicy.read(paths.consentFile) {
-        try? AtomicFile.write(Data((consent + "\n").utf8), to: paths.runConsentFile(processRunId))
-      }
       installationId = try RunStore.loadOrCreateInstallationId(paths: paths)
 
       store = try ContextStore(path: paths.contextFile(processRunId).path)
