@@ -90,11 +90,11 @@ Prometheus sayacıydı; iptal edilmiş ya da yanlış türde bir anahtar hiçbir
 | Vaka (gerçek koşu, `scripts/doctor-real-e2e.sh`) | Raporun söylediği |
 |---|---|
 | sağlıklı | ağ kontrollerinin hepsi geçti; sayfadaki SDK `argus-browser@0.5.0 enabled … delivered 6`; varış; "all 2 failed browser request(s) with a trace joined a server trace" |
-| CSP `connect-src 'self'` | `network:csp` "CSP blocks http://127.0.0.1:8796: the browser refuses every send before it leaves the page" / "add http://127.0.0.1:8796 to connect-src"; sayfadaki SDK'nın kendisi `csp_blocked (connect-src)` |
-| Argus önünde preflight'ı reddeden vekil | `network:cors` "the preflight from http://127.0.0.1:3296 answered 403, allow-origin missing"; SDK `delivery_fetch_failed` |
+| CSP `connect-src 'self'` | `network:csp` "CSP blocks http://127.0.0.1:18796: the browser refuses every send before it leaves the page" / "add http://127.0.0.1:18796 to connect-src"; sayfadaki SDK'nın kendisi `csp_blocked (connect-src)` |
+| Argus önünde preflight'ı reddeden vekil | `network:cors` "the preflight from http://127.0.0.1:13296 answered 403, allow-origin missing"; SDK `delivery_fetch_failed` |
 | tarayıcı DSN'i çalışma anında yok | `app:no_dsn` "the SDK is disabled: no DSN reached init in this runtime" + nereye konacağı |
 | DSN'de upload anahtarı | "your DSN's key is an upload key: ingest refuses it (403), and it is a secret that must not ship in an app"; anahtar hiçbir çıktıda yok |
-| `traceparent` silinmiş | `trace_link` fail: "2 of 2 failed browser request(s) with a trace have no server span in their trace" |
+| `traceparent` silinmiş | `trace_link` fail: "2 of 2 failed browser request(s) with a trace have no server span in their trace" / "the server handled requests but none continued a browser trace: the `traceparent` header did not reach it" |
 | worker durdurulmuş | `processing` fail: "events are accepted but the symbolication lane has 3 job(s) due, the oldest waiting 70 s" / "no worker is processing jobs: none is running anywhere in the installation" |
 
 e2e (`crates/e2e/tests/diagnose.rs`, 8 test, gerçek Postgres): iptal edilmiş anahtar (`revoked_key:ingest`, "revoked at …"), yanlış tür

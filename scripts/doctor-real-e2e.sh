@@ -20,7 +20,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$ROOT/target/debug:$PATH"
-: "${PG_PORT:=54473}" "${ARGUS_PORT:=8796}" "${APP_PORT:=3296}" "${APP_PROXY_PORT:=3297}" "${ARGUS_PROXY_PORT:=8797}"
+: "${PG_PORT:=54473}" "${ARGUS_PORT:=18796}" "${APP_PORT:=13296}" "${APP_PROXY_PORT:=13297}" "${ARGUS_PROXY_PORT:=18797}"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 PGBIN="${PGBIN:-$(dirname "$(command -v psql 2>/dev/null || echo /opt/homebrew/opt/postgresql@18/bin/psql)")}"
 RUN="$(date +%s)"
@@ -33,6 +33,7 @@ cleanup() {
   for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
   # next-server renames itself; make sure nothing of this run still holds its ports.
+  [ -n "${STARTED:-}" ] || return 0
   for port in "$APP_PORT" "$APP_PROXY_PORT" "$ARGUS_PORT" "$ARGUS_PROXY_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; done
 }
 trap cleanup EXIT
@@ -49,10 +50,11 @@ val() { python3 -c "import json;print(json.load(open('$WORK/project.json'))['$1'
 DSN="$(val dsn)"; UPLOAD_KEY="$(val upload_key)"; READ_KEY="$(val read_key)"; PROJECT="doctor-$RUN"
 PROXY_DSN="${DSN/:$ARGUS_PORT/:$ARGUS_PROXY_PORT}"
 
+for port in "$ARGUS_PORT" "$APP_PORT" "$APP_PROXY_PORT" "$ARGUS_PROXY_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN > /dev/null 2>&1 && { echo "port $port is in use"; exit 1; }; done
+STARTED=1
 ARGUS_BIND="127.0.0.1:$ARGUS_PORT" argus server > "$WORK/server.log" 2>&1 & PIDS+=($!)
 start_worker() { argus worker --no-maintenance > "$WORK/worker.log" 2>&1 & WORKER_PID=$!; PIDS+=($WORKER_PID); }
 start_worker
-for port in "$APP_PORT" "$APP_PROXY_PORT" "$ARGUS_PROXY_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN > /dev/null 2>&1 && fail "port $port is in use"; done
 for _ in $(seq 1 50); do curl -fs -o /dev/null "$ARGUS_URL/health" && break; sleep 0.2; done
 
 echo "== next build (withArgus uploads the build's source maps)"
@@ -129,7 +131,7 @@ start_next "$DSN"
 while [ $(( $(date +%s) - HEALTHY_AT )) -lt 65 ]; do sleep 1; done
 proxy "$APP_PROXY_PORT" "http://127.0.0.1:$APP_PORT" strip-traceparent
 doctor trace-stripped --dsn "$DSN" --app-url "http://127.0.0.1:$APP_PROXY_PORT" --browser "$CHROME" --click '#trpc' --page-wait 10 --minutes 1
-expect trace-stripped server:trace_link fail "the `traceparent` header did not reach it"
+expect trace-stripped server:trace_link fail 'none continued a browser trace: the `traceparent` header did not reach it'
 stop_proxy
 
 
