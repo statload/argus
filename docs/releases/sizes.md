@@ -26,3 +26,12 @@ leaves `rustCore` off links none of it (prebuild writes no switch; the podspec v
 
 Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 77.2 KiB, **25.7 KiB gzip**
 (budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes (tree shaking holds).
+
+### Budget change 2026-11-14: `@getargus/build-tools` (G5)
+
+`argus-build doctor` (static, network, in-page and server diagnosis) and the SDK diagnosis rules it imports from
+`@getargus/core` are bundled into each of the package's four entry builds (`index` / `cli`, ESM and CJS): measured
+464.1 KiB tarball, 1676.5 KiB unpacked (`--no-native-core` pack of `0.5.0-rc.0`), over the budgets of 440 / 1600 KiB.
+New budgets 480 / 1760 KiB (about 4 % / 5 % over the measurement). The browser bundle is unchanged in kind: init +
+capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnostics()` is not part of it.
+
