@@ -43,8 +43,19 @@ export function truncateUtf8(s: string, maxBytes: number): string {
   return s.slice(0, i) + suffix;
 }
 
+/**
+ * At most `max` UTF-16 code units, never ending between the two halves of a surrogate pair: a
+ * lone half is not valid UTF-8 on the wire, and the server refuses a request body that has one.
+ */
 export function truncateChars(s: string, max: number): string {
-  return s.length > max ? s.slice(0, max) : s;
+  if (s.length <= max) return s;
+  let end = max;
+  if (end > 0) {
+    const last = s.charCodeAt(end - 1);
+    const next = s.charCodeAt(end);
+    if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
+  }
+  return s.slice(0, end);
 }
 
 /**

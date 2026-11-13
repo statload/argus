@@ -1,0 +1,6 @@
+// Lets Swift `import ArgusCoreFFI`. Kept in a directory named after the module so that several
+// static XCFrameworks in one app do not collide on `Headers/module.modulemap`.
+module ArgusCoreFFI {
+  header "argus_core.h"
+  export *
+}

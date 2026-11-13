@@ -203,6 +203,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "argus-mobile-core"
+version = "0.1.0"
+dependencies = [
+ "jni-sys 0.3.0",
+ "regex-lite",
+ "unicode-properties",
+]
+
+[[package]]
 name = "argus-server"
 version = "0.1.0"
 dependencies = [
@@ -1643,7 +1652,7 @@ dependencies = [
  "cfg-if",
  "combine",
  "jni-macros",
- "jni-sys",
+ "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
  "thiserror 2.0.21",
@@ -1663,6 +1672,12 @@ dependencies = [
  "simd_cesu8",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "jni-sys"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eaf4bc02d17cbdd7ff4c7438cafcdf7fb9a4613313ad11b4f8fefe7d3fa0130"
 
 [[package]]
 name = "jni-sys"
@@ -2303,6 +2318,12 @@ dependencies = [
  "memchr",
  "regex-syntax",
 ]
+
+[[package]]
+name = "regex-lite"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "regex-syntax"

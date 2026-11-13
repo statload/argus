@@ -4,6 +4,8 @@
 Records, for every crate linked into the `argus` binary: exact version, registry checksum and
 SPDX license expression; for the pinned symbolication crates additionally the enabled features
 and the SHA-256 of the LICENSE/NOTICE files shipped inside the crate archive.
+The Rust mobile core (`crates/mobile-core`, MIT, shipped inside `@getargus/expo`) is a separate
+distribution and has its own section: the same details for everything linked into it.
 Run after any dependency change:  scripts/third-party.py > THIRD_PARTY.md
 """
 import glob, hashlib, json, os, subprocess, sys
@@ -15,19 +17,25 @@ ALLOWED = {"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Unicode-
 meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
 pkgs = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-# Both shipped binaries: the server/CLI and the separate fix runner (docs/adr/0010).
+# Both shipped server-side binaries: the server/CLI and the separate fix runner (docs/adr/0010).
 roots = [p["id"] for p in meta["packages"] if p["name"] in ("argus-cli", "argus-fix-runner")]
+mobile_root = next(p["id"] for p in meta["packages"] if p["name"] == "argus-mobile-core")
 
-# Only what ends up in the shipped binary: normal + build edges, no dev-dependencies.
-seen, stack = set(), list(roots)
-while stack:
-    cur = stack.pop()
-    if cur in seen:
-        continue
-    seen.add(cur)
-    for dep in nodes[cur]["deps"]:
-        if any(k["kind"] in (None, "build") for k in dep["dep_kinds"]):
-            stack.append(dep["pkg"])
+def linked(starts):
+    """Only what ends up in the shipped binary: normal + build edges, no dev-dependencies."""
+    seen, stack = set(), list(starts)
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        for dep in nodes[cur]["deps"]:
+            if any(k["kind"] in (None, "build") for k in dep["dep_kinds"]):
+                stack.append(dep["pkg"])
+    return seen
+
+seen = linked(roots)
+mobile_seen = linked([mobile_root])
 
 checksums = {}
 name = ver = None
@@ -38,9 +46,29 @@ for line in open("Cargo.lock"):
     elif line.startswith("checksum = \""): checksums[(name, ver)] = line.split('"')[1]
 
 third = sorted((pkgs[i] for i in seen if pkgs[i]["source"]), key=lambda p: (p["name"], p["version"]))
+mobile_third = sorted((pkgs[i] for i in mobile_seen if pkgs[i]["source"]), key=lambda p: (p["name"], p["version"]))
+mobile_local = sorted(pkgs[i]["name"] for i in mobile_seen if not pkgs[i]["source"] and i != mobile_root)
 
 def terms(expr):
     return [t.strip("() ") for t in expr.replace("/", " OR ").replace(" AND ", " OR ").split(" OR ")]
+
+def license_files(p):
+    d = os.path.dirname(p["manifest_path"])
+    return sorted(f for f in glob.glob(os.path.join(d, "*")) if os.path.basename(f).upper().startswith(("LICENSE", "NOTICE", "COPYING")))
+
+def hashed(files):
+    return "<br>".join(f"`{os.path.basename(f)}` {hashlib.sha256(open(f,'rb').read()).hexdigest()}" for f in files) or "**none shipped**"
+
+def exact_pins(manifest):
+    """Crate names that `manifest` requires with an `=` version."""
+    out, name = set(), None
+    for line in open(manifest):
+        line = line.strip()
+        if "=" in line and not line.startswith(("#", "[")):
+            key, value = line.split("=", 1)
+            if '"=' in value:
+                out.add(key.strip())
+    return out
 
 problems = []
 print("# Third-party software\n")
@@ -53,12 +81,36 @@ print("|---|---|---|---|---|---|")
 for n in PINNED:
     p = next(x for x in third if x["name"] == n)
     feats = ", ".join(nodes[p["id"]]["features"]) or "—"
-    d = os.path.dirname(p["manifest_path"])
-    files = sorted(f for f in glob.glob(os.path.join(d, "*")) if os.path.basename(f).upper().startswith(("LICENSE", "NOTICE", "COPYING")))
-    lic = "<br>".join(f"`{os.path.basename(f)}` {hashlib.sha256(open(f,'rb').read()).hexdigest()}" for f in files) or "**none shipped**"
+    files = license_files(p)
+    lic = hashed(files)
     if not files: problems.append(f"{n} ships no license file")
     print(f"| `{n}` | {p['version']} | {p['license']} | `{checksums.get((n, p['version']), '?')}` | {feats} | {lic} |")
 print("\nThese are server-side libraries only. No vendor SDK, transport, protocol or build plugin is part of Argus.\n")
+
+print("## Rust mobile core (`crates/mobile-core`, MIT)\n")
+print("Linked into customer apps through `@getargus/expo` when the app opts in (docs/adr/0009). Every dependency is")
+print("pinned with an `=` requirement; the core depends on no other crate of this workspace.\n")
+print("| Crate | Version | License (crate metadata) | Registry checksum (sha256) | Features the core asks for | License files in crate (sha256) |")
+print("|---|---|---|---|---|---|")
+asked = {d["name"]: d for d in pkgs[mobile_root]["dependencies"] if d["kind"] in (None, "build")}
+pins = exact_pins(os.path.join(os.path.dirname(pkgs[mobile_root]["manifest_path"]), "Cargo.toml"))
+direct = {pkgs[d["pkg"]]["name"] for d in nodes[mobile_root]["deps"] if any(k["kind"] in (None, "build") for k in d["dep_kinds"])}
+for p in mobile_third:
+    # Not the workspace-wide feature union: the core is built on its own (-p argus-mobile-core).
+    d = asked.get(p["name"])
+    feats = "(transitive)" if d is None else ", ".join((["default"] if d["uses_default_features"] else []) + d["features"]) or "—"
+    print(f"| `{p['name']}` | {p['version']} | {p['license']} | `{checksums.get((p['name'], p['version']), '?')}` | {feats} | {hashed(license_files(p))} |")
+    if p["name"] in direct and p["name"] not in pins:
+        problems.append(f"mobile core: {p['name']} is not pinned with `=`")
+    if not license_files(p):
+        problems.append(f"mobile core: {p['name']} ships no license file")
+    if not p["license"] or not any(t in ALLOWED for t in terms(p["license"])):
+        problems.append(f"mobile core: {p['name']} {p['version']}: license `{p['license']}` is not on the allow-list")
+for name in mobile_local:
+    problems.append(f"mobile core depends on the workspace crate `{name}` (AGPL): it must not (docs/adr/0009)")
+if pkgs[mobile_root]["license"] != "MIT":
+    problems.append(f"mobile core is licensed `{pkgs[mobile_root]['license']}`, expected MIT")
+print("\n`jni-sys` is linked on Android only.\n")
 
 by = {}
 for p in third:

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
   "crates/domain",
+  "crates/mobile-core",
   "crates/storage-postgres",
   "crates/blobstore",
   "crates/symbolication",
@@ -81,3 +82,15 @@ debug = false
 lto = "thin"
 codegen-units = 4
 strip = "debuginfo"
+
+# The mobile core as shipped inside @getargus/expo (scripts/mobile-core-build.sh, ADR 0009): size
+# first. Unwinding stays on: the FFI boundary turns a panic into an error code with catch_unwind,
+# which panic = "abort" would silently defeat.
+[profile.mobile]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = false
+strip = "symbols"
+panic = "unwind"

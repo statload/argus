@@ -1,0 +1,24 @@
+[package]
+name = "argus-mobile-core"
+description = "Argus mobile SDK core: scrubbing, event fitting, durable queue and delivery state behind a small C ABI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# MIT, unlike the rest of the workspace: this crate is linked into customer apps through the
+# MIT-licensed SDK packages. It must never depend on an AGPL crate of this workspace (ADR 0009).
+license = "MIT"
+publish.workspace = true
+
+[lib]
+name = "argus_core"
+# lib: tests and the conformance suite. staticlib: iOS XCFramework. cdylib: Android .so.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+# Exact pins (ADR 0009): everything here is linked into customer apps.
+regex-lite = "=0.1.9"
+unicode-properties = { version = "=0.1.5", default-features = false, features = ["general-category"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Raw JNI declarations only (no dependencies of its own); the shim is in src/jni.rs.
+jni-sys = "=0.3.0"

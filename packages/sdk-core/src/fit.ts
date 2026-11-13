@@ -1,6 +1,6 @@
 import { PRIORITY, type Priority } from './adapters';
 import { LIMITS, type ArgusEvent, type JsonValue } from './wire';
-import { utf8Length } from './util';
+import { truncateChars, utf8Length } from './util';
 
 export function priorityOf(event: Pick<ArgusEvent, 'kind' | 'level'>): Priority {
   switch (event.kind) {
@@ -60,7 +60,7 @@ export function fitEvent(event: ArgusEvent, maxBytes = maxBytesFor(event)): { ev
     }
     if (measure()) return { event: e, bytes };
     if (e.exception.component_stack && e.exception.component_stack.length > 1024) {
-      e.exception.component_stack = e.exception.component_stack.slice(0, 1024);
+      e.exception.component_stack = truncateChars(e.exception.component_stack, 1024);
       if (measure()) return { event: e, bytes };
     }
   }
@@ -75,7 +75,7 @@ export function fitEvent(event: ArgusEvent, maxBytes = maxBytesFor(event)): { ev
   if (e.exception) {
     for (const v of e.exception.values) {
       if (v.stack) v.stack.frames = v.stack.frames.slice(0, 16);
-      if (v.message.length > 256) v.message = v.message.slice(0, 256);
+      if (v.message.length > 256) v.message = truncateChars(v.message, 256);
     }
     delete e.exception.component_stack;
     if (measure()) return { event: e, bytes };
@@ -89,7 +89,7 @@ function shrinkStrings(value: JsonValue, limit: number): void {
     for (let i = 0; i < value.length; i++) {
       const v = value[i]!;
       if (typeof v === 'string') {
-        if (v.length > limit) value[i] = v.slice(0, limit) + '…';
+        if (v.length > limit) value[i] = truncateChars(v, limit) + '…';
       } else shrinkStrings(v, limit);
     }
     return;
@@ -97,7 +97,7 @@ function shrinkStrings(value: JsonValue, limit: number): void {
   for (const k of Object.keys(value)) {
     const v = value[k]!;
     if (typeof v === 'string') {
-      if (v.length > limit) value[k] = v.slice(0, limit) + '…';
+      if (v.length > limit) value[k] = truncateChars(v, limit) + '…';
     } else shrinkStrings(v, limit);
   }
 }

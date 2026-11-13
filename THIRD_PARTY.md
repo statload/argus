@@ -15,6 +15,19 @@ libraries are pinned with `=` requirements and upgraded only together with the f
 
 These are server-side libraries only. No vendor SDK, transport, protocol or build plugin is part of Argus.
 
+## Rust mobile core (`crates/mobile-core`, MIT)
+
+Linked into customer apps through `@getargus/expo` when the app opts in (docs/adr/0009). Every dependency is
+pinned with an `=` requirement; the core depends on no other crate of this workspace.
+
+| Crate | Version | License (crate metadata) | Registry checksum (sha256) | Features the core asks for | License files in crate (sha256) |
+|---|---|---|---|---|---|
+| `jni-sys` | 0.3.0 | MIT/Apache-2.0 | `8eaf4bc02d17cbdd7ff4c7438cafcdf7fb9a4613313ad11b4f8fefe7d3fa0130` | default | `LICENSE-APACHE` c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08<br>`LICENSE-MIT` 1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1 |
+| `regex-lite` | 0.1.9 | MIT OR Apache-2.0 | `cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973` | default | `LICENSE-APACHE` a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2<br>`LICENSE-MIT` 6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb |
+| `unicode-properties` | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | `993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833` | general-category | `LICENSE-APACHE` a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2<br>`LICENSE-MIT` 7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0<br>`LICENSE-UNICODE` e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96 |
+
+`jni-sys` is linked on Android only.
+
 ## License summary
 
 | License expression | Crates |

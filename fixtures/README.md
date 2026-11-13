@@ -9,3 +9,6 @@ Golden inputs for the symbolication pipeline. Expectations come from an independ
 | `android/mapping.txt` R8 mapping with an inlined method | hand-written in R8 mapping format | **not** verified against Google's `retrace` (no JDK/Android toolchain on the authoring machine) — see docs/adr/0003 |
 
 Not covered yet: a Hermes bytecode bundle + composed map (needs `hermesc` and a Hermes VM to produce a real stack).
+
+`conformance/` is a different kind of fixture: the contract between the TypeScript SDK and the Rust mobile core,
+generated from the SDK and replayed by both. See `conformance/README.md`.
