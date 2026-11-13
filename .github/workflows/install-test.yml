@@ -91,7 +91,7 @@ jobs:
         run: |
           mkdir -p next && tar -xzf bundles/next/argus-*-linux-${{ matrix.arch }}.tar.gz -C next
           DOMAIN="$(hostname -I | awk '{print $1}' | tr . -).sslip.io"
-          sudo ARGUS_TLS=internal deploy/test/install-scenario.sh a next/argus-* "$PWD/evidence-a" "$DOMAIN"
+          sudo ARGUS_TLS=internal bash deploy/test/install-scenario.sh a next/argus-* "$PWD/evidence-a" "$DOMAIN"
       - name: Hand the backup to machine C
         if: always()
         run: |
@@ -143,7 +143,7 @@ jobs:
           DOMAIN="$(hostname -I | awk '{print $1}' | tr . -).sslip.io"
           BACKUP="$(ls -d "$PWD"/backup-a/*/ | head -1)"
           sudo chown -R root:root backup-a && sudo chmod -R go-rwx backup-a
-          sudo ARGUS_TLS=internal deploy/test/install-scenario.sh c prev/argus-* next/argus-* "$PWD/evidence-c" "$DOMAIN" "$BACKUP" "$PWD/evidence-a/results.env"
+          sudo ARGUS_TLS=internal bash deploy/test/install-scenario.sh c prev/argus-* next/argus-* "$PWD/evidence-c" "$DOMAIN" "$BACKUP" "$PWD/evidence-a/results.env"
       - name: Evidence
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" evidence-c || true
