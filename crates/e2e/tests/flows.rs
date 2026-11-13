@@ -553,6 +553,92 @@ async fn events_in_any_order_count_a_run_once() {
     assert_eq!(h.count(BUCKET_DRIFT).await, 0);
 }
 
+/// The SDK's own start or result: `attributes.operation_event` (wire-v1 "Operations").
+fn marked(mut e: Value, marker: &str) -> Value {
+    if !e["attributes"].is_object() {
+        e["attributes"] = json!({});
+    }
+    e["attributes"]["operation_event"] = json!(marker);
+    e
+}
+
+#[tokio::test]
+async fn with_the_sdk_marker_a_step_named_like_a_result_is_never_a_result() {
+    let h = start().await;
+    let one = |events: Vec<Value>| {
+        let h = &h;
+        async move {
+            for e in events {
+                send(h, &h.a.ingest_key, vec![e], mobile(R1)).await;
+                drain(h).await;
+            }
+        }
+    };
+    // A step named like another flow's result, then the operation's own (marked) result, both
+    // before the start: the marker settles at once what the naming rule could only set aside.
+    let wizard = Run::new("wizard", Some("completed"));
+    let mut step = wizard.base("payment.completed".into());
+    step["duration_ms"] = json!(900.0);
+    one(vec![step]).await;
+    assert_eq!(h.get("/flows/payment").await["data"]["totals"]["runs"]["completed"], 1, "unmarked so far: the naming rule");
+    one(vec![marked(wizard.result_event().unwrap(), "result")]).await;
+    let payment = h.get("/flows/payment").await["data"]["totals"].clone();
+    assert_eq!((payment["runs"]["started"].as_i64(), payment["duration_ms"]["samples"].as_i64()), (Some(0), Some(0)));
+    let runs = h.get("/flows/wizard").await["data"]["totals"]["runs"].clone();
+    assert_eq!((runs["started"].as_i64(), runs["completed"].as_i64(), runs["implied_starts"].as_i64()), (Some(1), Some(1), Some(1)));
+    one(vec![marked(wizard.start_event(), "start")]).await;
+    let runs = h.get("/flows/wizard").await["data"]["totals"]["runs"].clone();
+    assert_eq!((runs["started"].as_i64(), runs["completed"].as_i64(), runs["implied_starts"].as_i64()), (Some(1), Some(1), Some(0)));
+
+    // A step named exactly like its own operation's result, after the start and before it: once
+    // the run is marked, an unmarked event is a step; before, it is taken back when the first
+    // marked event arrives.
+    let mut order = Run::new("order", Some("failed"));
+    order.code = Some("DECLINED");
+    one(vec![marked(order.start_event(), "start"), order.base("order.completed".into()), marked(order.result_event().unwrap(), "result")]).await;
+    let mut signup = Run::new("signup", Some("failed"));
+    signup.code = Some("TAKEN");
+    let mut early = signup.base("signup.completed".into());
+    early["duration_ms"] = json!(50.0);
+    one(vec![early]).await;
+    assert_eq!(h.get("/flows/signup").await["data"]["totals"]["runs"]["completed"], 1);
+    one(vec![marked(signup.result_event().unwrap(), "result"), marked(signup.start_event(), "start"), signup.base("signup.cancelled".into())]).await;
+    for flow in ["order", "signup"] {
+        let totals = h.get(&format!("/flows/{flow}")).await["data"]["totals"].clone();
+        let runs = &totals["runs"];
+        assert_eq!(
+            (runs["started"].as_i64(), runs["completed"].as_i64(), runs["failed"].as_i64(), runs["cancelled"].as_i64(), runs["implied_starts"].as_i64()),
+            (Some(1), Some(0), Some(1), Some(0), Some(0)),
+            "{flow}: {totals}"
+        );
+        assert_eq!(totals["duration_ms"]["samples"], 0, "{flow}");
+    }
+    {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        let row = sqlx::query("SELECT outcome, error_code, last_step, marked FROM flow_runs WHERE operation_id = $1")
+            .bind(signup.id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(
+            (
+                row.get::<String, _>("outcome"),
+                row.get::<Option<String>, _>("error_code"),
+                row.get::<Option<String>, _>("last_step"),
+                row.get::<bool, _>("marked")
+            ),
+            ("failed".into(), Some("TAKEN".into()), Some("signup.cancelled".into()), true)
+        );
+    }
+    // A marker that contradicts the name is not the SDK's: an app attribute on a step changes nothing.
+    let browse = Run::new("browse", Some("completed"));
+    one(vec![marked(browse.start_event(), "start"), marked(browse.base("search.completed".into()), "start"), marked(browse.result_event().unwrap(), "result")])
+        .await;
+    assert_eq!(h.get_as(&h.a.read_key, "/api/v1/projects/app/flows/search").await.0, 404);
+    assert_eq!(h.get("/flows/browse").await["data"]["totals"]["runs"]["completed"], 1);
+    assert_eq!(h.count(BUCKET_DRIFT).await, 0);
+}
+
 /// An exception captured inside an operation: the SDK stamps it with the operation id.
 fn error_in(code: &str, run: &Run) -> Value {
     json!({ "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(), "error_code": code, "session_id": run.session, "operation_id": run.id,
@@ -835,6 +921,10 @@ fn backend(release: &str) -> Value {
 
 /// `n` server spans of a route around `base_ms` (±20 %, evenly spread).
 async fn spans(h: &Harness, release: &str, route: &str, n: usize, base_ms: f64) {
+    spans_as(h, &h.a.ingest_key, release, route, n, base_ms).await;
+}
+
+async fn spans_as(h: &Harness, key: &str, release: &str, route: &str, n: usize, base_ms: f64) {
     let events = (0..n)
         .map(|i| {
             let trace = Uuid::new_v4().simple().to_string();
@@ -843,7 +933,7 @@ async fn spans(h: &Harness, release: &str, route: &str, n: usize, base_ms: f64) 
                     "attributes": { "route": route }, "span": { "kind": "server", "start": now_iso(), "status": "ok" } })
         })
         .collect();
-    send(h, &h.a.ingest_key, events, backend(release)).await;
+    send(h, key, events, backend(release)).await;
     drain(h).await;
 }
 
@@ -1088,6 +1178,9 @@ async fn flows_and_signals_stay_inside_their_tenant() {
     let events: Vec<Value> = (0..40).flat_map(|_| Run::new("checkout", Some("completed")).events()).collect();
     send(&h, &b.ingest_key, events, mobile(R2)).await;
     drain(&h).await;
+    // Both tenants' backends serve the same route: route latency rows of each.
+    spans(&h, "api@1", "/api/offers", 20, 100.0).await;
+    spans_as(&h, &b.ingest_key, "api@1", "/api/offers", 20, 100.0).await;
 
     // B reads its own project and only its own numbers.
     let (status, list) = h.get_as(&b.read_key, "/api/v1/projects/other/flows").await;
@@ -1120,7 +1213,9 @@ async fn flows_and_signals_stay_inside_their_tenant() {
     assert_eq!(flow_of(&h.get("/flows").await, "checkout")["runs"]["started"], 200);
 
     // Row level security: a transaction bound to B sees none of A's rows in any of the new tables.
-    for table in ["flows", "flow_runs", "flow_actors", "flow_buckets", "release_traffic", "signal_issues", "release_signals", "release_signal_scopes"] {
+    for table in
+        ["flows", "flow_runs", "flow_actors", "flow_buckets", "perf_buckets", "release_traffic", "signal_issues", "release_signals", "release_signal_scopes"]
+    {
         let count = |tenant: Uuid| {
             let (db, sql) = (h.db.clone(), format!("SELECT count(*), count(*) FILTER (WHERE tenant_id <> $1) FROM {table}"));
             async move {
@@ -1231,24 +1326,42 @@ async fn measure_signal_evaluation() {
         println!("signal evaluation over {flows} flow bucket rows and {perf} route bucket rows (2 releases, 14 days)");
     }
     let scope = Scope { environment: "production", platform: "ios", release: R2 };
-    let mut reads = Vec::new();
-    for _ in 0..5 {
-        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
-        let started = std::time::Instant::now();
-        let view = evaluate::compute(&mut tx, h.a.project_id, &scope, chrono::Utc::now()).await.unwrap().unwrap();
-        reads.push(started.elapsed().as_secs_f64() * 1000.0);
-        assert_eq!(view.comparisons.len(), 51 * 3 + 100, "51 flows × 3 signals + 100 routes");
-    }
-    reads.sort_by(f64::total_cmp);
+    let now = chrono::Utc::now();
+    let measure = |label: &'static str| {
+        let h = &h;
+        async move {
+            let mut reads = Vec::new();
+            let mut view = None;
+            for _ in 0..5 {
+                let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+                let started = std::time::Instant::now();
+                let v = evaluate::compute(&mut tx, h.a.project_id, &scope, now).await.unwrap().unwrap();
+                reads.push(started.elapsed().as_secs_f64() * 1000.0);
+                assert_eq!(v.comparisons.len(), 51 * 3 + 100, "51 flows × 3 signals + 100 routes");
+                view = Some(v);
+            }
+            reads.sort_by(f64::total_cmp);
+            let rows = h.count("SELECT (SELECT count(*) FROM flow_buckets) + (SELECT count(*) FROM perf_buckets)").await;
+            let started = std::time::Instant::now();
+            let e = evaluate_now(h, R2).await;
+            println!(
+                "{label}: {rows} bucket rows; compute (read-only): median {:.0} ms, best {:.0} ms; evaluate + persist: {:.0} ms ({} keys judged)",
+                reads[2],
+                reads[0],
+                started.elapsed().as_secs_f64() * 1000.0,
+                e.judged
+            );
+            view.unwrap()
+        }
+    };
+    let hourly = measure("hourly").await;
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
     let started = std::time::Instant::now();
-    let e = evaluate_now(&h, R2).await;
-    println!(
-        "compute (read-only): median {:.0} ms, best {:.0} ms; evaluate + persist: {:.0} ms ({} keys judged)",
-        reads[2],
-        reads[0],
-        started.elapsed().as_secs_f64() * 1000.0,
-        e.judged
-    );
+    let done = argus_storage_postgres::flows::upkeep::compact(&mut tx, now).await.unwrap();
+    tx.commit().await.unwrap();
+    println!("compaction (all days at once, as on the first run): {:.0} ms, {done:?}", started.elapsed().as_secs_f64() * 1000.0);
+    let compacted = measure("compacted").await;
+    assert_eq!(hourly.comparisons, compacted.comparisons);
 }
 
 #[tokio::test]
@@ -1284,4 +1397,265 @@ async fn a_busy_scope_is_evaluated_once_per_interval_and_never_left_unjudged() {
     assert_eq!(evaluate::due(&mut tx, tenant, project, &scope, 300.0, now).await.unwrap(), Due::Deferred);
     tx.rollback().await.unwrap();
     assert_eq!(h.count("SELECT count(*) FROM jobs").await, 0);
+}
+
+/// Buckets whose RUN counters disagree with their runs (sessions left out: see the heal below).
+const RUN_DRIFT: &str = "SELECT count(*) FROM flow_buckets b
+     CROSS JOIN LATERAL (
+       SELECT count(*) AS started, count(*) FILTER (WHERE r.outcome = 'completed') AS completed, count(*) FILTER (WHERE r.outcome = 'failed') AS failed,
+              count(*) FILTER (WHERE r.outcome = 'cancelled') AS cancelled, count(*) FILTER (WHERE r.outcome = 'abandoned') AS abandoned,
+              count(*) FILTER (WHERE NOT r.start_seen) AS implied
+       FROM flow_runs r
+       WHERE r.counted AND r.flow = b.flow AND r.environment = b.environment AND r.platform = b.platform AND r.release = b.release AND r.bucket_at = b.bucket_at) runs
+     WHERE (b.started, b.completed, b.failed, b.cancelled, b.abandoned, b.implied_starts) <> (runs.started, runs.completed, runs.failed, runs.cancelled, runs.abandoned, runs.implied)";
+
+/// A worker of its own that writes a bucket at most once an hour: everything after a bucket's
+/// first write waits in its memory until it is flushed (or lost).
+fn folding_worker(h: &Harness, owner: &str) -> std::sync::Arc<argus_worker::Worker> {
+    argus_worker::Worker::new(
+        h.db.clone(),
+        h.blobs.clone(),
+        argus_worker::WorkerConfig {
+            owner: owner.into(),
+            concurrency: 1,
+            maintenance: false,
+            // Evaluations are queued for later and never claimed here: they would flush.
+            release_eval_delay_secs: 3600.0,
+            rollup_flush_interval: std::time::Duration::from_secs(3600),
+            ..Default::default()
+        },
+    )
+}
+
+/// One event, processed by the given worker.
+async fn by(h: &Harness, w: &std::sync::Arc<argus_worker::Worker>, event: Value) {
+    send(h, &h.a.ingest_key, vec![event], mobile(R1)).await;
+    let o = w.run_batch().await.unwrap();
+    assert_eq!((o.completed, o.failed, o.lost), (1, 0, 0));
+}
+
+async fn runs_of(h: &Harness, flow: &str) -> Value {
+    h.get(&format!("/flows/{flow}?release={R1}")).await["data"]["totals"]["runs"].clone()
+}
+
+async fn hist_count(h: &Harness, flow: &str, bucket: u16) -> i64 {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query("SELECT COALESCE(sum((duration_hist ->> $2)::bigint), 0)::bigint FROM flow_buckets WHERE flow = $1")
+        .bind(flow)
+        .bind(bucket.to_string())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap()
+        .get(0)
+}
+
+#[tokio::test]
+async fn bucket_deltas_folded_in_memory_are_exact_across_writes_workers_shutdown_and_a_hard_kill() {
+    let h = start().await;
+    let (w1, w2) = (folding_worker(&h, "w1"), folding_worker(&h, "w2"));
+    let slow = argus_domain::flow::bucket_of(5000.0);
+
+    // w1 writes the `payment` bucket with the first run, then folds the second.
+    let mut p0 = Run::new("payment", Some("completed"));
+    p0.duration_ms = 100.0;
+    by(&h, &w1, p0.start_event()).await;
+    by(&h, &w1, p0.result_event().unwrap()).await;
+    // A step named like a result, processed before its operation's start: w1 counts it as a run
+    // of `payment` (5 s) — in memory.
+    let mut x = Run::new("checkout", Some("completed"));
+    let mut step = Run { flow: "payment", ..x.clone() };
+    step.duration_ms = 5000.0;
+    by(&h, &w1, step.result_event().unwrap()).await;
+    // w2 sees the start: the run is taken back out of `payment` — w2 never wrote that bucket, so
+    // the take-back reaches the row at once, BEFORE the addition it takes back.
+    by(&h, &w2, x.start_event()).await;
+    assert_eq!(hist_count(&h, "payment", slow).await, -1, "signed, never clamped: the addition is still in w1's memory");
+    x.duration_ms = 420.0;
+    by(&h, &w2, x.result_event().unwrap()).await;
+    for _ in 0..3 {
+        let run = Run::new("checkout", Some("completed"));
+        by(&h, &w1, run.start_event()).await;
+        by(&h, &w1, run.result_event().unwrap()).await;
+    }
+    assert!(w1.rollups.pending_keys() > 0 && w2.rollups.pending_keys() > 0);
+    assert!(h.count(RUN_DRIFT).await > 0, "the buckets lag the runs while deltas wait");
+    // Flushed in the "wrong" order: the row is exact whatever reaches it first.
+    w2.rollups.flush(&h.db).await.unwrap();
+    w1.rollups.flush(&h.db).await.unwrap();
+    assert_eq!(h.count(BUCKET_DRIFT).await, 0);
+    assert_eq!(hist_count(&h, "payment", slow).await, 0);
+    let payment = runs_of(&h, "payment").await;
+    assert_eq!((payment["started"].as_i64(), payment["completed"].as_i64(), payment["implied_starts"].as_i64()), (Some(1), Some(1), Some(0)));
+    let checkout = runs_of(&h, "checkout").await;
+    assert_eq!((checkout["started"].as_i64(), checkout["completed"].as_i64()), (Some(4), Some(4)));
+
+    // Shutdown: what the last jobs folded is written before the worker returns.
+    let run = Run::new("checkout", Some("completed"));
+    by(&h, &w1, run.start_event()).await;
+    by(&h, &w1, run.result_event().unwrap()).await;
+    assert_eq!(w1.rollups.pending_keys(), 1);
+    let (_stop, stopped) = tokio::sync::watch::channel(true);
+    w1.clone().run(stopped).await.unwrap();
+    assert_eq!(w1.rollups.pending_keys(), 0);
+    assert_eq!(runs_of(&h, "checkout").await["completed"], 5);
+    assert_eq!(h.count(BUCKET_DRIFT).await, 0);
+
+    // A hard kill: a third worker folds two runs and is gone before any flush.
+    let w3 = folding_worker(&h, "w3");
+    for _ in 0..2 {
+        let run = Run::new("checkout", Some("completed"));
+        by(&h, &w3, run.start_event()).await;
+        by(&h, &w3, run.result_event().unwrap()).await;
+    }
+    drop(w3);
+    assert_eq!(runs_of(&h, "checkout").await["completed"], 5, "lost: the bucket deltas since w3's first write");
+    assert!(h.count(RUN_DRIFT).await > 0);
+    // The runs are durable. Once their hour is two hours old and quiet, maintenance recomputes
+    // the run counters from them (time moved with SQL).
+    {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        sqlx::query("UPDATE flow_runs SET received_at = received_at - interval '3 hours', bucket_at = bucket_at - interval '3 hours', updated_at = updated_at - interval '1 hour'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    age(&h, R1, 3).await;
+    // Not while a run of the hour was written lately: a delta may still be on its way.
+    {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        sqlx::query("UPDATE flow_runs SET updated_at = now() WHERE ctid = (SELECT ctid FROM flow_runs WHERE flow = 'payment' LIMIT 1)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (healed, _) = h.db.flow_upkeep(h.a.tenant_id, chrono::Utc::now()).await.unwrap();
+    assert_eq!(healed, 0, "a run of that hour was written within the quiet time");
+    {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        sqlx::query("UPDATE flow_runs SET updated_at = now() - interval '1 hour'").execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (healed, _) = h.db.flow_upkeep(h.a.tenant_id, chrono::Utc::now()).await.unwrap();
+    assert_eq!(healed, 1);
+    assert_eq!(h.count(RUN_DRIFT).await, 0);
+    let checkout = h.get(&format!("/flows/checkout?release={R1}&hours=6")).await["data"]["totals"].clone();
+    assert_eq!((checkout["runs"]["started"].as_i64(), checkout["runs"]["completed"].as_i64()), (Some(7), Some(7)));
+    // What the runs cannot say stays lost: the two sessions that first completed in w3's interval.
+    assert_eq!(h.count(BUCKET_DRIFT).await, 1);
+    // A second pass finds nothing to do.
+    assert_eq!(h.db.flow_upkeep(h.a.tenant_id, chrono::Utc::now()).await.unwrap().0, 0);
+}
+
+/// Synthetic hour buckets for `release` from `from_hours_ago` up to now (only reads, merges and
+/// verdicts are under test). `bad` flows fail and routes are slow in that release.
+async fn synthetic_hours(h: &Harness, release: &str, from_hours_ago: i32, bad: bool) {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query(
+        r#"INSERT INTO flow_buckets (tenant_id, project_id, environment, platform, release, flow, bucket_at, started, completed, failed, abandoned,
+                                     sessions_started, sessions_settled, sessions_completed, sessions_failed, sessions_abandoned,
+                                     failed_codes, duration_hist, duration_sum_ms)
+           SELECT $1, $2, 'production', 'ios', $3, 'flow-' || f, date_trunc('hour', now()) - make_interval(hours => hh),
+                  s, s - fl - ab, fl, ab, s, s, s - fl - ab, fl, ab,
+                  jsonb_build_object('DECLINED', fl - fl / 3, 'TIMEOUT', fl / 3), jsonb_build_object('60', 10 + hh % 5, '64', 20 + f, CASE WHEN $4 AND f = 2 THEN '80' ELSE '66' END, 5 + hh % 3),
+                  (1000 * (hh % 7))::double precision
+           FROM generate_series(1, 4) f, generate_series(0, $5) hh,
+                LATERAL (SELECT 40 + (hh * f) % 9 AS s, CASE WHEN $4 AND f = 1 THEN 14 + hh % 4 ELSE 1 + (hh + f) % 3 END AS fl, (hh + f) % 2 AS ab) v"#,
+    )
+    .bind(h.a.tenant_id)
+    .bind(h.a.project_id)
+    .bind(release)
+    .bind(bad)
+    .bind(from_hours_ago)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO perf_buckets (tenant_id, project_id, signal, environment, platform, release, bucket_at, key, samples, sum, hist)
+           SELECT $1, $2, 'span_duration', 'production', 'ios', $3, date_trunc('hour', now()) - make_interval(hours => hh), '/api/r' || k,
+                  60 + hh % 4, (100 * k)::double precision,
+                  jsonb_build_object('60', 30 + hh % 4, CASE WHEN $4 AND k = 2 THEN '90' ELSE '64' END, 30)
+           FROM generate_series(1, 3) k, generate_series(0, $5) hh"#,
+    )
+    .bind(h.a.tenant_id)
+    .bind(h.a.project_id)
+    .bind(release)
+    .bind(bad)
+    .bind(from_hours_ago)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let first_seen = chrono::Utc::now() - chrono::Duration::hours(i64::from(from_hours_ago));
+    sqlx::query("UPDATE release_scopes SET first_seen_at = $2 WHERE release = $1").bind(release).bind(first_seen).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn compacting_old_hours_into_days_changes_no_verdict() {
+    let h = start().await;
+    // Three releases in one scope, each appearing at an hour that is not the start of a day: the
+    // days they appeared in are split there. Real traffic creates the release scopes.
+    for release in [R1, R2, R3] {
+        traffic(&h, release, "flow-0", 1, 0, None).await;
+    }
+    synthetic_hours(&h, R1, 25 * 24 + 5, false).await;
+    synthetic_hours(&h, R2, 9 * 24 + 13, true).await;
+    synthetic_hours(&h, R3, 4 * 24 + 7, false).await;
+    let now = chrono::Utc::now();
+    let view = |release: &'static str| {
+        let h = &h;
+        async move {
+            let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+            let v = evaluate::compute(&mut tx, h.a.project_id, &Scope { environment: "production", platform: "ios", release }, now).await.unwrap().unwrap();
+            tx.rollback().await.unwrap();
+            v
+        }
+    };
+    let before = (view(R2).await, view(R3).await);
+    // The data has verdicts in it, and the windows reach into the days to be compacted.
+    let regressed: Vec<(&str, &str)> = before.0.comparisons.iter().filter(|c| c.regressed).map(|c| (c.signal.as_str(), c.key.as_str())).collect();
+    assert_eq!(regressed, [("flow_failure", "flow-1"), ("flow_duration", "flow-2"), ("span_duration", "/api/r2")]);
+    assert!(before.1.comparisons.iter().any(|c| c.status == "judged" && !c.regressed));
+    let rows = || h.count("SELECT (SELECT count(*) FROM flow_buckets) + (SELECT count(*) FROM perf_buckets)");
+    let hourly = rows().await;
+
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let done = argus_storage_postgres::flows::upkeep::compact(&mut tx, now).await.unwrap();
+    tx.commit().await.unwrap();
+    let compacted = rows().await;
+    assert!(done.rows_removed > 0 && compacted < hourly / 2, "{hourly} hour rows → {compacted} rows ({done:?})");
+    // Every stored day starts at midnight or at the hour a release appeared, and covers whole hours.
+    assert_eq!(
+        h.count(
+            "SELECT count(*) FROM flow_buckets WHERE hours > 1 AND bucket_at + make_interval(hours => hours) > date_trunc('day', bucket_at) + interval '1 day'"
+        )
+        .await,
+        0
+    );
+    assert!(
+        h.count("SELECT count(*) FROM flow_buckets WHERE hours > 1 AND bucket_at <> date_trunc('day', bucket_at)").await > 0,
+        "a day split where a release appeared"
+    );
+
+    assert_eq!((view(R2).await, view(R3).await), before, "the same verdicts, evidence and numbers");
+    // Idempotent; and a late write into a compacted day is an hour row that the next run merges.
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    assert_eq!(argus_storage_postgres::flows::upkeep::compact(&mut tx, now).await.unwrap().rows_written, 0);
+    tx.commit().await.unwrap();
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query(
+        "INSERT INTO flow_buckets (tenant_id, project_id, environment, platform, release, flow, bucket_at, started, abandoned)
+         VALUES ($1, $2, 'production', 'ios', $3, 'flow-3', date_trunc('day', now()) - interval '6 days' + interval '20 hours', 1, 1)",
+    )
+    .bind(h.a.tenant_id)
+    .bind(h.a.project_id)
+    .bind(R2)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let again = argus_storage_postgres::flows::upkeep::compact(&mut tx, now).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!((again.rows_removed, again.rows_written), (2, 1));
+    assert_eq!(rows().await, compacted);
 }

@@ -83,6 +83,13 @@ CREATE TABLE flow_runs (
   -- Result-shaped events of another flow name seen before the run's `.started` (at most 4):
   -- a step named like a result, or the operation's own result — the start decides which.
   pending_results  jsonb NOT NULL DEFAULT '[]',
+  -- An event of the run carried `attributes.operation_event` (wire-v1 "Operations"): the SDK
+  -- marks the run's own start and result, so every unmarked event of the run is a step, whatever
+  -- its name. False for older SDKs: their result-shaped names follow the naming rule above.
+  marked           boolean NOT NULL DEFAULT false,
+  -- Server clock: last write of the run. The rollup repair (`flows::heal`) only recomputes the
+  -- buckets of runs that have been quiet for a while, so it never races a delta still in flight.
+  updated_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (project_id, operation_id, platform),
   FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id) ON DELETE CASCADE
 );
@@ -153,6 +160,10 @@ CREATE TABLE flow_buckets (
   -- Completed runs: histogram bucket → count (crates/domain/src/flow.rs), and the sum in ms.
   duration_hist       jsonb NOT NULL DEFAULT '{}',
   duration_sum_ms     double precision NOT NULL DEFAULT 0,
+  -- Hours this row covers from `bucket_at`: 1 for an hour bucket; up to 24 once the maintenance
+  -- job compacted the hours of a closed day (split where a release of the scope appeared, so
+  -- every window an evaluation reads still begins and ends on a row boundary).
+  hours               smallint NOT NULL DEFAULT 1 CHECK (hours BETWEEN 1 AND 24),
   PRIMARY KEY (project_id, environment, platform, release, flow, bucket_at),
   FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id) ON DELETE CASCADE
 );
@@ -172,6 +183,8 @@ CREATE TABLE perf_buckets (
   samples      bigint NOT NULL DEFAULT 0,
   sum          double precision NOT NULL DEFAULT 0,
   hist         jsonb NOT NULL DEFAULT '{}',
+  -- As `flow_buckets.hours`.
+  hours        smallint NOT NULL DEFAULT 1 CHECK (hours BETWEEN 1 AND 24),
   PRIMARY KEY (project_id, signal, environment, platform, release, bucket_at, key),
   FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id) ON DELETE CASCADE
 );
@@ -274,16 +287,33 @@ END $$;
 -- runs abandoned when their deadline passes and re-queues itself while any run is open.
 CREATE UNIQUE INDEX jobs_flow_sweeper ON jobs (tenant_id) WHERE kind = 'sweep_flows' AND state <> 'dead';
 
--- `counters[key] += delta` on a jsonb object of counters (histogram buckets, error codes),
--- never below zero. Once `max_keys` keys exist, a new key is folded into '(other)': the object
--- stays bounded whatever strings clients send.
-CREATE FUNCTION argus_counter_add(p_counters jsonb, p_key text, p_delta bigint, p_max_keys int) RETURNS jsonb
-LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN p_key IS NULL OR p_delta IS NULL OR p_delta = 0 THEN p_counters ELSE (
-    SELECT jsonb_set(p_counters, ARRAY[s.k], to_jsonb(GREATEST(COALESCE((p_counters ->> s.k)::bigint, 0) + p_delta, 0)))
-    FROM (SELECT CASE WHEN p_counters ? p_key OR (SELECT count(*) FROM jsonb_object_keys(p_counters)) < p_max_keys
-                      THEN p_key ELSE '(other)' END AS k) s) END
-$$;
+-- `counters[key] += delta` for every key of `deltas`, on a jsonb object of counters (histogram
+-- buckets, error codes). Signed and never clamped: rollup deltas are folded in memory per worker
+-- process and written in batches (docs/adr/0013), so a take-back can reach a row before the
+-- addition it takes back, and only exact addition is order-independent. A key once present stays
+-- (at 0 if need be), so a key that went to '(other)' when the object was full goes there again.
+-- Once `max_keys` keys exist, a new key is folded into '(other)': the object stays bounded
+-- whatever strings clients send. Readers skip counts <= 0.
+CREATE FUNCTION argus_counter_merge(p_counters jsonb, p_deltas jsonb, p_max_keys int) RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  d record;
+  k text;
+  n int := (SELECT count(*) FROM jsonb_object_keys(p_counters));
+BEGIN
+  IF p_deltas IS NULL THEN
+    RETURN p_counters;
+  END IF;
+  FOR d IN SELECT key, value::bigint AS delta FROM jsonb_each_text(p_deltas) ORDER BY key LOOP
+    CONTINUE WHEN d.delta = 0;
+    k := CASE WHEN p_counters ? d.key OR n < p_max_keys THEN d.key ELSE '(other)' END;
+    IF NOT p_counters ? k THEN
+      n := n + 1;
+    END IF;
+    p_counters := jsonb_set(p_counters, ARRAY[k], to_jsonb(COALESCE((p_counters ->> k)::bigint, 0) + d.delta));
+  END LOOP;
+  RETURN p_counters;
+END $$;
 
 -- "Which errors were captured inside this operation": the stuck-run view attaches errors to a
 -- run by operation id. Partial: only occurrences inside an operation pay for it.

@@ -12,6 +12,7 @@ pub mod email;
 mod process;
 
 use argus_blobstore::BlobStore;
+use argus_storage_postgres::flows::fold::RollupFold;
 use argus_storage_postgres::jobs::Job;
 use argus_storage_postgres::maintenance::Retention;
 use argus_storage_postgres::{Db, jobs};
@@ -50,6 +51,11 @@ pub struct WorkerConfig {
     /// (docs/adr/0011): the spans and the other runtimes' errors that prove a link arrive in
     /// other batches. 0 in tests.
     pub causal_link_delay_secs: f64,
+    /// How often one hour bucket of the flow and performance rollups may be written from an
+    /// event's transaction; the changes of the events in between are folded in memory and
+    /// written with the next one, or by the periodic flush (`flows::fold`). Zero writes with
+    /// every event. A hard kill loses at most this much of the bucket deltas (docs/adr/0013).
+    pub rollup_flush_interval: Duration,
 }
 
 impl Default for WorkerConfig {
@@ -68,6 +74,7 @@ impl Default for WorkerConfig {
             triage: None,
             triage_delay_secs: 30.0,
             causal_link_delay_secs: 30.0,
+            rollup_flush_interval: Duration::from_secs(1),
         }
     }
 }
@@ -77,6 +84,8 @@ pub struct Worker {
     pub blobs: BlobStore,
     pub config: WorkerConfig,
     pub sym: argus_symbolication::Config,
+    /// Hour-bucket deltas of this process not yet written.
+    pub rollups: RollupFold,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +99,8 @@ pub struct BatchOutcome {
 impl Worker {
     pub fn new(db: Db, blobs: BlobStore, config: WorkerConfig) -> Arc<Self> {
         let sym = argus_symbolication::Config { cache_dir: Some(blobs.cache_dir()) };
-        Arc::new(Worker { db, blobs, config, sym })
+        let rollups = RollupFold::new(config.rollup_flush_interval);
+        Arc::new(Worker { db, blobs, config, sym, rollups })
     }
 
     /// Claims up to `concurrency` jobs and runs them to completion. Returns what happened.
@@ -121,7 +131,8 @@ impl Worker {
         Ok(outcome)
     }
 
-    /// Drains the queue (bounded). Test/CLI helper.
+    /// Drains the queue (bounded), then writes the bucket deltas folded meanwhile, so what the
+    /// drained events changed is readable when it returns. Test/CLI helper.
     pub async fn drain(self: &Arc<Self>, max_batches: usize) -> anyhow::Result<BatchOutcome> {
         let mut total = BatchOutcome::default();
         for _ in 0..max_batches {
@@ -133,6 +144,7 @@ impl Worker {
             total.failed += o.failed;
             total.lost += o.lost;
         }
+        self.rollups.flush(&self.db).await?;
         Ok(total)
     }
 
@@ -187,9 +199,17 @@ impl Worker {
         tracing::info!(owner = %self.config.owner, concurrency = self.config.concurrency, "argus worker started");
         let mut last_recover = tokio::time::Instant::now();
         let mut last_maintenance: Option<tokio::time::Instant> = None;
+        let mut last_flush = tokio::time::Instant::now();
         loop {
             if *shutdown.borrow() {
                 break;
+            }
+            // Bucket deltas of buckets that went quiet: busy ones ride along with their events.
+            if last_flush.elapsed() >= self.config.rollup_flush_interval {
+                last_flush = tokio::time::Instant::now();
+                if let Err(e) = self.rollups.flush(&self.db).await {
+                    tracing::warn!(error = %e, "flushing rollup deltas failed; kept for the next flush");
+                }
             }
             if last_recover.elapsed() > Duration::from_secs(15) {
                 last_recover = tokio::time::Instant::now();
@@ -230,7 +250,12 @@ impl Worker {
                 }
             }
         }
-        tracing::info!("argus worker stopped");
+        // In-flight jobs have finished: what they folded is written before the process exits.
+        // (Only a hard kill skips this; `flows::upkeep::heal` repairs the run counters then.)
+        match self.rollups.flush(&self.db).await {
+            Ok(n) => tracing::info!(rollup_rows = n, "argus worker stopped"),
+            Err(e) => tracing::error!(error = %e, pending = self.rollups.pending_keys(), "argus worker stopped; rollup deltas could not be written"),
+        }
         Ok(())
     }
 
@@ -241,13 +266,18 @@ impl Worker {
         let dropped = self.db.retention_global(self.config.retention, now).await?;
         let mut dedup = 0;
         let mut errors = 0;
+        let (mut healed, mut compacted) = (0, 0);
         for tenant in self.db.list_tenant_ids().await? {
             let r = self.db.retention_tenant(tenant, self.config.retention, now).await?;
             dedup += r.dedup_rows;
             errors += r.error_events;
+            let (h, c) = self.db.flow_upkeep(tenant, now).await?;
+            healed += h;
+            compacted += c.rows_removed;
         }
         let swept = self.blobs.sweep_temp(Duration::from_secs(6 * 3600)).await.unwrap_or(0);
-        tracing::info!(partitions_created = created, partitions_dropped = ?dropped, dedup_rows = dedup, error_events = errors, temp_files = swept, "maintenance done");
+        tracing::info!(partitions_created = created, partitions_dropped = ?dropped, dedup_rows = dedup, error_events = errors, temp_files = swept,
+                       flow_buckets_healed = healed, bucket_rows_compacted = compacted, "maintenance done");
         Ok(())
     }
 }

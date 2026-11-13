@@ -521,6 +521,12 @@ async fn issue_impact(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, window_hour
             "{considered} flow × scope combinations are linked to the issue; before/after was computed for the {max_pairs} with the most linked runs."
         ));
     }
+    if before.0 < store::upkeep::compaction_cutoff(now) {
+        warnings.push(format!(
+            "Hours before {} are stored per day (split where a release appeared): a stored day that straddles the issue's first hour is counted wholly before or after it, by its start.",
+            store::upkeep::compaction_cutoff(now).to_rfc3339()
+        ));
+    }
     if anchor < now - Duration::days(maintenance::Retention::default().aggregate_days) {
         warnings.push("The issue was first seen before the rollup retention: there is no `before` to compare with.".into());
     }

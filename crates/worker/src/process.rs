@@ -141,18 +141,22 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         argus_storage_postgres::flags::observe_event(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
     // Operations, backend spans and vitals go into the flow and performance rollups. LAST, for
-    // two reasons. Lock order: every transaction takes session and release-scope rows before
-    // flow rows, so a new session's first event and a later event of another session cannot
-    // wait on each other in a circle. And the hour bucket of a busy flow is one row that every
-    // run of the flow writes: it is taken after everything else — after the job's own
-    // completion too — so it is held for nothing but the commit.
+    // lock order: every transaction takes session and release-scope rows before flow rows, so a
+    // new session's first event and a later event of another session cannot wait on each other
+    // in a circle. The run and its actor counters are written here; the hour bucket — one row
+    // that every run of a busy flow writes — only when this process has not written it within
+    // the flush interval, after everything else (the job's completion too), so it is held for
+    // nothing but the commit. Otherwise its change waits in memory (`flows::fold`).
     if let (true, Some(ev)) = (feeds_signals, &signal) {
         if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
             tx.rollback().await?;
             return Ok(false);
         }
-        flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
+        let deltas = flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
+        let claim = worker.rollups.claim(deltas, std::time::Instant::now());
+        flows::write_rollups(&mut tx, claim.to_write()).await?;
         tx.commit().await?;
+        claim.settle();
         return Ok(true);
     }
     finish(tx, worker, job).await
@@ -286,6 +290,9 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
     regressions::begin_evaluation(&mut tx, project_id, &scope).await?;
     tx.commit().await?;
+    // What this process folded is judged too. (Other processes write theirs within one flush
+    // interval, far below the evaluation debounce.)
+    worker.rollups.flush(&worker.db).await?;
 
     // The same job, the same rollup-only rule: flow rates and durations of the release
     // (docs/adr/0013). In a transaction of its own, before the error verdicts: it opens issues

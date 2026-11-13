@@ -19,6 +19,7 @@ use sqlx::Row;
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
+use super::upkeep::day_floor;
 use super::{histogram_from, hour_floor};
 use crate::regressions::Scope;
 use crate::{Result, Tx, alerts};
@@ -131,7 +132,9 @@ impl FlowStats {
     }
 }
 
-/// The time slices of one evaluation. Hour buckets: every boundary is the start of an hour.
+/// The time slices of one evaluation. Every boundary is the start of an hour; those older than
+/// the last few days are the start of a day or the hour a release appeared, which is where the
+/// stored rows of compacted days begin (`upkeep::compact`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Windows {
     /// Start of the current hour.
@@ -140,9 +143,9 @@ pub struct Windows {
     pub recent_start: DateTime<Utc>,
     /// Hour in which the target release was first seen.
     pub release_first: DateTime<Utc>,
-    /// Oldest bucket of the target release that is read.
+    /// Oldest bucket of the target release that is read: 14 whole days before today.
     pub horizon: DateTime<Utc>,
-    /// Oldest bucket of an earlier release that is read: 14 days before the target appeared.
+    /// Oldest bucket of an earlier release that is read: 14 whole days before the day the target appeared.
     pub historical_start: DateTime<Utc>,
 }
 
@@ -154,8 +157,10 @@ impl Windows {
             now_hour,
             recent_start: now_hour - Duration::hours(signal::RECENT_WINDOW_HOURS - 1),
             release_first,
-            horizon: now_hour - Duration::days(rules::OBSERVATION_DAYS),
-            historical_start: release_first - Duration::days(rules::OBSERVATION_DAYS),
+            // Whole days: hours older than a few days are stored per day (`upkeep::compact`),
+            // and a window must begin on a row boundary to read the same before and after.
+            horizon: day_floor(now_hour) - Duration::days(rules::OBSERVATION_DAYS),
+            historical_start: day_floor(release_first) - Duration::days(rules::OBSERVATION_DAYS),
         }
     }
 
@@ -1349,12 +1354,14 @@ mod tests {
         assert_eq!(w.release_first, at("2026-11-13T08:00:00Z"));
         // An earlier release is concurrent only from the hour the target appeared.
         assert_eq!(w.concurrent_recent_start(), at("2026-11-13T08:00:00Z"));
-        assert_eq!(w.historical_start, at("2026-10-30T08:00:00Z"));
-        assert_eq!(w.baseline_range(BaselineKind::PreviousRelease, TargetWindow::Recent), (at("2026-10-30T08:00:00Z"), at("2026-11-13T08:00:00Z")));
+        // The far ends are whole days: older hours are stored per day.
+        assert_eq!(w.historical_start, at("2026-10-30T00:00:00Z"));
+        assert_eq!(w.horizon, at("2026-10-30T00:00:00Z"));
+        assert_eq!(w.baseline_range(BaselineKind::PreviousRelease, TargetWindow::Recent), (at("2026-10-30T00:00:00Z"), at("2026-11-13T08:00:00Z")));
         // A release that has been out for a month: its recent window is the last 24 hours.
         let old = Windows::new(at("2026-11-13T10:30:00Z"), at("2026-10-01T00:00:00Z"));
         assert_eq!(old.concurrent_recent_start(), old.recent_start);
-        assert_eq!(old.target_from(TargetWindow::Observation), at("2026-10-30T10:00:00Z"));
+        assert_eq!(old.target_from(TargetWindow::Observation), at("2026-10-30T00:00:00Z"));
     }
 
     #[test]
