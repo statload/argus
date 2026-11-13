@@ -292,6 +292,24 @@ enum Command {
         /// Issue UUID or short numeric id.
         issue: String,
     },
+    /// Print the reproduction recipe of an issue: the steps one failing session took, with
+    /// evidence (docs/protocol/repro-v1.md). A recipe, not a replay.
+    Repro {
+        #[command(flatten)]
+        api: ApiArgs,
+        #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+        api_key: String,
+        #[arg(long, env = "ARGUS_PROJECT")]
+        project: String,
+        /// Distil from this failing session of the issue instead of the one Argus picks.
+        #[arg(long)]
+        session: Option<String>,
+        /// json (the document) or markdown
+        #[arg(long, default_value = "markdown")]
+        format: String,
+        /// Issue UUID or short numeric id.
+        issue: String,
+    },
     /// Report a fix attempt for an issue, or move it on (merged, release named, abandoned).
     /// Needs a `fix` or admin key.
     FixAttempt {
@@ -594,6 +612,19 @@ async fn main() -> anyhow::Result<()> {
                 // The document itself, without the envelope: what an agent is handed.
                 "json" => println!("{}", serde_json::to_string_pretty(&client::get_json(&api.url, &api_key, &path, &[]).await?["data"])?),
                 "markdown" => print!("{}", client::get_text(&api.url, &api_key, &path, &[("format", "markdown".to_string())]).await?),
+                _ => bail!("--format must be json or markdown"),
+            }
+        }
+        Command::Repro { api, api_key, project, session, format, issue } => {
+            let path = format!("/api/v1/projects/{project}/issues/{issue}/repro");
+            let mut query: Vec<(&str, String)> = session.into_iter().map(|s| ("session", s)).collect();
+            match format.as_str() {
+                // The document itself, without the envelope.
+                "json" => println!("{}", serde_json::to_string_pretty(&client::get_json(&api.url, &api_key, &path, &query).await?["data"])?),
+                "markdown" => {
+                    query.push(("format", "markdown".to_string()));
+                    print!("{}", client::get_text(&api.url, &api_key, &path, &query).await?)
+                }
                 _ => bail!("--format must be json or markdown"),
             }
         }
