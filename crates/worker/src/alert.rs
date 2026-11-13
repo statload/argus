@@ -51,6 +51,8 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
                 || o[0] == 0
                 || (o[0] == 100 && (o[1] & 0xc0) == 64) // 100.64.0.0/10 carrier-grade NAT
                 || (o[0] == 198 && (o[1] & 0xfe) == 18) // 198.18.0.0/15 benchmarking
+                || (o[0] == 192 && o[1] == 0 && o[2] == 0) // 192.0.0.0/24 protocol assignments
+                || (o[0] == 192 && o[1] == 88 && o[2] == 99) // 192.88.99.0/24 6to4 relay anycast
                 || o[0] >= 240)
         }
         IpAddr::V6(v6) => {
@@ -58,11 +60,26 @@ pub(crate) fn is_public(ip: IpAddr) -> bool {
                 return is_public(IpAddr::V4(v4));
             }
             let s = v6.segments();
+            let embedded = |hi: u16, lo: u16| IpAddr::V4(std::net::Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8));
+            // Forms that carry an IPv4 address a gateway may translate to: NAT64 (64:ff9b::/96 and the
+            // local-use 64:ff9b:1::/48), IPv4-compatible (::a.b.c.d, deprecated) and 6to4 (2002::/16).
+            if s[0] == 0x0064 && s[1] == 0xff9b {
+                return false;
+            }
+            if s[..6] == [0; 6] {
+                return false;
+            }
+            if s[0] == 0x2002 && !is_public(embedded(s[1], s[2])) {
+                return false;
+            }
             !(v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00 // unique local
                 || (s[0] & 0xffc0) == 0xfe80 // link local
+                || (s[0] & 0xffc0) == 0xfec0 // site local (deprecated, still routed by some stacks)
+                || (s[0] == 0x2001 && s[1] == 0x0000) // Teredo: tunnels to an embedded IPv4 address
+                || (s[0] == 0x0100 && s[1..4] == [0, 0, 0]) // 100::/64 discard
                 || (s[0] == 0x2001 && s[1] == 0x0db8)) // documentation
         }
     }
@@ -203,8 +220,7 @@ async fn checked_client(worker: &Worker, raw: &str) -> anyhow::Result<(reqwest::
         bail!("webhook url must be https");
     }
     let host = url.host_str().ok_or_else(|| anyhow!("webhook url has no host"))?.to_string();
-    let port = url.port_or_known_default().unwrap_or(443);
-    let addrs: Vec<_> = tokio::net::lookup_host((host.as_str(), port)).await.context("webhook host does not resolve")?.collect();
+    let addrs = target_addrs(&url).await?;
     let Some(addr) = addrs.iter().find(|a| allow_private || is_public(a.ip())).copied() else {
         bail!("webhook host resolves only to non-public addresses; refusing to connect");
     };
@@ -214,12 +230,27 @@ async fn checked_client(worker: &Worker, raw: &str) -> anyhow::Result<(reqwest::
     }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        // A proxy from the environment (HTTPS_PROXY) would resolve the host itself, after the
+        // check: the pinned address would not be the one connected to.
+        .no_proxy()
         .timeout(Duration::from_secs(10))
         .connect_timeout(Duration::from_secs(5))
         .resolve(&host, addr)
         .user_agent(concat!("argus-alerts/", env!("CARGO_PKG_VERSION")))
         .build()?;
     Ok((client, url))
+}
+
+/// The addresses a webhook URL connects to. An IP literal is its own address (the URL parser has
+/// already turned decimal, octal and hex IPv4 forms into dotted quads); a name is resolved.
+async fn target_addrs(url: &reqwest::Url) -> anyhow::Result<Vec<std::net::SocketAddr>> {
+    let port = url.port_or_known_default().unwrap_or(443);
+    let host = url.host_str().ok_or_else(|| anyhow!("webhook url has no host"))?;
+    // IPv6 literals come bracketed; a resolver would not take them as an address.
+    if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>() {
+        return Ok(vec![(ip, port).into()]);
+    }
+    Ok(tokio::net::lookup_host((host, port)).await.context("webhook host does not resolve")?.collect())
 }
 
 fn http_outcome(res: Result<reqwest::Response, reqwest::Error>) -> Attempt {
@@ -391,6 +422,29 @@ mod tests {
         assert!(!subject.contains(['\r', '\n']) && subject.chars().count() <= 200);
     }
 
+    /// Encodings of loopback and metadata addresses in a URL reach the address check as the
+    /// address they mean, and an IPv6 literal is checked as itself (not "does not resolve").
+    #[tokio::test]
+    async fn encoded_ip_literals_are_checked_as_the_address_they_name() {
+        for raw in [
+            "https://2130706433/hook",
+            "https://0x7f.0.0.1/hook",
+            "https://017700000001/hook",
+            "https://127.1/hook",
+            "https://0251.0376.0251.0376/hook",
+            "https://[::1]/hook",
+            "https://[::ffff:169.254.169.254]/hook",
+            "https://[64:ff9b::a9fe:a9fe]/hook",
+            "https://[fe80::1]:8443/hook",
+        ] {
+            let url = reqwest::Url::parse(raw).unwrap();
+            let addrs = super::target_addrs(&url).await.unwrap_or_else(|e| panic!("{raw}: {e}"));
+            assert!(!addrs.is_empty() && addrs.iter().all(|a| !is_public(a.ip())), "{raw} → {addrs:?}");
+        }
+        let url = reqwest::Url::parse("https://[2606:4700:4700::1111]/hook").unwrap();
+        assert!(super::target_addrs(&url).await.unwrap().iter().all(|a| is_public(a.ip())));
+    }
+
     #[test]
     fn private_and_special_addresses_are_refused() {
         for bad in [
@@ -407,10 +461,24 @@ mod tests {
             "::ffff:10.0.0.1",
             "::ffff:169.254.169.254",
             "255.255.255.255",
+            // Forms that embed or translate to an IPv4 address, and leftovers (G17).
+            "64:ff9b::a00:1",
+            "64:ff9b::7f00:1",
+            "64:ff9b:1::a9fe:a9fe",
+            "::127.0.0.1",
+            "::a9fe:a9fe",
+            "2002:a00:1::1",
+            "2002:7f00:1::",
+            "2002:a9fe:a9fe::1",
+            "fec0::1",
+            "2001::a9fe:a9fe",
+            "100::1",
+            "192.0.0.170",
+            "192.88.99.1",
         ] {
             assert!(!is_public(bad.parse().unwrap()), "{bad} must not be reachable from alert webhooks");
         }
-        for ok in ["1.1.1.1", "140.82.112.3", "2606:4700:4700::1111"] {
+        for ok in ["1.1.1.1", "140.82.112.3", "2606:4700:4700::1111", "2002:808:808::1", "2a00:1450:4001::200e"] {
             assert!(is_public(ok.parse().unwrap()), "{ok}");
         }
     }
