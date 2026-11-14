@@ -246,4 +246,4 @@ production volume; the write cost of the four new tables under load.
 * **`57014` is every cancellation.** `outcome: timeout` is set when the server's (English) message says statement or
   lock timeout; with another `lc_messages` it is `error` with the same code.
 * **Slow is a fixed threshold per integration**, not relative to the baseline.
-* No dashboard screen, no CLI command, no alert rule on a dependency's error rate.
+* No CLI command. (Dashboard screen and an alert rule on a dependency's error rate / p95: ADR 0024 §6. `postgres` (porsager) is instrumented since ADR 0024 §3.)

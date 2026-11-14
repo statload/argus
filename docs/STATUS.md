@@ -248,6 +248,66 @@ korumalığı tarafından engellendi; hiçbir AWS kaynağı oluşturulmadı. **K
 denenmedi. Dolu bir veritabanında güncelleme süresi ölçülmedi. Yedekten sonraki silmeler felakette (eski veritabanı yoksa)
 bilinemez.
 
+## G10: BullMQ, Node ve bağımlılık izleme — arıza matrisi, tek satırlık entegrasyon, postgres.js, bağımlılık alarmı (2026-11-14)
+
+Arıza matrisi veri olarak: `scripts/bullmq-matrix/matrix.json` (16 senaryo), sürücü `scripts/bullmq-matrix/run.mjs`. Kendi
+`redis-server`'ı (8.10.3, port 56310), kendi PostgreSQL 18'i (54483), uygulama `examples/node-jobs` — BullMQ **5.76.9 (SNK'nin
+sürümü) ve 6.7.5**, ioredis 5.11.1, postgres.js 3.4.9, Drizzle 0.45.2, Node 24.22. Her senaryo önce Argus'suz (taban), sonra
+Argus'la (`instrumentBullmq` ve `wrapProcessor` + `instrumentWorker`) koşuyor; uygulamanın kendi gözlemi (iş olayları,
+`attemptsMade` / `attemptsStarted` / `stalledCounter`, son durum, listener sayısı, çıkış durumu, BullMQ'nun stderr'i) tabanla
+aynı olmalı, Argus'a gelen zincir `expect`'teki gibi olmalı. Batch'ler kendi Argus'uma (`argus all`, 56320) da iletildi ve her
+hata olayı API'den geri okundu (saklandı, gruplandı, kuyruk denemesi `will_retry` / `exhausted` ve causal path'teki bağımlılık
+çağrısıyla incelendi). Sonuç: SDK tarafı 41/41; sunucu 39/41 — iki eksik denetleyicinin `WRONGTYPE`'ı sunucunun `wrongtype`
+sınıfıyla büyük/küçük harf duyarlı karşılaştırmasıydı (düzeltildi, yeniden koşu 2/2). Kanıt:
+`docs/evidence/g10-bullmq-matrix-2026-11-14/`, VERIFICATION G10-MATRIX, ADR 0024.
+
+| Senaryo | Doğrulanan |
+|---|---|
+| retry_success / exhausted / unrecoverable | deneme başına bir hata, her biri kendi deneme span'inde; tek `execution_id`; `retries_exhausted` son denemenin capture'ını adlandırıyor; sunucuda `will_retry` → `exhausted` |
+| delayed | `moveToDelayed` + `DelayedError`: hata yok, iki deneme span'i `ok` |
+| stalled_kill | worker SIGKILL; ikinci worker işi stalled buluyor (`bullmq.job.stalled`), yeniden koşu `attempt 2`, `stalled_count 1`, tamamlandı |
+| stalled_limit | `maxStalledCount 0`: BullMQ işi işlemciden önce başarısız sayıyor ("stalled more than allowable limit"), iki sürümde de `failed` yayıyor; hata yakalanıyor, deneme span'i yok |
+| redis_outage (+ app listener) | Redis öldürülüp yeniden başlatılıyor; `bullmq.worker.error` farklı mesaj başına dakikada bir; BullMQ'nun stderr çıktısı tabanla aynı; sonra iş işleniyor |
+| scheduler / scheduler_overlap / scheduler_server | her koşu kendi check-in kimliğiyle; çakışan koşular kimliklerini koruyor; sunucuda monitor ok → worker durunca `missed` (grace 0) → geri gelince `ok` |
+| pg_timeout / redis_command | Drizzle üzerinden postgres.js `57014 timeout` ve Redis `WRONGTYPE`, deneme span'inin çocuğu; sunucuda hatanın causal path'inde; parametre / anahtar hiçbir yerde yok |
+| sigterm_graceful / sigterm_default | çıkış durumu tabanla aynı (0 / SIGTERM ile sonlandı) |
+| manual_retry | `job.retry()` sonrası deneme numarası 3 (tekrar 1 değil), aynı `execution_id` |
+
+Matrisin ve testlerin bulduğu, düzeltilen hatalar:
+
+* **`instrumentWorker` uygulamanın davranışını değiştiriyordu**: bir `error` listener ekliyordu; uygulamanın listener'ı yoksa
+  BullMQ her worker hatasını `console.error` ile basar (ölçüldü: reddedilen bağlantıda 1,5 sn'de 16 satır), listener'la bu çıktı
+  kayboluyordu. Olaylar artık `emit` sarılarak gözleniyor, listener eklenmiyor.
+* **Kontrol akışı hata sayılıyordu**: `DelayedError`, `WaitingError`, `WaitingChildrenError` ve elle rate limit artık
+  başarısız deneme değil.
+* **Stall limitiyle başarısız sayılan iş** işlemciden önceki başlatmaya atfediliyor (`attempt = max(attemptsMade, attemptsStarted)`).
+* **Redis `QUIT` hata sayılıyordu**: BullMQ 6 bağlantılarını `QUIT` ile kapatıyor, kapanmış bağlantıda reddediliyor; her düzgün
+  kapanış bağımlılık istatistiğine bir Redis hatası ekliyordu (yeni alarmı da tetiklerdi). `QUIT` artık kaydedilmiyor.
+* **Drizzle hata mesajı bind parametrelerini taşıyordu**: `DrizzleQueryError` mesajı `Failed query: <sorgu>\nparams: <değerler>`;
+  SNK'nin yakalanan her veritabanı hatasında parametreler Argus'a gidiyordu. Artık literal'siz shape + parametre sayısı;
+  PostgreSQL class 22 mesajlarındaki tırnaklı girdi `"?"` (`@getargus/core` `addMessageRewriter`).
+* **SNK'nin veri katmanı enstrümante değildi**: Drizzle → `postgres` (porsager). `instrumentPostgres(sql)` eklendi
+  (`Query.prototype.handle`); cursor / forEach / stream açıkça desteklenmiyor.
+
+SNK (yalnız okundu): 46 worker'ın hepsi tek fabrikadan (`apps/workers/src/lib/create-worker.ts`); hiçbiri `instrumentWorker` /
+`wrapProcessor` kullanmıyor, `@getargus/node` 0.3.0 sabit. Bu sürümle entegrasyon `instrument.ts`'te `init`'in yanında
+`instrumentBullmq(bullmq)` ve `packages/db`'de `instrumentPostgres(client)` — fabrikaya ve worker'lara dokunmadan; retry
+semantiği değişmiyor (matris). SNK'de uygulanmadı (bu işin kapsamı dışında, yayın gerekiyor).
+
+Node fatal ve sinyaller (`packages/sdk-node/test/process.test.ts`, alt süreçler, Argus'suz koşuyla karşılaştırma):
+`--unhandled-rejections=none` / `warn-with-error-code` çıkış kodlarını koruyor; SIGTERM / SIGINT / SIGHUP sinyalle
+sonlandırıyor, SDK sinyal / `exit` / `beforeExit` listener'ı eklemiyor; uygulamanın handler'ı çıkış kodunu belirliyor.
+Serverless sınırları ölçüldü: `flush(ms)` sınırlı; cevap vermeyen ingest kısa ömürlü süreci `requestTimeoutMs`'e (varsayılan
+15 sn) kadar ayakta tutuyor; reddedilen bağlantıda `flush` `true` dönüyor ama olay kuyrukta kalıyor; yazılamayan `spoolDir`
+belleğe düşüyor.
+
+Bağımlılık alarmı ve inceleme ekranı (ADR 0024 §6, migration 0022): SDK istatistikleri 5 dakikalık pencerelere (48 sa) de
+katlanıyor; `dependency` tetikli kural (hata oranı / p95 / min çağrı / pencere), tenant başına 60 sn'de bir değerlendirme,
+fingerprint başına tek issue, kurala tek mesaj, olay başına tek recovery; `GET …/dependencies`, `…/dependencies/{fingerprint}`,
+panelde "Dependencies" sayfası. Sunucu artık Redis anahtar desenini SDK gramerine göre doğruluyor (bütün anahtar gizleniyor).
+Kanıt: `e2e dependency_alerts.rs`, `security_isolation.rs`, `security_scrub.rs` (SQL literal, bind parametresi, Redis anahtarı
+sınıfları), panel testleri. Canlı SDK trafiğiyle alarm **koşulmadı** (e2e'de SDK biçimindeki istatistiklerle).
+
 ## G11: worker güvenilirliği — hata enjeksiyonu, iş şeritleri, ACK kaybı ve kota (2026-11-14)
 
 `crates/e2e/tests/reliability.rs`, gerçek Postgres 18'e karşı; kill / restart testlerinde **gerçek worker süreci**
