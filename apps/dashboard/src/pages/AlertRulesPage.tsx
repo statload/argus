@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { ApiError, api, type Json, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem } from '../api';
+import { ApiError, api, type Json, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem, type PriorityLevel } from '../api';
 import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
 import { Badge, ConfirmDelete, Empty, ErrorPanel, FormField, Loading, Mono, Notices, Panel, Time } from '../components/ui';
@@ -10,13 +10,20 @@ import type { Tone } from '../lib/frames';
 import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
 
-const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident', dependency: 'Dependency' };
+const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident', dependency: 'Dependency', priority: 'An issue becomes urgent' };
 const TRIGGER_HINT: Record<AlertTrigger, string> = {
   new_issue: 'An error is grouped into a new issue',
   regression: 'A resolved issue is seen again',
   monitor: 'Every incident of a scheduled job: missed, failed or timed out',
   dependency: 'A database, cache or HTTP call shape crosses an error-rate or p95 threshold',
+  priority: 'An issue rises to urgent priority: announced once per issue, until it is resolved',
 };
+/** `min_priority`: '' = any priority (docs/adr/0037). */
+const MIN_PRIORITY: Array<{ value: '' | PriorityLevel; label: string }> = [
+  { value: '', label: 'Any priority' }, { value: 'urgent', label: 'Urgent' }, { value: 'high', label: 'High and above' },
+  { value: 'medium', label: 'Medium and above' }, { value: 'low', label: 'Low and above' },
+];
+const minPriorityText = (p: PriorityLevel | null | undefined) => (p ? `priority ${MIN_PRIORITY.find((m) => m.value === p)?.label.toLowerCase() ?? p}` : null);
 const DEP_SYSTEMS: DependencySystem[] = ['postgresql', 'redis', 'http'];
 /** Triggers whose incidents end, so a recovery message means something. */
 const RECOVERS: AlertTrigger[] = ['monitor', 'dependency'];
@@ -153,13 +160,13 @@ function SecretOnce({ secret, ruleName, onDismiss }: { secret: string; ruleName:
 // ---- create -----------------------------------------------------------------------------------
 
 interface Draft {
-  name: string; trigger: AlertTrigger; channel: AlertChannel; url: string; emails: string; minLevel: string; environment: string; cooldown: string;
+  name: string; trigger: AlertTrigger; channel: AlertChannel; url: string; emails: string; minLevel: string; minPriority: '' | PriorityLevel; environment: string; cooldown: string;
   notifyRecovery: boolean;
   /** Dependency thresholds as typed: error rate in percent, window in minutes. */
   depErrorPct: string; depP95: string; depMinCalls: string; depWindowMin: string; depSystem: DependencySystem | 'any';
 }
 const EMPTY: Draft = {
-  name: '', trigger: 'new_issue', channel: 'webhook', url: '', emails: '', minLevel: 'error', environment: '', cooldown: '3600',
+  name: '', trigger: 'new_issue', channel: 'webhook', url: '', emails: '', minLevel: 'error', minPriority: '', environment: '', cooldown: '3600',
   notifyRecovery: false, depErrorPct: '', depP95: '', depMinCalls: '20', depWindowMin: '10', depSystem: 'any',
 };
 type Field = 'name' | 'target' | 'minLevel' | 'cooldown' | 'depErrorRate' | 'depP95' | 'depMinCalls' | 'depWindow' | 'depThreshold';
@@ -233,6 +240,7 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
         : { webhook_url: d.url.trim() }),
       // A dependency breach has no event level.
       min_level: isDep ? undefined : d.minLevel,
+      ...(d.minPriority && !isDep ? { min_priority: d.minPriority } : {}),
       environment: d.environment.trim() || undefined,
       cooldown_secs: d.cooldown.trim() === '' ? undefined : Number(d.cooldown),
       ...(RECOVERS.includes(d.trigger) && d.notifyRecovery ? { notify_recovery: true } : {}),
@@ -309,11 +317,18 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
               </FormField>
             </>
           ) : (
-            <FormField label="Minimum level" {...at('minLevel')}>
-              <select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })} {...invalid('minLevel')}>
-                {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            </FormField>
+            <>
+              <FormField label="Minimum level" {...at('minLevel')}>
+                <select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })} {...invalid('minLevel')}>
+                  {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Only for priority at least" hint="Issues below it send nothing through this rule">
+                <select value={d.minPriority} onChange={(e) => set({ minPriority: e.target.value as Draft['minPriority'] })}>
+                  {MIN_PRIORITY.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </FormField>
+            </>
           )}
           <FormField label="Environment (optional)" hint="Empty: every environment">
             <input className="input mono" value={d.environment} onChange={(e) => set({ environment: e.target.value })} placeholder="production" autoComplete="off" />
@@ -346,7 +361,7 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
 function editDraft(r: AlertRule): Draft & { enabled: boolean; rotate: boolean } {
   return {
     ...EMPTY,
-    name: r.name, trigger: r.trigger as AlertTrigger, channel: r.channel as AlertChannel, url: '', emails: '', minLevel: r.min_level ?? 'error',
+    name: r.name, trigger: r.trigger as AlertTrigger, channel: r.channel as AlertChannel, url: '', emails: '', minLevel: r.min_level ?? 'error', minPriority: r.min_priority ?? '',
     environment: r.environment ?? '', cooldown: String(r.cooldown_secs), notifyRecovery: r.notify_recovery === true,
     depErrorPct: typeof r.dep_error_rate === 'number' ? String(Number((r.dep_error_rate * 100).toPrecision(12))) : '',
     depP95: typeof r.dep_p95_ms === 'number' ? String(r.dep_p95_ms) : '',
@@ -374,6 +389,7 @@ function EditRule({ project, rule, onSaved, onClose }: { project: string; rule: 
     if (d.name.trim() !== base.name) body.name = d.name.trim();
     if (d.enabled !== base.enabled) body.enabled = d.enabled;
     if (!isDep && d.minLevel !== base.minLevel) body.min_level = d.minLevel;
+    if (!isDep && d.minPriority !== base.minPriority) body.min_priority = d.minPriority === '' ? null : d.minPriority;
     if (d.environment.trim() !== base.environment) body.environment = d.environment.trim() === '' ? null : d.environment.trim();
     if (d.cooldown.trim() !== base.cooldown) body.cooldown_secs = Number(d.cooldown);
     if (RECOVERS.includes(rule.trigger as AlertTrigger) && d.notifyRecovery !== base.notifyRecovery) body.notify_recovery = d.notifyRecovery;
@@ -414,7 +430,12 @@ function EditRule({ project, rule, onSaved, onClose }: { project: string; rule: 
           <FormField label="Name"><input className="input" value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} /></FormField>
           <label className="check"><input type="checkbox" checked={d.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Rule is on (sends messages)</label>
           {!isDep && (
-            <FormField label="Minimum level"><select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })}>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></FormField>
+            <>
+              <FormField label="Minimum level"><select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })}>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></FormField>
+              <FormField label="Only for priority at least">
+                <select value={d.minPriority} onChange={(e) => set({ minPriority: e.target.value as Draft['minPriority'] })}>{MIN_PRIORITY.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
+              </FormField>
+            </>
           )}
           <FormField label="Environment" hint="Empty: every environment"><input className="input mono" value={d.environment} onChange={(e) => set({ environment: e.target.value })} /></FormField>
           <FormField label="Cooldown (seconds)" hint="60 to 604800"><input className="input" type="number" min={60} max={604800} value={d.cooldown} onChange={(e) => set({ cooldown: e.target.value })} /></FormField>
@@ -513,7 +534,7 @@ export function AlertRulesPage() {
                           <td>
                             <span className="break">{r.name}</span>
                             <div className="cell-sub">
-                              {r.trigger === 'dependency' ? null : <>level {r.min_level} and above · </>}{r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
+                              {r.trigger === 'dependency' ? null : <>level {r.min_level} and above · </>}{minPriorityText(r.min_priority) ? <>{minPriorityText(r.min_priority)} · </> : null}{r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
                               {r.notify_recovery ? ' · recovery messages' : ''}
                             </div>
                             {r.trigger === 'dependency' && <DependencyThresholds rule={r} />}

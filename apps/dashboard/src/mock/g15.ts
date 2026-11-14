@@ -37,6 +37,8 @@ export const g15State = {
   rerun: new Set<number>(),
   /** Flow timeouts an admin set in this test (null = cleared). */
   flowTimeouts: new Map<string, number | null>(),
+  /** A test's triage answer (`data` of GET …/triage) instead of the recorded one: a configured provider. */
+  triage: null as Json | null,
 };
 
 export function resetG15(): void {
@@ -45,6 +47,7 @@ export function resetG15(): void {
   g15State.attempts.clear();
   g15State.rerun.clear();
   g15State.flowTimeouts.clear();
+  g15State.triage = null;
 }
 
 type Ctx = { q: URLSearchParams; body: unknown; m: RegExpExecArray; hasCsrf: boolean };
@@ -60,7 +63,7 @@ export function g15Routes(h: G15Helpers): Route[] {
   const issuePart = (part: string) => ({ m }: Ctx) => {
     const issue = h.findIssue(m[1]!);
     if (!issue) return h.fail(404, 'not_found', 'issue not found');
-    return answer(`${part}_${recordedLabel(issue.short_id)}`);
+    return answer(`${part}_${recordedLabel(issue.short_id)}`, part === 'triage' && g15State.triage ? (e) => { e.data = g15State.triage!; } : undefined);
   };
   const adminRead = (name: string) => ({ hasCsrf }: Ctx) => h.refuseWrite(hasCsrf) ?? answer(name);
   const releaseName = (m: RegExpExecArray) => decodeURIComponent(m[1]!);
@@ -162,7 +165,8 @@ export function g15Routes(h: G15Helpers): Route[] {
       const b = (body ?? {}) as Record<string, Json>;
       if ('trigger' in b || 'channel' in b) return h.fail(400, 'invalid_rule', 'trigger and channel cannot be changed; create a new rule');
       if (typeof b.name === 'string' && (b.name.trim() === '' || b.name.length > 100)) return h.fail(400, 'invalid_rule', 'name must be 1..100 characters');
-      for (const k of ['name', 'enabled', 'min_level', 'environment', 'cooldown_secs', 'notify_recovery']) if (k in b) rule[k] = b[k];
+      if ('min_priority' in b && b.min_priority !== null && !['urgent', 'high', 'medium', 'low'].includes(String(b.min_priority))) return h.fail(400, 'invalid_rule', 'min_priority must be urgent|high|medium|low');
+      for (const k of ['name', 'enabled', 'min_level', 'min_priority', 'environment', 'cooldown_secs', 'notify_recovery']) if (k in b) rule[k] = b[k] === '' ? null : b[k];
       const secret = b.rotate_signing_secret === true ? 'whsec_rotated0000000000000000000000000000000000000000000000000000' : undefined;
       const warnings = [...(secret ? ['The new signing secret is shown once and the old one no longer verifies: deliveries still queued are signed with the new secret.'] : []),
         ...(b.enabled === false ? ['Deliveries of this rule that were still queued are dropped, not sent later.'] : [])];

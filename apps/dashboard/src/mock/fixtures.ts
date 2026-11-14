@@ -567,7 +567,8 @@ export const ISSUES: IssueSeed[] = [
 export const RELEASES: Release[] = [
   { release: REL.api, first_seen_at: ago(5 * DAY), last_seen_at: ago(2 * MIN), sessions: 0, crashed_sessions: 0, error_occurrences: 1_431 },
   { release: REL.web, first_seen_at: ago(2 * DAY + 3 * HOUR), last_seen_at: ago(4 * MIN), sessions: 18_420, crashed_sessions: 0, error_occurrences: 1_270 },
-  { release: REL.mobile, first_seen_at: ago(40 * HOUR), last_seen_at: ago(3 * MIN), sessions: 6_204, crashed_sessions: 61, error_occurrences: 387 },
+  { release: REL.mobile, first_seen_at: ago(40 * HOUR), last_seen_at: ago(3 * MIN), sessions: 6_204, crashed_sessions: 61, error_occurrences: 387,
+    health: [{ platform: 'ios', environment: 'production', health: { state: 'regressed', reasons: ['issues_introduced'], summary: 'Something is worse in this release than in its baseline.' } }] },
   { release: REL.mobilePrev, first_seen_at: ago(9 * DAY), last_seen_at: ago(5 * HOUR), sessions: 21_877, crashed_sessions: 31, error_occurrences: 214 },
   { release: REL.webPrev, first_seen_at: ago(8 * DAY), last_seen_at: ago(2 * DAY), sessions: 54_033, crashed_sessions: 0, error_occurrences: 3_252 },
 ];

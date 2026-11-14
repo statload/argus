@@ -25,6 +25,7 @@ import type {
   MonitorInput,
   MonitorUpsert,
   OperationData,
+  PrioritySummary,
   Release,
   ReleaseComparison,
   SdkHealth,
@@ -78,6 +79,9 @@ export const api = {
     envelope<IssuePatchResult>('PATCH', `${p(project)}/issues/${seg(issue)}`, { body }),
   issueEvents: (project: string, issue: string, params: { cursor?: string; limit?: number } = {}, o: Opt = {}) =>
     envelope<IssueOccurrence[]>('GET', `${p(project)}/issues/${seg(issue)}/events`, { query: params, ...o }),
+  /** Counts per priority and what changed since `since` (docs/adr/0037). */
+  priorities: (project: string, params: { since?: string } = {}, o: Opt = {}) =>
+    envelope<PrioritySummary>('GET', `${p(project)}/priorities`, { query: params, ...o }),
   issueBundle: (project: string, issue: string, o: Opt = {}) =>
     envelope<Record<string, Json>>('GET', `${p(project)}/issues/${seg(issue)}/bundle`, o),
 

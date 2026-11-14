@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
-import type { IssueState, Json, SymbolicationStatus } from '../api/types';
+import type { IssuePriority, IssueState, Json, SymbolicationStatus } from '../api/types';
+import { PRIORITY_LABEL, PRIORITY_MEANS, PRIORITY_TONE } from '../lib/priority';
 import { absTime, fmtInt, percent, relTime } from '../lib/format';
 import { SYMBOLICATION_HELP, SYMBOLICATION_LABEL, SYMBOLICATION_ORDER, symbolicationTone, type Tone } from '../lib/frames';
 
@@ -25,6 +26,13 @@ export function ProvisionalBadge() {
       Provisional
     </Badge>
   );
+}
+
+/** The issue's priority (docs/adr/0037); "Not assessed yet" while the worker has not looked at it. */
+export function PriorityBadge({ priority }: { priority: IssuePriority | null | undefined }) {
+  const level = priority?.level ?? null;
+  if (!level) return <Badge tone="outline" className="priority" title="The worker assesses an issue moments after its events arrive">Not assessed yet</Badge>;
+  return <Badge tone={PRIORITY_TONE[level]} className={`priority priority-${level}`} title={PRIORITY_MEANS[level]}>{PRIORITY_LABEL[level]}</Badge>;
 }
 
 export function LevelBadge({ level }: { level: string | null | undefined }) {

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError, api, type IssueDetail, type IssueOccurrence } from '../api';
 import { EventView } from '../components/EventView';
+import { NextSteps, PriorityPanel } from '../components/NextSteps';
 import {
   ArtifactReport, CausalPanel, DependencyFindings, Findings, FixPanel, FlagsPanel, HandOver, ImpactOperations, MissingEvidence, SuspectCommitsPanel, useInvestigation,
 } from '../components/Investigation';
@@ -217,6 +218,8 @@ export function IssueDetailPage() {
         </dl>
       </section>
 
+      <PriorityPanel issue={issue} />
+
       <Notices warnings={env.warnings} truncated={env.truncated} title="About this issue" />
 
       <Investigate project={project} issue={issue} selected={selected} maxRelease={maxRelease} />
@@ -231,6 +234,7 @@ function Investigate({ project, issue, selected, maxRelease }: { project: string
     <>
       <ImpactOperations inv={inv} />
       <Findings project={project} inv={inv} />
+      <NextSteps project={project} issue={issue} inv={inv} />
       <nav className="jump" aria-label="On this page">
         <a href="#causal">How it happened</a>
         <a href="#stack">Stack and context</a>

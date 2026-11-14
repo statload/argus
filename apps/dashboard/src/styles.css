@@ -278,6 +278,26 @@ table.data tbody tr:hover { background: color-mix(in srgb, var(--sunken) 55%, tr
 .issue-title:hover { color: var(--accent); }
 .issue-culprit { color: var(--ink-2); font-size: 12.5px; margin-top: 1px; overflow-wrap: anywhere; }
 .issue-meta { margin-top: 6px; }
+.issue-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.issue-head .badge.priority { flex: none; }
+.issue-why { margin-top: 3px; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.issue-unsure { margin-top: 2px; font-size: 12.5px; color: var(--warn); overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .btn { font-size: 12.5px; padding-top: 3px; padding-bottom: 3px; }
+
+/* ---- issue priority: today header, next steps (docs/adr/0037) ----------------------------- */
+.today .panel-body { padding-top: 4px; }
+.today-lines { display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; }
+.today-lines > li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.today-count { color: var(--ink-2); white-space: nowrap; }
+.today-count b { color: var(--ink); font-weight: 600; }
+.next-steps { display: flex; flex-direction: column; counter-reset: step; }
+.next-steps > li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 10px; padding: 9px 0; border-bottom: 1px solid var(--line); counter-increment: step; }
+.next-steps > li:last-child { border-bottom: 0; }
+.next-steps > li::before { content: counter(step); grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; background: var(--sunken); color: var(--ink-2); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+.next-steps > li > b { font-weight: 600; }
+.next-steps > li > div { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.priority-reasons { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--ink-2); padding-left: 16px; list-style: disc; }
 .stat { display: flex; flex-direction: column; align-items: flex-end; }
 .stat b { font-weight: 600; }
 .stat small { font-size: 12px; color: var(--ink-3); display: none; }

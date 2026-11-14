@@ -87,6 +87,62 @@ export interface Issue {
   merged_into: string | null;
   sessions_affected: number;
   subjects_affected: number;
+  /** Stored by the worker where its facts change (docs/adr/0037). Older servers omit it. */
+  priority?: IssuePriority | null;
+}
+
+// ---- priority (docs/adr/0037) -------------------------------------------------------------
+
+export type PriorityLevel = 'urgent' | 'high' | 'medium' | 'low';
+
+/** One reason, as data: a stable `code`, a sentence for people, the numbers behind it. */
+export interface PriorityReason {
+  code: string;
+  text: string;
+  value: Json;
+}
+
+export interface PriorityFacts {
+  kind?: string | null;
+  users?: number | null;
+  basis?: string | null;
+  breaks_flow?: boolean;
+  breaks_critical_flow?: boolean;
+  /** The newest release it is new (introduced / escalated) in, or null. */
+  new_in_release?: string | null;
+  regressed?: boolean;
+  has_suspect?: boolean;
+  suspect_owner?: Json;
+  evidence_limit?: string | null;
+  has_triage?: boolean;
+  fix_attempts?: number;
+  growth?: string | null;
+  uncertain?: boolean;
+}
+
+export interface IssuePriority {
+  /** null: no priority (resolved, or not assessed yet). */
+  level: PriorityLevel | null;
+  summary: string | null;
+  reasons: PriorityReason[];
+  since: string | null;
+  assessed_at: string | null;
+  rule_version: number | null;
+  /** Newer facts wait for the next assessment. */
+  pending: boolean;
+  facts: PriorityFacts;
+}
+
+/** `GET …/priorities`: the "today" header of the issue list. */
+export interface PrioritySummary {
+  counts: Record<PriorityLevel | 'not_assessed', number>;
+  since: string;
+  urgent_since: number;
+  new_high_since: number;
+  regressed: number;
+  regressed_since: number;
+  assessment: { last_assessed_at: string | null; ran_at: string | null; swept_at: string | null; queued_at: string | null; last_run: Json };
+  rules: Json;
 }
 
 export interface IssueFingerprint {
@@ -128,6 +184,19 @@ export interface IssueDetail extends Issue {
   /** Server versions with G15 data on the detail; the investigation screen also loads them on their own. */
   fix_attempts?: Json[];
   fix_verification?: Json | null;
+  /** The latest stored triage result in short, or null (docs/adr/0008). */
+  triage?: TriageSummary | null;
+}
+
+export interface TriageSummary {
+  run_id?: string;
+  outcome?: string | null;
+  status?: string | null;
+  generated_at?: string | null;
+  model?: string | null;
+  hypotheses?: number;
+  top_hypothesis?: { statement?: string; confidence?: string | number | null; supporting_evidence?: Json } | null;
+  no_hypothesis_reason?: string | null;
 }
 
 export interface IssueOccurrence {
@@ -156,6 +225,17 @@ export interface IssueListParams {
   q?: string;
   cursor?: string;
   limit?: number;
+  /** `priority` (default) or `last_seen`. */
+  order?: 'priority' | 'last_seen';
+  /** Comma-separated levels, e.g. `urgent,high`. */
+  priority?: string;
+  new_in_release?: boolean;
+  regressed?: boolean;
+  breaks_flow?: boolean;
+  platform?: string;
+  has_suspect?: boolean;
+  has_triage?: boolean;
+  no_fix_attempt?: boolean;
 }
 
 // ---- raw wire event (docs/protocol/wire-v1.md) --------------------------------------------
@@ -650,7 +730,7 @@ export interface MonitorUpsert {
 // ---- alert rules ------------------------------------------------------------------------
 
 export type AlertChannel = 'webhook' | 'slack' | 'email';
-export type AlertTrigger = 'new_issue' | 'regression' | 'monitor' | 'dependency';
+export type AlertTrigger = 'new_issue' | 'regression' | 'monitor' | 'dependency' | 'priority';
 export type DependencySystem = 'postgresql' | 'redis' | 'http';
 export type AlertDeliveryState = 'pending' | 'sent' | 'retry' | 'dead';
 
@@ -673,6 +753,8 @@ export interface AlertRule {
   deliveries: Partial<Record<AlertDeliveryState, number>>;
   /** Also send a message when a monitor incident or a dependency breach ends. Older servers omit it. */
   notify_recovery?: boolean;
+  /** Only issues at or above this priority (docs/adr/0037); null: any. Older servers omit it. */
+  min_priority?: PriorityLevel | null;
   /** Dependency thresholds. `null` on rules of every other trigger; older servers omit them. */
   dep_error_rate?: number | null;
   dep_p95_ms?: number | null;
@@ -689,6 +771,8 @@ export interface AlertRuleInput {
   email_to?: string[];
   environment?: string;
   min_level?: string;
+  /** Only issues at or above this priority. */
+  min_priority?: PriorityLevel;
   cooldown_secs?: number;
   /** Only for `monitor` and `dependency` rules. */
   notify_recovery?: boolean;
