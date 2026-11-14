@@ -109,6 +109,11 @@ private    GET      /api/v1/projects/{project}/events/{event_id}/coverage
 private    GET      /api/v1/projects/{project}/sessions/{session_id}/coverage
 private    GET      /api/v1/projects/{project}/issues/{issue}/repro
 private    GET      /api/v1/projects/{project}/sessions/{session_id}/repro
+private    GET      /api/v1/projects/{project}/issues/{issue}/repro/tests
+private    GET      /api/v1/projects/{project}/issues/{issue}/repro/runs
+private    POST     /api/v1/projects/{project}/issues/{issue}/repro/runs
+private    POST     /api/v1/projects/{project}/issues/{issue}/repro/run-requests
+private    GET      /api/v1/projects/{project}/repro/run-requests
 private    GET      /api/v1/projects/{project}/issues/{issue}/dependencies
 private    GET      /api/v1/projects/{project}/dependencies
 private    GET      /api/v1/projects/{project}/dependencies/{fingerprint}
