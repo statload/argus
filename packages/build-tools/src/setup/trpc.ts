@@ -106,17 +106,51 @@ export function discoverTrpc(graph: ModuleGraph, files: Iterable<string>): TrpcR
     }
     const e = objectProperty(arg, 'onError');
     if (!e) out.onError = arg.properties.some((p) => p.type === 'SpreadElement') ? 'undetermined' : 'absent';
-    else if (e.type === 'ObjectProperty') {
+    else if (e.type === 'ObjectMethod') out.onError = callsArgusOnError(file, e) ? 'argus' : 'other';
+    else {
       let v = unwrapTs(e.value);
+      let vFile = file;
       if (v.type === 'Identifier') {
         const d = graph.definition(file, v.name);
-        if (d) v = unwrapTs(d.node);
+        if (d) {
+          v = unwrapTs(d.node);
+          vFile = d.file;
+        }
       }
-      const callee = v.type === 'CallExpression' ? memberPath(v.callee) : undefined;
-      const b = callee?.length === 1 ? graph.info(file).bindings.get(callee[0]!) : undefined;
-      out.onError = b?.source === '@getargus/node/trpc' && b.imported === 'createTrpcOnError' ? 'argus' : 'other';
-    } else out.onError = 'other';
+      out.onError = isArgusOnError(vFile, v) || ((v.type === 'ArrowFunctionExpression' || v.type === 'FunctionExpression' || v.type === 'FunctionDeclaration') && callsArgusOnError(vFile, v)) ? 'argus' : 'other';
+    }
     return out;
+  }
+
+  /** `createTrpcOnError(…)` of @getargus/node/trpc. */
+  function isArgusOnError(file: string, node: t.Node): boolean {
+    const v = unwrapTs(node);
+    const callee = v.type === 'CallExpression' ? memberPath(v.callee) : undefined;
+    const b = callee?.length === 1 ? graph.info(file).bindings.get(callee[0]!) : undefined;
+    return b?.source === '@getargus/node/trpc' && b.imported === 'createTrpcOnError';
+  }
+
+  /**
+   * An onError callback of its own that passes its argument on to Argus' handler:
+   * `(opts) => { argusOnError(opts); log(opts) }` with `const argusOnError = createTrpcOnError(…)`,
+   * or `createTrpcOnError(…)(opts)` inline. A callback that never makes that call is not Argus'.
+   */
+  function callsArgusOnError(file: string, fn: t.ArrowFunctionExpression | t.FunctionExpression | t.FunctionDeclaration | t.ObjectMethod): boolean {
+    const param = fn.params[0];
+    if (param?.type !== 'Identifier') return false;
+    let found = false;
+    walk(fn.body, (n) => {
+      if (found) return false;
+      if (n.type !== 'CallExpression' || !n.arguments.some((a) => a.type === 'Identifier' && a.name === param.name)) return undefined;
+      const callee = unwrapTs(n.callee);
+      if (isArgusOnError(file, callee)) found = true;
+      else if (callee.type === 'Identifier') {
+        const d = graph.definition(file, callee.name);
+        if (d && isArgusOnError(d.file, d.node)) found = true;
+      }
+      return undefined;
+    });
+    return found;
   }
 
   const visited = new Set<t.Node>();

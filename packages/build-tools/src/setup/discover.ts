@@ -4,6 +4,7 @@
  * certain is listed under `undetermined` instead of being guessed. The JSON form is documented
  * in the package README ("Discovery JSON").
  */
+import { statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import packageJson from '../../package.json';
 import { parse as parseYaml } from 'yaml';
@@ -12,7 +13,7 @@ import { dockerCommands, processCommands, shellWords, type ProcessCommand } from
 import { expoConfigFacts, metroConfigFacts, nextConfigFacts, type ExpoConfigFacts, type MetroConfigFacts, type NextConfigFacts } from './configs';
 import { suggestFlows, type FlowSuggestion } from './flows';
 import { allDeps, isDir, isFile, listDir, readJson, readText, rel, sourceFiles, type PackageJson } from './fsx';
-import { lineOf, placementOf, walk, type Placement } from './ast';
+import { lineOf, literalString, objectProperty, placementOf, unwrapTs, walk, type Placement } from './ast';
 import { ModuleGraph, type InitSite, type ValueSource } from './graph';
 import { Resolver } from './resolve';
 import { discoverTrpc, type TrpcReport } from './trpc';
@@ -213,6 +214,69 @@ function projectCommands(app: WorkspacePackage, root: string): CommandRef[] {
 
 function hasCommand(commands: CommandRef[], words: string[]): CommandRef[] {
   return commands.filter((c) => shellWords(c.command).some((ws) => ws.some((_, i) => words.every((w, k) => ws[i + k]?.replace(/^.*\//, '') === w))));
+}
+
+const EDGE_RUNTIMES = new Set(['edge', 'experimental-edge']);
+
+/**
+ * The runtime a Next module declares in its own source, as Next reads it: `export const runtime`
+ * (route segment config) or `export const config = { runtime }` (middleware). `undefined`: not
+ * declared; `null`: declared, but not as a literal.
+ */
+function declaredRuntime(graph: ModuleGraph, file: string, from: 'segment' | 'config'): string | null | undefined {
+  const name = from === 'segment' ? 'runtime' : 'config';
+  const program = graph.info(file).parsed?.program;
+  // Next reads it from the module itself: `export const x = …` or `const x = …; export { x }`.
+  const exportsIt = program?.body.some((s) => s.type === 'ExportNamedDeclaration' && !s.source && ((s.declaration?.type === 'VariableDeclaration' && s.declaration.declarations.some((d) => d.id.type === 'Identifier' && d.id.name === name)) || s.specifiers.some((x) => x.type === 'ExportSpecifier' && x.exported.type === 'Identifier' && x.exported.name === name && x.local.name === name)));
+  const init = exportsIt ? graph.declarations(file).get(name) : undefined;
+  if (!init) return exportsIt ? null : undefined;
+  let node = unwrapTs(init);
+  if (from === 'config') {
+    if (node.type !== 'ObjectExpression') return null;
+    const p = objectProperty(node, 'runtime');
+    if (!p) return node.properties.some((x) => x.type === 'SpreadElement') ? null : undefined;
+    if (p.type !== 'ObjectProperty') return null;
+    node = p.value;
+  }
+  return literalString(node) ?? null;
+}
+
+const mtimeOf = (p: string): number => {
+  try {
+    return statSync(p).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Where a Next app runs code on the Edge runtime: the middleware unless it declares
+ * `config.runtime: 'nodejs'` (Next 15.5+), files exporting `runtime = 'edge'`, and the Edge
+ * entries of the last build (`<distDir>/server/middleware-manifest.json`, which lists Edge code
+ * only). A declaration in the source wins over a build (which can be stale); a middleware that
+ * declares nothing runs on Edge (Next's default) unless a build no older than it has no Edge
+ * middleware.
+ */
+function nextEdgeCode(graph: ModuleGraph, appDir: string, middleware: string | undefined, files: string[], distDir: string | undefined, r: (p: string) => string): string[] {
+  const out: string[] = [];
+  const manifestFile = join(appDir, distDir ?? '.next', 'server', 'middleware-manifest.json');
+  const m = readJson(manifestFile) as { middleware?: unknown; functions?: unknown } | undefined;
+  const keys = (v: unknown): string[] => (v && typeof v === 'object' ? Object.keys(v) : []);
+  const built = m && typeof m === 'object' ? { middleware: keys(m.middleware), functions: keys(m.functions) } : undefined;
+  const mw = middleware ? declaredRuntime(graph, middleware, 'config') : undefined;
+  if (middleware && mw !== 'nodejs') {
+    if (typeof mw === 'string' && EDGE_RUNTIMES.has(mw)) out.push(`${r(middleware)} (middleware, runtime: '${mw}')`);
+    else if (!(built && built.middleware.length === 0 && mtimeOf(manifestFile) >= mtimeOf(middleware))) out.push(`${r(middleware)} (middleware runs on Edge${mw === null ? '; its config.runtime is not a literal' : ''})`);
+  }
+  for (const f of files) {
+    const rt = declaredRuntime(graph, f, 'segment');
+    if (typeof rt === 'string' && EDGE_RUNTIMES.has(rt)) out.push(`${r(f)} (runtime = '${rt}')`);
+  }
+  if (out.length === 0 && built) {
+    const entries = [...(mw === 'nodejs' ? [] : built.middleware.map((k) => `middleware ${k}`)), ...built.functions];
+    if (entries.length > 0) out.push(`${r(manifestFile)} (the last build has Edge code: ${entries.join(', ')})`);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------------------------- per app */
@@ -444,10 +508,9 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
     } else if (!client && !browserSite) be.reason = 'no instrumentation-client and no browser init anywhere: browser errors are not captured';
     report.entryPoints.push(be);
 
-    const middleware = find('middleware');
-    const edgeRoutes = own.filter((f) => graph.info(f).parsed?.program.body.some((s) => s.type === 'ExportNamedDeclaration' && s.declaration?.type === 'VariableDeclaration' && s.declaration.declarations.some((d) => d.id.type === 'Identifier' && d.id.name === 'runtime' && d.init?.type === 'StringLiteral' && d.init.value === 'edge')));
-    if (middleware || edgeRoutes.length > 0) {
-      const ee: EntryPoint = { id: 'next:edge', kind: 'next-edge', role: 'runtime', file: server ? r(server) : null, via: [middleware ? `${r(middleware)} (middleware runs on Edge)` : '', ...edgeRoutes.map((f) => `${r(f)} (runtime = 'edge')`)].filter(Boolean), runner: 'next', connected: 'no', init: null, order: null, reason: '' };
+    const edgeCode = nextEdgeCode(graph, app.dir, find('middleware'), own, cfg.distDir, r);
+    if (edgeCode.length > 0) {
+      const ee: EntryPoint = { id: 'next:edge', kind: 'next-edge', role: 'runtime', file: server ? r(server) : null, via: edgeCode, runner: 'next', connected: 'no', init: null, order: null, reason: '' };
       if (server) connectEntry(ee, server, ['edge']);
       if (ee.connected === 'no') ee.reason = `${ee.reason || 'no instrumentation'}: Edge code (${ee.via.length} place(s)) is not captured`;
       report.entryPoints.push(ee);
