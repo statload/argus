@@ -1,18 +1,21 @@
 import { promises as fs } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
-import { planPrune, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@getargus/core';
+import { SpoolIndex, summarizeEvictions, type PruneOptions, type PruneResult, type Spool, type SpoolRecord, type SpoolSize } from '@getargus/core';
 
-interface Entry {
-  rec: SpoolRecord;
-  seg: number;
-}
 interface Segment {
   live: number;
   fileBytes: number;
 }
 
+/** Compaction writes in pieces of about this many characters. */
+const COMPACT_CHUNK = 256 * 1024;
+/** The segment open for appends is closed after this long without a write. */
+const HANDLE_IDLE_MS = 1000;
 const SEG_RE = /^seg-(\d{12})\.jsonl$/;
 const segName = (n: number): string => `seg-${String(n).padStart(12, '0')}.jsonl`;
+/** `JSON.stringify({ p: r }) + '\n'` without the wrapper object. */
+const putLine = (r: SpoolRecord): string => '{"p":' + JSON.stringify(r) + '}\n';
 
 /**
  * Durable spool for long-lived, self-hosted workers: append-only JSONL segments.
@@ -24,10 +27,11 @@ const segName = (n: number): string => `seg-${String(n).padStart(12, '0')}.jsonl
  */
 export class FileSpool implements Spool {
   readonly kind = 'file';
-  private readonly records = new Map<string, Entry>();
+  /** Live records in insertion order (oldest first), and the segment each one was written to. */
+  private readonly records = new SpoolIndex();
+  private readonly segOf = new Map<string, number>();
   private readonly segments = new Map<number, Segment>();
   private current = 1;
-  private liveBytes = 0;
   private chain: Promise<unknown> = Promise.resolve();
 
   private constructor(
@@ -54,9 +58,9 @@ export class FileSpool implements Spool {
         }
         if (op.p && typeof op.p.id === 'string' && op.p.event) {
           spool.forget(op.p.id);
-          spool.records.set(op.p.id, { rec: op.p, seg: n });
+          spool.records.set(op.p);
+          spool.segOf.set(op.p.id, n);
           seg.live++;
-          spool.liveBytes += op.p.bytes;
         } else if (Array.isArray(op.d)) {
           for (const id of op.d) spool.forget(id);
         }
@@ -70,11 +74,9 @@ export class FileSpool implements Spool {
   }
 
   private forget(id: string): void {
-    const e = this.records.get(id);
-    if (!e) return;
-    this.records.delete(id);
-    this.liveBytes -= e.rec.bytes;
-    const seg = this.segments.get(e.seg);
+    if (!this.records.delete(id)) return;
+    const seg = this.segments.get(this.segOf.get(id)!);
+    this.segOf.delete(id);
     if (seg) seg.live--;
   }
 
@@ -95,21 +97,69 @@ export class FileSpool implements Spool {
       seg = { live: 0, fileBytes: 0 };
       this.segments.set(this.current, seg);
     }
-    await fs.appendFile(path.join(this.dir, segName(this.current)), text);
-    seg.fileBytes += Buffer.byteLength(text);
+    const fh = await this.handleFor(this.current);
+    const bytes = Buffer.byteLength(text);
+    let { bytesWritten } = await fh.write(text);
+    if (bytesWritten < bytes) {
+      // A short write (rare on a regular file): the rest, as appendFile did.
+      const rest = Buffer.from(text);
+      while (bytesWritten < bytes) bytesWritten += (await fh.write(rest, bytesWritten, bytes - bytesWritten)).bytesWritten;
+    }
+    seg.fileBytes += bytes;
     return seg;
+  }
+
+  /*
+   * The current segment stays open while writes keep coming: `appendFile` per write opened and
+   * closed the file every time (≈ 100 times a second at 150 events/s, with its handle, promises and
+   * buffer each time). An idle second closes it, so a spool that is no longer used (the app called
+   * `init()` again) holds no descriptor. Every open / close runs on the op chain.
+   */
+  private fh: FileHandle | undefined;
+  private fhSeg = 0;
+  private idle: ReturnType<typeof setTimeout> | undefined;
+
+  private async handleFor(seg: number): Promise<FileHandle> {
+    if (!this.fh || this.fhSeg !== seg) {
+      await this.closeHandle();
+      this.fh = await fs.open(path.join(this.dir, segName(seg)), 'a');
+      this.fhSeg = seg;
+    }
+    if (this.idle) this.idle.refresh();
+    else {
+      this.idle = setTimeout(() => {
+        this.idle = undefined;
+        void this.exclusive(() => this.closeHandle());
+      }, HANDLE_IDLE_MS);
+      this.idle.unref?.();
+    }
+    return this.fh;
+  }
+
+  private async closeHandle(): Promise<void> {
+    const fh = this.fh;
+    this.fh = undefined;
+    if (fh) await fh.close().catch(() => undefined);
+  }
+
+  /** Removes a segment file, closing it first when it is the one open for appends. */
+  private async unlinkSegment(n: number): Promise<void> {
+    if (this.fh && this.fhSeg === n) await this.closeHandle();
+    await fs.rm(path.join(this.dir, segName(n)), { force: true });
   }
 
   put(records: SpoolRecord[]): Promise<void> {
     return this.exclusive(async () => {
       if (records.length === 0) return;
-      const seg = await this.append(records.map((r) => JSON.stringify({ p: r }) + '\n').join(''));
+      let text = '';
+      for (const r of records) text += putLine(r);
+      const seg = await this.append(text);
       const n = this.current;
       for (const r of records) {
         this.forget(r.id);
-        this.records.set(r.id, { rec: r, seg: n });
+        this.records.set(r);
+        this.segOf.set(r.id, n);
         seg.live++;
-        this.liveBytes += r.bytes;
       }
     });
   }
@@ -118,7 +168,7 @@ export class FileSpool implements Spool {
     await this.chain;
     const out: SpoolRecord[] = [];
     let bytes = 0;
-    for (const { rec } of this.records.values()) {
+    for (const rec of this.records.values()) {
       if (out.length >= opts.maxEvents || (out.length > 0 && bytes + rec.bytes > opts.maxBytes)) break;
       out.push(rec);
       bytes += rec.bytes;
@@ -155,45 +205,62 @@ export class FileSpool implements Spool {
       // in an older, still existing segment is dead.
       if (seg.live > 0) break;
       if (n === this.current && this.records.size > 0) break;
-      await fs.rm(path.join(this.dir, segName(n)), { force: true });
+      await this.unlinkSegment(n);
       this.segments.delete(n);
     }
     let fileBytes = 0;
     for (const s of this.segments.values()) fileBytes += s.fileBytes;
-    if (fileBytes > 2 * this.liveBytes + this.segmentBytes) await this.compact();
+    if (fileBytes > 2 * this.records.bytes + this.segmentBytes) await this.compact();
   }
 
+  /**
+   * Rewrites the live records into one new segment, in pieces of about COMPACT_CHUNK characters:
+   * a full spool (10 MiB) is never one transient string in the host's heap.
+   */
   private async compact(): Promise<void> {
     const old = [...this.segments.keys()];
     const target = Math.max(this.current, ...old) + 1;
-    const text = [...this.records.values()].map((e) => JSON.stringify({ p: e.rec }) + '\n').join('');
     const tmp = path.join(this.dir, `compact-${process.pid}.tmp`);
-    await fs.writeFile(tmp, text);
+    let fileBytes = 0;
+    const fh = await fs.open(tmp, 'w');
+    try {
+      let chunk = '';
+      for (const rec of this.records.values()) {
+        chunk += putLine(rec);
+        if (chunk.length >= COMPACT_CHUNK) {
+          fileBytes += (await fh.write(chunk)).bytesWritten;
+          chunk = '';
+        }
+      }
+      if (chunk) fileBytes += (await fh.write(chunk)).bytesWritten;
+    } finally {
+      await fh.close();
+    }
     await fs.rename(tmp, path.join(this.dir, segName(target)));
-    for (const e of this.records.values()) e.seg = target;
+    for (const id of this.segOf.keys()) this.segOf.set(id, target);
     this.segments.clear();
-    this.segments.set(target, { live: this.records.size, fileBytes: Buffer.byteLength(text) });
+    this.segments.set(target, { live: this.records.size, fileBytes });
     this.current = target + 1;
-    for (const n of old) await fs.rm(path.join(this.dir, segName(n)), { force: true });
+    for (const n of old) await this.unlinkSegment(n);
   }
 
   async size(): Promise<SpoolSize> {
     await this.chain;
-    return { count: this.records.size, bytes: this.liveBytes };
+    return { count: this.records.size, bytes: this.records.bytes };
   }
 
   prune(opts: PruneOptions): Promise<PruneResult> {
     return this.exclusive(async () => {
-      const plan = planPrune(
-        [...this.records.values()].map((e) => e.rec),
-        opts,
-      );
+      // Costs what it evicts (see SpoolIndex): this runs on every write while the spool is full.
+      const plan = this.records.plan(opts);
       await this.removeNow([...plan.expired, ...plan.evicted.map((e) => e.id)]);
       return { expired: plan.expired.length, evicted: summarizeEvictions(plan.evicted) };
     });
   }
 
   async close(): Promise<void> {
-    await this.chain;
+    await this.exclusive(() => this.closeHandle());
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = undefined;
   }
 }

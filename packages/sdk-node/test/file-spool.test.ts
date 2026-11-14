@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIORITY, type Priority, type SpoolRecord } from '@getargus/core';
 import { FileSpool } from '../src/index';
 
@@ -77,6 +77,40 @@ describe('FileSpool', () => {
     expect(await s.prune({ now: Date.now(), maxBytes: 200, maxEvents: 99 })).toEqual({ expired: 1, evicted: { [PRIORITY.LOW]: 2 } });
     const again = await FileSpool.open(dir);
     expect((await again.peekBatch(all)).map((r) => r.id)).toEqual(['err', 'norm']);
+  });
+
+  it('keeps the segment open between writes, closes it when idle, and writes on after its file is gone', async () => {
+    const s = await FileSpool.open(dir, { segmentBytes: 1_500 });
+    const open = () => (s as unknown as { fh?: unknown }).fh !== undefined;
+    await s.put([rec('a')]);
+    expect(open()).toBe(true);
+    await vi.waitFor(() => expect(open()).toBe(false), { timeout: 5_000, interval: 50 });
+    // Everything acked: gc removes the segment that was open; the next write starts a new file.
+    await s.put([rec('b')]);
+    await s.ack(['a', 'b']);
+    expect(segs()).toEqual([]);
+    await s.put([rec('c')]);
+    // Rotation and compaction with the handle open.
+    for (let i = 0; i < 30; i++) await s.put([rec(`r${i}`, PRIORITY.NORMAL, 300)]);
+    await s.ack(Array.from({ length: 29 }, (_, i) => `r${i}`));
+    expect((await s.peekBatch(all)).map((r) => r.id)).toEqual(['c', 'r29']);
+    await s.close();
+    expect(open()).toBe(false);
+    const again = await FileSpool.open(dir);
+    expect((await again.peekBatch(all)).map((r) => r.id)).toEqual(['c', 'r29']);
+    await again.close();
+  });
+
+  it('a full spool prunes by priority then age, the same as before, and the evictions persist', async () => {
+    const s = await FileSpool.open(dir, { segmentBytes: 4_000 });
+    for (let i = 0; i < 40; i++) await s.put([rec(`n${i}`, i % 4 === 0 ? PRIORITY.ERROR : i % 4 === 1 ? PRIORITY.LOW : PRIORITY.NORMAL, 100)]);
+    const res = await s.prune({ now: Date.now(), maxBytes: 1e9, maxEvents: 15 });
+    expect(res).toEqual({ expired: 0, evicted: { [PRIORITY.LOW]: 10, [PRIORITY.NORMAL]: 15 } });
+    const left = (await s.peekBatch(all)).map((r) => r.id);
+    // Every low first, then the 15 oldest normal; all errors and the 5 newest normal stay, in order.
+    expect(left).toEqual(['n0', 'n4', 'n8', 'n12', 'n16', 'n20', 'n24', 'n28', 'n31', 'n32', 'n34', 'n35', 'n36', 'n38', 'n39']);
+    await s.close();
+    expect((await (await FileSpool.open(dir)).peekBatch(all)).map((r) => r.id)).toEqual(left);
   });
 
   it('concurrent operations are serialised', async () => {
