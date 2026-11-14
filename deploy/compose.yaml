@@ -77,6 +77,10 @@ services:
       # to the client's address (it ignores the header from clients), so per-address sign-in and
       # registration limits apply per client instead of to everyone at once.
       ARGUS_TRUST_FORWARDED_FOR: "true"
+      # Per-project ingest rate limit, events/s sustained and burst (the server's own defaults;
+      # never empty: an empty value is not a number).
+      ARGUS_INGEST_RATE: ${ARGUS_INGEST_RATE:-200}
+      ARGUS_INGEST_BURST: ${ARGUS_INGEST_BURST:-2000}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

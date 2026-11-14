@@ -119,6 +119,16 @@ check "install writes the MCP switch" true "$(env_get "$DIR/.env" ARGUS_MCP_REMO
 check "default MCP switch is off" false "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
 check "MCP off: no MCP check" yes "$(yes_no verify_mcp_remote example.com)"
 
+# --- settings the compose file passes to the server: documented ones reach it, defaults equal the binary's
+CLI_SRC="$DEPLOY/../crates/cli/src/main.rs"
+for v in ARGUS_INGEST_RATE ARGUS_INGEST_BURST; do
+  binary_default="$(grep -A1 "env = \"$v\"" "$CLI_SRC" | sed -n 's/.*default_value_t = \([0-9.]*\).*/\1/p' | head -1)"
+  compose_default="$(sed -n "s/^ *$v: \${$v:-\([0-9.]*\)}$/\1/p" "$DEPLOY/compose.yaml")"
+  check "compose passes $v" yes "$(yes_no test -n "$compose_default")"
+  check "compose default of $v = the binary's" "${binary_default%.0}" "$compose_default"
+done
+check "ingest rate is a server setting" 1 "$(awk '/^  server:/{s=1} /^  worker:/{s=0} s && /ARGUS_INGEST_RATE:/' "$DEPLOY/compose.yaml" | wc -l | tr -d ' ')"
+
 # --- operator alarms (docs/adr/0027) -------------------------------------------------------------
 NOW=1800000000
 check "backup fresh" "ok 3" "$(backup_verdict $NOW $((NOW - 3 * 3600)) "" 26)"
