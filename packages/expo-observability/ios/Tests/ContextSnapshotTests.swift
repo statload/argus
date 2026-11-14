@@ -159,13 +159,27 @@ final class ContextStoreTests: XCTestCase {
         installationId: "11111111-2222-4333-8444-555555555555",
         processRunId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", collectorReportId: "report-1",
         occurredAtMs: 1_794_477_600_000, platform: "ios", report: ["format": "kscrash_json"],
-        run: CrashedRun.load(runId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", paths: paths)))
+        run: CrashedRun.load(runId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", paths: paths), revisionAtCrash: 3))
     XCTAssertEqual(fragment["event_id"] as? String, "1fa492f3-7846-5ca3-8bdf-8e0f4a78c7e5")
     XCTAssertNil(fragment["subject_id"])
     XCTAssertNil(fragment["session_id"])
     let context = fragment["crash_context"] as? [String: Any]
     XCTAssertEqual(context?["uncertain"] as? Bool, true)
     XCTAssertEqual(fragment["uncertain_reasons"] as? [String], ["context_missing"])
+  }
+
+  /// A run that died before native start recorded any revision (a crash during application start)
+  /// had no context to lose: no sidecar is then not a loss.
+  func testMissingSidecarOfARunThatNeverHadContextIsCertain() {
+    let paths = ArgusPaths(root: root)
+    let fragment = ReportFragment.build(
+      ReportFragment.Input(
+        installationId: "11111111-2222-4333-8444-555555555555",
+        processRunId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", collectorReportId: "report-1",
+        occurredAtMs: 1_794_477_600_000, platform: "ios", report: ["format": "kscrash_json"],
+        run: CrashedRun.load(runId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", paths: paths)))
+    XCTAssertEqual((fragment["crash_context"] as? [String: Any])?["uncertain"] as? Bool, false)
+    XCTAssertNil(fragment["uncertain_reasons"])
   }
 }
 

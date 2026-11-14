@@ -155,6 +155,19 @@ class UncaughtAndExitInfoTest {
     assertNull(ExitInfoDedup.resolveRun(exit(ExitInfoPolicy.REASON_CRASH_NATIVE, pid = 1), runs, "run-current"))
   }
 
+  @Test fun crashOfARunThatNeverHadContextIsCertainWithoutSidecar() {
+    val fragment = ReportFragment.build(
+      ReportFragment.Input(
+        installationId = "11111111-2222-4333-8444-555555555555",
+        processRunId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", collectorReportId = "uncaught:4321:$t0",
+        occurredAtMs = t0, platform = "android", report = mapOf("format" to "argus_android_uncaught"),
+        run = CrashedRun(null, null), revisionAtCrash = 0L
+      )
+    )
+    assertNull(fragment["uncertain_reasons"])
+    assertEquals(false, (fragment["crash_context"] as Map<*, *>)["uncertain"])
+  }
+
   @Test fun crashBeforeRunDescriptorExistsStillCarriesBuildIdentity() {
     val record = UncaughtRecordCodec.decode(encode(RuntimeException("early")))!!
     val fragment = ReportFragment.build(

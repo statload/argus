@@ -42,7 +42,11 @@ object ReportFragment {
       if (input.revisionAtCrash != null && input.revisionAtCrash > recovery.snapshot.contextRevision) {
         reasons.add("context_newer_than_persisted")
       }
-    } else if (input.processRunId != null) {
+    } else if (input.processRunId != null && input.revisionAtCrash != 0L) {
+      // No sidecar. A loss only if the run had context to lose: an uncaught record that saw
+      // revision 0 died before native start wrote revision 1, i.e. before JavaScript could set
+      // anything; its build identity comes from the record itself. (Exit records carry no
+      // revision: null stays uncertain.)
       reasons.add("context_missing")
     }
     return reasons

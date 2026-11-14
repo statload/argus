@@ -85,7 +85,11 @@ public enum ReportFragment {
       if let atCrash = input.revisionAtCrash, atCrash > recovery.snapshot.contextRevision {
         reasons.append("context_newer_than_persisted")
       }
-    } else if input.processRunId != nil {
+    } else if input.processRunId != nil, !(input.runResolutionCertain && (input.revisionAtCrash ?? 0) == 0) {
+      // No sidecar. That is a loss only if the run had context to lose: a report that names its
+      // own run and saw no context revision at all died before native start wrote revision 1,
+      // i.e. before JavaScript could set anything — its context (build identity, from the
+      // report itself) is complete. Typical for a crash during application start.
       reasons.append("context_missing")
     }
     return reasons

@@ -521,6 +521,7 @@ class Run:
             self.d.terminate()
             time.sleep(1)
             marks.setdefault("launches", []).append((now(), st["launch"]))
+            log(f"  launch {st['launch']}")
             self.d.launch(st["launch"], config_string(cfg, overrides, env))
             time.sleep(st.get("wait", 10) * self.f)
 
