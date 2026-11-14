@@ -187,5 +187,57 @@ else
   printf 'not run: backup.sh failure marker (bash %s < 4 here)\n' "$(bash -c 'echo "$BASH_VERSION"')"
 fi
 
+# --- file modes after write_env: secrets private, public files readable ---------------------------
+# A fresh install with ARGUS_TLS=internal wrote caddy-root.crt with mode 600 because write_env's
+# umask 077 stayed in effect; the selftest container (uid 10001) then could not read it.
+MODES="$WORK/modes"; mkdir -p "$MODES"
+(
+  umask 022
+  DIR="$MODES"
+  write_env example.com
+  echo "umask=$(umask)"
+  printf 'CERT\n' | write_public "$MODES/caddy-root.crt"
+  printf '' | write_public "$MODES/empty.crt"; echo "empty=$?"
+) >"$WORK/modes.out"
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+check "write_env: .env is 600" 600 "$(mode_of "$MODES/.env")"
+check "write_env leaves the caller's umask alone" "umask=0022" "$(grep '^umask=' "$WORK/modes.out")"
+check "public root certificate is 644" 644 "$(mode_of "$MODES/caddy-root.crt")"
+check "an empty certificate is not written" "empty=1 no" "$(grep '^empty=' "$WORK/modes.out") $(yes_no test -e "$MODES/empty.crt")"
+(umask 077; printf 'CERT\n' | write_public "$MODES/strict.crt")
+check "public file is 644 even under umask 077" 644 "$(mode_of "$MODES/strict.crt")"
+# Every umask in install.sh is scoped: a subshell, or write_env's own subshell body.
+check "no unscoped umask in install.sh" "" "$(grep -n 'umask 077' "$DEPLOY/install.sh" | grep -v '(umask 077;' | grep -v '^[0-9]*:  umask 077$' || true)"
+check "write_env runs in a subshell" 1 "$(grep -c '^write_env() ($' "$DEPLOY/install.sh")"
+
+# --- split deployment (docs/adr/0032) -----------------------------------------------------------
+check "single host: apps send to the domain" argus.example.com "$(ingest_host argus.example.com '')"
+check "split: apps send to the ingest domain" argus-in.example.com "$(ingest_host argus.example.com argus-in.example.com)"
+check "split: no ingest domain is fine (single host)" "" "$(split_domains_error argus.example.com '')"
+check "split: valid pair" "" "$(split_domains_error argus.example.com argus-in.example.com)"
+check "split: same name refused" "ARGUS_INGEST_DOMAIN must differ from ARGUS_DOMAIN (one public, one private)" "$(split_domains_error argus.example.com ARGUS.example.com)"
+check "split: needs the private domain" "ARGUS_INGEST_DOMAIN needs ARGUS_DOMAIN (the private hostname)" "$(split_domains_error '' argus-in.example.com)"
+check "split: not a hostname" "ARGUS_INGEST_DOMAIN 'https://x.example' is not a hostname" "$(split_domains_error argus.example.com https://x.example)"
+check "access: login redirect" access "$(access_verdict 302 'https://argusteam.cloudflareaccess.com/cdn-cgi/access/login/argus.example.com?kid=1')"
+check "access: tunnel refuses without token" access "$(access_verdict 403 '')"
+check "access: dashboard answered" open "$(access_verdict 200 '')"
+check "access: redirect elsewhere is not Access" open "$(access_verdict 302 'https://evil.example/cloudflareaccess.com')"
+check "access: lookalike host" open "$(access_verdict 302 'https://cloudflareaccess.com.evil.example/')"
+check "access: no answer" unreachable "$(access_verdict 000 '')"
+TOK="$WORK/tok"; printf 'abc123_-=\n' >"$TOK"
+check "tunnel token from file, newline stripped" "abc123_-=" "$(ARGUS_TUNNEL_TOKEN_FILE="$TOK" tunnel_token_input)"
+check "tunnel token from env" "xyz" "$(ARGUS_TUNNEL_TOKEN_FILE='' ARGUS_TUNNEL_TOKEN=xyz tunnel_token_input)"
+check "release files include Caddyfile.split" yes "$(yes_no grep -qw Caddyfile.split <<<"$RELEASE_FILES")"
+check "bundle carries Caddyfile.split, routes.tsv and the Cloudflare script" "yes yes yes" \
+  "$(yes_no test -f "$B/Caddyfile.split") $(yes_no test -f "$B/routes.tsv") $(yes_no test -x "$B/cloudflare/setup.sh")"
+# dc enables the tunnel profile only when a token is in .env (compose stubbed).
+DCT="$WORK/dct"; mkdir -p "$DCT/bin"
+printf '#!/usr/bin/env bash\necho "$*"\n' >"$DCT/bin/docker"; chmod +x "$DCT/bin/docker"
+printf 'ARGUS_DOMAIN=a.example\n' >"$DCT/.env"
+check "dc: no tunnel profile without a token" no "$(DIR="$DCT" PATH="$DCT/bin:$PATH" dc ps | grep -q -- '--profile tunnel' && echo yes || echo no)"
+printf 'ARGUS_DOMAIN=a.example\nARGUS_INGEST_DOMAIN=in.example\nARGUS_TUNNEL_TOKEN=t\n' >"$DCT/.env"
+check "dc: tunnel profile with a token" yes "$(DIR="$DCT" PATH="$DCT/bin:$PATH" dc ps | grep -q -- '--profile tunnel' && echo yes || echo no)"
+check "public_host in a split install" in.example "$(DIR="$DCT" public_host)"
+
 printf '%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" = 0 ]

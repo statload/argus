@@ -6,6 +6,14 @@
 #   tar xzf argus-<version>-linux-<arch>.tar.gz && cd argus-<version>
 #   sudo ARGUS_DOMAIN=argus.example.com ARGUS_ADMIN_EMAIL=you@example.com ./install.sh
 #
+# Split deployment (private dashboard, docs/adr/0032, docs/operations.md "Production with a private
+# dashboard"): ARGUS_INGEST_DOMAIN names a second, public hostname that serves ingest only; the
+# dashboard, API, uploads and /mcp stay on ARGUS_DOMAIN, which this machine serves only through a
+# Cloudflare Tunnel (token from deploy/cloudflare/setup.sh, in a file named by ARGUS_TUNNEL_TOKEN_FILE):
+#
+#   sudo ARGUS_DOMAIN=argus.example.com ARGUS_INGEST_DOMAIN=argus-in.example.com \
+#        ARGUS_TUNNEL_TOKEN_FILE=/root/tunnel-token ARGUS_ADMIN_EMAIL=you@example.com ./install.sh
+#
 # Commands (default: install):
 #   check            pre-install checks only (Docker / Compose, DNS + ports, disk, memory, files)
 #   install          fresh install, or nothing to do if this version is already installed and
@@ -108,6 +116,36 @@ reversibility() {
   esac
 }
 
+# Split deployment: the hostname apps send to, and the one that must reach this machine directly
+# (80/443, Let's Encrypt). Pure: domain and ingest domain in.
+ingest_host() { if [ -n "$2" ]; then echo "$2"; else echo "$1"; fi; }
+
+# Refuses a split configuration that would not separate anything. Empty ingest domain = single mode.
+split_domains_error() {
+  local domain="$1" ingest="$2" re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+  [ -n "$ingest" ] || return 0
+  if [ -z "$domain" ]; then echo "ARGUS_INGEST_DOMAIN needs ARGUS_DOMAIN (the private hostname)"
+  elif ! [[ "$ingest" =~ $re ]]; then echo "ARGUS_INGEST_DOMAIN '$ingest' is not a hostname"
+  elif [ "$(printf '%s' "$ingest" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]')" ]; then echo "ARGUS_INGEST_DOMAIN must differ from ARGUS_DOMAIN (one public, one private)"
+  fi
+}
+
+# What the private hostname answers an anonymous request from outside, through Cloudflare:
+#   access_verdict HTTP_STATUS REDIRECT_URL  →  access | open | unreachable
+# Asked of the dashboard root `/`, which Argus itself always answers with 200: "access" = something
+# in front stopped it (a redirect to the team's *.cloudflareaccess.com login, or a 401 / 403 from
+# Access or from cloudflared's token check); "open" = anything else (the dashboard would be public).
+access_verdict() {
+  local status="$1" location="$2" host
+  host="$(printf '%s' "$location" | sed -n 's|^https://\([^/:?]*\).*|\1|p' | tr '[:upper:]' '[:lower:]')"
+  case "$status" in
+    000 | "") echo unreachable ;;
+    301 | 302 | 303 | 307 | 308) case "$host" in *.cloudflareaccess.com) echo access ;; *) echo open ;; esac ;;
+    401 | 403) echo access ;;
+    *) echo open ;;
+  esac
+}
+
 # ---------------------------------------------------------------------------------------------
 # Release and compose
 
@@ -131,7 +169,15 @@ load_release() {
   REL_IMAGE="$REL_REPO:$REL_VERSION"
 }
 
-dc() { docker compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$DIR/.env" "$@"; }
+# The tunnel (cloudflared) runs only in a split installation that has its token.
+dc() {
+  local profile=()
+  [ -n "$(env_get "$DIR/.env" ARGUS_TUNNEL_TOKEN)" ] && profile=(--profile tunnel)
+  docker compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$DIR/.env" ${profile[@]+"${profile[@]}"} "$@"
+}
+split_installed() { [ -n "$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)" ]; }
+# The hostname that must reach this machine directly, and the base URL of the DSN.
+public_host() { ingest_host "$(env_get "$DIR/.env" ARGUS_DOMAIN)" "$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)"; }
 
 # Layer digest of a local image: identical across registries, `docker save` / `load` and image
 # stores (the image id is not: the containerd store reports the manifest digest instead).
@@ -285,7 +331,10 @@ preflight() {
 
 secret() { head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
-write_env() {
+# The umask is scoped to the secret file (a subshell): a umask left at 077 would make every file
+# written later private too, e.g. Caddy's public root certificate, which the selftest container
+# (uid 10001) must read.
+write_env() (
   umask 077
   cat >"$DIR/.env" <<ENV
 ARGUS_OWNER_DB_PASSWORD=$(secret)
@@ -296,6 +345,17 @@ ARGUS_ADMIN_PASSWORD=$(secret)
 ARGUS_WORKER_CONCURRENCY=2
 ARGUS_MCP_REMOTE=${ARGUS_MCP_REMOTE:-false}
 ENV
+)
+
+# The tunnel token for a split install: from the file ARGUS_TUNNEL_TOKEN_FILE names (as
+# deploy/cloudflare/setup.sh --tunnel-token-file wrote it), else ARGUS_TUNNEL_TOKEN. Never printed.
+tunnel_token_input() {
+  if [ -n "${ARGUS_TUNNEL_TOKEN_FILE:-}" ]; then
+    [ -s "$ARGUS_TUNNEL_TOKEN_FILE" ] || die "ARGUS_TUNNEL_TOKEN_FILE=$ARGUS_TUNNEL_TOKEN_FILE is missing or empty"
+    tr -d ' \r\n' <"$ARGUS_TUNNEL_TOKEN_FILE"
+  else
+    printf '%s' "${ARGUS_TUNNEL_TOKEN:-}"
+  fi
 }
 
 # The remote MCP switch (docs/mcp-remote.md) is a boolean for the server: anything else would
@@ -327,11 +387,25 @@ put() {
   install -m "$3" "$1" "$2.new.$$" && mv -f "$2.new.$$" "$2"
 }
 
+# Files of the release copied into $DIR. Caddyfile.split (split deployment) exists in bundles from
+# 2026-11 on; older bundles have none, and a single-host install does not use it.
+RELEASE_FILES="compose.yaml Caddyfile Caddyfile.split release.env backup.sh restore-drill.sh install.sh"
+
 copy_release_files() {
   local src="$1" f
-  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh; do
+  for f in $RELEASE_FILES; do
+    [ "$f" = Caddyfile.split ] && [ ! -f "$src/$f" ] && continue
     [ "$src/$f" -ef "$DIR/$f" ] || put "$src/$f" "$DIR/$f" "$( [ "${f##*.}" = sh ] && echo 700 || echo 600)"
   done
+}
+
+# write_public FILE: stdin into FILE, mode 644 whatever the umask (for files other processes or
+# containers read, such as Caddy's public root certificate). Empty input leaves FILE as it was.
+write_public() {
+  local tmp="$1.new.$$"
+  cat >"$tmp" || { rm -f "$tmp"; return 1; }
+  [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
+  chmod 644 "$tmp" && mv -f "$tmp" "$1"
 }
 
 wait_healthy() {
@@ -355,16 +429,16 @@ wait_https() {
   return 1
 }
 
+# The DSNs name the hostname apps send to (public_host: the ingest hostname when split).
 bootstrap_projects() {
-  local domain="$1"
   if [ ! -f "$DIR/.bootstrapped" ]; then
-    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project "$(env_get "$DIR/.env" ARGUS_PROJECT)" --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" --public-url "https://$domain" --json | tail -1 >"$DIR/bootstrap.json")
+    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project "$(env_get "$DIR/.env" ARGUS_PROJECT)" --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" --public-url "https://$(public_host)" --json | tail -1 >"$DIR/bootstrap.json")
     touch "$DIR/.bootstrapped"
     ok "bootstrapped project $(env_get "$DIR/.env" ARGUS_PROJECT)"
   fi
   # The selftest works in a project of its own (installs from before 2026-11 get it on upgrade).
   if [ ! -s "$DIR/selftest.json" ]; then
-    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project argus-selftest --public-url "https://$domain" --json | tail -1 >"$DIR/selftest.json")
+    (umask 077; dc run --rm --no-deps -T bootstrap bootstrap --project argus-selftest --public-url "https://$(public_host)" --json | tail -1 >"$DIR/selftest.json")
     ok "bootstrapped project argus-selftest (used by install.sh verify)"
   fi
 }
@@ -377,31 +451,81 @@ internal_tls() { case "$(env_get "$DIR/.env" ARGUS_CADDY_TLS)" in *internal*) re
 fetch_internal_ca() {
   local i
   for i in $(seq 1 30); do
-    dc exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$DIR/caddy-root.crt" 2>/dev/null && [ -s "$DIR/caddy-root.crt" ] && return 0
+    dc exec -T caddy cat /data/caddy/pki/authorities/local/root.crt 2>/dev/null | write_public "$DIR/caddy-root.crt" && return 0
     sleep 2
   done
   return 1
 }
 
 cmd_verify() {
-  local domain extra=("$@") tls=() trust="the system trust store"
+  local domain public extra=("$@") tls=() trust="the system trust store" url
   domain="$(env_get "$DIR/.env" ARGUS_DOMAIN)"
-  say "== verification through https://$domain"
+  public="$(public_host)"
+  say "== verification through https://$public"
   if internal_tls; then
     fetch_internal_ca || die "Caddy's internal CA root did not appear"
     CURL_CA=(--cacert "$DIR/caddy-root.crt")
     tls=(-v "$DIR/caddy-root.crt:/etc/argus/ca.crt:ro" -e SSL_CERT_FILE=/etc/argus/ca.crt)
     trust="Caddy's internal CA ($DIR/caddy-root.crt)"
   fi
-  wait_https "$domain" || die "https://$domain/health does not answer with a valid certificate"
-  ok "TLS certificate for $domain accepted by $trust (curl)"
-  verify_mcp_remote "$domain"
+  wait_https "$public" || die "https://$public/health does not answer with a valid certificate"
+  ok "TLS certificate for $public accepted by $trust (curl)"
+  if split_installed; then
+    verify_split "$domain" "$public"
+    # The selftest drives the private routes (sign-in, uploads, API) through the listener the tunnel
+    # uses, from inside the compose network: Access in front of the public path would stop it.
+    url="http://caddy:8080"
+    tls=()
+  else
+    verify_mcp_remote "$domain"
+    url="https://$domain"
+  fi
   if ! supports_selftest; then
     warn "version $(env_get "$DIR/.env" ARGUS_VERSION) has no selftest; checked TLS + health only"
     dc run --rm --no-deps -T bootstrap doctor
     return
   fi
-  dc run --rm --no-deps -T "${tls[@]}" bootstrap selftest --url "https://$domain" --keys - --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" "${extra[@]}" <"$DIR/selftest.json"
+  dc run --rm --no-deps -T ${tls[@]+"${tls[@]}"} bootstrap selftest --url "$url" --keys - --admin-email "$(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL)" ${extra[@]+"${extra[@]}"} <"$DIR/selftest.json"
+}
+
+# Split deployment: the public hostname serves ingest and nothing else, this machine does not serve
+# the private hostname on its public ports, and from the internet the private hostname is behind
+# Cloudflare Access (once deploy/cloudflare/setup.sh has run; before, it does not resolve).
+verify_split() {
+  local domain="$1" public="$2" code verdict ip
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${CURL_CA[@]}" "https://$public/api/v1/projects")" || true
+  [ "$code" = 404 ] || die "https://$public/api/v1/projects answered $code: the ingest hostname must serve ingest only (404)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${CURL_CA[@]}" "https://$public/")" || true
+  [ "$code" = 404 ] || die "https://$public/ answered $code: the ingest hostname must not serve the dashboard (404)"
+  ok "https://$public serves ingest only (API and dashboard: 404)"
+  # This machine's own 443, asked for the private name: no certificate, no answer.
+  if curl -s -o /dev/null --max-time 10 -k --resolve "$domain:443:127.0.0.1" "https://$domain/"; then
+    die "this machine's port 443 answers for $domain: the private hostname must only be reachable through the tunnel"
+  fi
+  ok "port 443 of this machine does not serve $domain"
+  if [ -z "$(env_get "$DIR/.env" ARGUS_TUNNEL_TOKEN)" ]; then
+    warn "no tunnel token (ARGUS_TUNNEL_TOKEN_FILE): $domain is not served at all until deploy/cloudflare/setup.sh has run and install.sh is re-run with the token"
+    return 0
+  fi
+  [ "$(dc ps cloudflared --format '{{.State}}' 2>/dev/null)" = running ] || { dc logs --tail 20 cloudflared; die "the tunnel (cloudflared) is not running"; }
+  ok "tunnel (cloudflared) running"
+  ip="$(getent ahosts "$domain" 2>/dev/null | awk 'NR==1 {print $1}')"
+  if [ -z "$ip" ]; then
+    warn "$domain does not resolve yet (deploy/cloudflare/setup.sh creates its record): Access not checked"
+    return 0
+  fi
+  read -r code verdict < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 15 "https://$domain/" || echo "000 ")
+  verdict="$(access_verdict "$code" "$verdict")"
+  case "$verdict" in
+    access) ok "https://$domain/ from outside: Cloudflare Access asks for the login ($code)" ;;
+    unreachable) warn "https://$domain/ does not answer from this machine (tunnel still connecting?): Access not checked; re-run install.sh verify"; return 0 ;;
+    *) die "https://$domain/ answered $code without the Access login: THE DASHBOARD IS PUBLIC. Check the Access application (deploy/cloudflare/setup.sh plan)" ;;
+  esac
+  # Remote MCP passes Access without its login (it has its own OAuth): checked through Cloudflare.
+  local saved=("${CURL_CA[@]}")
+  CURL_CA=()
+  verify_mcp_remote "$domain"
+  CURL_CA=("${saved[@]}")
 }
 
 # Long-running containers of this installation: a re-run that changes nothing keeps all of them.
@@ -415,12 +539,15 @@ cmd_install() {
   if [ -f "$DIR/.env" ]; then
     domain="${ARGUS_DOMAIN:-$(env_get "$DIR/.env" ARGUS_DOMAIN)}"
     [ "$domain" = "$(env_get "$DIR/.env" ARGUS_DOMAIN)" ] || die "this host is installed for $(env_get "$DIR/.env" ARGUS_DOMAIN); changing the domain is not an install (edit $DIR/.env)"
+    [ "${ARGUS_INGEST_DOMAIN-$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)}" = "$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)" ] ||
+      die "this host is installed with ARGUS_INGEST_DOMAIN='$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)'; switching between one and two hostnames is not an install (docs/operations.md)"
+    take_tunnel_token
     if [ "$installed_version" != "$REL_VERSION" ]; then
       cmd_upgrade
       return
     fi
     check_mcp_remote "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
-    preflight "$domain" installed || die "pre-install checks failed"
+    preflight "$(public_host)" installed || die "pre-install checks failed"
     say "== release $REL_VERSION is already installed: checking it is complete"
     obtain_image "$HERE"
     copy_release_files "$HERE"
@@ -436,14 +563,24 @@ cmd_install() {
   fi
 
   domain="${ARGUS_DOMAIN:-}"
+  local ingest="${ARGUS_INGEST_DOMAIN:-}" err
+  err="$(split_domains_error "$domain" "$ingest")"
+  [ -z "$err" ] || die "$err"
+  if [ -n "$ingest" ] && [ ! -f "$HERE/Caddyfile.split" ]; then die "this bundle has no Caddyfile.split: the split deployment needs a release from 2026-11 on"; fi
   check_mcp_remote "${ARGUS_MCP_REMOTE:-false}"
-  preflight "$domain" fresh || die "pre-install checks failed; nothing was changed"
-  say "== installing Argus $REL_VERSION for https://$domain"
+  # Split: only the ingest hostname has to reach this machine (the private one comes through the tunnel).
+  preflight "$(ingest_host "$domain" "$ingest")" fresh || die "pre-install checks failed; nothing was changed"
+  if [ -n "$ingest" ]; then say "== installing Argus $REL_VERSION: ingest https://$ingest (public), dashboard https://$domain (private, tunnel)"; else say "== installing Argus $REL_VERSION for https://$domain"; fi
   install -d -m 700 "$DIR"
   obtain_image "$HERE"
   copy_release_files "$HERE"
   write_env "$domain"
   env_set "$DIR/.env" ARGUS_DOMAIN "$domain"
+  if [ -n "$ingest" ]; then
+    env_set "$DIR/.env" ARGUS_INGEST_DOMAIN "$ingest"
+    env_set "$DIR/.env" ARGUS_CADDYFILE Caddyfile.split
+    take_tunnel_token
+  fi
   env_set "$DIR/.env" ARGUS_IMAGE "$REL_IMAGE"
   env_set "$DIR/.env" ARGUS_VERSION "$REL_VERSION"
   case "${ARGUS_TLS:-acme}" in
@@ -452,15 +589,31 @@ cmd_install() {
     *) die "ARGUS_TLS must be acme (default) or internal" ;;
   esac
   dc pull -q postgres caddy
+  [ -n "$(env_get "$DIR/.env" ARGUS_TUNNEL_TOKEN)" ] && dc pull -q cloudflared
   dc up -d --no-build --remove-orphans
   wait_healthy || die "the server did not become healthy (logs above)"
   bootstrap_projects "$domain"
   cmd_verify
   say
   say "Argus $REL_VERSION is running at https://$domain"
+  if [ -n "$ingest" ]; then
+    say "  dashboard       : https://$domain, behind Cloudflare Access (deploy/cloudflare/setup.sh); not served on this machine's public ports"
+    say "  apps send to    : https://$ingest (the DSN host); CI uploads and ARGUS_URL use https://$domain"
+  fi
   say "  dashboard login : $(env_get "$DIR/.env" ARGUS_ADMIN_EMAIL) / password in $DIR/.env (ARGUS_ADMIN_PASSWORD)"
   say "  DSN and keys    : $DIR/bootstrap.json (mode 600): put \"dsn\" into ARGUS_DSN in your app"
   say "  next            : sudo $DIR/install.sh enable-backups [--s3 s3://bucket/prefix]"
+}
+
+# Stores the tunnel token (if one was given) in .env of a split installation.
+take_tunnel_token() {
+  local token
+  token="$(tunnel_token_input)"
+  [ -n "$token" ] || return 0
+  [ -n "${ARGUS_INGEST_DOMAIN:-$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN)}" ] || die "a tunnel token is only used with ARGUS_INGEST_DOMAIN (split deployment)"
+  case "$token" in *[!A-Za-z0-9+/=_-]*) die "the tunnel token has unexpected characters (is ARGUS_TUNNEL_TOKEN_FILE the token from deploy/cloudflare/setup.sh?)" ;; esac
+  env_set "$DIR/.env" ARGUS_TUNNEL_TOKEN "$token"
+  ok "tunnel token stored in $DIR/.env (mode 600)"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -475,7 +628,7 @@ cmd_upgrade() {
   from_image="$(env_get "$DIR/.env" ARGUS_IMAGE)"
   [ "$from_version" = "$REL_VERSION" ] && { say "release $REL_VERSION is already installed"; cmd_install; return; }
   check_mcp_remote "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
-  preflight "$domain" installed || die "pre-install checks failed; nothing was changed"
+  preflight "$(public_host)" installed || die "pre-install checks failed; nothing was changed"
   obtain_image "$HERE"
 
   say "== compatibility report"
@@ -501,7 +654,7 @@ cmd_upgrade() {
   ok "backup $backup"
   install -d -m 700 "$DIR/state/previous"
   local f
-  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do [ -f "$DIR/$f" ] && cp -p "$DIR/$f" "$DIR/state/previous/$f"; done
+  for f in $RELEASE_FILES .env; do [ -f "$DIR/$f" ] && cp -p "$DIR/$f" "$DIR/state/previous/$f"; done
   {
     echo "FROM_VERSION=$from_version"
     echo "FROM_IMAGE=$from_image"
@@ -583,7 +736,7 @@ cmd_rollback() {
     ok "the upgrade changed no schema: database kept as it is"
   fi
   local f
-  for f in compose.yaml Caddyfile release.env backup.sh restore-drill.sh install.sh .env; do
+  for f in $RELEASE_FILES .env; do
     [ -f "$DIR/state/previous/$f" ] && put "$DIR/state/previous/$f" "$DIR/$f" "$(stat -c %a "$DIR/state/previous/$f")"
   done
   dc up -d --no-build --remove-orphans
@@ -669,8 +822,9 @@ cmd_enable_backups() {
   done
   command -v systemctl >/dev/null || die "systemd is required for the timers"
   install -d -m 700 "$BACKUP_DIR"
-  umask 077
-  cat >"$DIR/backup.env" <<ENV
+  # Private: backup.env (it may carry the webhook URL). The systemd units below are not secret and
+  # are written with the normal 644, so the umask is scoped to this one file.
+  (umask 077; cat >"$DIR/backup.env") <<ENV
 BACKUP_DIR=$BACKUP_DIR
 KEEP_DAYS=${KEEP_DAYS:-14}
 BACKUP_S3_URI=$s3
@@ -852,7 +1006,12 @@ cmd_alarm_check() {
 cmd_status() {
   [ -f "$DIR/.env" ] || die "nothing installed in $DIR"
   say "version   : $(env_get "$DIR/.env" ARGUS_VERSION) ($(env_get "$DIR/.env" ARGUS_IMAGE))"
-  say "domain    : https://$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  if split_installed; then
+    say "domain    : https://$(env_get "$DIR/.env" ARGUS_DOMAIN) (private: tunnel + Cloudflare Access$([ -n "$(env_get "$DIR/.env" ARGUS_TUNNEL_TOKEN)" ] || echo ', NO TUNNEL TOKEN YET'))"
+    say "ingest    : https://$(env_get "$DIR/.env" ARGUS_INGEST_DOMAIN) (public, ingest only)"
+  else
+    say "domain    : https://$(env_get "$DIR/.env" ARGUS_DOMAIN)"
+  fi
   say "schema    : $(dc run --rm -T migrate migrate --plan 2>/dev/null | tail -1)"
   dc ps --format '            {{.Service}} {{.State}} {{.Health}}'
   say "backups   : $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ') in $BACKUP_DIR, newest $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1)"
@@ -875,7 +1034,7 @@ main() {
     check)
       if [ "$INSTALL_DOCKER" = 1 ] && { ! command -v docker >/dev/null || ! command -v curl >/dev/null; }; then install_docker; fi
       load_release "$HERE"
-      if [ -f "$DIR/.env" ]; then preflight "$(env_get "$DIR/.env" ARGUS_DOMAIN)" installed; else preflight "${ARGUS_DOMAIN:-}" fresh; fi
+      if [ -f "$DIR/.env" ]; then preflight "$(public_host)" installed; else preflight "$(ingest_host "${ARGUS_DOMAIN:-}" "${ARGUS_INGEST_DOMAIN:-}")" fresh; fi
       ;;
     install) cmd_install ;;
     upgrade) cmd_upgrade ;;
