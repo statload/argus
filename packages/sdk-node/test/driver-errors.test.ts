@@ -38,10 +38,42 @@ describe('driver error messages', () => {
   it('leaves everything else alone: identifiers in other SQLSTATE classes, errors without severity, plain errors', () => {
     expect(rewriteDriverMessage(pgError('23505', 'duplicate key value violates unique constraint "offers_email_key"'), 'duplicate key value violates unique constraint "offers_email_key"')).toBeUndefined();
     expect(rewriteDriverMessage(Object.assign(new Error('x "y"'), { code: '22P02' }), 'x "y"')).toBeUndefined();
-    expect(rewriteDriverMessage(new Error('Failed query: but no query property'), 'Failed query: but no query property')).toBeUndefined();
     expect(rewriteDriverMessage(pgError('22003', 'value "99999999999" is out of range for type integer'), 'value "99999999999" is out of range for type integer')).toBe('value "?" is out of range for type integer');
     // an unparseable statement fails closed in the normaliser
     const odd = new DrizzleQueryError("select 'unterminated", []);
     expect(rewriteDriverMessage(odd, odd.message)).not.toContain('unterminated');
+  });
+
+  it('the shape holds along the chain: tRPC copies the Drizzle message and stack into its TRPCError (getTRPCErrorFromUnknown)', async () => {
+    current = makeClient();
+    installDriverMessageRewriter();
+    const cause = pgError('22P02', 'invalid input syntax for type uuid: "ayse-secret-uuid"');
+    const drizzleErr = new DrizzleQueryError('insert into "offers" ("id", "note") values ($1, $2)', ['tok_live_zq81', 'Ayşe Hanım, Kadıköy'], cause);
+    const trpcErr = Object.assign(new Error(drizzleErr.message, { cause: drizzleErr }), { name: 'TRPCError', code: 'INTERNAL_SERVER_ERROR' });
+    trpcErr.stack = drizzleErr.stack;
+    // And the application's own wrapper that quotes it: `new Error(\`save failed: ${err.message}\`)`.
+    const appErr = new Error(`save failed: ${drizzleErr.message}`, { cause: trpcErr });
+    captureException(appErr);
+    const ev = (await current.events()).find((e) => e.kind === 'error')!;
+    const shape = 'Failed query: INSERT INTO "offers" ("id", "note") VALUES (?)\nparams: [2 withheld]';
+    expect(ev.exception!.values.map((v) => v.message)).toEqual([`save failed: ${shape}`, shape, shape, 'invalid input syntax for type uuid: "?"']);
+    const json = JSON.stringify(ev);
+    for (const secret of ['tok_live_zq81', 'Ayşe', 'Kadıköy', 'ayse-secret-uuid']) expect(json).not.toContain(secret);
+  });
+
+  it('the text shapes are rewritten without the typed errors: `Failed query … params:` anywhere, class-22 texts', () => {
+    const plain = (m: string) => rewriteDriverMessage(new Error(m), m);
+    expect(plain(`Failed query: select * from "users" where "email" = 'x@y.z'\nparams: hunter2,05321234567`)).toBe('Failed query: SELECT * FROM "users" WHERE "email" = ?\nparams: [withheld]');
+    expect(plain(`job 7 failed: Failed query: update "t" set "a" = $1\nparams: secret-zq`)).toBe('job 7 failed: Failed query: UPDATE "t" SET "a" = ?\nparams: [withheld]');
+    // Already rewritten: left alone (idempotent).
+    expect(plain('Failed query: SELECT 1\nparams: [3 withheld]')).toBeUndefined();
+    expect(plain('Failed query: but no query property')).not.toContain('query property');
+    expect(plain('invalid input syntax for type integer: "12ab-secret"')).toBe('invalid input syntax for type integer: "?"');
+    expect(plain('wrapped: invalid input value for enum status: "hunter2"')).toBe('wrapped: invalid input value for enum status: "?"');
+    expect(plain('invalid byte sequence for encoding "UTF8": 0xc3 0x28')).toBe('invalid byte sequence for encoding "?": 0x?');
+    expect(plain('value "99999999999" is out of range for type integer')).toBe('value "?" is out of range for type integer');
+    // Identifiers of other messages are kept.
+    expect(plain('duplicate key value violates unique constraint "offers_email_key"')).toBeUndefined();
+    expect(plain('column "secret" does not exist')).toBeUndefined();
   });
 });

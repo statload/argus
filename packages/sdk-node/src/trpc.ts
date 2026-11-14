@@ -14,12 +14,18 @@
  * The input, the output and the tRPC context are never recorded. `subject` reads one id out of
  * the context; nothing else of it is touched.
  *
+ * Validation errors (a `BAD_REQUEST` whose cause is a ZodError, or any error with `issues`) are
+ * sent with a value-free message (`Invalid input` and one `path: code` line per issue, see
+ * validation-errors.ts) and grouped per procedure: one issue for `profile.update`'s invalid
+ * input, whatever was submitted.
+ *
  * Subscriptions (SSE or WebSocket) are not instrumented: no span, and no lifecycle is claimed. An
  * error tRPC reports for one through `onError` is captured like any other (docs/adr/0025).
  */
 import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions } from '@getargus/core';
 import { getContext, runWithContext, type ArgusContext } from './context';
 import { startSpan } from './spans';
+import { installValidationMessageRewriter, isValidationError } from './validation-errors';
 
 export interface TrpcErrorLike {
   code?: string;
@@ -97,8 +103,31 @@ export interface TrpcOptions<Ctx = AnyContext> {
    * never an e-mail address or a name.
    */
   subject?: (ctx: Ctx) => string | number | null | undefined;
-  /** Extra attributes per call (must not include input). */
-  attributes?: (call: { path: string | undefined; type: string | undefined }) => Record<string, unknown> | undefined;
+  /**
+   * Extra attributes per call (must not include input). Called when the call starts (no `error`:
+   * the result goes on the span and on everything the call reports) and again when it fails,
+   * with the error and its classification (the result goes on the error event and the span):
+   *   attributes: ({ error }) => (error?.cause instanceof DomainError ? { reason: error.cause.reason } : undefined)
+   */
+  attributes?: (call: TrpcAttributesCall) => Record<string, unknown> | undefined;
+  /**
+   * At most this many `expected` events per tRPC code per minute in this process (for example
+   * UNAUTHORIZED from expired tokens). Beyond it the call is still recorded on its span; the event
+   * is not sent and is counted in the SDK health as `throttled` (occurrence counts of those issues
+   * are then lower bounds). Default: no limit. `error` events are never limited; `classify`
+   * returning `ignore` drops a code entirely.
+   */
+  expectedPerMinute?: number;
+}
+
+/** What `TrpcOptions.attributes` is asked about. */
+export interface TrpcAttributesCall {
+  path: string | undefined;
+  type: string | undefined;
+  /** Only when the call failed. */
+  error?: TrpcErrorLike;
+  /** Only when the call failed: what `classify` (or the default) made of it. */
+  classification?: TrpcErrorClass;
 }
 
 /**
@@ -139,17 +168,40 @@ function subjectOf(ctx: unknown, options: TrpcOptions): string | undefined {
   }
 }
 
+function extraAttributes(call: TrpcAttributesCall, options: TrpcOptions): Record<string, unknown> | undefined {
+  try {
+    const out = options.attributes?.(call);
+    return out !== null && typeof out === 'object' ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A call's attributes: what the span and the error both carry. */
 function callAttributes(path: string | undefined, type: string | undefined, batchIndex: number | undefined, options: TrpcOptions): Record<string, unknown> {
-  let extra: Record<string, unknown> | undefined;
-  try {
-    extra = options.attributes?.({ path, type });
-  } catch {
-    extra = undefined;
-  }
+  const extra = extraAttributes({ path, type }, options);
   const out: Record<string, unknown> = { ...extra, procedure_path: path, procedure_type: type };
   if (batchIndex !== undefined) out.batch_index = batchIndex;
   return out;
+}
+
+/** `expected` events sent per code in the current minute (`expectedPerMinute`). */
+const windows = new Map<string, { start: number; n: number }>();
+/** Errors already held back, so the middleware and `onError` count one call once. */
+const heldBack = new WeakSet<object>();
+
+function overLimit(code: string | undefined, options: TrpcOptions): boolean {
+  const limit = options.expectedPerMinute;
+  if (typeof limit !== 'number' || !(limit >= 0)) return false;
+  const now = Date.now();
+  const key = code ?? '';
+  let w = windows.get(key);
+  if (!w || now - w.start >= 60_000) {
+    if (!w && windows.size >= 64) windows.clear();
+    w = { start: now, n: 0 };
+    windows.set(key, w);
+  }
+  return ++w.n > limit;
 }
 
 /**
@@ -157,19 +209,28 @@ function callAttributes(path: string | undefined, type: string | undefined, batc
  * `onError`, Next's hook, the application's own `captureException`) shares the first report's
  * capture id: one thrown error is one event. Returns the class it was given.
  */
-function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string, unknown>, options: TrpcOptions): TrpcErrorClass {
+function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string, unknown>, options: TrpcOptions, onSpan?: (extra: Record<string, unknown>) => void): TrpcErrorClass {
   const cls = classOf(error, call, options);
+  const extra = options.attributes ? extraAttributes({ path: call.path, type: call.type, error, classification: cls }, options) : undefined;
+  if (extra) onSpan?.(extra);
   if (getCaptureId(error) ?? causeChain(error).map(getCaptureId).find(Boolean)) return cls;
-  if (cls === 'ignore') return cls;
+  if (cls === 'ignore' || heldBack.has(error)) return cls;
   const expected = cls === 'expected';
+  if (expected && overLimit(call.code, options)) {
+    heldBack.add(error);
+    getClient()?.health.drop('throttled');
+    return cls;
+  }
   const opts: CaptureOptions = {
     mechanism: 'trpc',
     handled: expected,
     level: expected ? 'warning' : 'error',
-    attributes: { ...attributes, trpc_code: call.code, expected },
+    attributes: { ...attributes, ...extra, procedure_path: call.path, procedure_type: call.type, trpc_code: call.code, expected },
     name: `trpc.${call.path ?? 'unknown'}`,
   };
   if (call.code) opts.errorCode = call.code;
+  // One issue per procedure for its invalid input, whatever was submitted (the message lists the fields).
+  if (isValidationError(error)) opts.fingerprint = ['trpc', call.path ?? 'unknown', 'invalid_input'];
   captureException(error, opts);
   return cls;
 }
@@ -179,6 +240,7 @@ function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string,
  * batching tRPC calls it once per failing call. Pass the same options as to the middleware.
  */
 export function createTrpcOnError<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}): (args: TrpcOnErrorArgs<Ctx>) => void {
+  installValidationMessageRewriter();
   return (args) => {
     try {
       if (!getClient()?.enabled || !args?.error) return;
@@ -217,6 +279,7 @@ export interface TrpcMiddlewareOptions<Ctx, R> {
  * unchanged.
  */
 export function createTrpcMiddleware<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}) {
+  installValidationMessageRewriter();
   return async function argusTrpcMiddleware<R>(opts: TrpcMiddlewareOptions<Ctx, R>): Promise<R> {
     // A subscription returns its stream at once; a span here would claim a lifecycle it does not see.
     if (!getClient()?.enabled || opts.type === 'subscription') return opts.next();
@@ -246,7 +309,7 @@ export function createTrpcMiddleware<Ctx = AnyContext>(options: TrpcOptions<Ctx>
       try {
         const c = { ...call, code: codeOf(error) };
         s.setAttributes({ trpc_code: c.code });
-        const cls = error ? report(error, c, attributes, options) : 'error';
+        const cls = error ? report(error, c, attributes, options, (extra) => s.setAttributes(extra)) : 'error';
         s.end(cls === 'error' ? 'error' : undefined);
       } catch {
         /* ignore */

@@ -14,6 +14,7 @@ import postgres from 'postgres';
 import { eq } from 'drizzle-orm';
 import { integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/postgres-js';
+import { getTRPCErrorFromUnknown } from '@trpc/server';
 import { installDriverMessageRewriter } from '../src/driver-errors';
 import { instrumentPostgres } from '../src/postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -266,6 +267,22 @@ describe.skipIf(!PG_URL)('PostgreSQL through the real postgres.js driver and Dri
     expect(error.exception!.values[0]!.message).toBe('Failed query: INSERT INTO "offers" ("id", "email", "status") VALUES (?)\nparams: [3 withheld]');
     expect(error.exception!.values[1]!).toMatchObject({ message: 'duplicate key value violates unique constraint "offers_email_key"' });
     expect(JSON.stringify(ev)).not.toMatch(/needle-status|first@example|'open'/);
+  });
+
+  it('a Drizzle class-22 failure wrapped by tRPC (getTRPCErrorFromUnknown copies message and stack): no bind value or input on any link', async () => {
+    const { events } = fresh();
+    installDriverMessageRewriter();
+    const db = drizzle(sql);
+    const err = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, 'needle-7 Ayşe' as unknown as number)).catch((e) => e);
+    expect(err.cause.code).toBe('22P02');
+    const wrapped = getTRPCErrorFromUnknown(err);
+    // What tRPC hands to onError: the bind value is in its message and stack.
+    expect(wrapped.message).toContain('needle-7');
+    captureException(wrapped);
+    const ev = (await events()).find((e) => e.kind === 'error')!;
+    const shape = 'Failed query: SELECT "id" FROM "offers" WHERE "offers"."id" = ?\nparams: [1 withheld]';
+    expect(ev.exception!.values.map((v: Ev) => v.message)).toEqual([shape, shape, 'invalid input syntax for type integer: "?"']);
+    expect(JSON.stringify(ev)).not.toMatch(/needle-7|Ayşe/);
   });
 
   it('tagged templates, a transaction and a reserved connection all go through the patch; a statement timeout is 57014 timeout', async () => {
@@ -521,6 +538,20 @@ describe('outgoing HTTP against a local server: fetch (undici) and http.request'
     expect(sent.filter((e) => e.attributes.route === '/v1/thing').every((e) => e.attributes.trace_propagated === false)).toBe(true);
     expect(sent.filter((e) => e.attributes.route !== '/v1/thing').every((e) => e.attributes.trace_propagated === undefined)).toBe(true);
     expect(JSON.stringify(sent)).not.toMatch(/tok-secret|4111111111111111|amount=5|key-value|response-body|debug=1/);
+  });
+
+  it('a push endpoint token in the path is not the route; `route` decides the reported route', async () => {
+    const { events } = fresh({ sampleRate: 1 });
+    const token = 'eXaMpLe0Tk3n:APA91bHqR7x_Zt9Lw2Vb8Ns4Kd1Jf6Pm0Qy3Rc5Ue7Ig9Oa2Sh4Dl6Fn8Bk0Cj';
+    undo = instrumentHttp({ sampleRate: 1, route: (url, route) => (url.pathname.startsWith('/ok/tenants/') ? '/ok/tenants/:tenant' : route === '/ok/plain' ? undefined : route) });
+    await withSpan('POST /notify', { kind: 'server', root: true }, async () => {
+      await fetch(`${base}/ok/fcm/send/${token}`, { method: 'POST' });
+      await fetch(`${base}/ok/tenants/acme-shop`);
+      expect(await viaHttp(`${base}/ok/plain`)).toBe(200);
+    });
+    const sent = deps(await events());
+    expect(sent.map((e) => e.attributes.route)).toEqual(['/ok/fcm/send/:token', '/ok/tenants/:tenant', '/ok/plain']);
+    expect(JSON.stringify(sent)).not.toMatch(/APA91b|acme-shop/);
   });
 
   it('nothing is propagated without a target, and an unhandled request error still crashes as before', async () => {
