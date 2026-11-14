@@ -182,7 +182,7 @@ jobs:
             --merge-commit-sha "${{ github.event.pull_request.merge_commit_sha }}"
         env:
           ARGUS_URL: ${{ vars.ARGUS_URL }}
-          ARGUS_API_KEY: ${{ secrets.ARGUS_UPLOAD_KEY }}   # the upload key CI already has (or a fix key: argus key --kind fix)
+          ARGUS_UPLOAD_KEY: ${{ secrets.ARGUS_UPLOAD_KEY }}   # the upload key CI already has (or ARGUS_API_KEY with a fix key: argus key --kind fix)
           ARGUS_PROJECT: web
 ```
 

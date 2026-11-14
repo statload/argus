@@ -353,8 +353,8 @@ Parameter.Value --output text`). One Access login lasts 24 hours (`--session` of
   keeps what the server has). The ingest hostname then also serves exactly what CI and EAS call with the **upload
   key**, and nothing else of the API: the artifact and commit uploads; the release proof (`argus-build verify
   --release`: registering and reading back a canary, the release's monitoring state, resolve-check); and the
-  fix-attempt report (`argus fix-attempt report`, with `ARGUS_URL=https://argus-in.example.com` and the upload key as
-  `ARGUS_API_KEY`). Each of them checks the key itself; the upload key reads no issues or events (ADR 0038). CI
+  fix-attempt report (`argus fix-attempt report`, with `ARGUS_URL=https://argus-in.example.com` and the upload key in
+  `ARGUS_UPLOAD_KEY`, the same secret the uploads use). Each of them checks the key itself; the upload key reads no issues or events (ADR 0038). CI
   cannot pass the Access login, so without the switch these calls fail there (the release proof says which switch to
   turn on). `ARGUS_INGEST_UPLOADS=on`, the older name, still works and serves the same. Off by default: the ingest
   hostname then serves events and `/health` only.

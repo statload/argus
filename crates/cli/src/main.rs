@@ -390,12 +390,13 @@ enum Command {
         issue: Option<String>,
     },
     /// Report a fix attempt for an issue, or move it on (merged, release named, abandoned).
-    /// Needs a `fix` or admin key.
+    /// Needs a `fix` or admin key; `report` also takes the project's upload key (the build
+    /// pipeline's one secret, ADR 0038 §6), read from ARGUS_UPLOAD_KEY when no API key is given.
     FixAttempt {
         #[command(flatten)]
         api: ApiArgs,
         #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
-        api_key: String,
+        api_key: Option<String>,
         #[arg(long, env = "ARGUS_PROJECT")]
         project: String,
         #[command(subcommand)]
@@ -1154,6 +1155,10 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Command::FixAttempt { api, api_key, project, command } => {
+            let upload_key = matches!(command, FixAttemptCommand::Report { .. }).then(|| std::env::var("ARGUS_UPLOAD_KEY").ok()).flatten();
+            let Some(api_key) = api_key.filter(|k| !k.is_empty()).or(upload_key.filter(|k| !k.is_empty())) else {
+                bail!("a key is needed: --api-key / ARGUS_API_KEY (a fix or admin key; `report` also takes the upload key in ARGUS_UPLOAD_KEY)");
+            };
             let base = |issue: &str| format!("/api/v1/projects/{project}/issues/{issue}/fix-attempts");
             let v = match command {
                 FixAttemptCommand::List { issue } => client::get_json(&api.url, &api_key, &base(&issue), &[]).await?,
