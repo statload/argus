@@ -1,6 +1,6 @@
 {
   "name": "@getargus/node",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations, PostgreSQL (pg, postgres.js) / Redis / outgoing HTTP dependency context.",
   "license": "MIT",
   "type": "module",

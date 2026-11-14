@@ -23,7 +23,7 @@ import { FileSpool } from './file-spool';
 import { drainEmergencyRecords, installProcessCapture, sourceMapsEnabled } from './process';
 
 export const SDK_NAME = 'argus-node';
-export const SDK_VERSION = '0.5.0';
+export const SDK_VERSION = '0.6.0';
 
 export interface NodeOptions extends ArgusOptions {
   /**

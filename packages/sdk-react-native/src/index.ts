@@ -49,7 +49,7 @@ import {
 } from './sqlite-spool';
 
 export const SDK_NAME = 'argus-rn';
-export const SDK_VERSION = '0.5.0';
+export const SDK_VERSION = '0.6.0';
 export const DEFAULT_DATABASE_NAME = 'argus-spool.db';
 export { NativeQueueSpool, nativeQueueOf, type NativeQueue } from './native-queue-spool';
 
