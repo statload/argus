@@ -110,8 +110,8 @@ private    GET      /api/v1/projects/{project}/sessions/{session_id}/coverage
 private    GET      /api/v1/projects/{project}/issues/{issue}/repro
 private    GET      /api/v1/projects/{project}/sessions/{session_id}/repro
 # Reproduction runs (ADR 0040): private for now. A CI runner (`argus repro run`) calls GET …/repro/tests, POST …/repro/runs
-# and GET …/repro/run-requests; when the "pipeline" switch (CI traffic on the ingest hostname with the pipeline's own key)
-# lands, those three move to it, like the fix-attempt report. Until then a runner outside Access cannot reach them.
+# and GET /projects/{project}/repro/run-requests; when the `pipeline` class (ADR 0038 §6) is on main, these three are classed
+# `pipeline` and the two runner routes accept the upload key (one line: `authorize_runner` in crates/server/src/repro/runs.rs).
 private    GET      /api/v1/projects/{project}/issues/{issue}/repro/tests
 private    GET      /api/v1/projects/{project}/issues/{issue}/repro/runs
 private    POST     /api/v1/projects/{project}/issues/{issue}/repro/runs

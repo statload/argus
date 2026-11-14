@@ -47,6 +47,14 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/repro/run-requests", get(queued_runs))
 }
 
+/// Who may report a run or read the runner's queue: the two calls a CI runner makes besides
+/// fetching the tests (GET …/repro/tests, a read). Today a fix or admin key or a dashboard writer,
+/// as for a fix-attempt report; this is the one place to also accept the pipeline's (upload) key
+/// once the split deployment serves these routes as `pipeline` (deploy/routes.tsv).
+async fn authorize_runner(state: &SharedState, headers: &HeaderMap, project: &str) -> ApiResult<auth::Access> {
+    auth::authorize_fix_report(state, headers, project).await
+}
+
 // ------------------------------------------------------------------------------- generation
 
 #[derive(serde::Deserialize, Default)]
@@ -273,7 +281,7 @@ async fn report_run(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_fix_report(&state, &headers, &project).await?;
+    let access = authorize_runner(&state, &headers, &project).await?;
     let result = body["result"]
         .as_str()
         .filter(|r| matches!(*r, "passed" | "failed" | "blocked" | "error"))
@@ -519,7 +527,7 @@ async fn request_run(
 }
 
 async fn queued_runs(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_fix_report(&state, &headers, &project).await?;
+    let access = authorize_runner(&state, &headers, &project).await?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let runs = repro_runs::queued(&mut tx, access.project.id).await?;
     Ok(Envelope::new(json!(runs)).into_json())
