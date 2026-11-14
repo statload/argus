@@ -106,9 +106,8 @@ flight-recorder event of each successful call; per BullMQ job it is delivering t
 after `gc()`: 5–37 B per call over 8 000 calls (bounded flight recorder filling); whether a small residue
 persists over very long runs is not settled yet (docs/STATUS.md "G16: bağımlılık çağrısı başına maliyet").
 
-Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
-IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s
-README, "Scrubbing". The same rules run in this SDK before anything is stored and again in the server.
+Scrubbing (credentials, secrets, e-mail, cards, phones, IBANs, IP addresses; your own rules with `scrub` and
+`beforeSend`): `@getargus/core` README, "Scrubbing".
 
 ## Context
 
