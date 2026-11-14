@@ -462,9 +462,17 @@ const DRIVES = {
       // probe) is still there; otherwise the page loads afresh without one.
       await sleep(5500); // the SDK's own flush, before the page goes away
       await page.goto(`http://127.0.0.1:${APP_PORT}/static-page`);
-      await page.goBack();
-      await sleep(500);
-      if (probe) probe.persisted = await page.evaluate(() => !!window.__work);
+      await page.goBack({ waitUntil: 'load' });
+      await page.waitForSelector('#work-next');
+      // A late redirect of the restored page can still replace the context once: read again then.
+      let persisted;
+      for (let i = 0; i < 3 && persisted === undefined; i++) {
+        persisted = await page.evaluate(() => !!window.__work).catch(async () => {
+          await page.waitForLoadState('load');
+          return undefined;
+        });
+      }
+      if (probe) probe.persisted = !!persisted;
       await page.close();
       return probe;
     };
