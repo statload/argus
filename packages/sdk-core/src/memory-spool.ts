@@ -1,36 +1,148 @@
 import type { PruneOptions, PruneResult, Spool, SpoolRecord, SpoolSize } from './adapters';
 
+type PrunePick = Pick<SpoolRecord, 'id' | 'priority' | 'bytes' | 'expiresAt'>;
+
 /**
  * Eviction plan shared by spool implementations: expired first, then lowest priority / oldest
- * first until both bounds hold. `records` must be in insertion (oldest-first) order.
+ * first until both bounds hold. `records` must be in insertion (oldest-first) order; pass an
+ * iterable that can be walked more than once (an array, or `{ [Symbol.iterator]: () => map.values() }`)
+ * and nothing is copied — a one-shot iterator is copied into an array first.
+ *
+ * It runs on every write once a spool is full (ingest unreachable), so it allocates nothing per
+ * record: one walk for the expired and the totals, then one walk per priority class present
+ * (lowest first, insertion order inside a class — the order a stable sort by priority gives).
  */
-export function planPrune(
-  records: Iterable<Pick<SpoolRecord, 'id' | 'priority' | 'bytes' | 'expiresAt'>>,
-  opts: PruneOptions,
-): { expired: string[]; evicted: { id: string; priority: number }[] } {
+export function planPrune(records: Iterable<PrunePick>, opts: PruneOptions): { expired: string[]; evicted: { id: string; priority: number }[] } {
+  const list: Iterable<PrunePick> = records[Symbol.iterator]() === (records as unknown) ? Array.from(records) : records;
   const expired: string[] = [];
-  const live: Pick<SpoolRecord, 'id' | 'priority' | 'bytes' | 'expiresAt'>[] = [];
+  const priorities: number[] = [];
   let bytes = 0;
-  for (const r of records) {
+  let count = 0;
+  for (const r of list) {
     if (r.expiresAt <= opts.now) expired.push(r.id);
     else {
-      live.push(r);
       bytes += r.bytes;
+      count++;
+      if (!priorities.includes(r.priority)) priorities.push(r.priority);
     }
   }
   const evicted: { id: string; priority: number }[] = [];
-  let count = live.length;
-  if (bytes > opts.maxBytes || count > opts.maxEvents) {
-    // Stable sort keeps oldest-first inside a priority class.
-    const order = live.map((r, i) => ({ r, i })).sort((a, b) => a.r.priority - b.r.priority || a.i - b.i);
-    for (const { r } of order) {
-      if (bytes <= opts.maxBytes && count <= opts.maxEvents) break;
+  if (bytes <= opts.maxBytes && count <= opts.maxEvents) return { expired, evicted };
+  priorities.sort((a, b) => a - b);
+  for (const p of priorities) {
+    for (const r of list) {
+      if (bytes <= opts.maxBytes && count <= opts.maxEvents) return { expired, evicted };
+      if (r.priority !== p || r.expiresAt <= opts.now) continue;
       evicted.push({ id: r.id, priority: r.priority });
       bytes -= r.bytes;
       count--;
     }
   }
   return { expired, evicted };
+}
+
+/**
+ * The live records of an in-memory spool index (MemorySpool, the Node FileSpool): insertion order
+ * like a `Map`, plus the same records per priority class and the earliest expiry, so a prune of a
+ * full spool costs what it evicts, not a walk of every record. A spool that is full because ingest
+ * is unreachable prunes on every write; walking 10 000 records each time made it the largest
+ * allocation and CPU cost of the SDK in that state.
+ *
+ * `plan()` returns exactly what `planPrune(values(), opts)` returns.
+ */
+export class SpoolIndex {
+  private readonly all = new Map<string, SpoolRecord>();
+  private readonly classes = new Map<number, Map<string, SpoolRecord>>();
+  private liveBytes = 0;
+  /** A lower bound of every live `expiresAt` (exact after a scan, may be lower after removals). */
+  private earliestExpiry = Infinity;
+  /** False once a record changed class in place: the class maps no longer give insertion order. */
+  private ordered = true;
+
+  get size(): number {
+    return this.all.size;
+  }
+
+  get bytes(): number {
+    return this.liveBytes;
+  }
+
+  get(id: string): SpoolRecord | undefined {
+    return this.all.get(id);
+  }
+
+  has(id: string): boolean {
+    return this.all.has(id);
+  }
+
+  values(): IterableIterator<SpoolRecord> {
+    return this.all.values();
+  }
+
+  /** Like `Map.set`: a known id keeps its place. */
+  set(r: SpoolRecord): void {
+    const prev = this.all.get(r.id);
+    if (prev) {
+      this.liveBytes -= prev.bytes;
+      if (prev.priority !== r.priority) {
+        this.classes.get(prev.priority)?.delete(r.id);
+        this.ordered = false;
+      }
+    }
+    this.all.set(r.id, r);
+    let cls = this.classes.get(r.priority);
+    if (!cls) this.classes.set(r.priority, (cls = new Map()));
+    cls.set(r.id, r);
+    this.liveBytes += r.bytes;
+    if (r.expiresAt < this.earliestExpiry) this.earliestExpiry = r.expiresAt;
+  }
+
+  delete(id: string): SpoolRecord | undefined {
+    const r = this.all.get(id);
+    if (!r) return undefined;
+    this.all.delete(id);
+    this.classes.get(r.priority)?.delete(id);
+    this.liveBytes -= r.bytes;
+    if (this.all.size === 0) {
+      this.ordered = true;
+      this.earliestExpiry = Infinity;
+    }
+    return r;
+  }
+
+  plan(opts: PruneOptions): { expired: string[]; evicted: { id: string; priority: number }[] } {
+    if (!this.ordered) return planPrune({ [Symbol.iterator]: () => this.all.values() }, opts);
+    const expired: string[] = [];
+    let bytes = this.liveBytes;
+    let count = this.all.size;
+    let gone: Set<string> | undefined;
+    if (this.earliestExpiry <= opts.now) {
+      // Something may have expired (TTLs are hours to days, so this is rare): one walk.
+      let earliest = Infinity;
+      for (const r of this.all.values()) {
+        if (r.expiresAt <= opts.now) {
+          expired.push(r.id);
+          bytes -= r.bytes;
+          count--;
+        } else if (r.expiresAt < earliest) earliest = r.expiresAt;
+      }
+      this.earliestExpiry = earliest;
+      if (expired.length > 0) gone = new Set(expired);
+    }
+    const evicted: { id: string; priority: number }[] = [];
+    if (bytes <= opts.maxBytes && count <= opts.maxEvents) return { expired, evicted };
+    const priorities = [...this.classes.keys()].sort((a, b) => a - b);
+    for (const p of priorities) {
+      for (const r of this.classes.get(p)!.values()) {
+        if (bytes <= opts.maxBytes && count <= opts.maxEvents) return { expired, evicted };
+        if (gone?.has(r.id)) continue;
+        evicted.push({ id: r.id, priority: r.priority });
+        bytes -= r.bytes;
+        count--;
+      }
+    }
+    return { expired, evicted };
+  }
 }
 
 export function summarizeEvictions(evicted: { priority: number }[]): { [priority: number]: number } {
@@ -42,20 +154,14 @@ export function summarizeEvictions(evicted: { priority: number }[]): { [priority
 /** Non-durable spool: tests, serverless, and the fallback when durable storage is unavailable. */
 export class MemorySpool implements Spool {
   readonly kind: string;
-  private readonly records = new Map<string, SpoolRecord>();
-  private bytes = 0;
+  private readonly records = new SpoolIndex();
 
   constructor(kind = 'memory') {
     this.kind = kind;
   }
 
   async put(records: SpoolRecord[]): Promise<void> {
-    for (const r of records) {
-      const prev = this.records.get(r.id);
-      if (prev) this.bytes -= prev.bytes;
-      this.records.set(r.id, r);
-      this.bytes += r.bytes;
-    }
+    for (const r of records) this.records.set(r);
   }
 
   async peekBatch(opts: { maxEvents: number; maxBytes: number }): Promise<SpoolRecord[]> {
@@ -79,24 +185,18 @@ export class MemorySpool implements Spool {
   }
 
   async size(): Promise<SpoolSize> {
-    return { count: this.records.size, bytes: this.bytes };
+    return { count: this.records.size, bytes: this.records.bytes };
   }
 
   async prune(opts: PruneOptions): Promise<PruneResult> {
-    const plan = planPrune(this.records.values(), opts);
+    const plan = this.records.plan(opts);
     this.remove(plan.expired);
-    this.remove(plan.evicted.map((e) => e.id));
+    for (const e of plan.evicted) this.records.delete(e.id);
     return { expired: plan.expired.length, evicted: summarizeEvictions(plan.evicted) };
   }
 
   private remove(ids: string[]): void {
-    for (const id of ids) {
-      const r = this.records.get(id);
-      if (r) {
-        this.bytes -= r.bytes;
-        this.records.delete(id);
-      }
-    }
+    for (const id of ids) this.records.delete(id);
   }
 }
 

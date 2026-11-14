@@ -200,7 +200,7 @@ export * from './adapters';
 export { createIdGenerator, uuidv7, isUuid } from './ids';
 export { linkErrorToResponse, linkToRequest, requestOf } from './request-link';
 export type { RequestIdentity } from './request-link';
-export { MemorySpool, FallbackSpool, planPrune, summarizeEvictions } from './memory-spool';
+export { MemorySpool, FallbackSpool, SpoolIndex, planPrune, summarizeEvictions } from './memory-spool';
 export { DeliveryEngine, DEFAULT_DELIVERY_CONFIG, buildBatch } from './delivery';
 export type { DeliveryConfig, DeliveryDeps, FlushOptions } from './delivery';
 export { HealthState, healthAttributes } from './health';
