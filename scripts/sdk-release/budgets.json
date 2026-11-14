@@ -1,9 +1,9 @@
 {
   "comment": "Size budgets of the packed SDKs (bytes), checked by check-tarballs.mjs and clean-projects.mjs. Set 2026-11-13 at about 15 % over the 0.5.0 sizes. Raising one is a decision: say why in the commit and record the new size in docs/releases/sizes.md. The Rust core inside @getargus/expo has its own budget (ADR 0009, native-core.js report --budget) and is not counted here.",
   "packages": {
-    "@getargus/core": { "tarball": 141312, "unpacked": 481280 },
+    "@getargus/core": { "tarball": 149504, "unpacked": 514048 },
     "@getargus/browser": { "tarball": 53248, "unpacked": 179200 },
-    "@getargus/node": { "tarball": 94208, "unpacked": 337920 },
+    "@getargus/node": { "tarball": 98304, "unpacked": 337920 },
     "@getargus/react-native": { "tarball": 107520, "unpacked": 378880 },
     "@getargus/expo": { "tarball": 108544, "unpacked": 348160 },
     "@getargus/build-tools": { "tarball": 491520, "unpacked": 1802240 }

@@ -26,6 +26,16 @@ the next addition to core needs a budget decision.
 Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 81.2 KiB, **27.1 KiB gzip**
 (budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes.
 
+### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/core` and `@getargus/node` tarball (G16, SDK memory)
+
+`SpoolIndex` (a full spool prunes in what it evicts instead of copying and sorting every record on every write), the
+scrubber's key-verdict cache and the allocation-free id formatting (change record `core-node-less-allocation-per-event`),
+and in `@getargus/node` the file spool that keeps its segment open plus the README's "Memory" section. The
+`--no-native-core` pack of `0.6.0-rc.0` with this change measures core 143 927 bytes tarball / 493 650 unpacked (cut:
+140 372 / 481 016; budgets 141 312 / 481 280) and node 94 745 bytes tarball (budget 94 208; unpacked 332 357 within
+337 920). New budgets: core 146 / 502 KiB (149 504 / 514 048 bytes), node tarball 96 KiB (98 304 bytes), each about 4 %
+over the measurement; the node unpacked budget is unchanged. Browser bundle in the same run: 27.9 KiB gzip (budget 30).
+
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
 | Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |
