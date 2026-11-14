@@ -217,6 +217,25 @@ async fn a_resolved_issue_and_a_skewed_clock_explain_a_hidden_occurrence() {
     assert!(text.contains("3 h 0 min behind the server") && text.contains("NTP"), "{text}");
 }
 
+/// A phone whose clock is right but whose queue held most events for two hours (offline, then a
+/// flush): the clock check must not call that a clock behind (G12). The median of
+/// occurred − received used to say "2 h behind".
+#[tokio::test]
+async fn a_phone_that_held_its_events_has_no_clock_skew() {
+    let h = Harness::start().await;
+    let runtime = Uuid::now_v7();
+    let held = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let mut events: Vec<Value> = (0..15)
+        .map(|n| json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": held, "runtime_id": runtime, "sequence": n }))
+        .collect();
+    events.extend((15..18).map(|n| json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": now_iso(), "runtime_id": runtime, "sequence": n })));
+    h.ingest(events, json!({ "platform": "ios", "release": "app@1.0.0" })).await;
+    h.drain().await;
+    let d = diag(&h, "").await;
+    let (status, text) = says(&d, "clock_skew");
+    assert_eq!(status, "pass", "{text}");
+}
+
 #[tokio::test]
 async fn a_missing_artifact_names_what_was_looked_up() {
     let h = Harness::start().await;

@@ -952,7 +952,14 @@ fn check_clock(a: &Value) -> Check {
         "clock_skew",
         T,
         Status::Warn,
-        format!("a {} runtime's clock is {} {dir} the server", worst["platform"].as_str().unwrap_or("?"), ago(s)),
+        format!(
+            "a {} runtime's clock is {} {dir} the server{}",
+            worst["platform"].as_str().unwrap_or("?"),
+            ago(s),
+            // Even its least-delayed event is that far behind: a wrong clock, or a device that held
+            // every event of the window that long (offline) — the two cannot be told apart.
+            if s < 0.0 { ", or it held every event it sent in this window at least that long (offline)" } else { "" }
+        ),
         json!({ "clock_offsets": offsets }),
     )
     .because(

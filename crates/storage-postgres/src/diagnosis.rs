@@ -120,8 +120,9 @@ pub struct Scope {
 
 /// What arrived in `[from, to)` (server receive time): counts per kind, the platforms, releases,
 /// environments and SDKs seen, the newest receive time, and the clock offset of the newest
-/// runtimes (occurred − received). Bounded: at most the newest 5 000 events are examined for the
-/// offsets and the SDK names.
+/// runtimes (occurred − received of each runtime's least-delayed event: queueing on the device
+/// only ever makes a clock look behind). Bounded: at most the newest 5 000 events are examined
+/// for the offsets and the SDK names.
 pub async fn arrival(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope) -> Result<Value> {
     let row = sqlx::query(
         r#"
@@ -133,8 +134,11 @@ pub async fn arrival(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: Dat
             AND ($6::text IS NULL OR environment = $6) AND ($7::uuid IS NULL OR session_id = $7)
         ), newest AS (SELECT * FROM e ORDER BY received_at DESC LIMIT 5000),
         skew AS (
+          -- occurred − received = clock offset − time the event waited on the device. The wait is
+          -- never negative, so the runtime's least-delayed event is the estimate: a median would
+          -- read a phone's queued deliveries as a clock behind (docs/adr/0029).
           SELECT runtime_id, platform, release,
-                 percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM occurred_at - received_at)) AS offset_s,
+                 max(extract(epoch FROM occurred_at - received_at)) AS offset_s,
                  count(*) AS n, max(received_at) AS last
           FROM newest WHERE runtime_id IS NOT NULL
             -- recovered crash reports and late offline uploads are old on purpose
