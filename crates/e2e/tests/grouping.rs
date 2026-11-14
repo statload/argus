@@ -268,3 +268,75 @@ async fn existing_projects_with_issues_stay_on_v1_after_the_migration() {
     drop(db);
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)"))).execute(&mut conn).await.unwrap();
 }
+
+async fn flood_cap(h: &Harness, new_issues_per_hour: u32) {
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/ingest"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "flood": { "new_issues_per_hour": new_issues_per_hour } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+}
+
+/// Flood caps (docs/adr/0034 §1) and splits (docs/adr/0035): a split is a new issue and takes a
+/// unit of the hour like any other — a switch on a busy project does not open issues without
+/// bound — and is held over the cap; but a held split alone never sends the hour's `flood` alert
+/// (under v1 the event would have joined its issue and opened nothing). A continuation takes no
+/// unit. A held split keeps its grouping version and joins the issue its fingerprint opens later.
+#[tokio::test]
+async fn a_split_takes_a_flood_unit_but_alone_never_sends_the_flood_alert() {
+    let h = Harness::start().await;
+    let (url, _seen) = webhook_receiver(200).await;
+    alert_rules(&h, &url).await;
+    // The hour's one flood alert (delivered to every matching rule) is recorded on its window.
+    let flood_alerts = "SELECT count(*) FROM flood_windows WHERE subject_id = '' AND alerted_at IS NOT NULL";
+    set_version(&h, 1).await;
+    let t1 = ingest_one(&h, recorded("db.timeout")).await;
+    let p = issue_of(&h, &t1).await;
+    flood_cap(&h, 1).await; // the hour's one new issue is P
+    set_version(&h, 2).await;
+
+    // The unique violation would be a split: over the cap it is held, quietly.
+    let u2 = ingest_one(&h, recorded("db.unique")).await;
+    assert!(h.event(&u2).await["issue_id"].is_null(), "held: no issue");
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let (window, version): (Option<chrono::DateTime<chrono::Utc>>, Option<i32>) =
+        sqlx::query_as("SELECT flood_window, grouping_version FROM error_events WHERE event_id = $1")
+            .bind(Uuid::parse_str(&u2).unwrap())
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    assert!(window.is_some());
+    assert_eq!(version, Some(2), "held with the version it was grouped with");
+    assert_eq!(h.count(flood_alerts).await, 0, "a version switch alone is not a flood");
+    assert_eq!(
+        h.count("SELECT count(*) FROM flood_windows WHERE subject_id = '' AND issues_tripped_at IS NOT NULL").await,
+        1,
+        "but the hour is recorded as tripped"
+    );
+
+    // The continuation of P opens nothing: no unit, not held.
+    let t2 = ingest_one(&h, recorded("db.timeout")).await;
+    assert_eq!(issue_of(&h, &t2).await, p);
+
+    // A failure new under both versions, held in the same hour: that is a flood, alerted once.
+    let fresh = ingest_one(&h, (named("Payment provider unavailable", "api@1"), json!({}))).await;
+    assert!(h.event(&fresh).await["issue_id"].is_null());
+    assert_eq!(h.count(flood_alerts).await, 1);
+    assert!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'flood'").await >= 1);
+
+    // Room again: the split opens (no new-issue alert) and the held one joins it.
+    flood_cap(&h, 5).await;
+    let u3 = ingest_one(&h, recorded("db.unique")).await;
+    while h.drain().await != Default::default() {}
+    let s = issue_of(&h, &u3).await;
+    assert_eq!(issue_of(&h, &u2).await, s, "the held split joined the issue its fingerprint opened");
+    let split = h.get(&format!("/issues/{s}")).await["data"].clone();
+    assert_eq!((split["predecessor"]["id"].as_str(), split["occurrence_count"].as_i64()), (Some(p.as_str()), Some(2)));
+    assert_eq!(h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'new_issue'").await, 1, "only P was announced");
+    assert_eq!(h.count(flood_alerts).await, 1);
+}

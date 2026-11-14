@@ -315,8 +315,8 @@ pub async fn hold_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid, fingerpri
     .bind(provisional)
     .bind(window_of(at))
     .bind(fingerprint.grouping_version)
-        .execute(&mut **tx)
-        .await?;
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

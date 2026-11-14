@@ -444,6 +444,85 @@ async fn a_deleted_subject_is_cleaned_from_flood_alerts_and_counters() {
     assert_eq!(h.count("SELECT new_issues::bigint FROM flood_windows WHERE subject_id = ''").await, 1, "the project's own count stays");
 }
 
+/// Grouping v2 (docs/adr/0035): its stack fingerprints carry the message template, and a v1
+/// issue's lineage spans two versions — the v1 issue a v2 fingerprint continues, and the issue
+/// split from it. A deleted subject's text goes from both sides and from every fingerprint only
+/// their events had; titles are derived again with each remaining event's own version; no hash
+/// changes.
+#[tokio::test]
+async fn a_deleted_subject_is_cleaned_from_v2_fingerprints_continued_and_split_issues() {
+    let h = start().await;
+    let set_version = |v: i32| {
+        h.http.put(h.url("/api/v1/projects/app/settings/grouping")).bearer_auth(&h.a.admin_key).json(&json!({ "version": v, "reason": "deletion test" })).send()
+    };
+    assert_eq!(set_version(1).await.unwrap().status(), 200);
+    let (victim, name, bystander) = ("victim-gv2zq-person", "Zeynepgvzq", "bystander-gv2zq-person");
+    // An error thrown in one named function; the message names the person (free text).
+    let thrown = |subject: &str, message: String| {
+        ev(
+            "error",
+            None,
+            None,
+            Some(subject),
+            json!({ "exception": { "handled": true, "values": [{ "type": "Error", "message": message,
+            "stack": { "format": "js", "frames": [{ "function": "submitOffer", "file": "/srv/api/src/offer/submit.ts", "line": 42, "in_app": true }] } }] } }),
+        )
+    };
+    let defaults = || json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" });
+    let mut sent = Vec::new();
+    let mut send = async |e: Value| {
+        sent.push(e.clone());
+        h.ingest(vec![e], defaults()).await;
+        drain_all(&h).await;
+    };
+    // v1: the victim opens P (titled with their name), the bystander's other failure joins it.
+    let a = thrown(victim, format!("Offer limit reached for {name}"));
+    send(a.clone()).await;
+    send(thrown(bystander, "Offer limit reached for a guest".into())).await;
+    let p = issue_of(&h, a["event_id"].as_str().unwrap()).await;
+    assert_eq!(set_version(2).await.unwrap().status(), 200);
+    // v2: the victim's next failure splits out of P; the same failure as P's first continues P
+    // under a v2 fingerprint whose components name the person; the bystander's splits too.
+    let b = thrown(victim, format!("Payment refused for {name}"));
+    let c = thrown(victim, format!("Offer limit reached for {name}"));
+    let d = thrown(bystander, "Offer limit reached for a guest".into());
+    for e in [b.clone(), c.clone(), d.clone()] {
+        send(e).await;
+    }
+    let (s_victim, s_bystander) = (issue_of(&h, b["event_id"].as_str().unwrap()).await, issue_of(&h, d["event_id"].as_str().unwrap()).await);
+    assert_eq!(issue_of(&h, c["event_id"].as_str().unwrap()).await, p);
+    assert!(s_victim != p && s_bystander != p && s_victim != s_bystander);
+    assert_eq!(h.count("SELECT count(*) FROM issues WHERE predecessor_id IS NOT NULL").await, 2);
+
+    let mut needles = vec![victim.to_string(), name.to_string()];
+    needles.extend(ids(&sent[..1]));
+    needles.extend(ids(&[b.clone(), c.clone()]));
+    let before = survivors(&h.owner_url, &needles).await;
+    for t in ["issues", "issue_fingerprints"] {
+        assert!(before.contains_key(t), "the scenario did not put the person into {t}: {before:?}");
+    }
+    let fingerprints_before = fingerprints(&h).await;
+    delete(&h, victim).await;
+    drain_all(&h).await;
+
+    let after = survivors(&h.owner_url, &needles).await;
+    assert_eq!(unexpected(&after), Vec::<String>::new(), "the deleted subject survives in {after:?}");
+    assert_eq!(fingerprints(&h).await, fingerprints_before, "fingerprint hashes are never changed by a deletion");
+    // Both sides of the lineage: P is titled from the bystander's remaining v1 event, the
+    // victim's split is neutral, and the issue API shows the links with clean text.
+    let detail = h.get(&format!("/issues/{s_victim}")).await["data"].clone();
+    assert_eq!(detail["predecessor"]["id"].as_str(), Some(p.to_string().as_str()));
+    assert_eq!(detail["title"], "Error: [deleted]");
+    let old = h.get(&format!("/issues/{p}")).await["data"].clone();
+    assert!(old["title"].as_str().unwrap().contains("a guest"), "{}", old["title"]);
+    assert!(!old.to_string().contains(name) && !detail.to_string().contains(name), "{old} {detail}");
+    // The bystander's later event still finds its issue.
+    let again = thrown(bystander, "Offer limit reached for a guest".into());
+    h.ingest(vec![again.clone()], defaults()).await;
+    drain_all(&h).await;
+    assert_eq!(issue_of(&h, again["event_id"].as_str().unwrap()).await, s_bystander);
+}
+
 /// The tombstone must outlive every path by which an old event can still be accepted: the
 /// client-side age limit plus the tolerated future clock skew.
 #[test]
