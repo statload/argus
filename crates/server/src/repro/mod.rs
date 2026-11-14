@@ -11,12 +11,15 @@
 //! * [`build`] — the versioned document (`argus.repro` v1). Pure.
 //! * [`markdown`] — the Markdown rendering and the test skeleton / manual checklist.
 //! * [`api`] — the endpoints; the handoff links to the same document.
+//! * [`settings`] — the project's reproduction map: base URL and a code line per step key, which
+//!   turns the test skeleton into a runnable test (docs/adr/0036).
 
 pub mod api;
 pub mod build;
 pub mod distill;
 pub mod markdown;
 pub mod sanitize;
+pub mod settings;
 
 pub const REPRO_SCHEMA: &str = "argus.repro";
 pub const REPRO_SCHEMA_VERSION: u32 = 1;

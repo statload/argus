@@ -652,4 +652,32 @@ async fn the_browser_reproduction_context_reaches_the_recipe() {
     let res = h.http.get(h.url(&format!("/api/v1/projects/app/issues/{issue}/repro?format=markdown"))).bearer_auth(&h.a.read_key).send().await.unwrap();
     let md = res.text().await.unwrap();
     assert!(md.contains("locale: `en-US`") && md.contains("timezone: `Europe/Istanbul`") && md.contains("connection: `3g`"), "{md}");
+    assert!(md.contains("## Reproduced: not run"), "{md}");
+
+    // --- the project's reproduction map turns the sketch into a test, and nothing claims a reproduction ---
+    assert_eq!((doc["test_skeleton"]["kind"].as_str(), doc["reproduction"]["status"].as_str()), (Some("playwright_pseudocode"), Some("not_run")));
+    let missing: Vec<String> = doc["test_skeleton"]["missing_keys"].as_array().unwrap().iter().filter_map(|k| k.as_str().map(str::to_string)).collect();
+    assert!(missing.iter().any(|k| k.starts_with("failure:")) && missing.contains(&"failure_assertion".to_string()), "{missing:?}");
+    let settings = |key: &str, body: Value| h.http.put(h.url("/api/v1/projects/app/settings/repro")).bearer_auth(key.to_string()).json(&body).send();
+    assert_eq!(settings(&h.a.read_key, json!({})).await.unwrap().status(), 403);
+    assert_eq!(settings(&h.a.admin_key, json!({ "actions": { "failure": "a\nb" } })).await.unwrap().status(), 400);
+    let mut actions = serde_json::Map::new();
+    for k in missing.iter().filter(|k| k.contains(':')) {
+        actions.insert(k.clone(), json!(if k.starts_with("failure:") { "await page.click('#handled');" } else { "" }));
+    }
+    let map =
+        json!({ "base_url": "http://127.0.0.1:5173", "actions": actions, "failure_assertion": "await page.waitForSelector('text=handled error captured');" });
+    assert_eq!(settings(&h.a.admin_key, map).await.unwrap().status(), 200);
+    let with_map = h.get(&format!("/issues/{issue}/repro")).await;
+    let doc = &with_map["data"];
+    assert_valid(doc);
+    let t = &doc["test_skeleton"];
+    assert_eq!((t["kind"].as_str(), t["missing_keys"].clone()), (Some("playwright_test"), json!([])), "{t:#}");
+    let text = t["text"].as_str().unwrap();
+    assert!(
+        text.contains("const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:5173';") && text.contains("await page.click('#handled');  // key: failure:"),
+        "{text}"
+    );
+    assert!(text.contains("Argus has NOT run it") && !text.contains("TODO"), "{text}");
+    assert_eq!(doc["reproduction"]["status"], "not_run", "a runnable test is still not a reproduction");
 }

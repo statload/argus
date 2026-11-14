@@ -54,6 +54,9 @@ pub(crate) struct Dropped {
     pub internal_spans: usize,
     pub bookkeeping: usize,
     pub earlier_steps: usize,
+    /// Events of the failing runtime that happened after the failure: inside the read window
+    /// (which leaves room for other runtimes' clocks), but not steps towards it.
+    pub after_failure: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -83,6 +86,10 @@ pub(crate) struct FailureKeys<'a> {
     pub span_id: Option<&'a str>,
     pub operation_id: Option<&'a str>,
     pub request_id: Option<&'a str>,
+}
+
+fn parse_time(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(s).ok().map(|t| t.with_timezone(&chrono::Utc))
 }
 
 fn reference(e: &Value) -> String {
@@ -143,10 +150,33 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
     let mut source_request: Option<Value> = None;
     let mut linked_failed: Option<Value> = None;
     let mut last_failed: Option<Value> = None;
+    // The window read ends a few seconds after the failure so that another runtime's events (a
+    // backend with its own clock) are not lost. Events of the failing runtime itself are ordered
+    // by its own sequence (or clock): what it did after the failure is not a step towards it.
+    let failing = events.iter().find(|e| e["event_id"].as_str() == Some(f.event_id));
+    let after = |e: &Value| -> bool {
+        let Some(fe) = failing else { return false };
+        let later_by_clock = || matches!((e["occurred_at"].as_str(), fe["occurred_at"].as_str()), (Some(a), Some(b)) if parse_time(a) > parse_time(b));
+        let same_runtime = e["runtime_id"].is_string() && e["runtime_id"] == fe["runtime_id"];
+        if same_runtime {
+            return match (e["sequence"].as_i64(), fe["sequence"].as_i64()) {
+                (Some(s), Some(fs)) => s > fs,
+                _ => later_by_clock(),
+            };
+        }
+        // Another page load of the same browser tab, or another launch on the same phone: a new
+        // runtime on the same device, so the same clock. Only a backend keeps the skew window.
+        let client = matches!(fe["platform"].as_str(), Some("web" | "ios" | "android"));
+        client && e["platform"] == fe["platform"] && later_by_clock()
+    };
 
     for e in events {
         let id = e["event_id"].as_str().unwrap_or_default();
         if id == f.event_id {
+            continue;
+        }
+        if after(e) {
+            d.dropped.after_failure += 1;
             continue;
         }
         let shares = |key: &str, of_failure: Option<&str>| of_failure.is_some() && e[key].as_str() == of_failure;
@@ -612,5 +642,53 @@ mod tests {
         // Nothing but bookkeeping: no steps.
         let thin = [ev(1, "session", "session.start", json!({})), ev(2, "health", "sdk.health", json!({})), ev(99, "error", "", json!({}))];
         assert!(distill(&thin, &failure(), &HashMap::new()).steps.is_empty());
+    }
+
+    /// Found by following a recipe of examples/web-basic as an agent (G14): the window read ends
+    /// five seconds after the failure, and a user who carried on within those seconds had what
+    /// they did next listed as steps towards the failure.
+    #[test]
+    fn what_the_failing_runtime_did_after_the_failure_is_not_a_step() {
+        let rt = |n: u32, seq: i64, extra: Value| {
+            let mut e = ev(n, "navigation", "navigation", json!({ "runtime_id": "browser-1", "sequence": seq, "attributes": { "to": format!("/p{n}") } }));
+            for (k, v) in extra.as_object().unwrap() {
+                e[k] = v.clone();
+            }
+            e
+        };
+        let mut fail = ev(99, "error", "", json!({ "runtime_id": "browser-1", "sequence": 3 }));
+        fail["occurred_at"] = json!("2026-11-13T10:00:03Z");
+        let events = vec![
+            rt(1, 1, json!({})),
+            rt(2, 2, json!({})),
+            fail,
+            // Same runtime, later in its own sequence — even with a clock that says otherwise.
+            rt(4, 4, json!({ "occurred_at": "2026-11-13T10:00:01Z" })),
+            rt(5, 5, json!({ "kind": "lifecycle", "name": "app.background" })),
+            // A backend (its own runtime and clock) inside the window: still read.
+            ev(
+                6,
+                "network",
+                "http.client",
+                json!({ "runtime_id": "api-1", "platform": "node", "sequence": 9, "attributes": { "method": "GET", "route": "/api/x", "status_code": 500 }, "outcome": "error" }),
+            ),
+            // The next page load of the same tab: a new runtime, the same device clock.
+            ev(7, "navigation", "navigation", json!({ "runtime_id": "browser-2", "sequence": 1, "attributes": { "to": "/p7" } })),
+        ];
+        let d = distill(&events, &failure(), &HashMap::new());
+        assert_eq!(d.dropped.after_failure, 3);
+        assert!(d.steps.iter().all(|s| !s.key.contains("/p7")), "{:?}", actions(&d));
+        assert!(d.steps.iter().all(|s| !s.key.contains("/p4") && s.kind != "lifecycle"), "{:?}", actions(&d));
+        assert!(d.steps.iter().any(|s| s.kind == "request"), "other runtimes' events in the window are kept: {:?}", actions(&d));
+        // Without sequences the runtime's own clock decides.
+        let no_seq: Vec<Value> = events
+            .iter()
+            .map(|e| {
+                let mut e = e.clone();
+                e.as_object_mut().unwrap().remove("sequence");
+                e
+            })
+            .collect();
+        assert_eq!(distill(&no_seq, &failure(), &HashMap::new()).dropped.after_failure, 2, "e5 and e7 are after e99 by the clock; e4 is not");
     }
 }

@@ -47,6 +47,17 @@ pub async fn session_tail(
     Ok((events, more))
 }
 
+/// The project's reproduction map (`projects.settings.repro`, docs/adr/0036), if one was set.
+pub async fn repro_map(tx: &mut Tx, project_id: Uuid) -> Result<Option<Value>> {
+    let row = sqlx::query("SELECT settings -> 'repro' AS s FROM projects WHERE id = $1").bind(project_id).fetch_optional(&mut **tx).await?;
+    Ok(row.and_then(|r| r.get::<Option<Value>, _>("s")).filter(|v| !v.is_null()))
+}
+
+pub async fn set_repro_map(tx: &mut Tx, project_id: Uuid, map: &Value) -> Result<()> {
+    sqlx::query("UPDATE projects SET settings = jsonb_set(settings, '{repro}', $2, true) WHERE id = $1").bind(project_id).bind(map).execute(&mut **tx).await?;
+    Ok(())
+}
+
 /// Events of a session the timeline still holds, counted up to `cap` (the session summary's
 /// `event_count` minus this is what retention has taken).
 pub async fn session_stored_events(tx: &mut Tx, project_id: Uuid, session_id: Uuid, cap: i64) -> Result<i64> {

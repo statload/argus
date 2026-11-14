@@ -6,7 +6,7 @@
   "type": "object",
   "required": [
     "schema", "schema_version", "generated_at", "project", "source", "status", "reason", "not_a_replay", "confidence", "environment",
-    "preconditions", "steps", "failure", "expected", "data_requirements", "variation", "denoising", "unknown", "test_skeleton",
+    "preconditions", "steps", "failure", "expected", "data_requirements", "variation", "denoising", "unknown", "test_skeleton", "reproduction",
     "untrusted", "evidence_refs", "warnings"
   ],
   "properties": {
@@ -233,7 +233,8 @@
             "vitals_reports": { "type": "integer", "minimum": 0 },
             "internal_spans": { "type": "integer", "minimum": 0 },
             "bookkeeping_events": { "type": "integer", "minimum": 0 },
-            "earlier_steps_not_listed": { "type": "integer", "minimum": 0 }
+            "earlier_steps_not_listed": { "type": "integer", "minimum": 0 },
+            "after_the_failure": { "type": "integer", "minimum": 0 }
           }
         },
         "rules": { "type": "array", "items": { "type": "string" } }
@@ -244,10 +245,16 @@
       "type": ["object", "null"],
       "required": ["kind", "notice", "text"],
       "properties": {
-        "kind": { "enum": ["playwright_pseudocode", "manual_checklist"] },
+        "kind": { "enum": ["playwright_test", "playwright_pseudocode", "manual_checklist"] },
+        "missing_keys": { "type": "array", "items": { "type": "string" } },
         "notice": { "type": "string" },
         "text": { "type": "string" }
       }
+    },
+    "reproduction": {
+      "type": "object",
+      "required": ["status", "statement"],
+      "properties": { "status": { "const": "not_run" }, "statement": { "type": "string" } }
     },
     "untrusted": {
       "type": "object",
@@ -274,6 +281,7 @@
       "properties": {
         "n": { "type": "integer", "minimum": 1 },
         "kind": { "enum": ["navigate", "lifecycle", "network_state", "operation", "action", "request", "error"] },
+        "key": { "type": "string" },
         "action": { "type": "string", "minLength": 1 },
         "detail": { "type": "object" },
         "outcome": { "type": ["string", "null"] },

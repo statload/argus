@@ -119,6 +119,7 @@ fn document(
         others,
         dependency_calls: &stored.dependency_calls,
         flow_statistics: stored.flow_statistics.as_ref(),
+        map: stored.map.as_ref(),
         unusable,
         generated_at: Utc::now(),
     })
@@ -128,10 +129,16 @@ fn document(
 struct Stored {
     dependency_calls: Vec<Value>,
     flow_statistics: Option<Value>,
+    /// The project's reproduction map (`settings::validate`d when it was stored).
+    map: Option<Value>,
 }
 
 async fn stored(tx: &mut Tx, project: &Project, a: &Assessment) -> ApiResult<Stored> {
-    Ok(Stored { dependency_calls: dependency_calls(tx, project, a).await?, flow_statistics: flow_statistics(tx, project, a).await? })
+    Ok(Stored {
+        dependency_calls: dependency_calls(tx, project, a).await?,
+        flow_statistics: flow_statistics(tx, project, a).await?,
+        map: super::settings::load(tx, project.id).await?,
+    })
 }
 
 /// The dependency calls the worker stored for the failing event (docs/adr/0016): a statement

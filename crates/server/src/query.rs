@@ -75,6 +75,7 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::coverage::api::router())
         // reproduction recipe of an issue / a session
         .merge(crate::repro::api::router())
+        .merge(crate::repro::settings::router())
         // failed / slow dependency calls around an issue's occurrences
         .merge(crate::dependencies::api::router())
         // feature flag variants an issue is over-represented in

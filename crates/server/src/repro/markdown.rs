@@ -2,7 +2,8 @@
 //!
 //! Every captured string in a recipe went through `sanitize` (one line, no backticks, no angle
 //! brackets), so it can sit in inline code and inside a `//` comment without becoming markup or
-//! code. The skeleton is pseudocode: every step is a comment with a TODO, and it says so.
+//! code. The web skeleton is a runnable Playwright test only where the project's reproduction map
+//! covers every step that needs the app's own code; otherwise it is pseudocode with TODOs, and says so.
 
 use serde_json::{Value, json};
 use std::fmt::Write;
@@ -34,60 +35,176 @@ fn observed(failure: &Value) -> String {
     format!("{}{site}", plain(&failure["exception_type"]))
 }
 
-/// A Playwright-style sketch for a web session, a manual checklist for a mobile one, nothing
-/// for a server. Plain text; nothing in it is claimed to run.
-pub(crate) fn skeleton(platform: Option<&str>, steps: &[Value], failure: &Value, preconditions: &Value, data: &[String]) -> Value {
+/// A JavaScript single-quoted string literal.
+fn js_str(s: &str) -> String {
+    format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'").replace(['\n', '\r'], " "))
+}
+
+/// A regular expression literal that matches a route shape's paths (`/api/listings/:id`).
+fn route_regex(route: &str) -> String {
+    let parts: Vec<String> = route
+        .split('/')
+        .map(|seg| {
+            if seg.starts_with(':') || seg == "*" {
+                "[^/]+".to_string()
+            } else {
+                seg.chars().map(|c| if c.is_ascii_alphanumeric() || "-_~.%".contains(c) { c.to_string() } else { format!("\\{c}") }).collect()
+            }
+        })
+        .collect();
+    format!("/^{}$/", parts.join("\\/"))
+}
+
+/// A runnable Playwright test where the project's reproduction map covers every step that needs
+/// the app's own code; otherwise pseudocode whose TODOs name the step keys still missing.
+fn web_test(steps: &[Value], failure: &Value, preconditions: &Value, data: &[String], map: Option<&Value>) -> Value {
+    let actions = map.and_then(|m| m["actions"].as_object());
+    let base = map.and_then(|m| m["base_url"].as_str());
+    let mapped = |key: Option<&str>| key.and_then(|k| actions.and_then(|a| a.get(k))).and_then(Value::as_str);
+    let mut missing: Vec<String> = Vec::new();
+    let mut body = String::new();
+    let _ = writeln!(body, "  // Preconditions: {} session; entry route {}", plain(&preconditions["authentication"]), plain(&preconditions["entry_route"]));
+    if preconditions["authentication"] == "signed_in" {
+        let _ = writeln!(body, "  // TODO: sign in with a test account");
+        missing.push("sign-in (preconditions.authentication: signed_in)".into());
+    }
+    for requirement in data {
+        let _ = writeln!(body, "  // Data: {requirement}");
+    }
+    let _ = writeln!(body, "  const pageErrors = [];\n  page.on('pageerror', (e) => pageErrors.push(String((e && e.message) || e)));");
+    for s in steps {
+        let key = s["key"].as_str();
+        let _ = writeln!(body, "\n  // Step {}: {}   [{}]  key: {}", plain(&s["n"]), plain(&s["action"]), plain(&s["evidence_ref"]), plain(&s["key"]));
+        let mut todo = |what: String, body: &mut String| {
+            let _ = writeln!(body, "  // TODO: {what}");
+            missing.push(key.unwrap_or("(no key)").to_string());
+        };
+        match (s["kind"].as_str().unwrap_or_default(), mapped(key)) {
+            (_, Some("")) => {
+                let _ = writeln!(body, "  // (happens by itself in this app, says the reproduction map)");
+            }
+            ("request", trigger) => {
+                // A request that got no answer at all (network error, refused, offline) never
+                // produces a response to wait for: wait for its failure instead. A route that was
+                // not recorded (a host outside the SDK's allow-list) cannot be matched by path.
+                let method = js_str(s["detail"]["method"].as_str().unwrap_or("GET"));
+                let path = match s["detail"]["route"].as_str() {
+                    Some(r) if r.starts_with('/') => format!(" && {}.test(new URL(r.url()).pathname)", route_regex(r)),
+                    _ => String::new(),
+                };
+                let no_answer = s["detail"]["status_code"].as_i64().unwrap_or(0) == 0 && s["outcome"] == "error";
+                let wait = if no_answer {
+                    format!("page.waitForEvent('requestfailed', (r) => r.method() === {method}{path})")
+                } else {
+                    format!("page.waitForResponse((r) => r.request().method() === {method}{path})")
+                };
+                match trigger {
+                    Some(code) => {
+                        let _ =
+                            writeln!(body, "  await Promise.all([{wait}, (async () => {{ {code} }})()]);  // observed: {}", plain(&s["detail"]["status_code"]));
+                    }
+                    None => todo(
+                        format!("the UI action that sends this request, then: await {wait}  — observed: {}", plain(&s["detail"]["status_code"])),
+                        &mut body,
+                    ),
+                }
+            }
+            ("network_state", None) => {
+                let offline = s["detail"]["name"].as_str().is_some_and(|n| n.ends_with("offline"));
+                let _ = writeln!(body, "  await page.context().setOffline({offline});");
+            }
+            ("lifecycle", None) => {
+                let _ = writeln!(body, "  // A lifecycle step; not driven by this test (a page load is a cold start).");
+            }
+            ("error", None) | ("", None) => {
+                let _ = writeln!(body, "  // An earlier error was reported here; decide whether it belongs to the reproduction.");
+            }
+            ("navigate", None) if base.is_some() && s["n"] == 1 && s["detail"]["to"].as_str().is_some_and(|t| !t.contains(':')) => {
+                let _ = writeln!(body, "  await page.goto(BASE_URL + {});", js_str(s["detail"]["to"].as_str().unwrap_or("/")));
+            }
+            (_, Some(code)) => {
+                let _ = writeln!(body, "  {code}");
+            }
+            ("navigate", None) => {
+                todo(format!("go to {} — click through to it, or page.goto with real route parameters", plain(&s["detail"]["to"])), &mut body)
+            }
+            ("operation", None) => todo(format!("perform the UI action that starts the operation {}", plain(&s["detail"]["operation"])), &mut body),
+            (_, None) => todo(format!("perform the UI action that makes the app record {}", plain(&s["detail"]["name"])), &mut body),
+        }
+    }
+    let _ = writeln!(body, "\n  // Observed failure: {}", observed(failure));
+    if failure["request"].is_object() {
+        let r = &failure["request"];
+        let _ = writeln!(body, "  // Failed request: {} {} -> {}", plain(&r["method"]), plain(&r["route"]), plain(&r["status_code"]));
+    }
+    for c in failure["dependency_calls"].as_array().into_iter().flatten() {
+        let _ = writeln!(body, "  // Behind it, on the server: a failed {} call ({})", plain(&c["system"]), plain(&c["error_class"]));
+    }
+    // What raised it: user interaction is not recorded, so only the map can say.
+    let failure_key = format!("failure:{}", failure["exception_type"].as_str().unwrap_or("error"));
+    match mapped(Some(&failure_key)).or_else(|| mapped(Some("failure"))) {
+        Some("") => {}
+        Some(code) => {
+            let _ = writeln!(body, "  {code}  // key: {failure_key}");
+        }
+        None => {
+            let _ = writeln!(body, "  // TODO: the UI action that raised the failure (not recorded: user interactions are not captured)  key: {failure_key}");
+            missing.push(failure_key.clone());
+        }
+    }
+    let message: String = failure["message"].as_str().unwrap_or_default().chars().take(60).collect();
+    match (map.and_then(|m| m["failure_assertion"].as_str()), failure["handled"].as_bool()) {
+        (Some(assertion), _) => {
+            let _ = writeln!(body, "  {assertion}");
+        }
+        (None, Some(false)) if !message.is_empty() => {
+            let _ = writeln!(
+                body,
+                "  await page.waitForTimeout(1000);\n  assert.ok(pageErrors.some((m) => m.includes({})), `the failure was not reproduced; page errors: ${{JSON.stringify(pageErrors)}}`);",
+                js_str(&message)
+            );
+        }
+        _ => {
+            let _ = writeln!(
+                body,
+                "  // TODO: assert the failure (a handled error shows no page error: assert the app's error UI or response)  key: failure_assertion"
+            );
+            missing.push("failure_assertion".into());
+        }
+    }
+    let runnable = missing.is_empty() && base.is_some();
+    let mut t = String::new();
+    if runnable {
+        let _ = writeln!(t, "// Test generated by Argus from the events of one failing session and this project's reproduction map.");
+        let _ = writeln!(t, "// Argus has NOT run it: the failure is reproduced only if this test passes against the app.");
+    } else {
+        let _ = writeln!(t, "// Reproduction sketch generated by Argus from the events of one failing session.");
+        let _ = writeln!(t, "// NOT a runnable test yet: the TODOs need this app's own code — put it in the project's reproduction");
+        let _ = writeln!(t, "// map (PUT /api/v1/projects/<project>/settings/repro) under the keys shown, and the base URL.");
+    }
+    let _ = writeln!(t, "// The steps are what that session did as far as it was recorded; they may not be sufficient.");
+    let _ = writeln!(t, "import {{ test }} from '@playwright/test';\nimport assert from 'node:assert/strict';\n");
+    let _ = writeln!(t, "const BASE_URL = process.env.BASE_URL ?? {};\n", js_str(base.unwrap_or("http://localhost:3000")));
+    let _ = writeln!(t, "test('reproduce the failure Argus observed', async ({{ page }}) => {{");
+    t.push_str(&body);
+    let _ = writeln!(t, "}});");
+    missing.sort();
+    missing.dedup();
+    if runnable {
+        json!({ "kind": "playwright_test", "missing_keys": missing,
+                "notice": "A Playwright test built from recorded events and this project's reproduction map. Argus never ran it: a failure counts as reproduced only when this test passes against the app.", "text": t })
+    } else {
+        json!({ "kind": "playwright_pseudocode", "missing_keys": missing,
+                "notice": "Pseudocode with TODOs, generated from recorded events. It does not run as it is and was never executed; `missing_keys` are the reproduction-map entries that would make it a runnable test.", "text": t })
+    }
+}
+
+/// A Playwright test or sketch for a web session, a manual checklist for a mobile one, nothing
+/// for a server. Argus runs none of them.
+pub(crate) fn skeleton(platform: Option<&str>, steps: &[Value], failure: &Value, preconditions: &Value, data: &[String], map: Option<&Value>) -> Value {
     let mut t = String::new();
     match platform {
-        Some("web") => {
-            let _ = writeln!(t, "// Reproduction sketch generated by Argus from the events of one failing session.");
-            let _ = writeln!(t, "// NOT a runnable test: selectors, test data, the base URL and the assertions are TODOs.");
-            let _ = writeln!(t, "// The steps are what that session did as far as it was recorded; they may not be sufficient.");
-            let _ = writeln!(t, "import {{ test, expect }} from '@playwright/test';\n");
-            let _ = writeln!(t, "test('reproduce the failure Argus observed', async ({{ page }}) => {{");
-            let _ =
-                writeln!(t, "  // Preconditions: {} session; entry route {}", plain(&preconditions["authentication"]), plain(&preconditions["entry_route"]));
-            if preconditions["authentication"] == "signed_in" {
-                let _ = writeln!(t, "  // TODO: sign in with a test account");
-            }
-            for requirement in data {
-                let _ = writeln!(t, "  // Data: {requirement}");
-            }
-            for s in steps {
-                let _ = writeln!(t, "\n  // Step {}: {}   [{}]", plain(&s["n"]), plain(&s["action"]), plain(&s["evidence_ref"]));
-                let todo = match s["kind"].as_str() {
-                    Some("navigate") => {
-                        format!("await page.goto(BASE_URL + '{}') — or click through to it; fill in the route parameters", plain(&s["detail"]["to"]))
-                    }
-                    Some("operation") => format!("perform the UI action that starts the operation {}", plain(&s["detail"]["operation"])),
-                    Some("action") => format!("perform the UI action that makes the app record {}", plain(&s["detail"]["name"])),
-                    Some("request") => format!(
-                        "await page.waitForResponse(r => r.request().method() === '{}' && new URL(r.url()).pathname matches {}) — observed result: {}",
-                        plain(&s["detail"]["method"]),
-                        plain(&s["detail"]["route"]),
-                        plain(&s["detail"]["status_code"])
-                    ),
-                    Some("lifecycle") => "hide / show the page or reload, as the step says".to_string(),
-                    Some("network_state") => "await page.context().setOffline(true | false), as the step says".to_string(),
-                    _ => "an earlier error was reported here; decide whether it belongs to the reproduction".to_string(),
-                };
-                let _ = writeln!(t, "  // TODO: {todo}");
-            }
-            let _ = writeln!(t, "\n  // Observed failure: {}", observed(failure));
-            if failure["request"].is_object() {
-                let r = &failure["request"];
-                let _ = writeln!(t, "  // Failed request: {} {} -> {}", plain(&r["method"]), plain(&r["route"]), plain(&r["status_code"]));
-            }
-            for c in failure["dependency_calls"].as_array().into_iter().flatten() {
-                let _ = writeln!(t, "  // Behind it, on the server: a failed {} call ({})", plain(&c["system"]), plain(&c["error_class"]));
-            }
-            let _ = writeln!(
-                t,
-                "  // TODO: assert that the failure is reproduced (page error, failed response, error UI); once fixed, assert the expected result instead."
-            );
-            let _ = writeln!(t, "}});");
-            json!({ "kind": "playwright_pseudocode", "notice": "Pseudocode with TODOs, generated from recorded events. It does not run as it is and was never executed.", "text": t })
-        }
+        Some("web") => web_test(steps, failure, preconditions, data, map),
         Some("ios" | "android") => {
             let _ = writeln!(t, "Manual reproduction checklist, generated by Argus from the events of one failing session.");
             let _ = writeln!(t, "The steps are what that session did as far as it was recorded; they may not be sufficient.\n");
@@ -277,8 +394,13 @@ pub(crate) fn render(doc: &Value) -> String {
     let _ = writeln!(o, "\n## What is not known\n");
     bullets(&mut o, &doc["unknown"]);
 
+    let _ = writeln!(o, "\n## Reproduced: {}\n\n{}", plain(&doc["reproduction"]["status"]).replace('_', " "), plain(&doc["reproduction"]["statement"]));
     if let Some(text) = doc["test_skeleton"]["text"].as_str() {
         let _ = writeln!(o, "\n## Test skeleton — {}\n\n{}\n", plain(&doc["test_skeleton"]["kind"]), plain(&doc["test_skeleton"]["notice"]));
+        if let Some(keys) = doc["test_skeleton"]["missing_keys"].as_array().filter(|k| !k.is_empty()) {
+            let keys: Vec<String> = keys.iter().map(code).collect();
+            let _ = writeln!(o, "Missing in the project's reproduction map: {}\n", keys.join(", "));
+        }
         // Captured text has no backtick after sanitizing; the fence is longer than any run regardless.
         let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
         let fence = "`".repeat(longest.max(2) + 1);

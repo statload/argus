@@ -1,0 +1,13 @@
+{
+  "base_url": "http://127.0.0.1:57602",
+  "actions": {
+    "navigate:/": "await page.goto(BASE_URL + '/');",
+    "action:example.loaded": "",
+    "navigate:/listings/:id": "await page.click('#navigate');",
+    "request:GET 127.0.0.1:57602/api/listings/:id": "await page.click('#fetch-404');",
+    "request:GET [external](route not recorded)": "await page.click('#fetch-fail');",
+    "failure:TypeError": "await page.click('#throw');",
+    "failure:SyntaxError": "await page.click('#handled');",
+    "failure:Error": "await page.click('#reject');"
+  }
+}

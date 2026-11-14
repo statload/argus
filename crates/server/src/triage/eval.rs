@@ -493,8 +493,8 @@ pub fn scorecard(results: &[Value], ledger: Ledger, cap_micro_usd: i64) -> Value
 /// The scorecard as a Markdown table, one row per case.
 pub fn markdown(card: &Value, results: &[Value]) -> String {
     let usd = |v: &Value| format!("${:.4}", v.as_i64().unwrap_or(0) as f64 / 1e6);
-    let mut out = format!(
-        "| case | expect | verdict | outcome | top hypothesis (confidence) | invented refs | misattributed | rounds | tokens in/out | cost | time |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
+    let mut out = String::from(
+        "| case | expect | verdict | outcome | top hypothesis (confidence) | invented refs | misattributed | rounds | tokens in/out | cost | time |\n|---|---|---|---|---|---|---|---|---|---|---|\n",
     );
     for r in results {
         let top = r["hypotheses"][0].clone();
