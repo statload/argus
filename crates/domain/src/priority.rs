@@ -312,8 +312,11 @@ pub enum Cond {
     CriticalFlowUsers(i64),
     /// Runs of any flow did not finish for at least n users.
     FlowUsers(i64),
-    /// At least n users affected in the window.
+    /// At least n affected in the window, on any basis (users, sessions, or occurrences).
     Users(i64),
+    /// At least n people affected: users or sessions, not occurrences (a backend's count of
+    /// occurrences says nothing about how many people it hit).
+    People(i64),
     /// At least this share of the platform's active users, and at least n users.
     Share(f64, i64),
     /// Introduced or escalated in the newest release of its scope.
@@ -343,8 +346,8 @@ pub const RULES: &[Rule] = &[
     // -- urgent: people cannot do what the app is for, or the app dies for many.
     Rule { id: "critical_flow_broken", level: Level::Urgent, all: &[Unexpected, CriticalFlowUsers(5)] },
     Rule { id: "critical_flow_regressed", level: Level::Urgent, all: &[FlowSignal(true)] },
-    Rule { id: "crash_after_release", level: Level::Urgent, all: &[Crash, NewInLatestRelease, Users(3)] },
-    Rule { id: "crash_after_fix", level: Level::Urgent, all: &[Crash, RegressedAfterFix, Users(3)] },
+    Rule { id: "crash_after_release", level: Level::Urgent, all: &[Crash, NewInLatestRelease, People(3)] },
+    Rule { id: "crash_after_fix", level: Level::Urgent, all: &[Crash, RegressedAfterFix, People(3)] },
     Rule { id: "crash_widespread", level: Level::Urgent, all: &[Crash, Share(0.01, 5)] },
     Rule { id: "widespread", level: Level::Urgent, all: &[Unexpected, Share(0.10, 10)] },
     // -- high: someone should look today.
@@ -355,14 +358,14 @@ pub const RULES: &[Rule] = &[
     Rule { id: "regressed_after_fix", level: Level::High, all: &[Unexpected, RegressedAfterFix] },
     Rule { id: "new_in_release", level: Level::High, all: &[Unexpected, NewInLatestRelease] },
     Rule { id: "many_users", level: Level::High, all: &[Unexpected, Share(0.01, 5)] },
-    Rule { id: "many_users_no_share", level: Level::High, all: &[Unexpected, Users(50)] },
+    Rule { id: "many_users_no_share", level: Level::High, all: &[Unexpected, People(50)] },
     Rule { id: "monitor_failing", level: Level::High, all: &[Monitor] },
     Rule { id: "dependency_failing", level: Level::High, all: &[Dependency] },
     // -- medium: real, recurring, worth a slot this week.
     Rule { id: "flow_hit", level: Level::Medium, all: &[Unexpected, FlowUsers(1)] },
     Rule { id: "recurring", level: Level::Medium, all: &[Unexpected, Users(2)] },
     Rule { id: "performance_regressed", level: Level::Medium, all: &[PerformanceSignal] },
-    Rule { id: "expected_widespread", level: Level::Medium, all: &[Users(10)] },
+    Rule { id: "expected_widespread", level: Level::Medium, all: &[People(10)] },
 ];
 
 /// Applied after the rules, in this order.
@@ -424,6 +427,7 @@ fn holds(c: Cond, i: &Inputs, keeping: bool) -> bool {
         CriticalFlowUsers(n) => i.worst_flow(true).is_some_and(|f| f.users >= keep(n, keeping)),
         FlowUsers(n) => i.worst_flow(false).is_some_and(|f| f.users >= keep(n, keeping)),
         Users(n) => i.is_error_like() && i.users >= keep(n, keeping),
+        People(n) => i.is_error_like() && i.basis != UserBasis::Occurrences && i.users >= keep(n, keeping),
         Share(s, n) => {
             let s = if keeping { s * KEEP_FACTOR } else { s };
             i.is_error_like() && i.users >= keep(n, keeping) && i.share().is_some_and(|share| share >= s)
