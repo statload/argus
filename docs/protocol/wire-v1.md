@@ -481,6 +481,14 @@ A native tombstone (API 31+) travels as a separate `android_tombstone_pb` report
 The server classifies exit records: `CRASH`/`CRASH_NATIVE` → crash, `ANR` → anr, everything else and every matched record →
 observation (timeline only, never a second occurrence).
 
+**Server output, not wire input** (ADR 0023 §4): the derived state of every crash-like event (`GET …/events/{id}`,
+`derived.crash`) carries `classification`, `exit_reason`, `exit_kind` (`crash` · `anr` · `low_memory_kill` ·
+`resource_kill` · `signal_kill` · `initialization_failure` · `user_stop` · `self_exit` · `package_update` ·
+`other_kill`), `evidence` (`in_process_handler` · `os_exit_record` · `os_tombstone` · `heuristic`) and, when the report
+has no stack, `stack_unavailable` with the reason. An SDK never sends these: they are computed by the worker, and a
+client that put them on an event would see them dropped as undefined fields. Consent (`init({ consent })`) adds no
+wire field either: it decides on the device whether an event is sent at all.
+
 ## 6. `span` (kind `span`)
 
 ```jsonc

@@ -12,7 +12,8 @@ per run (`setConsent(granted)` of the module, `consent` in `getCaptureHealth()`)
 the device, unsent, when consent is withheld now or was withheld when its run ended — by the drain and by the Rust
 core's before-JavaScript path alike (docs/adr/0023-mobile-crash-matrix-consent-exits-native-delivery.md). A run
 without a recorded consent is treated as before. Native capture stays installed while consent is withheld; its
-reports never leave the device.
+reports never leave the device. The `sdk.health` self-report is not emitted while consent is withheld, and
+`getDiagnostics()` names the state (`consent_withheld`, severity info).
 
 Upgrade: apps with a consent flow pass the stored decision to `init({ consent })` (read it synchronously: that is what
 applies to the first events of a launch and to the drain of the previous run's crash reports) and call
