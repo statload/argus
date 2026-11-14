@@ -26,6 +26,15 @@ the next addition to core needs a budget decision.
 Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 81.2 KiB, **27.1 KiB gzip**
 (budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes.
 
+### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/build-tools` unpacked (G8, doctor's headless Chrome on Linux)
+
+`argus-build doctor --browser` now waits for Chrome's exit or its page, reads Chrome's stderr for the reason and retries
+once with `--no-sandbox` when the sandbox cannot start (the first CI run of the G8 matrix). The doctor code is bundled
+into each of the package's four entry builds: `npm pack` on `main` beee533 without and with it, 491 417 → 493 783 bytes
+tarball, 1 796 255 → 1 803 843 unpacked (+7.4 KiB). The `--no-native-core` pack of `0.6.0-rc.0` measures 1761.6 KiB
+unpacked, over the 1760 KiB budget. New unpacked budget 1800 KiB (1 843 200 bytes); the tarball budget (490 KiB) is
+unchanged.
+
 ### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/core` and `@getargus/node` tarball (G16, SDK memory)
 
 `SpoolIndex` (a full spool prunes in what it evicts instead of copying and sorting every record on every write), the
