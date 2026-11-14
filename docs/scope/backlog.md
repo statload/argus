@@ -187,6 +187,19 @@ Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0
   INERT-BROWSER ve SNK bulguları tablosu. Açık: native modülün izin esirgenmiş açılışta yakalamayı kurması (sahibinin
   kararı, native + G6), RN kayıt aynasının eski koşuları, Rust çekirdek kuyruğundaki eski JS olayları, Firefox /
   WebKit, cihaz koşusu
+- İlk gerçek dağıtımın bulguları (2026-11-15, SNK dev sunucusu → üretim Argus): (1) tRPC'nin bilinmeyen yol cevabı
+  (`No procedure found on path "yok.boyle.bir.sey"`) yolu başlığa taşıyordu; anahtarsız bir tarayıcı rastgele yollarla
+  issue açabiliyordu (stack'siz olayda sunucu adı `trpc.<path>` ile gruplıyor: yol başına issue). Artık uygulama başına
+  tek issue (`TRPCError: unknown procedure`, fingerprint `['trpc', 'unknown_procedure']`), yol yalnız sınırlı ve
+  normalleştirilmiş `requested_path`; aynı sınıf kapandı: içerik tipi, URL kodlaması, JSON giriş hatası (V8 girdiden
+  parça alıntılıyor), standart dışı metot; gelen istek rotalarında opak token → `:token`, HTTP metodu olmayan →
+  `OTHER`; istemci `TRPCClientError` uygulamanın sorduğu yolu tutuyor (kararı STATUS'ta). (2) Sayfanın her `fetch`'ine
+  başlık ekleyen test düzeneği (`x-snk-smoke`) ingest preflight'ını düşürüyordu: olay gitmedi, konsolda CORS hatası.
+  Artık yalnız `/v1/events` preflight'ı istenen başlık adlarını sınırlı ve doğrulanmış olarak geri yazıyor (`Vary`,
+  kimlik bilgisi yok); diğer rotalar CORS cevabı vermiyor (testli); doctor eski sabit listeyi `warn` sayıyor; Next
+  matrisine `page_header` hücresi. Kanıt: STATUS "İlk gerçek dağıtımın bulguları", VERIFICATION TRPC-UNKNOWN /
+  INGEST-CORS, ADR 0035 tablosu. Açık: `page_header` yalnız Chromium'da koşuldu (Firefox / WebKit yok); 0.7.0-rc.1 ve
+  öncesinden gelen stack'siz olaylar sunucuda hâlâ yol başına (ölçüldü, bırakıldı)
 - [ ] Sonuç beklentileri (sahibinin isteği 2026-11-15: "ödeme → sipariş → worker: sonucu kontrol et; istisnasız bozulan işleri yakalar")
   - **Yapıldı** (2026-11-15, ADR 0039, migration 0032 / 0033, STATUS "Sonuç beklentileri", VERIFICATION OUTCOME-MATRIX): `@getargus/node` `defineOutcome` / `expectOutcome` / `fulfilOutcome` ve mevcut olaylar üzerine kurallar; örnek başına tek karar (met / late / unmet / wrong / unknown); kayıp telemetri `unknown`; düz dille gerçekleşen yol; beklenti × hata türü başına issue, `outcome` alarm tetiği, öncelik, release sağlığı (`outcome_unmet`), düzeltme doğrulaması; anahtar ve değerler özet; Outcomes sayfası, issue paneli, MCP `list_outcomes` / `get_outcome`. Gerçek senaryo matrisi 9 / 9 (`scripts/outcome-matrix`).
   - **Kapanmadı:** SNK'ye yerleştirme (SNK entegrasyon işi; zincirler ve yerler ADR 0039 raporundaki tabloda); karar gecikmesi son tarih + 6 dk (sahibin kararı: bekleme süresi); karardan sonra gelen düşme raporu kararı değiştirmiyor; triage aracı yok; staging / gerçek SNK trafiği koşulmadı

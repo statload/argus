@@ -11,6 +11,8 @@ Source of truth for the Rust types: `crates/domain/src/wire.rs`. For TypeScript:
 | Body | UTF-8 JSON batch, optional `Content-Encoding: gzip` (only encoding accepted) |
 | Content-Type | `application/json` (`text/plain` is also accepted so `sendBeacon` avoids a CORS preflight) |
 | Auth | `Authorization: Bearer <ingest key>` **or** `?key=<ingest key>` (beacon). The ingest key is public (embedded in apps); it selects project + quota only. |
+| Other headers | Ignored (never read, stored or logged), except `x-argus-probe` (a credential probe, `argus-build doctor`). |
+| CORS | Any origin, no credentials. The preflight (`OPTIONS /v1/events`) allows `authorization, content-type, content-encoding` and every header name the browser asks for (`Access-Control-Request-Headers`, at most 16 more, header-name syntax), `Vary: access-control-request-headers`, `Max-Age: 86400`: a header a page adds to every `fetch` does not stop delivery (docs/security.md, "Ingest CORS"). |
 | DSN | `https://<ingest key>@<host>[:port]` → base `https://<host>[:port]`, key `<ingest key>` |
 | Max request | 1 MiB on the wire, 5 MiB after decompression |
 | Max batch | 200 events |
@@ -156,6 +158,13 @@ call's span carries `attributes.route` = `procedure_path` (absent when the path 
 | `batch_index` | JSON number from 0: the call's position in its HTTP batch (middleware only; tRPC ≥ 11) |
 | `trpc_code` | the tRPC error code, e.g. `FORBIDDEN` (span: when the call failed) |
 | `expected` | error only: `true` when the application classified the failure `expected` (then `handled: true`, level `warning`, and the span is not `error`) |
+| `requested_path` | error only, a path no procedure has (SDK releases after 0.7.0-rc.1): what the client asked for, ids → `:id` and opaque tokens → `:token` per `.` segment, at most 128 characters, scrubbed like every attribute. The event is then name `trpc.unknown`, no `procedure_path`, `procedure_type: unknown`, message `unknown procedure` (tRPC's own text quotes the path) and `fingerprint: ["trpc", "unknown_procedure"]`: one issue per app, whatever was asked |
+| `content_type` | error only, `UNSUPPORTED_MEDIA_TYPE`: the media type the client sent when it is a `type/subtype` token (message `Unsupported content-type`) |
+
+Other answers tRPC gives before or around a procedure and words from what the client sent carry a fixed message
+instead (SDK releases after 0.7.0-rc.1): `Invalid URL-encoding in path`, `Invalid JSON input` (the input was not JSON: V8's parse
+error quotes a piece of it), and a `METHOD_NOT_SUPPORTED` whose method is not one of the standard ones reads
+`Unsupported non-standard request to <type> procedure at path "<path>"` (the path is the router's own).
 
 The client error of a call, stamped with its request (above), carries `attributes.procedure_path` too, taken from the
 error shape the server sent for that call. That is how the server tells the calls of one request apart (ADR 0025):

@@ -641,8 +641,10 @@ testte sabit):
 | node: stack'li `captureMessage`, tek fonksiyondan iki metin | yeniden kuruldu | 3 | 2 | 1 → 2 | 1 → 0 | 0 → 0 |
 | Hermes: iki OTA güncellemesinde tek hata, sembolsüz | kaydedildi | 2 | 1 | 2 → 1 | 0 → 0 | 1 → 0 |
 | Hermes: aynısı sembollü | yeniden kuruldu | 2 | 1 | 1 → 1 | 0 → 0 | 0 → 0 |
+| node: tRPC bilinmeyen prosedür, 0.7.0-rc.1'e kadarki SDK (mesaj yolu tırnaklıyor; kütüphane frame'li ve stack'siz) | yeniden kuruldu | 9 | 1 | 4 → 4 | 0 → 0 | 3 → 3 |
+| node: tRPC bilinmeyen prosedür, bugünkü SDK (`['trpc', 'unknown_procedure']`), uygulamanın kendi `NOT_FOUND`'u yanında | yeniden kuruldu | 20 | 2 | 2 → 2 | 0 → 0 | 0 → 0 |
 | wire-compat SDK batch'lerinin tüm hata / crash'leri | kaydedildi | 17 | 8 | 8 → 8 | 0 → 0 | 0 → 0 |
-| **toplam** | | **158** | **67** | **46 → 69** | **22 → 1** | **1 → 3** |
+| **toplam** | | **187** | **70** | **52 → 75** | **22 → 1** | **4 → 6** |
 
 Kaydedilen backend olayları: `scripts/grouping-replay/capture-backend.mjs` full-stack backend'ini (`backend.mjs`) ve BullMQ
 worker'ını (`jobs.mjs`) Argus yerine bir ingest taklidine karşı çalıştırdı (kendi Postgres 18'i 54497, iki redis-server, partner
@@ -1148,6 +1150,44 @@ ADR 0040, migration 0035, kanıt `docs/evidence/repro-runs-2026-11-15/`, VERIFIC
   istemci oturumu olmayan arka uç hataları (iş kuyruğu, cron, BullMQ, salt API) için test **üretilmiyor** — sunucu test katmanı
   (vitest / jest / node:test + supertest / tRPC çağırıcı, girdi biçimi ve bağımlılık arızası sahnelenmiş) tasarlandı, **kurulmadı**:
   Node SDK girdi biçimini yakalamıyor. Full-stack backend, tRPC yük uygulaması ve BullMQ matrisi bu yüzden **koşulmadı**.
+
+## İlk gerçek dağıtımın bulguları (2026-11-15)
+
+SNK uygulaması dev sunucusunda üretim Argus'a gönderirken iki kusur çıktı:
+
+- **Bilinmeyen tRPC prosedürü yol başına issue.** tRPC'nin çözücüsü prosedür çalışmadan `No procedure found on path
+  "yok.boyle.bir.sey"` atıyor; metin `createTrpcOnError`'a değişmeden ulaşıyor ve başlık istemcinin yazdığı yolu
+  taşıyordu. Anahtarı olmayan biri rastgele yollarla issue açabiliyordu. Ölçüm (ADR 0035 tablosu): stack'li olayda
+  sunucu tırnaklı yolu zaten değer sayıp tek issue yapıyor, ama başlık ilk olayın yolu; stack'siz olayda ad
+  (`trpc.<path>`) bileşen olduğu için yol başına issue. Düzeltme (`@getargus/node/trpc`): olay `TRPCError: unknown
+  procedure`, ad `trpc.unknown`, fingerprint `['trpc', 'unknown_procedure']`, `procedure_path` yok, yol yalnız
+  `requested_path` (segment başına `:id` / `:token`, en çok 128 karakter, scrubber'dan geçer); varsayılan `expected`
+  (warning), `classify` `{ path: undefined, type: 'unknown', code: 'NOT_FOUND' }` görüyor, `expectedPerMinute`
+  sayıyor. Uygulamanın gördüğü hata değişmiyor (yalnız olayın metni). Komşu durumlar (gerçek tRPC 11.28 ile
+  `trpc.real.test.ts`): batch'te gerçek + bilinmeyen prosedür (gerçek olanlar kendi adıyla), içerik tipi
+  (`Unsupported content-type`, tip `content_type`'ta), bozuk URL kodlaması, JSON olmayan giriş (V8 hatası girdiden
+  parça alıntılıyordu: `Invalid JSON input`), standart dışı metot (`METHOD_NOT_SUPPORTED`; gerçek prosedürde yol
+  router'ın adı, kalıyor; GET → mutation metni aynen). Gelen istekler (`wrapHttpHandler` / `wrapFetchHandler`) ve
+  Next `onRequestError`'ın `path`'i: eşleşmeyen URL istemcinin metni, opak token'lar artık `:token` (giden isteklerle
+  aynı `routeOf`), HTTP metodu olmayan metot `OTHER`. Hata başlığına / fingerprint'e ulaşmıyorlardı (yalnız span
+  adı ve rota), ama token gizlilik sorunuydu. Next'in `route`'u Next'in şablonu, sınırlı. **Karar:** istemci
+  `TRPCClientError`'ı (tarayıcı / RN) bilinmeyen yolda `<path> NOT_FOUND` olarak yolu tutuyor: yolu uygulamanın kendi
+  kodu yazdı (tipli istemcide derleme hatası, sürüm kayması), sınırlı bir küme ve hatanın kendisi o.
+- **Ingest CORS ve ek istek başlıkları.** Sayfanın her `fetch`'ine `x-snk-smoke` ekleyen test düzeneği SDK'nın
+  `/v1/events` POST'unun preflight'ını düşürdü (`Access-Control-Allow-Headers` sabit listeydi): olay gitmedi, konsolda
+  CORS hatası. Artık yalnız ingest preflight'ı `authorization, content-type, content-encoding` ve istenen başlık
+  adlarını (sözdizimi doğrulanmış, en çok 64 bayt, en çok 16 ek) geri yazıyor, `Vary:
+  access-control-request-headers`, `Max-Age` 86400; `Access-Control-Allow-Credentials` hiç yok, ingest çerez
+  kullanmıyor, cevap kimsenin verisini yansıtmıyor (gerekçe docs/security.md "Ingest CORS"). Ingest bilinmeyen
+  başlığı okumuyor, saklamıyor, loglamıyor (e2e: işaretli başlık olayda ve `events` satırında yok). Özel API,
+  dashboard oturumu, OAuth, `/mcp`, yüklemeler CORS cevabı vermiyor (e2e testi). Proxy tarafında (Caddyfile /
+  Caddyfile.split) CORS ayarı yok, preflight Argus'a ulaşıyor. `argus-build doctor` CORS kontrolü bir ek başlık
+  soruyor; sabit liste dönen sunucu / proxy `warn`. Next matrisine `page_header` hücresi (sayfanın `fetch`'i init
+  script ile sarılı, her isteğe başlık): hata teslim edilmeli, preflight başlığa izin vermeli, başlıklı bir fetch 200
+  almalı, konsol temiz kalmalı. Koşuldu (2026-11-15, webpack build, Chromium 156): bu dalın sunucusuyla geçti; `main`'in
+  `ingest.rs`'iyle derlenen sunucuya karşı kırmızı (preflight sabit liste, dört POST `net::ERR_FAILED`, konsolda
+  `Access to fetch … blocked by CORS policy`, olay hiç saklanmadı: 0 issue). Firefox / WebKit bu makinede kurulu
+  değil: koşulmadı.
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
