@@ -300,6 +300,22 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 | SNK production | no SNK production process has an Argus DSN (backlog A8) | no |
 | Argus staging | runs `main` at `8f118c8` (deployed 2026-11-13); `/flows` answers with 5 flows, 5 issues in total | — |
 
+### SNK integration findings fixed on the SDK side (2026-11-14)
+
+From the first real integration (SNK monorepo) and the real-phone full-stack run. Each line: the test that
+fails on the code before the fix; run locally on macOS, Node 24, Postgres 18 on a private port.
+
+| Finding | Fixed in | Test (real libraries where named) | Not run |
+|---|---|---|---|
+| Bind values through a wrapper that copies the Drizzle message (tRPC `getTRPCErrorFromUnknown`), class-22 texts | core `normalizeException` (chain-wide), node `driver-errors.ts` (text shapes) | `sdk-core misc.test.ts` "a wrapper that copies…", `sdk-node driver-errors.test.ts`, `dependencies.real.test.ts` "a Drizzle class-22 failure wrapped by tRPC" (real postgres.js + Drizzle 0.45 + tRPC 11.28) | `security_scrub.rs` not extended: the server scrubber does not promise to recognise bind values, the guarantee is the SDK's |
+| ZodError issue JSON as the tRPC message, title `TRPCError: [` | node `validation-errors.ts`, `trpc.ts` | `validation-errors.test.ts` (real Zod 4.6 + tRPC 11.28; Zod 3 by shape) | Zod 3 library itself not installed |
+| Client `TRPCClientError`: server text in the message, every procedure one issue | core `trpc-client.ts` | `sdk-core misc.test.ts` "tRPC client errors", `trpc.real.test.ts` "client errors: …" (real @trpc/client) | on a phone (RN uses the same core) |
+| `dep_http_reset`: error from a reset outgoing call without its parent span | core request link `parent_span_id`, node `http-client.ts` | `dependencies.real.test.ts` "a connection reset: …" (real sockets, `resetAndDestroy`, fetch and `http.request`) | the full-stack scenario on the phone |
+| Opaque tokens as outgoing routes, no route hook | node `isOpaqueSegment`, `route` option | `http-route.test.ts` (real-looking paths, 20 000-token miss rates), `dependencies.real.test.ts` "a push endpoint token…" | browser / RN network routes (core `normalizePath`, mirrored in Rust: unchanged) |
+| tRPC `attributes` cannot see the error; no volume control for `expected` | node `trpc.ts` | `validation-errors.test.ts` "attributes is called again…", "expectedPerMinute…" | — |
+| `mobileVitals` on by default with unmeasured device cost | react-native default off | `vitals.test.ts` "mobileVitals left out…" | device cost still unmeasured |
+| RN `delivery_fetch_failed` text about CORS / CSP | core `diagnostics.ts` | `sdk-core diagnostics.test.ts` "a fetch failure on a phone…" | — |
+
 ## Facts the drift check enforces
 
 <!-- doc-facts:counts -->

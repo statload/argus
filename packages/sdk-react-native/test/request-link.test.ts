@@ -119,8 +119,8 @@ describe('an error is linked to the request it came from (fetch on XHR)', () => 
     const { requests, errors } = await collected();
     expect(requests).toHaveLength(3);
     expect(errors.map((e) => [e.exception!.values[0]!.type, message(e), ids(e)])).toEqual([
-      ['TRPCClientError', 'offer ledger rejected write', ids(requests[0])],
-      ['TRPCClientError', 'quote failed', ids(requests[1])],
+      ['TRPCClientError', 'offer.submit INTERNAL_SERVER_ERROR', ids(requests[0])],
+      ['TRPCClientError', 'offer.quote INTERNAL_SERVER_ERROR', ids(requests[1])],
       ['TRPCClientError', 'Network request failed', ids(requests[2])],
     ]);
     expect(new Set(requests.map((r) => r.span_id)).size).toBe(3);

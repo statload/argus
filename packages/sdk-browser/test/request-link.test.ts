@@ -168,10 +168,10 @@ describe('an error is linked to the request it came from', () => {
     expect(requests).toHaveLength(3);
     const [submitReq, batchReq, offlineReq] = requests;
     expect(errors.map((e) => [e.exception!.values[0]!.type, message(e), ids(e)])).toEqual([
-      ['TRPCClientError', 'offer ledger rejected write', ids(submitReq)],
+      ['TRPCClientError', 'offer.submit INTERNAL_SERVER_ERROR', ids(submitReq)],
       // One HTTP request failed two procedures: both errors name that one request.
-      ['TRPCClientError', 'quote failed', ids(batchReq)],
-      ['TRPCClientError', 'not your listing', ids(batchReq)],
+      ['TRPCClientError', 'offer.quote INTERNAL_SERVER_ERROR', ids(batchReq)],
+      ['TRPCClientError', 'offer.forbidden INTERNAL_SERVER_ERROR', ids(batchReq)],
       ['TRPCClientError', 'Failed to fetch', ids(offlineReq)],
     ]);
     expect(new Set(requests.map((r) => r.span_id)).size).toBe(3);
