@@ -1,14 +1,20 @@
 //! "Every release proves that monitoring works" (docs/adr/0038, protocol
 //! docs/protocol/release-monitoring-v1.md).
 //!
-//! * `POST /api/v1/projects/{p}/canaries` — register a test error for a release (read key or
-//!   dashboard session): `{token, expires_at}`; the app's real build throws an error whose message
-//!   carries the token.
+//! * `POST /api/v1/projects/{p}/canaries` — register a test error for a release (upload key, read
+//!   key or dashboard session): `{token, expires_at}`; the app's real build throws an error whose
+//!   message carries the token.
 //! * `GET  /api/v1/projects/{p}/canaries/{id}` — waiting / arrived / expired, with each arrival.
 //! * `GET  /api/v1/projects/{p}/releases/{release}/monitoring[?platform=]` and
 //!   `GET /api/v1/projects/{p}/monitoring` — the stored check per release × app.
 //! * `POST /api/v1/projects/{p}/artifact-sets/{set_id}/resolve-check` — do this build's symbols
 //!   resolve these frames? The same lookups and symbolication the worker uses.
+//!
+//! The canary routes, the release's monitoring state and resolve-check are a build pipeline's routes
+//! (deploy/routes.tsv class `pipeline`, [`auth::authorize_pipeline`]): the project's upload key may
+//! call them, and in the split deployment they are served on the ingest hostname with
+//! ARGUS_INGEST_PIPELINE=on. The canary limits hold for every credential: at most `MAX_TTL_SECS`,
+//! `store::MAX_LIVE_CANARIES` live per project, `store::MAX_ARRIVALS` relabelled events each.
 //!
 //! The check itself ([`evaluate_project`]) runs in the worker.
 
@@ -94,7 +100,7 @@ async fn register_canary(
     headers: HeaderMap,
     Json(body): Json<NewCanary>,
 ) -> ApiResult<Response> {
-    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let access = auth::authorize_pipeline(&state, &headers, &project, auth::Pipeline::Proof).await?;
     let bad = |m: &str| ApiError::bad_request("invalid_canary", m.to_string());
     let release = body.release.trim();
     if release.is_empty() || release.len() > 200 {
@@ -163,7 +169,7 @@ pub fn canary_state(c: &Value) -> &'static str {
 }
 
 async fn get_canary(State(state): State<SharedState>, Path((project, id)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let access = auth::authorize_pipeline(&state, &headers, &project, auth::Pipeline::Proof).await?;
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("canary"))?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let mut c = store::get_canary(&mut tx, access.project.id, id).await?.ok_or_else(|| ApiError::not_found("canary"))?;
@@ -199,7 +205,7 @@ async fn release_monitoring(
     Query(p): Query<MonitoringParams>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let access = auth::authorize_pipeline(&state, &headers, &project, auth::Pipeline::Proof).await?;
     let platform = clean(p.platform.as_deref());
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let rows = store::list(&mut tx, access.project.id, Some(&release), platform.as_deref(), Utc::now() - Duration::days(30), 50).await?;
@@ -251,7 +257,7 @@ async fn resolve_check(
     headers: HeaderMap,
     Json(body): Json<ResolveCheck>,
 ) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let access = auth::authorize_pipeline(&state, &headers, &project, auth::Pipeline::Proof).await?;
     let p = &access.project;
     if body.frames.is_empty() || body.frames.len() > 20 {
         return Err(ApiError::bad_request("invalid_frames", "frames: 1..20"));

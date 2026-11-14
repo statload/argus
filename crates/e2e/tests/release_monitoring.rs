@@ -496,3 +496,113 @@ async fn resolve_check_proves_a_frame_through_this_builds_map() {
         .unwrap();
     assert_eq!(res.status(), 404);
 }
+
+/// A pipeline call with `key`: status and body.
+async fn pipeline(h: &Harness, key: &str, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
+    let mut req = h.http.request(method, h.url(&format!("/api/v1/projects/app{path}"))).bearer_auth(key);
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let res = req.send().await.unwrap();
+    let status = res.status().as_u16();
+    (status, res.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn a_build_pipeline_proves_its_release_with_the_upload_key_alone() {
+    // CI holds one secret, the upload key (docs/adr/0038 "The pipeline routes in the split
+    // deployment"): symbol upload, canary, read-back, the monitoring state, resolve-check and the
+    // fix-attempt report all take it; nothing of the issues or events does.
+    let h = start().await;
+    let up = h.a.upload_key.clone();
+    let (get, post) = (reqwest::Method::GET, reqwest::Method::POST);
+    upload_maps(&h, SET, R).await;
+    let (status, reg) = pipeline(&h, &up, post.clone(), "/canaries", Some(json!({ "release": R, "platform": "web", "ttl_seconds": 900 }))).await;
+    assert_eq!(status, 201, "{reg}");
+    let (id, token) = (reg["data"]["id"].as_str().unwrap().to_string(), reg["data"]["token"].as_str().unwrap().to_string());
+    let session = Uuid::now_v7();
+    h.ingest(
+        vec![
+            ev("session", "session.start", json!({ "session_id": session })),
+            healthy(),
+            js_error(&format!("Argus verification error (web) {token}"), json!({ "session_id": session })),
+        ],
+        web(R, Some(SET)),
+    )
+    .await;
+    check(&h, R).await;
+
+    let (status, c) = pipeline(&h, &up, get.clone(), &format!("/canaries/{id}"), None).await;
+    assert_eq!((status, c["data"]["state"].as_str()), (200, Some("arrived")), "{c:#}");
+    let arrival = c["data"]["arrivals"][0].clone();
+    assert_eq!((arrival["grouping"].as_str(), arrival["symbolication_status"].as_str()), (Some("canary"), Some("symbolicated")), "{arrival:#}");
+    assert!(arrival["top_frame"]["file"].as_str().unwrap().ends_with("offer.ts"), "{arrival:#}");
+    assert!(c["data"]["token"].is_null(), "the token is never shown again: {c:#}");
+
+    let (status, m) = pipeline(&h, &up, get.clone(), &format!("/releases/{R}/monitoring"), None).await;
+    assert_eq!(status, 200, "{m}");
+    assert_eq!(app(m["data"]["apps"].as_array().unwrap(), "web")["state"], "proven", "{m:#}");
+
+    let frame = json!({ "frames": [{ "kind": "js", "file": "https://app.example.com/assets/app.min.js", "line": 1, "column": 316 }] });
+    let (status, rc) = pipeline(&h, &up, post.clone(), &format!("/artifact-sets/{SET}/resolve-check"), Some(frame)).await;
+    assert_eq!(status, 200, "{rc}");
+    assert!(rc["data"]["frames"][0]["resolved"]["file"].as_str().unwrap().ends_with("offer.ts"), "{rc:#}");
+
+    // The canary's issue and event stay out of the upload key's reach, and so does everything
+    // else the read API serves.
+    let issue = arrival["issue_id"].as_str().unwrap();
+    let event = arrival["event_id"].as_str().unwrap();
+    for path in [format!("/issues/{issue}"), format!("/events/{event}"), "/issues".into(), "/monitoring".into(), "/diagnose".into()] {
+        let (status, body) = pipeline(&h, &up, get.clone(), &path, None).await;
+        assert_eq!(status, 403, "{path}: {body}");
+    }
+
+    // The fix-attempt report: an attempt registered by the fix runner (admin key here), the merge
+    // reported by CI with the upload key. CI gets back what it reported, not the attempt's notes.
+    h.ingest(vec![js_error("Checkout failed for cart C-1", json!({ "session_id": session }))], web(R, Some(SET))).await;
+    h.drain().await;
+    let list = h.get("/issues?q=Checkout%20failed").await;
+    let ordinary = list["data"][0]["id"].as_str().unwrap_or_else(|| panic!("{list}")).to_string();
+    let pr = "https://example.com/acme/app/pull/77";
+    let (status, created) = pipeline(
+        &h,
+        &h.a.admin_key,
+        post.clone(),
+        &format!("/issues/{ordinary}/fix-attempts"),
+        Some(json!({ "pr_url": pr, "branch": "argus/fix-77", "agent": "fix-runner" })),
+    )
+    .await;
+    assert!(status == 201 || status == 200, "{created}");
+    let merge = "aa11bb22cc33dd44ee55ff6600112233445566ff";
+    let report = json!({ "pr_url": pr, "state": "merged", "merge_commit_sha": merge });
+    let (status, merged) = pipeline(&h, &up, post.clone(), "/fix-attempts/report", Some(report.clone())).await;
+    assert_eq!((status, merged["data"]["matched"].as_u64()), (200, Some(1)), "{merged}");
+    let attempt = &merged["data"]["results"][0]["attempt"];
+    assert_eq!(
+        (attempt["state"].as_str(), attempt["merge_commit_sha"].as_str(), attempt["issue_id"].as_str()),
+        (Some("merged"), Some(merge), Some(ordinary.as_str())),
+        "{merged:#}"
+    );
+    let mut keys: Vec<&str> = attempt.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["id", "issue_id", "merge_commit_sha", "pr_url", "release", "state"], "{attempt:#}");
+    // The admin key's answer is the full attempt, as before.
+    let (_, full) = pipeline(&h, &h.a.admin_key, post.clone(), "/fix-attempts/report", Some(report)).await;
+    assert!(full["data"]["results"][0]["attempt"]["stage"].is_string(), "{full:#}");
+    // No other fix-attempt route takes the upload key.
+    let attempts = format!("/issues/{ordinary}/fix-attempts");
+    assert_eq!(pipeline(&h, &up, get.clone(), &attempts, None).await.0, 403);
+    assert_eq!(pipeline(&h, &up, post.clone(), &attempts, Some(json!({ "pr_url": pr }))).await.0, 403);
+
+    // Another project's or another tenant's upload key reaches none of it.
+    let other = h.db.create_project(h.a.tenant_id, "other", "other").await.unwrap();
+    let other_up = h.db.create_api_key(h.a.tenant_id, Some(other.id), argus_storage_postgres::auth::KeyKind::Upload, "ci").await.unwrap();
+    let b = Harness::make_tenant(&h.db, "tenant-b", "other").await;
+    let any_frame = json!({ "frames": [{ "kind": "js", "file": "a.js", "line": 1, "column": 1 }] });
+    for key in [&other_up, &b.upload_key] {
+        assert_eq!(pipeline(&h, key, get.clone(), &format!("/canaries/{id}"), None).await.0, 404);
+        assert_eq!(pipeline(&h, key, get.clone(), &format!("/releases/{R}/monitoring"), None).await.0, 404);
+        assert_eq!(pipeline(&h, key, post.clone(), &format!("/artifact-sets/{SET}/resolve-check"), Some(any_frame.clone())).await.0, 404);
+        assert_eq!(pipeline(&h, key, post.clone(), "/canaries", Some(json!({ "release": R }))).await.0, 404);
+    }
+}

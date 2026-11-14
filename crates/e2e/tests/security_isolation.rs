@@ -52,6 +52,11 @@ enum Gate {
     Write,
     /// Project in the path; fix or admin key, or dashboard writer.
     Fix,
+    /// A build pipeline's route (deploy/routes.tsv class `pipeline`, docs/adr/0038): like `Read`,
+    /// and the project's upload key too.
+    Pipeline,
+    /// A build pipeline's report: like `Fix`, and the project's upload key too.
+    PipelineFix,
     /// Dashboard sign-in itself.
     Session,
     /// The OAuth authorization server of remote MCP.
@@ -162,7 +167,7 @@ static ROUTES: &[Route] = &[
     r("POST", "/api/v1/projects/{project}/issues/{issue}/fix-attempts", Gate::Fix),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}", Gate::Read),
     r("PATCH", "/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}", Gate::Fix),
-    r("POST", "/api/v1/projects/{project}/fix-attempts/report", Gate::Fix),
+    r("POST", "/api/v1/projects/{project}/fix-attempts/report", Gate::PipelineFix),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/causal-graph", Gate::Read),
     r("GET", "/api/v1/projects/{project}/events/{event_id}/causal-graph", Gate::Read),
     r("GET", "/api/v1/projects/{project}/releases/{release}/commits", Gate::Read),
@@ -182,11 +187,11 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/dependencies/{fingerprint}", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/diagnose", Gate::Read),
-    r("POST", "/api/v1/projects/{project}/canaries", Gate::Read),
-    r("GET", "/api/v1/projects/{project}/canaries/{id}", Gate::Read),
-    r("GET", "/api/v1/projects/{project}/releases/{release}/monitoring", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/canaries", Gate::Pipeline),
+    r("GET", "/api/v1/projects/{project}/canaries/{id}", Gate::Pipeline),
+    r("GET", "/api/v1/projects/{project}/releases/{release}/monitoring", Gate::Pipeline),
     r("GET", "/api/v1/projects/{project}/monitoring", Gate::Read),
-    r("POST", "/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check", Gate::Pipeline),
     r("GET", "/api/v1/projects/{project}/events/{event_id}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/flags", Gate::Read),
     r("GET", "/api/v1/projects/{project}/flows", Gate::Read),
@@ -314,6 +319,8 @@ fn routes_markdown() -> String {
             Gate::Read => "read / admin / fix key, dashboard session",
             Gate::Write => "admin key, dashboard writer + CSRF",
             Gate::Fix => "fix / admin key, dashboard writer + CSRF",
+            Gate::Pipeline => "upload / read / admin / fix key, dashboard session",
+            Gate::PipelineFix => "upload / fix / admin key, dashboard writer + CSRF",
             Gate::Session => "dashboard session",
             Gate::OAuth => "OAuth (public client + PKCE, dashboard sign-in)",
             Gate::Mcp => "MCP OAuth token / project-bound read key",
@@ -890,7 +897,7 @@ async fn victim_view(h: &Harness, victim: &Cred, upload: &Cred, ids: &Ids) -> BT
     let mut out = BTreeMap::new();
     for route in ROUTES.iter().filter(|r| r.method == "GET") {
         let cred = match route.gate {
-            Gate::Read | Gate::Write | Gate::Fix => victim,
+            Gate::Read | Gate::Write | Gate::Fix | Gate::Pipeline | Gate::PipelineFix => victim,
             Gate::Upload => upload,
             _ => continue,
         };
@@ -1179,7 +1186,7 @@ async fn isolation_scenario(plain_owner: bool) {
                 "write" => route.method != "GET" && !creates(route),
                 _ => creates(route),
             };
-            if !matches!(route.gate, Gate::Read | Gate::Write | Gate::Fix | Gate::Upload) || !wanted {
+            if !matches!(route.gate, Gate::Read | Gate::Write | Gate::Fix | Gate::Pipeline | Gate::PipelineFix | Gate::Upload) || !wanted {
                 continue;
             }
             for attacker in &attackers {
@@ -1313,12 +1320,17 @@ async fn isolation_scenario(plain_owner: bool) {
 
     // ---- 4. the victim's own credentials reach every route: none of the probes was vacuous ----
     let ordered = ROUTES.iter().filter(|r| r.method == "GET").chain(ROUTES.iter().filter(|r| r.method != "GET"));
-    for route in ordered {
-        let cred = match route.gate {
-            Gate::Read | Gate::Write | Gate::Fix => &a_admin,
-            Gate::Upload => &a_upload,
-            _ => continue,
+    // A build pipeline's routes: with the admin key and with the project's upload key.
+    let calls = ordered.flat_map(|route| {
+        let creds: Vec<&Cred> = match route.gate {
+            Gate::Read | Gate::Write | Gate::Fix => vec![&a_admin],
+            Gate::Pipeline | Gate::PipelineFix => vec![&a_admin, &a_upload],
+            Gate::Upload => vec![&a_upload],
+            _ => vec![],
         };
+        creds.into_iter().map(move |cred| (route, cred))
+    });
+    for (route, cred) in calls {
         let path = fill(route.path, "app", &ids);
         let body = body_for(route.method, route.path, &ids);
         let (status, answer) = send(&h, cred, route.method, &path, body.as_ref()).await;
@@ -1416,6 +1428,53 @@ async fn isolation_holds_on_every_route_tool_job_and_table() {
 #[tokio::test]
 async fn isolation_holds_when_the_schema_owner_is_not_a_superuser() {
     isolation_scenario(true).await;
+}
+
+/// The upload key a build pipeline holds (docs/adr/0038) reaches its uploads and the pipeline
+/// routes of its own project, and nothing else: every other route of the project refuses it before
+/// looking at anything, and so do the project list, the session and the MCP endpoint.
+#[tokio::test]
+async fn the_upload_key_reaches_only_the_pipeline_routes() {
+    let h = Harness::start_options(Options { remote_mcp: true, ..Default::default() }).await;
+    let upload = Cred::Key(h.a.upload_key.clone());
+    let ids = Ids::random();
+    let mut reached = Vec::new();
+    for route in ROUTES {
+        let pipeline = matches!(route.gate, Gate::Pipeline | Gate::PipelineFix);
+        if !pipeline && !matches!(route.gate, Gate::Read | Gate::Write | Gate::Fix) {
+            continue;
+        }
+        let path = fill(route.path, "app", &ids);
+        let body = body_for(route.method, route.path, &ids);
+        let (status, answer) = send(&h, &upload, route.method, &path, body.as_ref()).await;
+        if pipeline {
+            // Reached the handler: a random id is "not found" (or the report "matched nothing"), never a refusal.
+            assert!(!matches!(status, 401 | 403), "upload key refused on the pipeline route {} {path}: {status} {answer}", route.method);
+            reached.push(route.path);
+        } else {
+            assert_eq!(status, 403, "upload key on {} {path}: {answer}", route.method);
+            assert!(answer.to_string().contains("upload keys"), "{} {path}: {answer}", route.method);
+        }
+    }
+    assert_eq!(reached.len(), 5, "{reached:?}");
+    for path in ["/api/v1/projects", "/api/v1/auth/me"] {
+        let (status, answer) = send(&h, &upload, "GET", path, None).await;
+        assert_eq!(status, 403, "{path}: {answer}");
+    }
+    let mcp = h.http.post(h.url("/mcp")).bearer_auth(&h.a.upload_key).json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).send().await.unwrap();
+    assert_eq!(mcp.status().as_u16(), 403, "/mcp with an upload key");
+    // The canary limits hold for the upload key as for every credential: at most one hour, at
+    // most 50 live per project.
+    let canary = |ttl: i64| json!({ "release": "web@1.0.0", "platform": "node", "ttl_seconds": ttl });
+    let (status, answer) = send(&h, &upload, "POST", "/api/v1/projects/app/canaries", Some(&canary(3601))).await;
+    assert_eq!(status, 400, "{answer}");
+    // The route probe above registered the first one.
+    for n in 1..50 {
+        let (status, answer) = send(&h, &upload, "POST", "/api/v1/projects/app/canaries", Some(&canary(3600))).await;
+        assert_eq!(status, 201, "canary {n}: {answer}");
+    }
+    let (status, answer) = send(&h, &upload, "POST", "/api/v1/projects/app/canaries", Some(&canary(900))).await;
+    assert_eq!((status, answer["error"]["code"].as_str()), (429, Some("too_many_canaries")), "{answer}");
 }
 
 // =============================================================================================

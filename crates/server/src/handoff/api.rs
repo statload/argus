@@ -279,8 +279,10 @@ async fn apply_update(state: &SharedState, access: &auth::Access, issue_id: Uuid
 /// attempt of the project that names that change, whatever issue it belongs to. A CI step does
 /// not know Argus's ids; this is the call it can make (`argus fix-attempt report`, docs/ci.md).
 /// No matching attempt is a normal answer (most merges fix nothing Argus tracks): 200, empty.
+/// A build pipeline's route (docs/adr/0038): the project's upload key may report too, and then gets
+/// back only what it reported (ids, state, change, release), not the attempt's notes or verification.
 async fn report_change(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap, Json(body): Json<Value>) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_fix_report(&state, &headers, &project).await?;
+    let access = auth::authorize_pipeline(&state, &headers, &project, auth::Pipeline::ReportFix).await?;
     let body = serde_json::from_value::<ReportWire>(body)
         .map_err(|e| e.to_string())
         .and_then(ReportWire::validated)
@@ -294,7 +296,12 @@ async fn report_change(State(state): State<SharedState>, Path(project): Path<Str
         match apply_update(&state, &access, *issue_id, *id, &body.update).await? {
             Ok(env) => {
                 warnings.extend(env.warnings.into_iter().filter(|w| w != ATTEMPT_NOTICE));
-                results.push(json!({ "outcome": "applied", "attempt": env.data }));
+                let attempt = match access.pipeline_key {
+                    true => json!({ "id": env.data["id"], "issue_id": env.data["issue_id"], "state": env.data["state"], "pr_url": env.data["pr_url"],
+                                    "merge_commit_sha": env.data["merge_commit_sha"], "release": env.data["release"] }),
+                    false => env.data,
+                };
+                results.push(json!({ "outcome": "applied", "attempt": attempt }));
             }
             Err(why) => results.push(json!({ "outcome": "conflict", "attempt_id": id, "issue_id": issue_id, "reason": why })),
         }

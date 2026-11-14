@@ -26,6 +26,7 @@ tenant, or of another project of the same tenant.
 | Guarantee | Test |
 |---|---|
 | Each key kind reaches exactly its gates on its own project (ingest: events only; upload: artifacts and commits; read: reads; fix: reads + fix attempts; admin: all); no credential → 401 | `e2e security_keys.rs::each_key_kind_reaches_only_its_own_gates` |
+| The upload key reaches its uploads and the five build-pipeline routes of its own project (canary registration and read-back, the release monitoring state, resolve-check, the fix-attempt report; deploy/routes.tsv class `pipeline`, ADR 0038) and nothing else: every other project route, the project list, the session and `/mcp` answer 403; another project's or tenant's upload key gets 404 there; its fix-attempt report answers only ids, state, change and release; the canary limits hold for it too (≤ 1 h and ≤ 50 live per project tested with the upload key; ≤ 10 relabelled events is a limit of the canary, whoever registered it) | `security_isolation.rs::the_upload_key_reaches_only_the_pipeline_routes`, the probe matrix (attacker upload keys on every pipeline route), `release_monitoring.rs::a_build_pipeline_proves_its_release_with_the_upload_key_alone` |
 | Revoking a read / admin / fix / upload key, or expiring it, takes effect on the next request in a server that already used it; an ingest key within 30 s (cached on the hot path) | `…::revocation_expiry_and_rotation_take_effect_on_the_next_request` |
 | Rotation keeps the old key valid for the grace period only, never extends it; another tenant's key cannot be revoked or rotated | same |
 | Removing a user from a tenant ends their dashboard access and every MCP connection they approved on the next request; `revoke-sessions` signs a user out everywhere | `…::removing_a_user_ends_their_dashboard_and_mcp_access_at_once` |
@@ -228,7 +229,7 @@ caddy and postgres containers keep default capabilities.
 | POST | `/api/v1/projects/{project}/issues/{issue}/fix-attempts` | fix / admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}` | read / admin / fix key, dashboard session | probe matrix |
 | PATCH | `/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}` | fix / admin key, dashboard writer + CSRF | probe matrix |
-| POST | `/api/v1/projects/{project}/fix-attempts/report` | fix / admin key, dashboard writer + CSRF | probe matrix |
+| POST | `/api/v1/projects/{project}/fix-attempts/report` | upload / fix / admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/causal-graph` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/causal-graph` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/releases/{release}/commits` | read / admin / fix key, dashboard session | probe matrix |
@@ -248,11 +249,11 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/dependencies/{fingerprint}` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/diagnose` | read / admin / fix key, dashboard session | probe matrix |
-| POST | `/api/v1/projects/{project}/canaries` | read / admin / fix key, dashboard session | probe matrix |
-| GET | `/api/v1/projects/{project}/canaries/{id}` | read / admin / fix key, dashboard session | probe matrix |
-| GET | `/api/v1/projects/{project}/releases/{release}/monitoring` | read / admin / fix key, dashboard session | probe matrix |
+| POST | `/api/v1/projects/{project}/canaries` | upload / read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/canaries/{id}` | upload / read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/releases/{release}/monitoring` | upload / read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/monitoring` | read / admin / fix key, dashboard session | probe matrix |
-| POST | `/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check` | read / admin / fix key, dashboard session | probe matrix |
+| POST | `/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check` | upload / read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/flags` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/flows` | read / admin / fix key, dashboard session | probe matrix |
