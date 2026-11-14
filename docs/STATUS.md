@@ -704,9 +704,46 @@ Uzun yaşayan Node worker'ı (`node-memory-growth.mjs`, gc() sonrası heapUsed e
 kaydın sıralanması, silme işareti) olarak sınırsız bir zincire ekleniyordu; ≈ 150–500 olay/sn üstünde zincir ve heap kesinti sürdükçe
 büyüyordu. Artık bekleyen olaylar toplu yazılıyor (parti başına bir yazma, en çok bir budama) ve en çok 1.000 / 4 MiB bekliyor; fazlası
 spool'un kendi kuralıyla (en düşük öncelik, en eski) düşürülüp `overflow_<öncelik>` olarak sayılıyor (`packages/sdk-core/test/delivery.test.ts`,
-değişiklik kaydı `core-bounded-spool-write-backlog`). **Açık:** heapUsed küçük kalırken V8'in ayırdığı heap (`heapTotal`) 143–165 MiB'a
-çıkıyor ve RSS orada düzleşiyor (SDK'sız 26 MiB): sınırlı, sızıntı değil, ama bir uygulamaya ≈ 85 MiB (ingest açık) – 180 MiB (kapalı) RSS
-ekliyor; kaynağı (gönderim başına geçici ayırmalar) incelenmedi. Mobil frame süresi, batarya, mobil bellek: **koşulmadı** (cihaz gerekiyor).
+değişiklik kaydı `core-bounded-spool-write-backlog`). Mobil frame süresi, batarya, mobil bellek: **koşulmadı** (cihaz gerekiyor).
+
+**RSS'in kaynağı (2026-11-14, geliştirme makinesi, Apple M2, Node 24.22.2, diğer işlerle paylaşılan makine):** heapUsed 12–24 MiB'da
+kalırken `heapTotal`'ı büyüten V8'in genç nesli (`new_space`): SDK'lı worker'da 1 → 128 MiB'a çıkıyor, SDK'sızda 1 MiB'da kalıyor
+(`--trace-gc-nvp`, her örnekte heap alanları; old space 8–22 MiB, external 4–11 MiB). V8 genç nesli, scavenge'lerden sağ çıkan bayt
+toplamı kapasiteyi geçtikçe ikiye katlıyor ve yalnız ayırma hızı ≈ 1 MB/sn'nin (1000 B/ms) altına düşünce ya da belleği azaltan bir GC'de
+küçültüyor; Node 24'te üst sınır 128 MiB (`--max-old-space-size` değiştirmiyor, yalnız `--max-semi-space-size`). SDK'sız worker
+0,53 MB/sn ayırıyor (küçülüyor); SDK'lı 3,7 MB/sn (ingest açık) – 23 MB/sn (kapalı) ayırıyordu. SDK'sız kontrol (aynı worker + 2,7 MB/sn
+sentetik ayırma, 100 KiB/sn sağ kalan) da 16–32 MiB'a büyüdü, yalnız bir bellek azaltan GC'de küçüldü: etki SDK'ya özgü değil, ayırma
+hızına bağlı. Örnekleyen heap profili (toplanan nesneler dahil, 60 sn) ile yol başına ayırma, KiB/sn, ≈ 153 olay/sn:
+
+| Yol | Önce (ingest açık / kapalı) | Sonra |
+|---|---|---|
+| Dolu spool'un her yazmada budanması (`planPrune`: 10 bin kaydın kopyası + sıralama) | 9 / 4.128 | 0 / 0 (`SpoolIndex`: budama attığı kadar) |
+| Anahtar hassaslık kontrolü (`isSensitiveKey` → `keySegments`, her olayda her anahtar) | 430 / 429 | 0 (anahtar başına hüküm, sınırlı önbellek) |
+| Batch kurma (`device`/`app` için olay başına `JSON.stringify`, `delete` ile kopya) | 286 / 5 | 50 / 1 |
+| Kimlikler (`uuidv7`: ara stringler, id başına tampon) | 208 / 204 | 21 / 19 |
+| Scrubber toplam (yukarıdaki anahtar kontrolü dahil) | 629 / 618 | 189 / 186 |
+| Dosya spool'u yazma (satır + `appendFile` aç/yaz/kapa; sonra açık segment) | ≈ 378 / 377 | ≈ 350 / 343 |
+| Gönderim (`sendBatch` + taşıyıcı: gövde JSON, gzip, undici `fetch` ≈ 32 KB/istek) | ≈ 748 / — | ≈ 478 / — |
+| Toplam süreç (SDK'sız worker 635) | 3.874 / 7.822 | 2.844 / 2.102 |
+
+SDK'nın eklediği ayırma ≈ 3,2 → 2,2 MiB/sn (açık) ve ≈ 7,2 → 1,5 MiB/sn (kapalı). zlib: istek başına gzip akışı (≈ 3–5 istek/sn)
+ölçülebilir RSS bırakmıyor (600 gzip, arada GC: +2 MiB; senkron ve küçük pencere aynı). Eşleşmiş 600 sn koşular (önceki SDK `1354eba`
+ile sonraki aynı anda, her biri SDK'sız eşiyle aynı anda; RSS = analiz penceresi medyanı):
+
+| Varyant (≈ 153 olay/sn, RATE 25) | Önce | Sonra | SDK'sız eş |
+|---|---|---|---|
+| ingest açık | RSS 76,6 MiB (**+50,6**), new space 64 MiB, CPU 43,8 ms/sn | RSS 64,2 MiB (**+38,0**), new space 64 MiB, CPU 36,5 ms/sn | 26,0–26,2 MiB |
+| ingest kapalı (spool 10.000 olayda) | RSS 184,6 MiB (**+158,3**), new space 128 MiB, CPU 75,8 ms/sn | RSS 92,2 MiB (**+66,1**), new space 128 MiB, CPU 35,6 ms/sn | 26,1–26,3 MiB |
+
+Hedef (SDK'sız worker'a göre < 30 MiB) **tutmadı**: iki varyantta da kalan, V8'in genç neslinin büyümesi (aynı 600 sn içinde önceki
+kod da sonraki de 64 / 128 MiB'a çıktı; sonrakinde daha geç ve RSS'e daha az yansıyor). Bunu bu worker'da önlemenin tek yolu SDK'nın
+ayırmasını ≈ 0,4 MB/sn'nin (olay başına ≈ 2,6 KB) altına indirmek; bir olayı spool satırı ve batch gövdesi için iki kez serileştirmek
+bile bu kadar tutuyor. Gerçek bir uygulama kendi işiyle 1 MB/sn'yi zaten aşar ve genç nesli SDK olmadan da büyür; burada ölçülen
+SDK'sız worker çıplak bir `node:http` sunucusu. Kontrol, host'un seçimi olan `--max-semi-space-size=8` ile (iki worker'a da; 300 sn,
+eşleşmiş): ingest açık önce +24,2 / sonra +23,9 MiB (**sınır içinde**, new space 16 MiB), kapalı önce +38,2 / sonra +35,5 MiB (new
+space 16 MiB; kalan RAM'deki 10 MiB'lık spool: dosya spool'u her canlı kaydı bellekte de tutuyor, heapUsed 21–24 MiB). SDK V8 bayrağı
+koymuyor. `node-memory-growth.mjs` artık SDK'sız eşi aynı anda koşturup RSS farkını `RSS_OVERHEAD_MAX_MIB` (varsayılan 30) ile
+doğruluyor: bugün iki varyantta **kalıyor** (çıkış 1), sessizce gerilemesi mümkün değil.
 
 ## Ölçülmeyenler
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
