@@ -88,6 +88,33 @@ impl DiskUsage {
     }
 }
 
+/// An hour of the last two in which a flood cap of the project held new issues or alerts back
+/// (docs/adr/0034 §1).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ProjectFlood {
+    pub tenant_id: Uuid,
+    pub project_id: Uuid,
+    pub project: String,
+    pub window_start: DateTime<Utc>,
+    /// `project_new_issues`, `subject_alerts`, …: every cap that held something in the hour.
+    pub caps: Vec<String>,
+    pub events_held: i64,
+    pub alerts_held: i64,
+    pub top_subject: Option<String>,
+}
+
+/// A project's artifact storage against its quota (docs/adr/0034 §3).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ProjectArtifactStorage {
+    pub tenant_id: Uuid,
+    pub project_id: Uuid,
+    pub project: String,
+    pub used_bytes: i64,
+    pub quota_bytes: i64,
+    /// Builds the quota evicted in the alarm window.
+    pub evicted_in_window: i64,
+}
+
 /// What the database says, read in one go.
 #[derive(Debug, Clone, Serialize)]
 pub struct AlarmInputs {
@@ -95,6 +122,8 @@ pub struct AlarmInputs {
     pub lanes: Vec<LaneStats>,
     pub metrics: JobMetricsReport,
     pub symbolication: Vec<ProjectSymbolication>,
+    pub floods: Vec<ProjectFlood>,
+    pub artifact_storage: Vec<ProjectArtifactStorage>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, PartialOrd, Ord)]
@@ -291,7 +320,64 @@ pub fn evaluate(i: &AlarmInputs, disk: Option<DiskUsage>, t: &AlarmThresholds) -
         ));
     }
 
-    // 5. Disk of the data directory.
+    // 5. Flood caps that held something back in the current or the previous hour.
+    if i.floods.is_empty() {
+        out.push(ok("flood", "no flood cap held new issues or alerts in the last two hours", Some(0.0), Some(0.0)));
+    }
+    for f in &i.floods {
+        let who = f.top_subject.as_deref().map_or_else(String::new, |s| format!("; most new issues from subject {s}"));
+        out.push(Alarm {
+            check: format!("flood.{}", f.project_id),
+            level: Level::Warn,
+            summary: format!(
+                "project {}: flood cap {} reached in the hour from {} UTC: {} error(s) stored without opening an issue, {} alert(s) held{who}",
+                f.project,
+                f.caps.join(", "),
+                f.window_start.format("%H:%M"),
+                f.events_held,
+                f.alerts_held
+            ),
+            value: Some(f.events_held as f64),
+            threshold: Some(0.0),
+            fix: Some(
+                "`GET /api/v1/projects/<project>/stats/flood` (Data intake) lists the held errors and subjects. A public key in a flood? Rotate the ingest key; a real incident? Raise the caps (ingest settings `flood`); held errors join their issues when their fingerprint returns."
+                    .into(),
+            ),
+        });
+    }
+
+    // 6. Artifact storage against each project's quota: a warning before uploads have to evict.
+    for a in &i.artifact_storage {
+        let share = if a.quota_bytes > 0 { a.used_bytes as f64 / a.quota_bytes as f64 } else { 0.0 };
+        let gib = |b: i64| b as f64 / (1u64 << 30) as f64;
+        let check = format!("artifact_storage.{}", a.project_id);
+        let summary = format!(
+            "project {}: artifacts take {:.2} of {:.2} GiB ({:.0} %); {} build(s) evicted in {:.0} min",
+            a.project,
+            gib(a.used_bytes),
+            gib(a.quota_bytes),
+            share * 100.0,
+            a.evicted_in_window,
+            window_min
+        );
+        if share >= argus_domain::artifact_quota::WARN_AT_SHARE || a.evicted_in_window > 0 {
+            out.push(Alarm {
+                check,
+                level: Level::Warn,
+                summary,
+                value: Some(share),
+                threshold: Some(argus_domain::artifact_quota::WARN_AT_SHARE),
+                fix: Some(
+                    "Uploads evict the oldest builds (those of releases without recent events first) once the quota is full; raise `artifact_storage.quota_bytes` in the project's ingest settings, or leave emulator ABIs out of the build upload (the default)."
+                        .into(),
+                ),
+            });
+        } else {
+            out.push(ok(check, summary, Some(share), Some(argus_domain::artifact_quota::WARN_AT_SHARE)));
+        }
+    }
+
+    // 7. Disk of the data directory.
     match disk {
         Some(d) => {
             let used = d.used_pct();
@@ -330,10 +416,13 @@ impl Db {
         let metrics = self.job_metrics(MetricsScope::Installation, window_secs).await?;
         let since = at - chrono::TimeDelta::seconds(window_secs);
         let mut symbolication = Vec::new();
+        let (mut floods, mut artifact_storage) = (Vec::new(), Vec::new());
         for tenant in self.list_tenant_ids().await? {
             symbolication.extend(self.project_symbolication(tenant, None, since).await?);
+            floods.extend(self.project_floods(tenant, None, at).await?);
+            artifact_storage.extend(self.project_artifact_storage(tenant, None, since).await?);
         }
-        Ok(AlarmInputs { at, lanes, metrics, symbolication })
+        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage })
     }
 
     /// [`Self::alarm_inputs`] of ONE project: its own jobs per lane, its job metrics and its errors
@@ -344,7 +433,75 @@ impl Db {
         let metrics = self.job_metrics(MetricsScope::Project { tenant_id, project_id }, window_secs).await?;
         let since = at - chrono::TimeDelta::seconds(window_secs);
         let symbolication = self.project_symbolication(tenant_id, Some(project_id), since).await?;
-        Ok(AlarmInputs { at, lanes, metrics, symbolication })
+        let floods = self.project_floods(tenant_id, Some(project_id), at).await?;
+        let artifact_storage = self.project_artifact_storage(tenant_id, Some(project_id), since).await?;
+        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage })
+    }
+
+    /// Flood trips of the current and the previous hour, per project of one tenant.
+    async fn project_floods(&self, tenant: Uuid, project: Option<Uuid>, at: DateTime<Utc>) -> Result<Vec<ProjectFlood>> {
+        let mut tx = self.tenant_tx(tenant).await?;
+        let projects: Vec<(Uuid, String)> = sqlx::query(
+            "SELECT DISTINCT p.id, p.slug FROM projects p JOIN flood_windows w ON w.project_id = p.id
+             WHERE w.window_start >= $1 AND w.alerted_at IS NOT NULL AND ($2::uuid IS NULL OR p.id = $2) ORDER BY p.slug",
+        )
+        .bind(crate::flood::window_of(at) - chrono::TimeDelta::hours(1))
+        .bind(project)
+        .fetch_all(&mut *tx)
+        .await?
+        .iter()
+        .map(|r| (r.get("id"), r.get("slug")))
+        .collect();
+        let mut out = Vec::new();
+        for (project_id, slug) in projects {
+            for t in crate::flood::trips(&mut tx, project_id, at - chrono::TimeDelta::hours(1), at).await? {
+                out.push(ProjectFlood {
+                    tenant_id: tenant,
+                    project_id,
+                    project: slug.clone(),
+                    window_start: t.window_start,
+                    caps: t.caps,
+                    events_held: t.events_held,
+                    alerts_held: t.alerts_held,
+                    top_subject: t.top_subject,
+                });
+            }
+        }
+        tx.commit().await?;
+        Ok(out)
+    }
+
+    /// Artifact storage against the quota, per project of one tenant that stores any artifact.
+    async fn project_artifact_storage(&self, tenant: Uuid, project: Option<Uuid>, since: DateTime<Utc>) -> Result<Vec<ProjectArtifactStorage>> {
+        let mut tx = self.tenant_tx(tenant).await?;
+        let rows = sqlx::query(
+            "SELECT p.id, p.slug, p.settings -> 'ingest' AS ingest,
+                    COALESCE((SELECT sum(size) FROM blobs b WHERE b.project_id = p.id), 0)::bigint AS used,
+                    (SELECT count(*) FROM artifact_sets s WHERE s.project_id = p.id AND s.evicted_at >= $1) AS evicted
+             FROM projects p
+             WHERE ($2::uuid IS NULL OR p.id = $2) AND EXISTS (SELECT 1 FROM artifact_sets s WHERE s.project_id = p.id)
+             ORDER BY p.slug",
+        )
+        .bind(since)
+        .bind(project)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let ingest: Option<serde_json::Value> = r.get("ingest");
+                let quota = argus_domain::artifact_quota::quota_of_ingest_settings(ingest.as_ref());
+                ProjectArtifactStorage {
+                    tenant_id: tenant,
+                    project_id: r.get("id"),
+                    project: r.get("slug"),
+                    used_bytes: r.get("used"),
+                    quota_bytes: i64::try_from(quota.quota_bytes).unwrap_or(i64::MAX),
+                    evicted_in_window: r.get("evicted"),
+                }
+            })
+            .collect())
     }
 
     /// Symbolication outcomes per project of one tenant (`project`: only that one).
@@ -407,7 +564,14 @@ mod tests {
 
     fn inputs(lanes: Vec<LaneStats>, kinds: Vec<crate::job_metrics::KindMetrics>, symbolication: Vec<ProjectSymbolication>) -> AlarmInputs {
         let at = Utc::now();
-        AlarmInputs { at, lanes, metrics: JobMetricsReport { from: at, to: at, window_secs: 900.0, kinds }, symbolication }
+        AlarmInputs {
+            at,
+            lanes,
+            metrics: JobMetricsReport { from: at, to: at, window_secs: 900.0, kinds },
+            symbolication,
+            floods: vec![],
+            artifact_storage: vec![],
+        }
     }
 
     fn level(alarms: &[Alarm], check: &str) -> Level {
@@ -471,6 +635,41 @@ mod tests {
         assert_eq!(level(&a, &format!("artifact_uploads.{id}")), Level::Alarm);
         let fine = evaluate(&inputs(vec![], vec![], vec![p(100, 1, 0, 2, 0)]), DISK_OK, &t);
         assert_eq!(level(&fine, "symbolication"), Level::Ok);
+    }
+
+    #[test]
+    fn flood_trips_and_artifact_storage_warn_before_the_quota_is_reached() {
+        let t = AlarmThresholds::default();
+        let id = Uuid::from_u128(9);
+        let mut i = inputs(vec![], vec![], vec![]);
+        assert_eq!(level(&evaluate(&i, DISK_OK, &t), "flood"), Level::Ok);
+        i.floods.push(ProjectFlood {
+            tenant_id: Uuid::nil(),
+            project_id: id,
+            project: "web".into(),
+            window_start: Utc::now(),
+            caps: vec!["project_new_issues".into()],
+            events_held: 100,
+            alerts_held: 3,
+            top_subject: Some("u-1".into()),
+        });
+        let storage = |used: i64, evicted: i64| ProjectArtifactStorage {
+            tenant_id: Uuid::nil(),
+            project_id: id,
+            project: "web".into(),
+            used_bytes: used,
+            quota_bytes: 1000,
+            evicted_in_window: evicted,
+        };
+        i.artifact_storage = vec![storage(500, 0)];
+        let a = evaluate(&i, DISK_OK, &t);
+        assert_eq!(level(&a, &format!("flood.{id}")), Level::Warn);
+        assert!(a.iter().find(|a| a.check == format!("flood.{id}")).unwrap().summary.contains("100 error(s) stored"));
+        assert_eq!(level(&a, &format!("artifact_storage.{id}")), Level::Ok);
+        i.artifact_storage = vec![storage(800, 0)];
+        assert_eq!(level(&evaluate(&i, DISK_OK, &t), &format!("artifact_storage.{id}")), Level::Warn, "at 80 %, before the quota is reached");
+        i.artifact_storage = vec![storage(100, 2)];
+        assert_eq!(level(&evaluate(&i, DISK_OK, &t), &format!("artifact_storage.{id}")), Level::Warn, "evictions in the window");
     }
 
     #[test]

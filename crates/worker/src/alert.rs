@@ -107,6 +107,8 @@ pub(crate) struct Summary {
     recovered: bool,
     /// A test message asked for from the dashboard (`trigger: "test"`): no issue behind it.
     test: bool,
+    /// The hour's flood-cap message (`trigger: "flood"`, docs/adr/0034 §1): no issue behind it.
+    flood: bool,
     project: String,
     short_id: i64,
     title: String,
@@ -135,7 +137,14 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     let recovered = p["recovered"].as_bool().unwrap_or(false);
     let test = p["trigger"].as_str() == Some("test");
     // Project slugs are `[a-z0-9-]`, so the path needs no escaping. A test message links to the rules.
-    let page = if test { "alerts".to_string() } else { format!("issues/{short_id}") };
+    let flood = p["trigger"].as_str() == Some("flood");
+    let page = if test {
+        "alerts".to_string()
+    } else if flood {
+        "intake".to_string()
+    } else {
+        format!("issues/{short_id}")
+    };
     let url = public_url.map(|b| b.trim_end_matches('/')).filter(|b| !b.is_empty() && !project.is_empty()).map(|b| format!("{b}/p/{project}/{page}"));
     if test {
         let rule = text(&p["rule"]["name"]).unwrap_or_default();
@@ -143,10 +152,30 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             label: "Test message",
             recovered: false,
             test: true,
+            flood: false,
             project,
             short_id: 0,
             title: clean_title(&format!("Alert rule \"{rule}\" can reach this channel. No issue is affected.")),
             level: "info".into(),
+            count: 0,
+            release: None,
+            environment: None,
+            url,
+        };
+    }
+    if flood {
+        // The stored text: which cap, its value, until when; the subject that tripped it.
+        let text = p["text"].as_str().unwrap_or("Flood cap reached");
+        let after_slug = text.split_once(&format!("in {project}: ")).map_or(text, |(_, rest)| rest);
+        return Summary {
+            label: "Flood cap reached",
+            recovered: false,
+            test: false,
+            flood: true,
+            short_id: 0,
+            title: clean_title(after_slug),
+            project,
+            level: "warning".into(),
             count: 0,
             release: None,
             environment: None,
@@ -165,6 +194,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
         },
         recovered,
         test: false,
+        flood: false,
         project,
         short_id,
         title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
@@ -179,7 +209,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
 impl Summary {
     /// `#12 TypeError: …`; a test message has no issue number.
     fn heading(&self) -> String {
-        if self.test { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
+        if self.test || self.flood { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
     }
 }
 
@@ -197,6 +227,8 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
     };
     let mut facts = if s.test {
         vec!["sent from the dashboard to check the channel".to_string()]
+    } else if s.flood {
+        vec!["events are still stored".to_string(), "one such message per hour".to_string()]
     } else {
         vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })]
     };
@@ -231,6 +263,13 @@ pub(crate) fn email_message(s: &Summary) -> (String, String) {
             body.push_str(&format!("{url}\n\n"));
         }
         body.push_str("Sent by an Argus alert rule on request, to check that messages arrive.\n");
+        return (subject, body);
+    }
+    if s.flood {
+        if let Some(url) = &s.url {
+            body.push_str(&format!("{url}\n\n"));
+        }
+        body.push_str("Sent once per hour by Argus when a flood cap of the project holds new issues or alerts back. The events are stored; the caps are in the project's ingest settings.\n");
         return (subject, body);
     }
     if s.recovered {

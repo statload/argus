@@ -1,10 +1,11 @@
 //! Alert rules and the delivery outbox (RFC §19).
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{Result, Tx, jobs};
+use crate::{Result, Tx, flood, jobs};
 
 pub struct NewRule<'a> {
     pub name: &'a str,
@@ -260,7 +261,31 @@ pub async fn fan_out_with(
     environment: Option<&str>,
     detail: Option<&Value>,
 ) -> Result<usize> {
-    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, None).await
+    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, None, None).await
+}
+
+/// What caused an alert, for the flood caps (docs/adr/0034 §1): the event's subject and the time
+/// the event was received (its hour is the window). Alerts without one count for the project now.
+#[derive(Debug, Clone, Copy)]
+pub struct AlertCause<'a> {
+    pub subject: Option<&'a str>,
+    pub received_at: DateTime<Utc>,
+}
+
+/// [`fan_out_with`] for an alert an event caused (`new_issue`, `regression`): the subject's and
+/// the project's alert caps of the event's hour apply.
+#[allow(clippy::too_many_arguments)]
+pub async fn fan_out_for_event(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    trigger: &str,
+    environment: Option<&str>,
+    detail: Option<&Value>,
+    cause: AlertCause<'_>,
+) -> Result<usize> {
+    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, None, Some(cause)).await
 }
 
 /// [`fan_out_with`] for ONE rule: a `dependency` rule's own thresholds decided that it fires, so
@@ -276,7 +301,7 @@ pub async fn fan_out_rule(
     environment: Option<&str>,
     detail: Option<&Value>,
 ) -> Result<usize> {
-    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, Some(rule_id)).await
+    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, Some(rule_id), None).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -289,7 +314,35 @@ async fn fan_out_inner(
     environment: Option<&str>,
     detail: Option<&Value>,
     rule_id: Option<Uuid>,
+    cause: Option<AlertCause<'_>>,
 ) -> Result<usize> {
+    // The flood caps count alerts that would reach someone: a rule matches and its cooldown
+    // window has no delivery for this issue yet. Only then is a unit of the caps taken; over a
+    // cap nothing is queued (the hour's one `flood` alert says so).
+    let would_deliver: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (
+             SELECT 1 FROM alert_rules r JOIN issues i ON i.id = $2 AND i.project_id = r.project_id
+             WHERE r.project_id = $1 AND r.enabled AND r.trigger = $3 AND ($5::uuid IS NULL OR r.id = $5)
+               AND (r.environment IS NULL OR r.environment = $4)
+               AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
+                   >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
+               AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.project_id = $1
+                                 AND d.dedup_key = r.id::text || ':' || i.id::text || ':' || $3 || ':' || floor(extract(epoch FROM now()) / r.cooldown_secs)::bigint))"#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(trigger)
+    .bind(environment)
+    .bind(rule_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !would_deliver {
+        return Ok(0);
+    }
+    let (subject, at) = cause.map_or((None, Utc::now()), |c| (c.subject, c.received_at));
+    if let flood::Gate::Held(_) = flood::admit_alert(tx, tenant_id, project_id, at, subject).await? {
+        return Ok(0);
+    }
     let sql = format!(
         r#"
         INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
@@ -469,6 +522,60 @@ pub async fn queue_test_delivery(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid,
     let id: Uuid = row.get(0);
     enqueue_deliveries(tx, tenant_id, project_id, &rows).await?;
     Ok(TestDelivery::Queued(id))
+}
+
+/// `alert_deliveries.trigger` of the one message of an hour in which a flood cap held new issues
+/// or alerts back (docs/adr/0034 §1). Like `test`, it belongs to no issue.
+pub const TRIGGER_FLOOD: &str = "flood";
+
+/// The `text` of a flood alert (after "Flood cap reached in <project>").
+pub fn flood_text(detail: &Value) -> String {
+    let alerts = detail["what"] == "alerts";
+    let who = match (detail["subject"].as_str(), detail["top_subject"].as_str()) {
+        (Some(s), _) => format!(" by the events of subject {s}"),
+        (None, Some(s)) => format!("; most new issues came from subject {s}"),
+        _ => String::new(),
+    };
+    let until: String = detail["window_end"].as_str().map_or_else(String::new, |t| t.chars().skip(11).take(5).collect());
+    format!(
+        ": {} {} this hour{who}. Events are still stored; no further {} until {until} UTC. `argus alarms` and Data intake show what was held.",
+        detail["limit"],
+        if alerts { "alerts" } else { "new issues" },
+        if alerts { "alerts are sent" } else { "issues are opened" },
+    )
+}
+
+/// Queues the hour's `flood` alert to every enabled rule of the project, whatever its trigger,
+/// level or environment filter: whoever would have been told about the held issues and alerts is
+/// told that they are held. Once per rule and window (the dedup key; the caller sends it only for
+/// the first trip of the hour). Not counted against the caps.
+///
+/// Unlike every other payload it may name a subject (`flood.subject`, `flood.top_subject`): the
+/// account whose events tripped the cap is what an operator acts on. A subject deletion cleans
+/// stored payloads; a message already sent cannot be recalled (docs/security.md "Deletion").
+pub async fn fan_out_flood(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, window: DateTime<Utc>, detail: &Value) -> Result<usize> {
+    let rows = sqlx::query(
+        "INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
+         SELECT gen_random_uuid(), $1, $2, r.id, NULL, $3, r.id::text || ':flood:' || extract(epoch FROM $4::timestamptz)::bigint,
+                jsonb_build_object('type', 'argus.alert', 'version', 1, 'trigger', $3::text,
+                                   'rule', jsonb_build_object('id', r.id, 'name', r.name),
+                                   'project', jsonb_build_object('id', p.id, 'slug', p.slug),
+                                   'issue', NULL, 'environment', NULL, 'flood', $5::jsonb,
+                                   'text', 'Flood cap reached in ' || p.slug || $6::text)
+         FROM alert_rules r JOIN projects p ON p.id = r.project_id
+         WHERE r.project_id = $2 AND r.enabled
+         ON CONFLICT (project_id, dedup_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(TRIGGER_FLOOD)
+    .bind(window)
+    .bind(detail)
+    .bind(flood_text(detail))
+    .fetch_all(&mut **tx)
+    .await?;
+    enqueue_deliveries(tx, tenant_id, project_id, &rows).await
 }
 
 async fn enqueue_deliveries(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, rows: &[sqlx::postgres::PgRow]) -> Result<usize> {

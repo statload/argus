@@ -18,6 +18,7 @@ pub mod diagnosis;
 pub mod errors;
 pub mod fix_attempts;
 pub mod flags;
+pub mod flood;
 pub mod flows;
 pub mod impact;
 pub mod ingest;
@@ -31,6 +32,7 @@ pub mod ops;
 pub mod query;
 pub mod quota;
 pub mod regressions;
+pub mod subject_text;
 pub mod triage;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};

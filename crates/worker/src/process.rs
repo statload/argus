@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, causal, dependency_alerts, flows, maintenance, monitors};
+use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, sqlx};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -490,7 +490,22 @@ async fn group(
     let (fp, provisional) = fingerprint::compute(derived, &hints);
     let level =
         if fatal { "fatal" } else { event.level.as_deref().filter(|l| matches!(*l, "debug" | "info" | "warning" | "error" | "fatal")).unwrap_or("error") };
+    // Flood caps (docs/adr/0034 §1): an event's first grouping that would open a new issue takes a
+    // unit of its subject's and its project's cap of the hour it was received in. Over a cap the
+    // error is kept with its fingerprint, no issue; it joins the issue its fingerprint opens later.
+    // An event that already has an issue (reprocessing after its artifacts arrived) is bookkeeping.
+    if row.issue_id.is_none() && flood_gate(tx, tenant_id, project_id, &fp.hash, row).await? != flood::Gate::Open {
+        flood::hold_event(tx, project_id, row.event_id, &fp.hash, provisional, row.received_at).await?;
+        return Ok(Grouped { fatal, new_in_release: None });
+    }
     let assignment = errors::assign_issue(tx, tenant_id, project_id, row, &IssueInput { fingerprint: &fp, provisional, level }).await?;
+    flood::clear_hold(tx, project_id, row.event_id).await?;
+    if assignment.created {
+        let n = flood::release_held(tx, tenant_id, project_id, &fp.hash).await?;
+        if n > 0 {
+            tracing::info!(issue = %assignment.issue_id, held = n, "errors held by a flood cap join the issue their fingerprint opened");
+        }
+    }
     if assignment.created || assignment.regressed || assignment.moved_from.is_some() {
         tracing::info!(issue = %assignment.issue_id, event = %row.event_id, created = assignment.created, regressed = assignment.regressed,
                        moved_from = ?assignment.moved_from, provisional, "issue assignment");
@@ -509,13 +524,30 @@ async fn group(
         // The one alert for a regression: the release summary records the same event
         // (`regressions::mark_regressed`) and never announces it again.
         let detail = assignment.regressed.then(|| serde_json::json!({ "reason": "recurred_after_fix", "release": row.release }));
-        argus_storage_postgres::alerts::fan_out_with(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref())
-            .await?;
+        let cause = alerts::AlertCause { subject: row.subject_id.as_deref(), received_at: row.received_at };
+        alerts::fan_out_for_event(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref(), cause).await?;
         // The same two moments start a triage run, if the project turned triage on. Independent
         // of alert rules: triage stores hypotheses on the issue and notifies nobody.
         argus_server::triage::request_automatic(tx, tenant_id, project_id, assignment.issue_id, trigger, level, triage_delay_secs).await?;
     }
     Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id) })
+}
+
+/// Whether the event may open the issue of `fingerprint`: always when the fingerprint already has
+/// one; otherwise when the flood caps admit a new issue. Takes the fingerprint's creation lock
+/// (the one `assign_issue` takes again, re-entrant within the transaction), so no other slot can
+/// create the issue between this decision and the assignment: a unit taken is a unit used.
+async fn flood_gate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, fingerprint: &str, row: &ErrorEventRow) -> anyhow::Result<flood::Gate> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(format!("{project_id}:{fingerprint}")).execute(&mut **tx).await?;
+    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM issue_fingerprints WHERE project_id = $1 AND fingerprint = $2)")
+        .bind(project_id)
+        .bind(fingerprint)
+        .fetch_one(&mut **tx)
+        .await?;
+    if known {
+        return Ok(flood::Gate::Open);
+    }
+    Ok(flood::admit_new_issue(tx, tenant_id, project_id, row.received_at, row.subject_id.as_deref()).await?)
 }
 
 async fn symbolicate_blocking(

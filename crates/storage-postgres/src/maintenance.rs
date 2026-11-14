@@ -121,6 +121,8 @@ impl Db {
         // Triage results quote evidence: gone with the errors. The cost rows stay as long as the aggregates.
         crate::triage::clear_results_before(&mut tx, error_cutoff).await?;
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;
+        // Flood counters name subjects and describe the errors they held: gone with the errors.
+        crate::flood::delete_before(&mut tx, error_cutoff).await?;
         // Causal links name error events: gone with the errors.
         crate::causal::delete_before(&mut tx, error_cutoff).await?;
         // Dependency calls found for an error go with it; their baseline is kept as long as the timeline.
@@ -208,6 +210,9 @@ pub async fn request_subject_deletion(
     Ok(id)
 }
 
+/// What a deletion cannot undo, stated in its request's answer and its recorded detail.
+pub const ALREADY_SENT: &str = "Alert messages already delivered (Slack, e-mail, webhooks) cannot be recalled: they may name the subject or quote an issue title of theirs. The copies Argus stores are cleaned.";
+
 /// Deletes everything attributable to a subject: its events, the full timeline of its sessions
 /// (events in those sessions without a subject id are still that person's activity), error
 /// projections and occurrences. Issue counters are reconciled from the ledger afterwards.
@@ -225,6 +230,15 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
     // its commit, so this waits for an event being processed right now, and every statement
     // below (a new snapshot each) then sees the occurrence that processing committed. A
     // processing job that starts later finds its error event gone and changes nothing.
+    sqlx::query("SELECT 1 FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) FOR UPDATE")
+        .bind(project_id)
+        .bind(subject_id)
+        .bind(&sessions)
+        .execute(&mut **tx)
+        .await?;
+    // What the subject's events gave their issues (titles, culprits, fingerprints): read before
+    // they go, cleaned from the issue-level text below (docs/adr/0034 §2).
+    let texts = crate::subject_text::collect(tx, project_id, subject_id, &sessions).await?;
     let errors = sqlx::query("DELETE FROM error_events WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3))")
         .bind(project_id)
         .bind(subject_id)
@@ -295,8 +309,12 @@ pub async fn delete_subject(tx: &mut Tx, project_id: Uuid, request_id: Uuid, sub
         .execute(&mut **tx)
         .await?;
     }
+    // The subject's own flood counters; its id in stored flood alerts goes with the text below.
+    let flood_rows = crate::flood::forget_subject(tx, project_id, subject_id).await?;
+    let cleaned = crate::subject_text::clean(tx, project_id, &texts, &affected).await?;
     let detail = json!({ "events": events, "error_events": errors, "sessions": sessions.len(), "issues_touched": affected.len(),
-                         "triage_results_removed": triage_results });
+                         "triage_results_removed": triage_results, "flood_rows_removed": flood_rows, "issue_text": cleaned,
+                         "already_sent": ALREADY_SENT });
     sqlx::query("UPDATE deletion_requests SET state = 'completed', completed_at = now(), detail = $2 WHERE id = $1")
         .bind(request_id)
         .bind(&detail)

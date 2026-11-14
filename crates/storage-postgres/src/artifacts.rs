@@ -186,24 +186,26 @@ pub async fn create_set(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, m: &Mani
     Ok(CreateOutcome::Created(view))
 }
 
-/// Native files (dSYM, ELF, R8 mapping) whose exact bytes this project already stored and verified
-/// as the same kind are `uploaded` at once, with the debug ids found in them then, so a build does
-/// not send e.g. an unchanged 140 MB libreactnative.so again. Content-addressed: same sha256, same
-/// kind, same parser verdict. A file declaring a debug id the earlier verification did not find
-/// is not reused (it is verified on its own upload).
+/// Files whose exact bytes this project already stored and verified as the same kind are
+/// `uploaded` at once, with the debug ids found in them then, so a build does not send e.g. an
+/// unchanged 140 MB libreactnative.so again, and the blob store keeps one copy (content-addressed
+/// per project: `blobs` has one row per sha256). Same sha256, same kind, same declared JS debug id
+/// → same parser verdict. A file declaring a debug id the earlier verification did not find is
+/// not reused (it is verified on its own upload). Never across projects (G7, security_isolation §0).
 async fn reuse_verified_native(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, set_id: Uuid) -> Result<()> {
     sqlx::query(
         "WITH prev AS (
-           SELECT DISTINCT ON (a.sha256, a.kind) a.id, a.sha256, a.kind, a.meta
+           SELECT DISTINCT ON (a.sha256, a.kind, a.debug_id) a.id, a.sha256, a.kind, a.debug_id, a.meta
            FROM artifacts a JOIN blobs b ON b.project_id = a.project_id AND b.sha256 = a.sha256
-           WHERE a.project_id = $1 AND a.state = 'uploaded' AND a.kind IN ('dsym', 'elf', 'proguard') AND a.set_id <> $2
-           ORDER BY a.sha256, a.kind, a.uploaded_at DESC NULLS LAST
+           WHERE a.project_id = $1 AND a.state = 'uploaded' AND a.set_id <> $2
+           ORDER BY a.sha256, a.kind, a.debug_id, a.uploaded_at DESC NULLS LAST
          ), upd AS (
            UPDATE artifacts n
               SET state = 'uploaded', detail = NULL, uploaded_at = now(),
                   meta = n.meta || (prev.meta - 'declared_debug_ids') || jsonb_build_object('reused_from', prev.id)
              FROM prev
             WHERE n.set_id = $2 AND n.state = 'missing' AND n.sha256 = prev.sha256 AND n.kind = prev.kind
+              AND n.debug_id IS NOT DISTINCT FROM prev.debug_id
               AND NOT EXISTS (
                 SELECT 1 FROM jsonb_array_elements(COALESCE(n.meta -> 'declared_debug_ids', '[]'::jsonb)) x
                  WHERE NOT EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = prev.id AND d.debug_id = x ->> 'debug_id'))
@@ -270,7 +272,11 @@ pub async fn finalize_set(tx: &mut Tx, set: &SetView) -> Result<Option<Vec<Strin
     if set.files.iter().any(|f| f.state != "uploaded") {
         return Ok(None);
     }
-    sqlx::query("UPDATE artifact_sets SET status = 'ready', ready_at = COALESCE(ready_at, now()) WHERE id = $1").bind(set.id).execute(&mut **tx).await?;
+    // A set the quota evicted and that was uploaded again is a stored build again.
+    sqlx::query("UPDATE artifact_sets SET status = 'ready', ready_at = COALESCE(ready_at, now()), evicted_at = NULL, evicted_reason = NULL, evicted_bytes = NULL WHERE id = $1")
+        .bind(set.id)
+        .execute(&mut **tx)
+        .await?;
     let mut keys = vec![format!("set:{}", set.artifact_set_id)];
     for f in &set.files {
         keys.extend(f.debug_ids.iter().map(|d| format!("debug:{}", d.debug_id)));
@@ -310,6 +316,11 @@ pub enum Lookup {
 fn found(r: &sqlx::postgres::PgRow) -> Lookup {
     let state: String = r.get("state");
     let status: String = r.get("status");
+    // The quota removed its bytes (docs/adr/0034 §3): "missing", the event waits on the set and a
+    // re-upload wakes it; the evidence names the eviction (`eviction_of_set`).
+    if state == "evicted" {
+        return Lookup::Missing;
+    }
     if state == "invalid" || status == "invalid" {
         return Lookup::Invalid(r.get::<Option<String>, _>("detail").unwrap_or_else(|| "artifact failed validation".into()));
     }
@@ -552,4 +563,183 @@ pub async fn artifacts_in_set_by_sha(tx: &mut Tx, set_id: Uuid, sha256: &str) ->
             }
         })
         .collect())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Storage quota (G17, docs/adr/0034 §3, migration 0028).
+// ---------------------------------------------------------------------------------------------
+
+/// Seed of the per-project quota lock: uploads of one project decide room one at a time.
+const QUOTA_LOCK_SEED: i64 = 0x5a17;
+
+/// What the project's artifacts take in the blob store: each distinct file once.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct StorageUsage {
+    pub used_bytes: i64,
+    pub files: i64,
+    /// Builds (artifact sets) that still hold at least one stored file.
+    pub builds: i64,
+    pub evicted_builds: i64,
+    pub last_eviction_at: Option<DateTime<Utc>>,
+    /// What the files would take if every build stored its own copy (the sum over builds).
+    pub undeduplicated_bytes: i64,
+}
+
+pub async fn storage_usage(tx: &mut Tx, project_id: Uuid) -> Result<StorageUsage> {
+    let r = sqlx::query(
+        "SELECT COALESCE((SELECT sum(size) FROM blobs WHERE project_id = $1), 0)::bigint AS used,
+                (SELECT count(*) FROM blobs WHERE project_id = $1) AS files,
+                (SELECT count(*) FROM artifact_sets s WHERE s.project_id = $1
+                   AND EXISTS (SELECT 1 FROM artifacts a WHERE a.set_id = s.id AND a.state = 'uploaded')) AS builds,
+                (SELECT count(*) FROM artifact_sets WHERE project_id = $1 AND evicted_at IS NOT NULL) AS evicted,
+                (SELECT max(evicted_at) FROM artifact_sets WHERE project_id = $1) AS last_eviction,
+                COALESCE((SELECT sum(size) FROM artifacts WHERE project_id = $1 AND state = 'uploaded'), 0)::bigint AS undeduplicated",
+    )
+    .bind(project_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(StorageUsage {
+        used_bytes: r.get("used"),
+        files: r.get("files"),
+        builds: r.get("builds"),
+        evicted_builds: r.get("evicted"),
+        last_eviction_at: r.get("last_eviction"),
+        undeduplicated_bytes: r.get("undeduplicated"),
+    })
+}
+
+/// A build the quota evicted.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EvictedBuild {
+    pub artifact_set_id: String,
+    pub platform: String,
+    pub release: Option<String>,
+    pub created_at: DateTime<Utc>,
+    /// Bytes its eviction freed: files no other stored build shares.
+    pub freed_bytes: i64,
+    /// Its release had events in the protected window: evicted only because nothing older was left.
+    pub release_active: bool,
+}
+
+/// What [`make_room`] decided.
+#[derive(Debug, Clone, Serialize)]
+pub struct Room {
+    pub quota_bytes: i64,
+    pub used_before: i64,
+    /// Bytes this upload adds (0 when the project already stores the file).
+    pub incoming_bytes: i64,
+    pub used_after: i64,
+    pub evicted: Vec<EvictedBuild>,
+    /// Blob files whose rows were removed: delete them from the store after the commit.
+    #[serde(skip)]
+    pub freed_blobs: Vec<String>,
+    pub fits: bool,
+}
+
+/// Makes room for a file of `size` bytes (`sha256`) uploaded into `keep_set`, under the project's
+/// quota. Holds the project's quota lock to the end of the transaction, so concurrent uploads of
+/// one project decide one after another. Evicts whole builds while the file does not fit:
+///
+/// 1. builds whose release had no event in the last `protect_active_days` (or that name no
+///    release), oldest first;
+/// 2. only then builds of active releases, oldest first.
+///
+/// Never the build being uploaded, never a file another stored build still uses (its bytes stay
+/// and count once), never the file being uploaded. `fits` is false when even evicting every other
+/// build leaves no room: the caller refuses the upload and nothing is evicted (rolled back).
+pub async fn make_room(tx: &mut Tx, project_id: Uuid, keep_set: Uuid, sha256: &str, size: i64, quota_bytes: i64, protect_active_days: i32) -> Result<Room> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
+        .bind(format!("artifact-quota:{project_id}"))
+        .bind(QUOTA_LOCK_SEED)
+        .execute(&mut **tx)
+        .await?;
+    let stored: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM blobs WHERE project_id = $1 AND sha256 = $2)")
+        .bind(project_id)
+        .bind(sha256)
+        .fetch_one(&mut **tx)
+        .await?;
+    let incoming = if stored { 0 } else { size };
+    let used_before: i64 =
+        sqlx::query_scalar("SELECT COALESCE(sum(size), 0)::bigint FROM blobs WHERE project_id = $1").bind(project_id).fetch_one(&mut **tx).await?;
+    let mut used = used_before;
+    let mut evicted = Vec::new();
+    let mut freed_blobs = Vec::new();
+    while incoming > 0 && used + incoming > quota_bytes {
+        let Some(c) = sqlx::query(
+            "SELECT s.id, s.artifact_set_id, s.platform, s.release, s.created_at,
+                    (s.release IS NOT NULL AND EXISTS (SELECT 1 FROM releases r WHERE r.project_id = s.project_id AND r.release = s.release
+                                                        AND r.last_seen_at >= now() - make_interval(days => $3))) AS active
+             FROM artifact_sets s
+             WHERE s.project_id = $1 AND s.id <> $2 AND EXISTS (SELECT 1 FROM artifacts a WHERE a.set_id = s.id AND a.state = 'uploaded')
+             ORDER BY active, s.created_at, s.id
+             LIMIT 1",
+        )
+        .bind(project_id)
+        .bind(keep_set)
+        .bind(protect_active_days)
+        .fetch_optional(&mut **tx)
+        .await?
+        else {
+            break;
+        };
+        let set_id: Uuid = c.get("id");
+        let shas: Vec<String> = sqlx::query_scalar(
+            "UPDATE artifacts SET state = 'evicted', detail = 'evicted by the project''s artifact storage quota' WHERE set_id = $1 AND state = 'uploaded' RETURNING sha256",
+        )
+        .bind(set_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        let freed = sqlx::query(
+            "DELETE FROM blobs b WHERE b.project_id = $1 AND b.sha256 = ANY($2) AND b.sha256 <> $3
+               AND NOT EXISTS (SELECT 1 FROM artifacts a WHERE a.project_id = $1 AND a.sha256 = b.sha256 AND a.state = 'uploaded')
+             RETURNING b.sha256, b.size",
+        )
+        .bind(project_id)
+        .bind(&shas)
+        .bind(sha256)
+        .fetch_all(&mut **tx)
+        .await?;
+        let freed_bytes: i64 = freed.iter().map(|r| r.get::<i64, _>("size")).sum();
+        freed_blobs.extend(freed.iter().map(|r| r.get::<String, _>("sha256")));
+        sqlx::query("UPDATE artifact_sets SET evicted_at = now(), evicted_reason = 'quota', evicted_bytes = $2 WHERE id = $1")
+            .bind(set_id)
+            .bind(freed_bytes)
+            .execute(&mut **tx)
+            .await?;
+        used -= freed_bytes;
+        evicted.push(EvictedBuild {
+            artifact_set_id: c.get("artifact_set_id"),
+            platform: c.get("platform"),
+            release: c.get("release"),
+            created_at: c.get("created_at"),
+            freed_bytes,
+            release_active: c.get("active"),
+        });
+    }
+    let fits = used + incoming <= quota_bytes;
+    Ok(Room { quota_bytes, used_before, incoming_bytes: incoming, used_after: used + incoming, evicted, freed_blobs, fits })
+}
+
+/// When and why the quota evicted a set (`None`: it was not evicted, or it was uploaded again).
+pub async fn eviction_of_set(tx: &mut Tx, project_id: Uuid, artifact_set_id: &str) -> Result<Option<(DateTime<Utc>, String)>> {
+    Ok(sqlx::query("SELECT evicted_at, evicted_reason FROM artifact_sets WHERE project_id = $1 AND artifact_set_id = $2 AND evicted_at IS NOT NULL")
+        .bind(project_id)
+        .bind(artifact_set_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|r| (r.get("evicted_at"), r.get::<Option<String>, _>("evicted_reason").unwrap_or_else(|| "quota".into()))))
+}
+
+/// Builds the quota evicted most recently (newest first), for the artifact health view.
+pub async fn recent_evictions(tx: &mut Tx, project_id: Uuid, limit: i64) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        "SELECT jsonb_build_object('artifact_set_id', artifact_set_id, 'platform', platform, 'release', release, 'created_at', created_at,
+                                   'evicted_at', evicted_at, 'reason', evicted_reason, 'freed_bytes', evicted_bytes)
+         FROM artifact_sets WHERE project_id = $1 AND evicted_at IS NOT NULL ORDER BY evicted_at DESC, created_at DESC LIMIT $2",
+    )
+    .bind(project_id)
+    .bind(limit)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
 }
