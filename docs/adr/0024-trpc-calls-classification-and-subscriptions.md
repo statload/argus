@@ -2,7 +2,7 @@
 
 Status: accepted · 2026-11-14 · Scope: G9 (`docs/scope/p4-saglamlastirma-kapsam.md`) · Builds on ADR 0011 (causal
 graph, addendum 1: an error and the request it came from) · Code: `packages/sdk-node/src/trpc.ts`,
-`packages/sdk-core/src/request-link.ts` (`requestCallOf`), `crates/analysis/src/causal/{graph,rules}.rs`
+`packages/sdk-core/src/request-link.ts` (`RequestIdentity.call`), `crates/analysis/src/causal/{graph,rules}.rs`
 (`procedure_call`, `procedure_call_ambiguous`) · Proof: `packages/sdk-node/test/trpc.real.test.ts`,
 `crates/analysis/src/causal/graph/tests.rs` (`the_calls_of_one_batch_…` and the tests after it),
 `scripts/trpc-load-e2e.sh` + `scripts/trpc-load-check.py` (VERIFICATION key G9-LOAD)
@@ -34,10 +34,12 @@ as the stream was returned — a lifecycle the SDK never observed.
   `batchIndex` to middlewares) on the call span and on the error reported in it. A path that is not a procedure name
   (`[A-Za-z0-9_$-]` segments joined by `.`) is client-chosen text from the URL and is used neither as an event name
   nor as an attribute (`trpc.unknown`).
-* Client: when the SDK stamps an error with its request (object identity, ADR 0011 addendum 1), it also writes
-  `attributes.procedure_path` from the tRPC error shape the server sent for that call (`data.path`). Nothing else is
-  read; an app attribute of the same name wins; an error without a shape (network failure, body not JSON) names no
-  call. This is `@getargus/core`, so browser, React Native and Node clients behave the same.
+* Client: when the SDK stamps a tRPC client error with its request because it holds the batch `Response`
+  (`meta.response`, object identity, ADR 0011 addendum 1), it also writes `attributes.procedure_path` from the error
+  shape the server sent for that call (`data.path`, `[\w$.-]{1,200}`). Nothing else is read; an app attribute of the
+  same name wins; an error that names its request otherwise (a network failure: the rejection is the cause) or not
+  at all (body not JSON) names no call. This is `@getargus/core`, so browser, React Native and Node clients behave
+  the same.
 * The batch index is **not** sent by the client: tRPC gives the client no reliable way to know it (the link chain may
   reorder, `maxItems` splits batches, and with a transformer the error shape is a new object). The path is what both
   sides know exactly.

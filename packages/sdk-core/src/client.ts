@@ -39,7 +39,7 @@ import {
   type RecorderSnapshot,
 } from './recorder';
 import { RecorderPersister } from './recorder-persist';
-import { requestCallOf, requestOf } from './request-link';
+import { requestOf } from './request-link';
 import { scrubEvent, type ScrubOptions } from './scrub';
 import type { StackParseOptions } from './stack';
 import { formatTraceparent, shouldPropagate, type PropagationTarget, type TraceContext } from './trace';
@@ -1120,9 +1120,8 @@ export class ArgusClient {
     if (!request) return;
     input.trace_id = request.trace_id;
     input.span_id = request.span_id;
-    // One request, several calls (a tRPC batch): which one this error is about.
-    const call = requestCallOf(thrown);
-    if (call && input.attributes?.procedure_path === undefined) input.attributes = { ...input.attributes, procedure_path: call };
+    // Which call of a tRPC batch; the app's attribute wins.
+    if (request.call) input.attributes = { procedure_path: request.call, ...input.attributes };
   }
 
   /** Captures a throwable. Returns its capture id (shared by every path that saw the same Error). */

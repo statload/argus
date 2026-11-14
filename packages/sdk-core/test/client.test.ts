@@ -8,6 +8,7 @@ import {
   hashToUnit,
   init,
   isSensitiveKey,
+  linkToRequest,
   scrubEvent,
   startOperation,
   track,
@@ -401,5 +402,28 @@ describe('client', () => {
     client.captureException(new Error('x'), { fingerprint: ['teklif-odeme-degismez'] });
     await client.settled();
     expect((await events()).filter((e) => e.kind === 'error')[1]!.fingerprint).toEqual(['teklif-odeme-degismez']);
+  });
+});
+
+describe('the call of a tRPC batch (ADR 0024)', () => {
+  it('names the call only for an error proven to come from its request; an app attribute wins; hostile shapes name nothing', async () => {
+    const { client, transport } = make();
+    const response = {};
+    linkToRequest(response, { trace_id: 'a'.repeat(32), span_id: 'b'.repeat(16) });
+    const trpcError = (path: unknown, meta: unknown = { response }) => Object.assign(new Error('x'), { shape: {}, data: { path }, meta });
+    client.captureException(trpcError('offer.quote'));
+    client.captureException(trpcError('offer.quote'), { attributes: { procedure_path: 'mine' } });
+    client.captureException(trpcError('offer.quote', null)); // no request: nothing proves the call either
+    client.captureException(trpcError('jane doe@example.com'));
+    client.captureException(Object.defineProperty(Object.assign(new Error('y'), { meta: { response } }), 'data', { get: () => { throw new Error('hostile'); } }));
+    await client.flush();
+    const errors = transport.events.filter((e) => e.kind === 'error');
+    expect(errors.map((e) => [e.span_id, (e.attributes as Record<string, unknown> | undefined)?.procedure_path])).toEqual([
+      ['b'.repeat(16), 'offer.quote'],
+      ['b'.repeat(16), 'mine'],
+      [undefined, undefined],
+      ['b'.repeat(16), undefined],
+      ['b'.repeat(16), undefined],
+    ]);
   });
 });
