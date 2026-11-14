@@ -354,9 +354,14 @@ const DRIVES = {
         setTimeout(() => document.getElementById('leave')?.click(), 0);
       });
       await sleep(30);
-      await page.close({ runBeforeUnload: false });
-      if (!cell.quit) await sleep(3000);
-      else await page.context().close(); // the browser goes away with the tab: no pagehide work survives
+      if (!cell.quit) {
+        await page.close({ runBeforeUnload: false });
+        await sleep(3000);
+      } else {
+        // The whole browser process goes away with the tab (its own browser, see repeatDelivery):
+        // no pagehide work, no in-flight request of the page survives it.
+        await closeBrowser(page.context().browser());
+      }
     });
   },
   /** Offline, the error, the tab closes at once; back online, the site is opened again in the same profile. */
@@ -461,11 +466,22 @@ const DRIVES = {
   },
 };
 
+async function closeBrowser(browser) {
+  await Promise.race([browser.close().catch(() => undefined), sleep(10_000)]);
+}
+
 async function repeatDelivery(cell, ctx, act) {
   const labels = [];
   for (let n = 0; n < repeatsOf(cell); n++) {
     const label = `${cell.label}-${letters()}`;
-    const page = await ctx.newPage({ ...cell, path: cell.path.replace('{label}', label) });
+    const path = cell.path.replace('{label}', label);
+    let page;
+    if (cell.quit) {
+      // A browser of its own per repetition: quitting it must not end the other cells' browser.
+      const own = await pw[ctx.engineName].launch();
+      page = await (await own.newContext()).newPage();
+      await page.goto(`http://127.0.0.1:${APP_PORT}${path}&e=${ctx.engineName}`);
+    } else page = await ctx.newPage({ ...cell, path });
     await page.waitForLoadState('networkidle');
     await act(page);
     labels.push(label);
@@ -541,16 +557,30 @@ async function projectEvents(api, platform) {
   const cache = eventCache.get(api) ?? new Map();
   eventCache.set(api, cache);
   if (cache.has(platform)) return cache.get(platform);
-  const issues = (await api('/issues?limit=100')).data.filter((i) => i.platform === platform);
+  const issues = (await allIssues(api)).filter((i) => i.platform === platform);
   const out = [];
   for (const i of issues) for (const e of await issueEvents(api, i)) out.push({ ...e, issue_id: i.id, issue_title: i.title });
   cache.set(platform, out);
   return out;
 }
 
+/** Every page of a list endpoint (`next_cursor`): a repeated cell has more occurrences than one page. */
+async function allPages(api, path) {
+  const out = [];
+  let cursor;
+  for (let i = 0; i < 1000; i++) {
+    const sep = path.includes('?') ? '&' : '?';
+    const r = await api(`${path}${sep}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    out.push(...(r.data ?? []));
+    cursor = r.next_cursor;
+    if (!cursor) break;
+  }
+  return out;
+}
+const allIssues = (api) => allPages(api, '/issues');
+
 async function issueEvents(api, issue) {
-  const r = await api(`/issues/${issue.id}/events?limit=100`);
-  const rows = r.data ?? [];
+  const rows = await allPages(api, `/issues/${issue.id}/events`);
   // A row may be the stored event itself or a reference to it.
   return Promise.all(rows.map(async (row) => (row.raw ? row : (await api(`/events/${row.event_id ?? row.id}`)).data)));
 }
@@ -776,7 +806,7 @@ async function main() {
       // Every occurrence the cells caused is stored and grouped (none provisional any more).
       const expected = [...counts.values()].reduce((a, n) => a + n, 0);
       await until(async () => {
-        const issues = (await api('/issues?limit=100')).data;
+        const issues = await allIssues(api);
         return issues.reduce((a, i) => a + i.occurrence_count, 0) >= expected && issues.every((i) => !i.provisional);
       }, 60_000, 1000);
       eventCache.clear();
@@ -862,7 +892,7 @@ async function main() {
       }
 
       // Every issue must be explained by a site the run caused (the duplicate check).
-      const issues = (await api('/issues?limit=100')).data;
+      const issues = await allIssues(api);
       const caused = new Set([...counts.keys()].map((k) => k.split('|').slice(0, 2).join('|')));
       const extra = issues.filter((i) => ![...caused].some((k) => {
         const [site, platform] = k.split('|');
@@ -881,7 +911,7 @@ async function main() {
         const s = skewPage;
         eventCache.clear(); // that project has new occurrences since its check pass
         await until(async () => {
-          const seen = (await s.api('/issues?limit=100')).data.filter((i) => titleMatches(SITES.chunk, i.title)).reduce((a, i) => a + i.occurrence_count, 0);
+          const seen = (await allIssues(s.api)).filter((i) => titleMatches(SITES.chunk, i.title)).reduce((a, i) => a + i.occurrence_count, 0);
           const total = [...s.counts.entries()].filter(([k]) => k.startsWith('chunk|web|')).reduce((a, [, v]) => a + v, 0);
           return seen >= total + 1;
         }, 30_000, 1000);
