@@ -131,6 +131,45 @@ impl UpdateBody {
     }
 }
 
+/// What a CI step reports after a merge or a deploy: which change (any of pull request URL,
+/// branch, commit) and what happened to it.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReportWire {
+    pr_url: Option<String>,
+    branch: Option<String>,
+    commit_sha: Option<String>,
+    state: Option<String>,
+    merge_commit_sha: Option<String>,
+    release: Option<String>,
+}
+
+pub(crate) struct ReportBody {
+    pub pr_url: Option<String>,
+    pub branch: Option<String>,
+    pub commit_sha: Option<String>,
+    pub update: UpdateBody,
+}
+
+impl ReportWire {
+    pub(crate) fn validated(self) -> Result<ReportBody, String> {
+        let pr_url = url(self.pr_url)?;
+        let commit_sha = sha(self.commit_sha, "commit_sha")?;
+        let branch = present(self.branch);
+        if let Some(b) = &branch
+            && (!name_ok(b, MAX_NAME_CHARS) || b.starts_with('-') || b.chars().any(char::is_whitespace))
+        {
+            return Err(format!("branch must be a git branch name of at most {MAX_NAME_CHARS} characters"));
+        }
+        if pr_url.is_none() && branch.is_none() && commit_sha.is_none() {
+            return Err("send pr_url, branch or commit_sha: the report must name the change".into());
+        }
+        // The pull request is how the change is found here, not a field to record.
+        let update = UpdateBody { state: self.state, pr_url: None, merge_commit_sha: self.merge_commit_sha, release: self.release }.validated()?;
+        Ok(ReportBody { pr_url, branch, commit_sha, update })
+    }
+}
+
 fn label(a: &Value) -> String {
     match (a["pr_number"].as_i64(), a["pr_url"].as_str(), a["commit_sha"].as_str()) {
         (Some(n), _, _) => format!("PR #{n}"),

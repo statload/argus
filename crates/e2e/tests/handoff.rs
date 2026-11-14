@@ -450,3 +450,107 @@ mod runner {
         assert!(verified["data"]["status_line"].as_str().unwrap().starts_with(&format!("Commit {} merged in release web@1.0.1 → verified", &commit[..10])));
     }
 }
+
+/// P4 G14: PR → merge → deploy → verification fed from CI, which knows the pull request, the
+/// branch and the commits but none of Argus's ids. Two attempts on two issues name the same
+/// change (one fix for both); the merge report reaches both, the deploy report names the release
+/// and starts verification of both, traffic verifies them. Nothing else moves.
+#[tokio::test]
+async fn ci_reports_the_merge_and_the_deploy_without_knowing_argus_ids() {
+    let h = start().await;
+    let issue = failing_release(&h, 100, 10).await;
+    // Two more issues of their own (an application fingerprint keeps them apart).
+    let other_issue = async |fingerprint: &str| -> String {
+        let s = sessions(&h, R1, 1).await;
+        let mut e = js_error(s[0], &format!("{fingerprint} failure"));
+        e["fingerprint"] = json!([fingerprint]);
+        let event = e["event_id"].as_str().unwrap().to_string();
+        h.ingest(vec![e], web(R1)).await;
+        h.drain().await;
+        h.event(&event).await["issue_id"].as_str().unwrap().to_string()
+    };
+    let second = other_issue("second-fixed-by-the-same-change").await;
+    let unrelated = other_issue("unrelated").await;
+    assert!(second != issue && unrelated != issue && second != unrelated);
+    let fix = fix_key(&h, &h.a).await;
+    let head = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
+    for (i, branch) in [(&issue, "argus/fix-12"), (&second, "argus/fix-12")] {
+        let (status, created) = send(
+            &h,
+            reqwest::Method::POST,
+            &fix,
+            &format!("/issues/{i}/fix-attempts"),
+            Some(json!({ "pr_url": PR, "branch": branch, "commit_sha": &head[..12], "agent": "fix-runner" })),
+        )
+        .await;
+        assert!(status == 201 || status == 200, "{created}");
+    }
+    // An attempt for another change on the unrelated issue must not move.
+    let (_, untouched) = send(
+        &h,
+        reqwest::Method::POST,
+        &fix,
+        &format!("/issues/{unrelated}/fix-attempts"),
+        Some(json!({ "pr_url": "https://github.com/acme/app/pull/99", "branch": "argus/fix-99" })),
+    )
+    .await;
+    let report = "/fix-attempts/report";
+
+    // A key that may not report fixes, and a report that names no change, are refused.
+    assert_eq!(send(&h, reqwest::Method::POST, &h.a.read_key, report, Some(json!({ "pr_url": PR, "state": "merged" }))).await.0, 403);
+    for bad in [json!({ "state": "merged" }), json!({ "pr_url": PR, "state": "opened" }), json!({ "pr_url": PR, "issue_id": issue })] {
+        assert_eq!(send(&h, reqwest::Method::POST, &fix, report, Some(bad.clone())).await.0, 400, "{bad}");
+    }
+    // A merge of a pull request no attempt names: a normal, empty answer.
+    let (status, none) =
+        send(&h, reqwest::Method::POST, &fix, report, Some(json!({ "pr_url": "https://github.com/acme/app/pull/5", "state": "merged" }))).await;
+    assert_eq!((status, none["data"]["matched"].as_u64()), (200, Some(0)), "{none}");
+
+    // --- on merge (GitHub: pull_request closed + merged): the PR and the merge commit ---
+    let merge = "aa11bb22cc33dd44ee55ff6600112233445566ff";
+    let (status, merged) = send(&h, reqwest::Method::POST, &fix, report, Some(json!({ "pr_url": PR, "state": "merged", "merge_commit_sha": merge }))).await;
+    let with_pr = h.count("SELECT count(*) FROM fix_attempts WHERE pr_url = 'https://github.com/acme/app/pull/12'").await as u64;
+    assert!(with_pr >= 1);
+    assert_eq!((status, merged["data"]["matched"].as_u64()), (200, Some(with_pr)), "{merged}");
+    for r in merged["data"]["results"].as_array().unwrap() {
+        assert_eq!(
+            (r["outcome"].as_str(), r["attempt"]["stage"].as_str(), r["attempt"]["merge_commit_sha"].as_str()),
+            (Some("applied"), Some("merged_awaiting_release"), Some(merge))
+        );
+    }
+    assert_eq!(h.get(&format!("/issues/{issue}")).await["data"]["state"], "new", "merged is not shipped");
+
+    // --- on deploy (a push to main, no pull request): the deployed commit — the change's own
+    // commit, found by prefix — and the release the SDK reports ---
+    let (status, deployed) = send(&h, reqwest::Method::POST, &fix, report, Some(json!({ "commit_sha": head, "state": "merged", "release": R2 }))).await;
+    assert_eq!(status, 200, "{deployed}");
+    for r in deployed["data"]["results"].as_array().unwrap() {
+        assert_eq!(
+            (r["outcome"].as_str(), r["attempt"]["stage"].as_str(), r["attempt"]["release"].as_str()),
+            (Some("applied"), Some("awaiting_traffic"), Some(R2)),
+            "{r}"
+        );
+    }
+    assert_eq!(h.get(&format!("/issues/{issue}")).await["data"]["resolved_in_release"], R2);
+    // A retried CI step changes nothing; a contradicting one is reported per attempt, not applied.
+    let (_, again) = send(&h, reqwest::Method::POST, &fix, report, Some(json!({ "commit_sha": head, "state": "merged", "release": R2 }))).await;
+    assert!(again["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("Nothing changed")), "{again}");
+    let (_, contradicted) = send(&h, reqwest::Method::POST, &fix, report, Some(json!({ "branch": "argus/fix-12", "state": "merged", "release": R3 }))).await;
+    assert!(contradicted["data"]["results"].as_array().unwrap().iter().all(|r| r["outcome"] == "conflict"), "{contradicted}");
+    assert_eq!(h.get(&format!("/issues/{issue}")).await["data"]["resolved_in_release"], R2);
+
+    // --- traffic in the fix release verifies it (G13: only relevant traffic counts) ---
+    sessions(&h, R2, 40).await;
+    h.drain().await;
+    let listed = h.get(&format!("/issues/{issue}/fix-attempts")).await;
+    assert_eq!(listed["data"][0]["stage"], "verified", "{listed}");
+    // The unrelated attempt is still only opened.
+    let unrelated_now = h.get(&format!("/issues/{unrelated}/fix-attempts/{}", untouched["data"]["id"].as_str().unwrap())).await;
+    assert_eq!(unrelated_now["data"]["stage"], "opened");
+    // Another tenant's fix key reaches nothing, whatever it names.
+    let b = Harness::make_tenant(&h.db, "tenant-b", "app").await;
+    let b_fix = fix_key(&h, &b).await;
+    let (status, foreign) = send(&h, reqwest::Method::POST, &b_fix, report, Some(json!({ "pr_url": PR, "state": "abandoned" }))).await;
+    assert_eq!((status, foreign["data"]["matched"].as_u64()), (200, Some(0)), "{foreign}");
+    assert_eq!(h.get(&format!("/issues/{issue}/fix-attempts")).await["data"][0]["stage"], "verified");
+}

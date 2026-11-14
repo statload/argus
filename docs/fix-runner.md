@@ -156,6 +156,46 @@ The second call marks the issue resolved in that release and starts fix verifica
 `argus fix-attempt list <issue>` then shows `PR #12 merged in release … → awaiting traffic (12 of 30 sessions)` and
 later `→ verified` or `→ recurred in release …`.
 
+### Reporting from CI
+
+A pipeline knows the pull request, the branch and the commits, not Argus's issue or attempt ids. `argus fix-attempt
+report` (`POST /api/v1/projects/{project}/fix-attempts/report`, a `fix` key) finds every attempt of the project that
+names the change — the same pull request URL, the same branch, or a commit id where one is a prefix of the other — and
+records what happened to each. Most merges fix nothing Argus tracks: matching nothing is a 200 with `matched: 0`, so
+the step can run on every merge. Repeating a report changes nothing; a report that contradicts what is recorded (a
+different release) is returned per attempt as a `conflict` and not applied. Abandoned attempts are never matched.
+
+```yaml
+# .github/workflows/argus-fix-attempts.yml
+on:
+  pull_request:
+    types: [closed]
+jobs:
+  merged:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          argus fix-attempt report --state merged \
+            --pr-url "${{ github.event.pull_request.html_url }}" \
+            --merge-commit-sha "${{ github.event.pull_request.merge_commit_sha }}"
+        env:
+          ARGUS_URL: ${{ vars.ARGUS_URL }}
+          ARGUS_API_KEY: ${{ secrets.ARGUS_FIX_KEY }}   # argus key --kind fix
+          ARGUS_PROJECT: web
+```
+
+and in the deploy job, once the release is live (the release string exactly as the SDK reports it):
+
+```yaml
+      - run: argus fix-attempt report --commit-sha "$GITHUB_SHA" --state merged --release "web@${{ needs.build.outputs.version }}"
+```
+
+Naming the release resolves the issue in it and starts fix verification, which counts only traffic that can show the
+failure again (ADR 0030). On a `pull_request` run, unset `--pr-url` / `--branch` are taken from `GITHUB_SERVER_URL`,
+`GITHUB_REPOSITORY`, `GITHUB_REF` and `GITHUB_HEAD_REF` (`--no-ci-env` turns that off); nothing is guessed on other
+events. Proof: `crates/e2e/tests/handoff.rs::ci_reports_the_merge_and_the_deploy_without_knowing_argus_ids`.
+
 ## Before you point it at a real repository
 
 Read "What remains the human's responsibility" in ADR 0010. In short: review every diff; keep CI secrets away from

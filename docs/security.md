@@ -194,6 +194,7 @@ caddy and postgres containers keep default capabilities.
 | POST | `/api/v1/projects/{project}/issues/{issue}/fix-attempts` | fix / admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}` | read / admin / fix key, dashboard session | probe matrix |
 | PATCH | `/api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}` | fix / admin key, dashboard writer + CSRF | probe matrix |
+| POST | `/api/v1/projects/{project}/fix-attempts/report` | fix / admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/causal-graph` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/causal-graph` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/releases/{release}/commits` | read / admin / fix key, dashboard session | probe matrix |

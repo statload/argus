@@ -633,6 +633,48 @@ enum FixAttemptCommand {
         #[arg(long)]
         pr_url: Option<String>,
     },
+    /// For a CI step after a merge or a deploy (docs/fix-runner.md, "Reporting from CI"): find
+    /// every attempt of the project that names this pull request, branch or commit and record
+    /// what happened. Needs no Argus ids; matching nothing is not an error. In GitHub Actions the
+    /// defaults come from the environment (GITHUB_SERVER_URL / GITHUB_REPOSITORY / the PR number,
+    /// GITHUB_HEAD_REF, GITHUB_SHA) when the flags are not given.
+    Report {
+        #[arg(long)]
+        pr_url: Option<String>,
+        #[arg(long)]
+        branch: Option<String>,
+        /// The change's commit (a fix runner reports its branch head).
+        #[arg(long)]
+        commit_sha: Option<String>,
+        /// merged | abandoned
+        #[arg(long)]
+        state: Option<String>,
+        #[arg(long)]
+        merge_commit_sha: Option<String>,
+        /// The release that carries the fix once it is deployed, exactly as the SDK reports it.
+        /// Naming it marks the issue resolved in it and starts fix verification.
+        #[arg(long)]
+        release: Option<String>,
+        /// Do not fill unset flags from GITHUB_* variables.
+        #[arg(long)]
+        no_ci_env: bool,
+    },
+}
+
+/// What a GitHub Actions run knows about the change, for `fix-attempt report` flags left unset.
+/// Only for the events where it means "this pull request": `pull_request` / `pull_request_target`
+/// (the PR number from GITHUB_REF `refs/pull/<n>/merge`, the head branch from GITHUB_HEAD_REF).
+fn github_change(env: &dyn Fn(&str) -> Option<String>) -> (Option<String>, Option<String>) {
+    let event = env("GITHUB_EVENT_NAME").unwrap_or_default();
+    if !matches!(event.as_str(), "pull_request" | "pull_request_target") {
+        return (None, None);
+    }
+    let number = env("GITHUB_REF").and_then(|r| r.strip_prefix("refs/pull/").and_then(|r| r.split('/').next()).map(str::to_string));
+    let pr = match (env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY"), number) {
+        (Some(server), Some(repo), Some(n)) if n.bytes().all(|b| b.is_ascii_digit()) => Some(format!("{}/{repo}/pull/{n}", server.trim_end_matches('/'))),
+        _ => None,
+    };
+    (pr, env("GITHUB_HEAD_REF").filter(|b| !b.is_empty()))
 }
 
 /// Only the fields that were given: the API refuses a body that changes nothing.
@@ -1027,6 +1069,19 @@ async fn main() -> anyhow::Result<()> {
                     let body = given(&[("state", &state), ("merge_commit_sha", &merge_commit_sha), ("release", &release), ("pr_url", &pr_url)]);
                     client::send_json(reqwest::Method::PATCH, &api.url, &api_key, &format!("{}/{attempt}", base(&issue)), &body).await?
                 }
+                FixAttemptCommand::Report { pr_url, branch, commit_sha, state, merge_commit_sha, release, no_ci_env } => {
+                    let (ci_pr, ci_branch) = if no_ci_env { (None, None) } else { github_change(&|k| std::env::var(k).ok()) };
+                    let (pr_url, branch) = (pr_url.or(ci_pr), branch.or(ci_branch));
+                    let body = given(&[
+                        ("pr_url", &pr_url),
+                        ("branch", &branch),
+                        ("commit_sha", &commit_sha),
+                        ("state", &state),
+                        ("merge_commit_sha", &merge_commit_sha),
+                        ("release", &release),
+                    ]);
+                    client::send_json(reqwest::Method::POST, &api.url, &api_key, &format!("/api/v1/projects/{project}/fix-attempts/report"), &body).await?
+                }
             };
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
@@ -1259,6 +1314,34 @@ async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_github_pull_request_run_names_its_change_and_nothing_else_does() {
+        let env = |vars: &'static [(&'static str, &'static str)]| move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        let pr = env(&[
+            ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_REF", "refs/pull/12/merge"),
+            ("GITHUB_SERVER_URL", "https://github.com/"),
+            ("GITHUB_REPOSITORY", "acme/app"),
+            ("GITHUB_HEAD_REF", "argus/fix-7"),
+        ]);
+        assert_eq!(github_change(&pr), (Some("https://github.com/acme/app/pull/12".into()), Some("argus/fix-7".into())));
+        // A push or a deploy workflow has no pull request: nothing is guessed.
+        let push = env(&[
+            ("GITHUB_EVENT_NAME", "push"),
+            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_SERVER_URL", "https://github.com"),
+            ("GITHUB_REPOSITORY", "acme/app"),
+        ]);
+        assert_eq!(github_change(&push), (None, None));
+        let odd = env(&[
+            ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_REF", "refs/pull/x/merge"),
+            ("GITHUB_SERVER_URL", "https://github.com"),
+            ("GITHUB_REPOSITORY", "a/b"),
+        ]);
+        assert_eq!(github_change(&odd), (None, None));
+    }
 
     #[test]
     fn df_output_of_linux_and_macos_is_read_from_the_end() {

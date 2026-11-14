@@ -66,6 +66,32 @@ pub async fn list(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> Result<Vec<V
     Ok(rows.iter().map(|r| r.get(0)).collect())
 }
 
+/// At most this many attempts are changed by one CI report.
+pub const MAX_REPORT_MATCHES: i64 = 20;
+
+/// Attempts of the project that name a change: the same pull request URL, the same branch, or a
+/// commit id where one is a prefix of the other (a CI system knows the full id; a reporter may
+/// have sent a short one). Abandoned attempts are not matched: a CI report cannot revive one.
+/// `(issue the attempt is reported against, attempt id)`, oldest first.
+pub async fn find_by_change(tx: &mut Tx, project_id: Uuid, pr_url: Option<&str>, branch: Option<&str>, commit_sha: Option<&str>) -> Result<Vec<(Uuid, Uuid)>> {
+    let rows = sqlx::query(
+        "SELECT issue_id, id FROM fix_attempts
+         WHERE project_id = $1 AND state <> 'abandoned'
+           AND (($2::text IS NOT NULL AND pr_url = $2)
+             OR ($3::text IS NOT NULL AND branch = $3)
+             OR ($4::text IS NOT NULL AND commit_sha IS NOT NULL AND (starts_with($4, commit_sha) OR starts_with(commit_sha, $4))))
+         ORDER BY created_at, id LIMIT $5",
+    )
+    .bind(project_id)
+    .bind(pr_url)
+    .bind(branch)
+    .bind(commit_sha)
+    .bind(MAX_REPORT_MATCHES)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get("issue_id"), r.get("id"))).collect())
+}
+
 /// Registers an attempt. Idempotent on the pull request URL, or on the commit when there is no
 /// pull request: the insert and the "already there" answer are one statement each under the
 /// unique indexes, so two concurrent reports of the same change yield one row.
