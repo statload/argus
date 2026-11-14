@@ -435,20 +435,41 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     }
 
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let mut verdicts_changed = false;
     if !p.signals_only
         && let Some(e) = regressions::evaluate(&mut tx, job.tenant_id, project_id, &scope).await?
         && (e.verdicts_changed > 0 || e.alerts > 0)
     {
         tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, status = e.status, baseline = ?e.baseline_release,
                        verdicts_changed = e.verdicts_changed, alerts = e.alerts, "release regression verdicts updated");
-        // Verdicts are facts of the priority (docs/adr/0037): new in a release, escalated, an outage.
-        priority::mark_scope_dirty(&mut tx, job.tenant_id, project_id, scope.environment, scope.platform, scope.release, worker.config.priority_delay_secs)
-            .await?;
+        verdicts_changed = true;
     }
-    if signals.as_ref().is_some_and(|e| e.opened > 0 || e.recovered > 0) {
-        priority::mark_signals_dirty(&mut tx, job.tenant_id, project_id, worker.config.priority_delay_secs).await?;
+    if !finish(tx, worker, job).await? {
+        return Ok(false);
     }
-    finish(tx, worker, job).await
+    // Verdicts and signals are facts of the priority (docs/adr/0037). In a transaction of its own,
+    // after the evaluation committed: it writes issue rows, which event processing takes before
+    // the release-scope row the evaluation holds. If it fails, the hourly sweep catches up.
+    let signals_changed = signals.as_ref().is_some_and(|e| e.opened > 0 || e.recovered > 0);
+    if verdicts_changed || signals_changed {
+        let delay = worker.config.priority_delay_secs;
+        let marked: anyhow::Result<()> = async {
+            let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+            if verdicts_changed {
+                priority::mark_scope_dirty(&mut tx, job.tenant_id, project_id, scope.environment, scope.platform, scope.release, delay).await?;
+            }
+            if signals_changed {
+                priority::mark_signals_dirty(&mut tx, job.tenant_id, project_id, delay).await?;
+            }
+            tx.commit().await?;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = marked {
+            tracing::warn!(error = %e, release = %p.release, "could not mark the release's issues for a priority assessment; the hourly sweep will");
+        }
+    }
+    Ok(true)
 }
 
 /// One failure, one occurrence: a native report that only wraps a fatal JS exception becomes a timeline observation when the JS error event of the same
