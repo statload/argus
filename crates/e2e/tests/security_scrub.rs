@@ -270,6 +270,12 @@ const POSITIONS: &[Input] = &[
     Input { tag: "net", rules: Rules::Full },
     Input { tag: "nav", rules: Rules::Full },
     Input { tag: "spanattr", rules: Rules::Full },
+    // tRPC (G9): what a procedure error carries — the TRPCError, the cause chain it wraps (a driver
+    // error message can hold row values), the call's attributes, and the client error of that call.
+    Input { tag: "trpcmsg", rules: Rules::Full },
+    Input { tag: "trpccause", rules: Rules::Full },
+    Input { tag: "trpcattr", rules: Rules::Full },
+    Input { tag: "trpcclient", rules: Rules::Full },
     Input { tag: "raw", rules: Rules::Code },
     Input { tag: "cstack", rules: Rules::Code },
     Input { tag: "crashmsg", rules: Rules::Code },
@@ -318,7 +324,7 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
     };
     let flags: serde_json::Map<String, Value> =
         corpus("flag").iter().enumerate().filter(|(_, p)| p.input.chars().count() <= 64).map(|(i, p)| (format!("exp_{i}"), json!(p.input))).collect();
-    let web = vec![
+    let mut web = vec![
         t(json!({ "kind": "session", "name": "session.start" })),
         t(
             json!({ "kind": "domain", "name": "checkout.started", "operation_id": operation, "attributes": { "operation_event": "start", "note": joined("bc") } }),
@@ -356,7 +362,7 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
                                        "frames": [{ "class": "com.example.Pay", "method": "run", "file": "Pay.kt", "line": 4 }] }] } } })),
     ];
     let (pg_fp, redis_fp) = dep_fingerprints();
-    let server = vec![
+    let mut server = vec![
         json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "POST /api/pay", "trace_id": trace,
                 "span_id": "00000000000b0001", "duration_ms": 800, "outcome": "error",
                 "span": { "kind": "server", "status": "error", "note": short("spaninfo") },
@@ -376,6 +382,21 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
                                 "db.statement_shape": format!("GET {}", value("depkey", Class::RedisKey)), "db.statement_fingerprint": redis_fp,
                                 "error.type": "timeout" } }),
     ];
+    // A tRPC call of an HTTP batch as @getargus/node/trpc reports it: its span, and the error in it
+    // with the wrapped cause chain. The client error of that call names it (procedure_path).
+    server.push(json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "trpc.offer.submit", "trace_id": trace,
+                        "span_id": "00000000000b0004", "parent_span_id": "00000000000b0001", "duration_ms": 40, "subject_id": SUBJECT,
+                        "span": { "kind": "internal", "status": "error" },
+                        "attributes": { "procedure_path": "offer.submit", "procedure_type": "mutation", "batch_index": 1, "trpc_code": "INTERNAL_SERVER_ERROR", "note": joined("trpcattr") } }));
+    server.push(json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "error", "name": "trpc.offer.submit", "trace_id": trace,
+                        "span_id": "00000000000b0004", "parent_span_id": "00000000000b0001", "subject_id": SUBJECT, "error_code": "INTERNAL_SERVER_ERROR",
+                        "attributes": { "procedure_path": "offer.submit", "procedure_type": "mutation", "batch_index": 1, "trpc_code": "INTERNAL_SERVER_ERROR", "expected": false },
+                        "exception": { "handled": false, "mechanism": "trpc", "values": [
+                            { "type": "TRPCError", "message": joined("trpcmsg") },
+                            { "type": "DrizzleQueryError", "message": joined("trpccause") }] } }));
+    web.push(json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "error", "session_id": session, "subject_id": SUBJECT, "trace_id": trace,
+                     "span_id": "00000000000a0001", "attributes": { "procedure_path": "offer.submit", "note": joined("trpcclient") },
+                     "exception": { "handled": true, "values": [{ "type": "TRPCClientError", "message": joined("trpcclient") }] } }));
     (web, server, error_id.to_string())
 }
 
