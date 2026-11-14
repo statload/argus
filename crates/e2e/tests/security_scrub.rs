@@ -11,6 +11,12 @@
 //! identifier positions survive; every model-facing output labels captured text as untrusted.
 //! Measured and printed (not asserted): value classes §10 does not cover.
 //!
+//! Credentials, secrets after their name, IBANs and IP addresses (rules 3, 4, 7 and 8, owner decision 2026-11-14) are promised
+//! like the rest: the corpus carries each shape the rules name (OpenAI / Anthropic, GitHub, Slack,
+//! AWS key id and secret, Stripe, Google, Argus keys, a PEM private key; Turkish and German IBANs,
+//! compact and in groups of four; IPv4 and IPv6, alone and as the host of a URL), sent the way a
+//! client without these rules (any SDK before 0.6.0, any other client) sends them.
+//!
 //! Dependency calls (ADR 0016, P4 G10) add three classes §10 does not cover — a SQL string literal,
 //! a bind parameter value, a whole Redis key — placed where a hostile or old client puts them in a
 //! dependency span (raw SQL as the statement shape, the key as its pattern, an attribute named like
@@ -85,8 +91,10 @@ fn tckn(tag: &str) -> String {
     d.iter().map(|x| char::from(b'0' + *x as u8)).collect()
 }
 
-fn iban(country: &str, tag: &str) -> String {
-    let bban = digits(tag, 18);
+/// A valid IBAN of `country` whose BBAN is `bban_len` digits (TR: 22, the 26 characters of a
+/// Turkish IBAN; DE: 18).
+fn iban(country: &str, tag: &str, bban_len: usize) -> String {
+    let bban = digits(tag, bban_len);
     let letters: String = country.bytes().map(|b| (u32::from(b - b'A') + 10).to_string()).collect();
     let numeric = format!("{bban}{letters}00");
     let rem = numeric.bytes().fold(0u64, |acc, b| (acc * 10 + u64::from(b - b'0')) % 97);
@@ -104,12 +112,13 @@ enum Class {
     Bearer,
     UrlQuery,
     UrlUserinfo,
-    // not covered by §10
+    // rules 3, 4, 7, 8 (G17, 2026-11-14)
     Iban,
-    PhoneIntl,
     ApiKey,
     PasswordText,
     Ip,
+    // not covered by §10
+    PhoneIntl,
     Coordinates,
     Name,
     // dependency calls (not covered by §10)
@@ -121,9 +130,23 @@ enum Class {
 impl Class {
     /// Promised by §10 in positions where "all string-value rules" apply.
     fn promised_full(self) -> bool {
-        matches!(self, Class::Card | Class::Email | Class::PhoneTr | Class::Tckn | Class::Jwt | Class::Bearer | Class::UrlQuery | Class::UrlUserinfo)
+        matches!(
+            self,
+            Class::Card
+                | Class::Email
+                | Class::PhoneTr
+                | Class::Tckn
+                | Class::Jwt
+                | Class::Bearer
+                | Class::UrlQuery
+                | Class::UrlUserinfo
+                | Class::Iban
+                | Class::ApiKey
+                | Class::PasswordText
+                | Class::Ip
+        )
     }
-    /// Promised where only rules 1–3 and 5–7 apply (raw stack, component stack, report payload):
+    /// Promised where every rule but URL normalization (6) applies (raw stack, component stack, report payload):
     /// URLs there are code locations.
     fn promised_code(self) -> bool {
         self.promised_full() && !matches!(self, Class::UrlQuery | Class::UrlUserinfo)
@@ -154,6 +177,8 @@ fn corpus(tag: &str) -> Vec<Probe> {
     let ak = alnum(&format!("{tag}ak"), 20);
     let ip_n = u8::try_from(digits(&format!("{tag}ip"), 2).parse::<u32>().unwrap() + 100).unwrap();
     let coord = digits(&format!("{tag}co"), 4);
+    let tr = iban("TR", &format!("{tag}trs"), 22);
+    let spaced_tr = tr.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" ");
     vec![
         p(Class::Card, card_spaced.clone(), card_spaced),
         p(Class::Card, card2_dashed.clone(), card2_dashed),
@@ -170,8 +195,8 @@ fn corpus(tag: &str) -> Vec<Probe> {
         p(Class::Bearer, format!("Bearer {bearer}"), bearer),
         p(Class::UrlQuery, format!("https://api.example.com/reset?token={q}"), q.clone()),
         p(Class::UrlUserinfo, format!("https://bob:{pw}X@example.com/x"), format!("{pw}X")),
-        p(Class::Iban, iban("TR", &format!("{tag}tr")), iban("TR", &format!("{tag}tr"))),
-        p(Class::Iban, iban("DE", &format!("{tag}de")), iban("DE", &format!("{tag}de"))),
+        p(Class::Iban, iban("TR", &format!("{tag}tr"), 22), iban("TR", &format!("{tag}tr"), 22)),
+        p(Class::Iban, iban("DE", &format!("{tag}de"), 18), iban("DE", &format!("{tag}de"), 18)),
         p(Class::PhoneIntl, format!("+1 415 555 {}", &ph[0..4]), format!("415 555 {}", &ph[0..4])),
         p(Class::PhoneIntl, format!("+44 20 7946 {}", &ph[4..8]), format!("7946 {}", &ph[4..8])),
         p(Class::ApiKey, format!("sk_live_{ak}"), format!("sk_live_{ak}")),
@@ -191,6 +216,23 @@ fn corpus(tag: &str) -> Vec<Probe> {
         ),
         p(Class::SqlBind, format!("zqbind{}", alnum(&format!("{tag}sb"), 12)), format!("zqbind{}", alnum(&format!("{tag}sb"), 12))),
         p(Class::RedisKey, format!("sess:zqrk{}", letters(&format!("{tag}rk"), 12)), format!("zqrk{}", letters(&format!("{tag}rk"), 12))),
+        // Appended (positions above are indexed): the rest of rules 3, 4, 7 and 8.
+        p(Class::Iban, spaced_tr.clone(), spaced_tr),
+        p(Class::ApiKey, format!("sk-ant-api03-{ak}{ak}"), format!("sk-ant-api03-{ak}")),
+        p(Class::ApiKey, format!("sk-proj-{ak}{ak}"), format!("sk-proj-{ak}")),
+        p(Class::ApiKey, format!("github_pat_{ak}_{ak}"), format!("github_pat_{ak}")),
+        p(Class::ApiKey, format!("aws_secret_access_key={ak}{ak}"), format!("{ak}{ak}")),
+        p(Class::ApiKey, format!("sk_test_{ak}"), format!("sk_test_{ak}")),
+        p(Class::ApiKey, format!("whsec_{}{}", ak.to_lowercase(), ak.to_lowercase()), format!("whsec_{}", ak.to_lowercase())),
+        p(Class::ApiKey, format!("AIza{ak}{}", &ak[..15]), format!("AIza{ak}")),
+        p(Class::ApiKey, format!("-----BEGIN PRIVATE KEY----- MIIE{ak}{ak} -----END PRIVATE KEY-----"), format!("MIIE{ak}")),
+        p(Class::Ip, format!("http://203.0.113.{ip_n}:8080/x"), format!("203.0.113.{ip_n}")),
+        // Rule 4 in the forms the real-phone privacy scenario (scripts/fullstack-matrix) found stored.
+        p(Class::PasswordText, format!("token tok_fs_{ak} rejected"), format!("tok_fs_{ak}")),
+        p(Class::PasswordText, format!("password Hunter2-{pw}"), format!("Hunter2-{pw}")),
+        p(Class::PasswordText, format!("{{\"client_secret\":\"{pw} {ak}\"}}"), format!("{pw} {ak}")),
+        p(Class::PasswordText, format!("şifre: {pw}7"), format!("{pw}7")),
+        p(Class::Ip, format!("2001:db8:85a3:{ip_n:x}:1319:8a2e:370:7348"), format!(":{ip_n:x}:1319:8a2e")),
     ]
 }
 
@@ -203,7 +245,7 @@ fn joined(tag: &str) -> String {
 enum Rules {
     /// all string-value rules (attributes, exception message, flags, device / app values).
     Full,
-    /// rules 1–3, 5–7 (raw stack, component stack, report payload strings).
+    /// every rule but URL normalization (6) (raw stack, component stack, report payload strings).
     Code,
     /// not scrubbed by §10 (identifiers, names, types, fingerprints, error codes, crash context ids, commit text).
     None,
