@@ -639,13 +639,41 @@ paylaşılıyordu; sayılar büyüklük mertebesidir, kapasite kanıtı değildi
 | `GET …/issues/{issue}/causal-graph` (3 oluşum + 300 bağ satırı üzerinden sayım) | p50 20 ms · p95 37 ms |
 | `GET …/events/{id}/causal-graph`, 5.000 span'li trace | p50 81 ms · en yüksek 696 ms (ilk çağrı) |
 
+### G16: `fsync` açık, dolu tablo, gerçek trafik karışımı — yüklü geliştirme makinesi (2026-11-14)
+
+**Bu bir kapasite rakamı değildir.** `scripts/capacity-load/local.sh` (ADR 0027): Apple M2, 8 çekirdek, 16 GB; istemci, `argus server`,
+`argus worker` (ayrı süreçler, release build) ve Postgres 18.3 aynı makinede; **`fsync=on`** (kendi kümesi, port 54484); makinede aynı
+anda başka iki işin derleme / testleri vardı, yük ortalaması 16–65 (adımlar sırasında kendi `cargo test --workspace` koşum da).
+4 proje, `mix.json` karışımı (span, network, navigation, domain, lifecycle, session, kaynak haritalı web hatası, Node hatası, Hermes
+hatası, dSYM'li iOS crash, dakikada 2 yeni issue + sahte modelle otomatik triage), okuma trafiği 4 istek/sn, artifact yüklemeleri.
+Kanıt: `results.json` / `results.md` (scratchpad'de; aşağıdaki tablolar oradan).
+
+| Aşama | Sonuç |
+|---|---|
+| Doldurma (seed) | 306.150 olay 24 sn'de kabul edildi (≈ 12.700/sn, ACK p50 12 ms / p95 90 ms); kuyruk ingest bittikten **450 sn sonra** boşaldı (≈ 680 olay/sn işlendi) |
+| Doldurma sonrası | 322.150 olay; veritabanı 12,6 MB → 774,5 MB (indeksler 268 MB) → **≈ 2,4 KB / saklı olay (her şey dahil)**; WAL ≈ 7,4 KB / olay |
+| 100 olay/sn adımı (120 sn, tam karışım) | kabul 99,2/sn, işlenen 99,2/sn, kuyruk büyümesi 0, gecikme 0 sn; ACK p50 66 / p95 354 / p99 398 ms → ölçütte (p95 < 200 ms) **sürdürülebilir sayılmadı**, merdiven burada durdu |
+| Aynı adımda okuma p95 | issue listesi 96 ms, oturum zaman çizelgesi (200 olay) 114 ms, issue 309 ms, bundle 470 ms, olay 68 ms |
+| Şerit başına (aynı adım, `job_metrics`) | event 11.147 iş, ort. 7 ms, en uzun bekleme 2,6 sn; symbolication 5.550, ort. 10 ms; triage 21 koşu, ort. 6,7 sn, **en uzun bekleme 614 sn** (1 yuva, seed'de açılan issue'ların koşuları); hata / dead / lease kaybı 0 |
+| Bellek (adım sonu, RSS) | server 26,7 MB, worker 46,3 MB (başta 16,9 / 15,1 MB) |
+
+Tür başına bayt (tek tür, 5.000 olay, kuyruk boşaldıktan sonra; Δ veritabanı / Δ WAL): span 1.589 / 10.141, network 1.629 / 5.097,
+navigation 1.242 / 3.672, domain 1.850 / 4.679, lifecycle 1.047 / 3.228, session 1.121 / 3.632, Node hatası 3.162 / 16.353 bayt.
+Soak (30 dk, 50 olay/sn, bellek eğimi) ve yedek boyutu: `results.md`'de; bu sürüm yazılırken koşu sürüyordu.
+
+Çıkarımlar (yalnız bu makine için): ingest kabulü işlemeden çok hızlı (12.700/sn'ye karşı ≈ 680/sn), yani bir patlamayı kuyruk
+emiyor ve sınırlayan worker; ACK gecikmesi bu yükte makine yükünden geliyor (aynı adımda kuyruk büyümedi). Disk için bağlayıcı olan
+WAL değil saklı olay başına ≈ 2,4 KB; staging ölçümündeki 1,5 KB'tan büyük, çünkü burada indeksler dolu tabloyla ve hataların
+symbolication / gruplama satırlarıyla. **Üretim biçimindeki rakam** `scripts/capacity-load/aws.sh run` ile alınacak (t4g.small, yük
+ayrı makineden, ≈ 7 saat, ≈ $1): koşulmadı, sahibin onayı gerekiyor (`aws.sh plan` ne oluşturduğunu ve maliyetini yazıyor).
+
 ## Ölçülmeyenler
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
 sırasında makinenin yük ortalaması 12–26 idi, aynı ifadenin tek koşuları 4 sn ile 87 sn arasında değişti. Sessiz makinede tekrarlanmalı.
 Akış / performans rollup'ları (ADR 0013): `fsync` açıkken, dolu tablolarla ve gerçek trafik karışımıyla **ölçülmedi**; `issue_occurrences_operation`
 kısmi indeksinin yazma maliyeti ayrıca ölçülmedi; sinyal değerlendirmesi yalnız sentetik kova satırlarıyla ölçüldü; birden çok worker
 sürecinin katlamayla birlikte üretim hacmindeki davranışı ölçülmedi (iki süreçli doğruluk e2e testli).
-Kapasite, bytes/event, WAL/index büyümesi, SDK startup/JS frame etkisi, aylık maliyet: **ölçülmedi.**
+Kapasite (üretim biçiminde): **ölçülmedi** — `scripts/capacity-load/aws.sh` hazır, koşulmadı. Bytes/event, WAL/index büyümesi: G16 yerel koşusu (yukarıda, yüklü makine). Mobil frame süresi, batarya, mobil bellek: **ölçülmedi** (cihaz gerekiyor).
 Docker image'ı ve Compose profili: her push'ta CI (`image.yml`) amd64 + arm64 için build edip profili (Postgres 18, migrate,
 server, worker, bootstrap) ayağa kaldırıyor; staging bu profille çalışıyor. `deploy/install.sh` boş makinede denenmedi.
 Lisans kaydı metadata düzeyinde; hukuki inceleme değil.
