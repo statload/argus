@@ -97,14 +97,14 @@ trafik alıyor ama kanıtlanmadıysa yeni tetik `monitoring_unproven` (release �
 (sunucu bundle'ındaki kontrol rotası, web bundle'ı headless Chrome'da) attırıyor, varışı, kanarya issue'sunu, release'i ve
 sembolize edilmiş üst frame'i (işaret satırı) kontrol ediyor, sonunda sunucunun izleme durumunu okuyor; iOS / Android'de kayıtlı
 build'in release'i, build'e gömülü DSN ve sunucunun bu build'in sembolleriyle çözdüğü bilinen bir frame (`resolve-check`; native
-dSYM / ELF / R8 "kapsamda değil" diyor); eksik parça adıyla exit 1. GitHub Actions ve EAS örnekleri `docs/setup.md`'de. Bölünmüş
+dSYM / ELF / R8 "kapsamda değil" diyor); eksik parça adıyla exit 1. Next.js'siz Node servisi için `@getargus/node` `handleVerifyRequest(req, res)` (tek satır; `ARGUS_VERIFY=1` ve SDK açık değilse hiçbir şey yapmıyor) ve `--check-path`. Eski kanarya / kontrol satırları saklama işinde siliniyor (kanarya süresi bittikten 30 gün sonra, kontrol 14 gün değerlendirilmeyince; her uygulamanın en yeni release'i taban olarak kalıyor). GitHub Actions ve EAS örnekleri `docs/setup.md`'de. Bölünmüş
 kurulumda (özel dashboard) CI Access girişini geçemediği için bu yollar `ARGUS_INGEST_PIPELINE=on` ile (eski adı
 `ARGUS_INGEST_UPLOADS`) ingest adında açılıyor; tek sır upload anahtarı (sembol yüklemesi, kanarya, izleme okuması, resolve-check,
 fix-attempt raporu; başka hiçbir şeye erişmiyor). MCP `get_release_monitoring`. Panel: release sayfası, Veri girişi, yöneticiler
 için Today satırı, Alerts'te yeni tetik.
 
-Ölçüm: `e2e release_monitoring.rs` 10/10 (her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
-trace bağı yok, kanarya hiç gelmiyor; kanıtlanmış durum; kanaryanın dışarıda kaldığı her yer); `alert_triggers.rs` (rebase'den
+Ölçüm: `e2e release_monitoring.rs` 13/13 (her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
+trace bağı yok, kanarya hiç gelmiyor; kanıtlanmış durum; beklenen tür kapıdan sonra eksik; trace bağı kanıtlandı; saklama; kanaryanın dışarıda kaldığı her yer); `alert_triggers.rs` (rebase'den
 sonra 0032 `monitoring_unproven`'ı tetik listesinden düşürüyordu — 0034 düzeltti); gerçek koşu `scripts/release-proof-real-e2e.sh`
 PASS (gerçek Next build, Chrome, sunucu + worker; bölünmüş kurulum gerçek Caddy ile); `split_caddy_test.sh` 544/544; panel 29 test,
 gerçek tarayıcı 258/258. Gerçek koşu dört hata buldu, hepsi düzeltildi (yanlış release'le gelen kanarya "hiç gelmedi" deniyordu, web
@@ -115,7 +115,7 @@ kanaryasının sunucu tarafı sıradan issue oluyordu, web varışı gruplanmada
 adındaki tek parçalı eşleşmeden geçmiyor. Sahibin kararları: bölünmüş kurulumda `ARGUS_INGEST_PIPELINE` varsayılan kapalı (bir kez
 açılmalı); read anahtarı da kanarya kaydedebiliyor (sınırlı: ≤ 1 saat, ≤ 50 canlı, ≤ 10 olay); kanarya issue'su varsayılan
 listede işaretli görünüyor; `ARGUS_VERIFY=1` açıkken herkes test hatası attırabilir (belge: staging ya da tek örnek);
-build-tools boyut bütçesi 500 / 1800 → 560 / 2000 KiB (index CLI'yi yeniden dışa aktarıyor; kaldırılırsa küçülür).
+build-tools boyut bütçesi 500 / 1800 → 560 / 2000 KiB (index CLI'yi yeniden dışa aktarıyor; kaldırılırsa küçülür); 30 günden uzun canlı kalan release kanaryasını kanıt olarak kaybediyor (`partly`, alarm yok) — saklama süresi sahibin kararı. `@getargus/node` 112 405 / 112 640 bayt: bir sonraki ekleme bütçe kararı isteyecek.
 
 ## Gürültü ve bütçe: maliyet ve uyarı yorgunluğu (2026-11-15)
 
