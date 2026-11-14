@@ -443,8 +443,9 @@ pub fn reproduction(runs: &[Value]) -> Value {
 /// The extra fix-verification signal: the newest `verify_fix` run (of `attempt`, when given).
 /// Traffic-based verification (docs/adr/0030) stays the authority; this is labelled as a test.
 pub fn fix_check(runs: &[Value], attempt: Option<&str>) -> Value {
-    let Some(run) =
-        runs.iter().find(|r| r["state"] == "done" && r["purpose"] == "verify_fix" && attempt.is_none_or(|a| r["fix_attempt_id"].as_str() == Some(a)))
+    let Some(run) = runs
+        .iter()
+        .find(|r| r["state"] == "done" && r["purpose"] == "verify_fix" && attempt.is_none_or(|a| r["fix_attempt_id"].as_str().is_none_or(|x| x == a)))
     else {
         return Value::Null;
     };

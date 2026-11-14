@@ -249,7 +249,20 @@ fn commit_message(handoff: &Value, agent: &str) -> String {
 }
 
 /// The untrusted part of a run, inside the worktree: agent, checks, tests, commit.
-async fn attempt(cfg: &Config, ws: &Workspace<'_>, probe: Option<&Path>, handoff: &Value, markdown: &str) -> Result<Committed, Stop> {
+/// Writes the generated reproduction (plain file names only) for the agent; returns its directory.
+fn write_repro(dir: &Path, repro: &Value) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for f in repro["files"].as_array().into_iter().flatten() {
+        let (Some(name), Some(text)) = (f["path"].as_str(), f["text"].as_str()) else { continue };
+        let plain = !name.is_empty() && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+        if plain {
+            std::fs::write(dir.join(name), text)?;
+        }
+    }
+    Ok(())
+}
+
+async fn attempt(cfg: &Config, ws: &Workspace<'_>, probe: Option<&Path>, handoff: &Value, markdown: &str, repro: Option<&Value>) -> Result<Committed, Stop> {
     let internal = |e: std::io::Error| Stop::Internal(e.to_string());
     let (tmp, out) = (ws.run_dir.join("tmp"), ws.run_dir.join("out"));
     std::fs::create_dir_all(&tmp).map_err(internal)?;
@@ -257,6 +270,12 @@ async fn attempt(cfg: &Config, ws: &Workspace<'_>, probe: Option<&Path>, handoff
     let (handoff_file, markdown_file, result_file) = (ws.run_dir.join("handoff.json"), ws.run_dir.join("handoff.md"), out.join("result.json"));
     std::fs::write(&handoff_file, serde_json::to_vec_pretty(handoff).unwrap_or_default()).map_err(internal)?;
     std::fs::write(&markdown_file, markdown).map_err(internal)?;
+    // The generated reproduction (a Playwright regression test that fails while the failure
+    // recurs), read-only next to the handoff: the agent may copy it into the repository.
+    let repro_dir = ws.run_dir.join("repro");
+    if let Some(r) = repro {
+        write_repro(&repro_dir, r).map_err(internal)?;
+    }
 
     // The handoff is readable but not writable; the result directory and a private temp
     // directory are the only places outside the worktree a confined step may write.
@@ -296,6 +315,7 @@ async fn attempt(cfg: &Config, ws: &Workspace<'_>, probe: Option<&Path>, handoff
             ("ARGUS_HANDOFF_FILE", handoff_file.to_string_lossy().to_string()),
             ("ARGUS_HANDOFF_MARKDOWN", markdown_file.to_string_lossy().to_string()),
             ("ARGUS_RESULT_FILE", result_file.to_string_lossy().to_string()),
+            ("ARGUS_REPRO_DIR", if repro.is_some() { repro_dir.to_string_lossy().to_string() } else { String::new() }),
         ]),
     );
     let agent_log = ws.run_dir.join("agent.log");
@@ -532,7 +552,12 @@ pub async fn run_issue<A: ArgusApi>(cfg: &Config, deps: &Deps<'_, A>, issue: &st
     git::worktree_add(&repo, &worktree, &branch, &base).await.map_err(Stop::Internal)?;
 
     let ws = Workspace { repo: &repo, run_dir: &run_dir, worktree: &worktree, sandbox: &sandbox };
-    let outcome = attempt(cfg, &ws, deps.probe_exe.as_deref(), &handoff, &markdown).await;
+    // Best effort: a runner keeps working against a server without reproduction tests.
+    let repro = deps.api.repro_tests(issue).await.unwrap_or_else(|e| {
+        tracing::info!(error = %e, "no reproduction tests for the agent");
+        None
+    });
+    let outcome = attempt(cfg, &ws, deps.probe_exe.as_deref(), &handoff, &markdown, repro.as_ref()).await;
 
     // Whatever happened, the worktree goes; without a commit the branch goes too.
     keep_logs(cfg, &run_dir, &issue_id, &branch);

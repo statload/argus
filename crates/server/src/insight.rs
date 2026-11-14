@@ -467,6 +467,16 @@ pub(crate) async fn fix_verification_envelope(ctx: &ReadCtx<'_>, issue: &str) ->
                 .push("The issue is not resolved: there is no fix to verify. Mark it resolved (optionally with resolved_in_release) to start tracking.".into());
         }
     }
+    // The generated reproduction test run against the fixed build (docs/adr/0040): an extra signal,
+    // labelled as such. `state` above stays the production traffic's verdict.
+    let runs = argus_storage_postgres::repro_runs::list(&mut tx, ctx.project.id, id).await?;
+    let attempt = env.data["fix_attempt"]["id"].as_str().map(str::to_string);
+    let check = crate::repro::runs::fix_check(&runs, attempt.as_deref());
+    if let Some(data) = env.data.as_object_mut()
+        && !check.is_null()
+    {
+        data.insert("reproduction_test".into(), check);
+    }
     env.coverage = json!({ "thresholds": thresholds(), "evaluated": "at read time, from the release traffic rollups" });
     env.warnings.push(VERIFIED_NOTICE.into());
     env.warnings.extend(ctx.flush_warning.clone());

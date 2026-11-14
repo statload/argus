@@ -13,6 +13,11 @@ pub trait ArgusApi {
     fn register_attempt(&self, issue: &str, body: &Value) -> impl Future<Output = Result<Value, String>>;
     /// Issues matching the poll filter, newest activity first.
     fn issues(&self, state: &str, query: Option<&str>, release: Option<&str>, limit: usize) -> impl Future<Output = Result<Vec<Value>, String>>;
+    /// The reproduction tests Argus generated for the issue (`data` of GET …/repro/tests,
+    /// docs/adr/0040), handed to the agent next to the handoff. `None` when there are none.
+    fn repro_tests(&self, _issue: &str) -> impl Future<Output = Result<Option<Value>, String>> {
+        async { Ok(None) }
+    }
 }
 
 pub struct HttpArgus {
@@ -64,6 +69,12 @@ impl HttpArgus {
 }
 
 impl ArgusApi for HttpArgus {
+    async fn repro_tests(&self, issue: &str) -> Result<Option<Value>, String> {
+        let url = self.url(&format!("/issues/{}/repro/tests", enc(issue)));
+        let data = self.json(self.http.get(&url), "fetching the reproduction tests").await?["data"].clone();
+        Ok((data["manifest"]["status"] == "generated").then_some(data))
+    }
+
     async fn handoff(&self, issue: &str) -> Result<(Value, String), String> {
         let url = self.url(&format!("/issues/{}/handoff", enc(issue)));
         let envelope = self.json(self.http.get(&url), "fetching the handoff").await?;
