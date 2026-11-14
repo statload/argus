@@ -45,10 +45,12 @@ import type {
   SuspectCommits, SymbolicationReport, TriageState,
 } from './investigation';
 import type { IssueOutcome, OutcomeDetail, OutcomeList, OutcomeSettings } from './outcomes';
+import type { Canary, ProjectMonitoring, ReleaseMonitoring } from './monitoring';
 
 export * from './types';
 export * from './investigation';
 export * from './outcomes';
+export * from './monitoring';
 export { ApiError, onUnauthorized, setTransport, setCsrfToken } from './client';
 
 const p = (project: string) => `/projects/${seg(project)}`;
@@ -191,6 +193,14 @@ export const api = {
   ingestDrops: (project: string, hours = 24, o: Opt = {}) => envelope<IngestDrops>('GET', `${p(project)}/stats/ingest-drops`, { query: { hours }, ...o }),
   floodStats: (project: string, hours = 24, o: Opt = {}) => envelope<FloodStats>('GET', `${p(project)}/stats/flood`, { query: { hours }, ...o }),
   diagnose: (project: string, o: Opt = {}) => envelope<Diagnosis>('GET', `${p(project)}/diagnose`, o),
+
+  // ---- release monitoring check (docs/adr/0038) ----
+  /** Per app of one release: is it proven that its errors reach Argus, and what is missing. */
+  releaseMonitoring: (project: string, release: string, params: { platform?: string } = {}, o: Opt = {}) =>
+    envelope<ReleaseMonitoring>('GET', `${p(project)}/releases/${seg(release)}/monitoring`, { query: params, ...o }),
+  /** The same check for every release live in the window, newest first. */
+  projectMonitoring: (project: string, o: Opt = {}) => envelope<ProjectMonitoring>('GET', `${p(project)}/monitoring`, o),
+  getCanary: (project: string, id: string, o: Opt = {}) => envelope<Canary>('GET', `${p(project)}/canaries/${seg(id)}`, o),
 
   // ---- processing: the project's own jobs (admin key or dashboard writer) ----
   projectAlarms: (project: string, minutes = 15, o: Opt = {}) => envelope<ProjectAlarms>('GET', `${p(project)}/alarms`, { query: { minutes }, csrf: true, ...o }),
