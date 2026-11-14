@@ -524,8 +524,16 @@ class Run:
             time.sleep(1)
             marks.setdefault("launches", []).append((now(), st["launch"]))
             log(f"  launch {st['launch']}")
+            before = self.d.local_reports().get("reports") if st.get("dies") else None
             self.d.launch(st["launch"], config_string(cfg, overrides, env))
             time.sleep(st.get("wait", 10) * self.f)
+            if st.get("dies") and before is not None:
+                after = self.d.local_reports().get("reports")
+                if after is not None and after <= before:
+                    # A slow launch of the arming step can leave nothing armed: say so instead of
+                    # reporting a lost crash.
+                    marks.setdefault("harness", []).append(f"launch {st['launch']} was expected to crash but left no new report")
+                    log(f"  HARNESS: {st['launch']} did not crash")
 
 
 # ------------------------------------------------------------------------------------- checks
@@ -749,6 +757,8 @@ def check_cell(ctx: dict, matrix: dict, sc: dict, cfg: dict, expect: dict, rows:
             notes.append(f"{lost['title']}: {'lost' if gone else 'recovered'} ({lost['reason']})")
         if wraps_js_issue := [r for r in counted if wraps_js(r)]:
             need(False, f"a native wrapper of a fatal JS error is an issue: {[text_of(r)[:60] for r in wraps_js_issue]}")
+    for h in marks.get("harness", []):
+        failures.append(f"harness: {h} (not a product result; rerun the cell)")
     if expect.get("local_empty_after"):
         local = device.local_reports()
         result["local_after"] = local
