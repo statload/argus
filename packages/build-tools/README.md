@@ -28,6 +28,7 @@ npx argus-build setup --dir <app> [--preset next-trpc|node-bullmq|expo-router] -
       [--entry <file>]… [--flow <procedure>]… [--json]
 npx argus-build verify --dir <app> [--app-url <url>] [--browser <chrome>] [--expect "<title>@<file>:<line>"]…
       # DSN: --dsn / $ARGUS_DSN, read key: $ARGUS_API_KEY, project: --project / $ARGUS_PROJECT
+npx argus-build verify --release <r> [--app-url <url>] [--browser <chrome>] [--platform web,node|ios|android] [--strict] [--json]
 ```
 
 * **discover** finds the apps of a workspace (from `pnpm-workspace.yaml` / `workspaces`), their
@@ -44,6 +45,12 @@ npx argus-build verify --dir <app> [--app-url <url>] [--browser <chrome>] [--exp
 * **verify** sends a labelled test error and checks arrival, release, the original source line
   (artifact matched) and the browser → backend trace; every failure names cause and fix. The checks
   are functions in `src/setup/verify.ts`.
+* **verify --release** proves monitoring of exactly this release after a deploy or a build: a
+  registered canary error from the app's real build (check route, check page in headless Chrome)
+  must arrive, land in the canary issue and resolve to its source line; for iOS / Android, the
+  recorded build's release, compiled-in DSN and one known frame resolved by the server through the
+  uploaded symbols; then the server's monitoring state of the release. Exit 1 names what is missing
+  (`src/setup/release-proof.ts`; CI and EAS examples in `docs/setup.md`).
 
 Full description, presets and refusal rules: [`docs/setup.md`](../../docs/setup.md). Real runs:
 `scripts/setup-real-e2e.sh` (Next + tRPC + BullMQ) and `scripts/setup-expo-e2e.sh` (Expo Router, up to

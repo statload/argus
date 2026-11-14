@@ -111,6 +111,84 @@ evidence and, for every warn and fail, the cause and the fix. Exit code 1 when a
 The check functions of `verify` (`src/setup/verify.ts`) stay as they are; `doctor` reuses `discover`, the artifact
 diagnosis of `verify --event`, and the SDK's own diagnosis code.
 
+## 5. Prove monitoring on every release
+
+"We installed it, but we were not getting the errors" is found out weeks later, by a customer. `argus-build verify
+--release <r>` finds it out right after the deploy or the build: it proves, for exactly this release, that an error of
+the app reaches Argus, lands where it should and can be read — or it fails the job and says what is missing and what
+to do (ADR 0038).
+
+```sh
+ARGUS_DSN=… ARGUS_API_KEY=<read key> npx argus-build verify --release "$RELEASE" --project shop \
+  --app-url https://staging.shop.example --browser /usr/bin/google-chrome [--platform node,web] [--json]
+ARGUS_API_KEY=<read key> npx argus-build verify --release "$RELEASE" --project shop --platform ios   # after a mobile build
+```
+
+What it does:
+
+| Part | Web / Node (`--app-url`) | iOS / Android (`--platform ios|android`, no device) |
+|---|---|---|
+| A labelled error from the real build | registers a **canary** on the server (a token that expires; only errors carrying a registered token are treated as a canary, so a random string never hides a real error), calls the app's check route `/api/argus-verify?nonce=<token>` (server bundle) and, with `--browser`, opens the check page in headless Chrome (web bundle); the page stays open until the server has the error | — (nothing runs the app) |
+| It arrived and landed in the right place | the server confirms the error was stored and grouped into the project's **canary issue** (never alerting, never triaged, not counted in priorities or release health) | — |
+| It is this release | the error carries exactly `<r>` | the build recorded in `.argus/builds/<platform>.json` (written by the Xcode phase / Gradle task / `eas-update`) reports `<r>` |
+| It can be sent | the DSN key is accepted (a probe request the server never stores) | the DSN compiled into the bundle (JS or Hermes bytecode) is the expected one (`--dsn` / `ARGUS_DSN` / `EXPO_PUBLIC_ARGUS_DSN`); none = the SDK is off |
+| It can be read | the symbolicated top frame is the marker line of the route / page source | one known frame of the build's own source map is resolved by the server through the symbols uploaded for that build (`resolve-check`); native dSYM / ELF / R8 symbols are **not covered** by this check (they are checked when a native crash arrives: `verify --event`) |
+| The release as a whole | the server's monitoring state of the release (`GET …/releases/<r>/monitoring`): each part that is missing is a failure with the server's reason and fix; parts nobody could prove yet (no traffic) are listed, and fail only with `--strict`; "no traffic yet" is not a failure | the same |
+
+Exit code 0 = proven, 1 = something is missing (each one printed as "what is missing" and "what to do"), 2 = wrong
+arguments. `--json` prints the `argus.release_proof` report (`verdict.missing` lists the ids). In this mode the tool
+stores no test event of its own. Waiting is on the server's answer (polled with a growing pause, at most `--timeout`
+seconds, default 60), never a fixed sleep.
+
+Requirements: the app has the check route (`argus-build setup --with-verify-route`) and runs with `ARGUS_VERIFY=1`
+(the route and page answer 404 otherwise, and change nothing else in the app). Anyone who can reach the route can make
+the app throw a test error while `ARGUS_VERIFY=1` is set, so set it on a staging / preview deployment, or on one
+instance only for the probe. The app must run with `ARGUS_RELEASE=<r>`, the same value as `--release`. A route
+generated before the release proof keeps only 40 characters of the token; the probe names the one-line fix.
+
+`verify` without `--release` works as before (its own test event takes its release from `ARGUS_RELEASE`).
+
+### GitHub Actions: after the deploy
+
+```yaml
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy-staging.sh          # your deploy: the app runs with ARGUS_RELEASE=${{ github.sha }} and ARGUS_VERIFY=1
+      - name: Prove Argus monitoring of this release
+        env:
+          ARGUS_DSN: ${{ secrets.ARGUS_DSN }}
+          ARGUS_API_KEY: ${{ secrets.ARGUS_READ_KEY }}   # a read key, never the upload key
+          ARGUS_URL: https://argus.example.com           # the dashboard / API host
+        run: >
+          npx argus-build verify --release "$GITHUB_SHA" --project shop --dir apps/web
+          --app-url https://staging.shop.example --browser "$(command -v google-chrome)" --timeout 120
+```
+
+The step fails the job when the release is not proven; the log says which part and what to do. With a private
+dashboard behind Cloudflare Access (docs/operations.md), run this step where the API is reachable.
+
+### EAS Build: after the build
+
+`package.json` of the Expo app (EAS runs `eas-build-on-success` in the project directory after a successful build and
+sets `EAS_BUILD_PLATFORM`):
+
+```json
+{
+  "scripts": {
+    "eas-build-on-success": "argus-build eas-build-hook && argus-build verify --release \"$ARGUS_RELEASE\" --platform \"$EAS_BUILD_PLATFORM\""
+  }
+}
+```
+
+with `ARGUS_URL`, `ARGUS_RELEASE`, `EXPO_PUBLIC_ARGUS_DSN` and `ARGUS_API_KEY` (read key, secret visibility) as
+environment variables of the build profile. `eas-build-hook` first makes sure the symbols are on the server; `verify`
+then fails the build when the release, the DSN or the symbols of this build are wrong. After an OTA update
+(`argus-build eas-update`, which records `.argus/builds/<platform>.json` too), run the same `verify --release <r>
+--platform ios` and `--platform android` in the same CI step.
+
 ## What has run for real
 
 `scripts/doctor-real-e2e.sh`: `doctor` against a real `next build` of `examples/next-trpc`, real Chrome and a real
