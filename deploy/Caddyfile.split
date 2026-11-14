@@ -1,0 +1,97 @@
+# Split deployment (docs/adr/0032, docs/operations.md "Production with a private dashboard"):
+# compose mounts this file instead of Caddyfile when ARGUS_CADDYFILE=Caddyfile.split (install.sh sets
+# it with ARGUS_INGEST_DOMAIN).
+#
+#   https://$ARGUS_INGEST_DOMAIN  public, port 443, Let's Encrypt: the ingest routes only, 404 for the rest.
+#   http://:8080                  the private hostname $ARGUS_DOMAIN, reached ONLY through the Cloudflare
+#                                 Tunnel (cloudflared in compose). Never published on the host: the
+#                                 origin IP does not serve the private hostname at all. Cloudflare
+#                                 Access is in front of it; cloudflared refuses requests without a valid
+#                                 Access token except on the machine routes (deploy/routes.tsv).
+#
+# The route classes are deploy/routes.tsv; deploy/test/routes_test.py keeps @ingest equal to them and
+# deploy/test/split_caddy_test.sh runs this file in a real Caddy against a stub upstream.
+
+{
+	# Defaults are production's; the local test moves them to free ports.
+	http_port {$ARGUS_HTTP_PORT:80}
+	https_port {$ARGUS_HTTPS_PORT:443}
+	admin {$ARGUS_CADDY_ADMIN:localhost:2019}
+	{$ARGUS_CADDY_GLOBAL}
+}
+
+(argus_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		# `?`: a default, kept only where the server sent none (the OAuth pages send their own).
+		?Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		?Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
+		-Server
+	}
+}
+
+# --- Public: ingest only -----------------------------------------------------------------------
+{$ARGUS_INGEST_DOMAIN} {
+	{$ARGUS_CADDY_TLS}
+	encode zstd gzip
+	import argus_headers
+
+	# routes.tsv class "ingest" (path and method). Caddy matches on the cleaned path, so
+	# /v1/events/../api/... is not ingest.
+	@ingest {
+		path /v1/events
+		method POST OPTIONS
+	}
+	@ingest_health {
+		path /health
+		method GET HEAD
+	}
+	# Uploads from builds over the public hostname instead of through Cloudflare (whose plans
+	# refuse request bodies over 100 MB): only with ARGUS_INGEST_UPLOADS=on. They need the upload
+	# key either way; docs/operations.md says when to turn it on.
+	@uploads {
+		path /v1/artifact-sets /v1/artifact-sets/* /v1/releases/*/commits
+		expression `"{$ARGUS_INGEST_UPLOADS:off}" == "on"`
+	}
+	request_body @uploads {
+		max_size 600MB
+	}
+
+	handle @ingest {
+		# The client is the TCP peer (Caddy replaces any X-Forwarded-For a client sends).
+		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
+	}
+	handle @ingest_health {
+		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
+	}
+	handle @uploads {
+		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# --- Private: only through the tunnel ----------------------------------------------------------
+http://:{$ARGUS_PRIVATE_PORT:8080} {
+	encode zstd gzip
+	import argus_headers
+
+	# Operational endpoints stay on the internal network.
+	@internal path /metrics /ready
+	respond @internal 404
+
+	@upload path /v1/artifact-sets/*
+	request_body @upload {
+		max_size 600MB
+	}
+
+	reverse_proxy {$ARGUS_UPSTREAM:server:8787} {
+		# Only cloudflared reaches this listener, and Cloudflare's edge sets Cf-Connecting-Ip itself
+		# (a client's own value is replaced). Without this every visitor would share cloudflared's
+		# address in the per-address sign-in and registration limits (ARGUS_TRUST_FORWARDED_FOR).
+		header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+	}
+}

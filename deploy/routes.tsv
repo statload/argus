@@ -1,0 +1,128 @@
+# Which hostname serves which server route in the split deployment (docs/adr/0032, docs/operations.md
+# "Production with a private dashboard"). One line per route of crates/server/src, the same set as the
+# isolation inventory (crates/e2e/tests/security_isolation.rs ROUTES); deploy/test/routes_test.py fails
+# when a route is added, removed or renamed in the server without a line here.
+#
+#   ingest    public ingest hostname (ARGUS_INGEST_DOMAIN): what apps and browsers send to. Caddy serves
+#             exactly these on it (deploy/Caddyfile.split, @ingest) and answers 404 to everything else.
+#   machine   private hostname (ARGUS_DOMAIN), passed by Cloudflare Access WITHOUT its login: clients
+#             that hold their own Argus credential (claude.ai connector, Claude Code, CI / EAS uploads).
+#             The tunnel lets them through without an Access token (cloudflare/setup.sh derives the
+#             tunnel's path rule from these lines); every one of them checks its credential itself.
+#   private   private hostname behind the Access login (owner's e-mail only); the tunnel refuses a
+#             request without a valid Access token. Also the dashboard pages (static files).
+#   internal  never served on a public path (Caddy answers 404 on both hostnames).
+#
+# Columns: class, method (* = any), path as the server's router spells it ({param} = one segment).
+#
+# class    method   path
+ingest     POST     /v1/events
+ingest     OPTIONS  /v1/events
+ingest     GET      /health
+internal   GET      /ready
+internal   GET      /metrics
+machine    *        /mcp
+machine    GET      /.well-known/oauth-protected-resource
+machine    GET      /.well-known/oauth-protected-resource/mcp
+machine    GET      /.well-known/oauth-authorization-server
+machine    POST     /oauth/register
+machine    POST     /oauth/token
+machine    POST     /oauth/revoke
+machine    POST     /v1/artifact-sets
+machine    GET      /v1/artifact-sets/{set_id}
+machine    POST     /v1/artifact-sets/{set_id}/finalize
+machine    PUT      /v1/artifact-sets/{set_id}/files/{sha256}
+machine    GET      /v1/releases/{release}/commits
+machine    POST     /v1/releases/{release}/commits
+# The OAuth pages a person sees in the browser (sign-in, consent): the owner, logged in to Access.
+private    GET      /oauth/authorize
+private    GET      /oauth/consent
+private    POST     /oauth/consent
+private    POST     /oauth/login
+private    POST     /api/v1/auth/login
+private    POST     /api/v1/auth/logout
+private    GET      /api/v1/auth/me
+private    GET      /api/v1/projects
+private    GET      /api/v1/projects/{project}/issues
+private    GET      /api/v1/projects/{project}/issues/{issue}
+private    PATCH    /api/v1/projects/{project}/issues/{issue}
+private    GET      /api/v1/projects/{project}/issues/{issue}/events
+private    GET      /api/v1/projects/{project}/issues/{issue}/bundle
+private    GET      /api/v1/projects/{project}/events/{event_id}
+private    GET      /api/v1/projects/{project}/sessions
+private    GET      /api/v1/projects/{project}/sessions/{session_id}/timeline
+private    GET      /api/v1/projects/{project}/traces/{trace_id}
+private    GET      /api/v1/projects/{project}/operations/{operation_id}
+private    GET      /api/v1/projects/{project}/releases
+private    GET      /api/v1/projects/{project}/releases/compare
+private    GET      /api/v1/projects/{project}/artifact-sets/{set_id}
+private    GET      /api/v1/projects/{project}/health/sdk
+private    GET      /api/v1/projects/{project}/stats/errors
+private    GET      /api/v1/projects/{project}/stats/web-vitals
+private    GET      /api/v1/projects/{project}/stats/mobile-vitals
+private    POST     /api/v1/projects/{project}/subjects/delete
+private    GET      /api/v1/projects/{project}/alert-rules
+private    POST     /api/v1/projects/{project}/alert-rules
+private    POST     /api/v1/projects/{project}/alert-rules/{rule_id}/test
+private    PATCH    /api/v1/projects/{project}/alert-rules/{rule_id}
+private    DELETE   /api/v1/projects/{project}/alert-rules/{rule_id}
+private    GET      /api/v1/projects/{project}/alert-rules/{rule_id}/deliveries
+private    GET      /api/v1/projects/{project}/monitors
+private    POST     /api/v1/projects/{project}/monitors
+private    DELETE   /api/v1/projects/{project}/monitors/{slug}
+private    GET      /api/v1/projects/{project}/settings/ingest
+private    PUT      /api/v1/projects/{project}/settings/ingest
+private    GET      /api/v1/projects/{project}/stats/ingest-drops
+private    GET      /api/v1/projects/{project}/settings/triage
+private    PUT      /api/v1/projects/{project}/settings/triage
+private    GET      /api/v1/projects/{project}/issues/{issue}/triage
+private    POST     /api/v1/projects/{project}/issues/{issue}/triage
+private    GET      /api/v1/projects/{project}/jobs/dead
+private    GET      /api/v1/projects/{project}/jobs/metrics
+private    GET      /api/v1/projects/{project}/alarms
+private    POST     /api/v1/projects/{project}/jobs/{id}/rerun
+private    GET      /api/v1/projects/{project}/releases/{release}/regressions
+private    GET      /api/v1/projects/{project}/issues/{issue}/impact
+private    GET      /api/v1/projects/{project}/issues/{issue}/fix-verification
+private    GET      /api/v1/projects/{project}/fix-verifications
+private    GET      /api/v1/projects/{project}/issues/{issue}/handoff
+private    GET      /api/v1/projects/{project}/issues/{issue}/fix-attempts
+private    POST     /api/v1/projects/{project}/issues/{issue}/fix-attempts
+private    GET      /api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}
+private    PATCH    /api/v1/projects/{project}/issues/{issue}/fix-attempts/{attempt}
+private    GET      /api/v1/projects/{project}/issues/{issue}/causal-graph
+private    GET      /api/v1/projects/{project}/events/{event_id}/causal-graph
+private    GET      /api/v1/projects/{project}/releases/{release}/commits
+private    GET      /api/v1/projects/{project}/issues/{issue}/suspect-commits
+private    GET      /api/v1/projects/{project}/issues/{issue}/coverage
+private    GET      /api/v1/projects/{project}/events/{event_id}/coverage
+private    GET      /api/v1/projects/{project}/sessions/{session_id}/coverage
+private    GET      /api/v1/projects/{project}/issues/{issue}/repro
+private    GET      /api/v1/projects/{project}/sessions/{session_id}/repro
+private    GET      /api/v1/projects/{project}/issues/{issue}/dependencies
+private    GET      /api/v1/projects/{project}/dependencies
+private    GET      /api/v1/projects/{project}/dependencies/{fingerprint}
+private    GET      /api/v1/projects/{project}/issues/{issue}/symbolication
+private    GET      /api/v1/projects/{project}/diagnose
+private    GET      /api/v1/projects/{project}/events/{event_id}/symbolication
+private    GET      /api/v1/projects/{project}/issues/{issue}/flags
+private    GET      /api/v1/projects/{project}/flows
+private    GET      /api/v1/projects/{project}/flows/{name}
+private    PUT      /api/v1/projects/{project}/flows/{name}/settings
+private    GET      /api/v1/projects/{project}/issues/{issue}/flow-impact
+private    GET      /api/v1/projects/{project}/releases/{release}/flow-impact
+private    GET      /api/v1/projects/{project}/mcp/connections
+private    DELETE   /api/v1/projects/{project}/mcp/connections/{id}
+#
+# Cloudflare Access application paths that skip the login (Access matches a path and everything
+# beneath it). Every machine route must lie under one of them, and nothing that is not a machine
+# route may start with one (routes_test.py). Whatever Access lets through, the tunnel still refuses
+# without an Access token unless the path is exactly a machine route.
+bypass     -        /mcp
+bypass     -        /.well-known/oauth-protected-resource
+bypass     -        /.well-known/oauth-authorization-server
+bypass     -        /oauth/register
+bypass     -        /oauth/token
+bypass     -        /oauth/revoke
+bypass     -        /v1/artifact-sets
+bypass     -        /v1/releases

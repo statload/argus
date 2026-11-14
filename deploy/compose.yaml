@@ -114,14 +114,38 @@ services:
   caddy:
     image: caddy:2.11.8@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf
     restart: unless-stopped
+    # Only 80/443 are published. In the split deployment (ARGUS_CADDYFILE=Caddyfile.split) they serve
+    # the ingest hostname alone; the private hostname is Caddy's :8080, reached only by cloudflared
+    # over the compose network and never published (docs/adr/0032).
     ports: ["80:80", "443:443"]
     environment:
       ARGUS_DOMAIN: ${ARGUS_DOMAIN}
+      ARGUS_INGEST_DOMAIN: ${ARGUS_INGEST_DOMAIN:-}
+      ARGUS_INGEST_UPLOADS: ${ARGUS_INGEST_UPLOADS:-off}
       ARGUS_CADDY_TLS: ${ARGUS_CADDY_TLS:-}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${ARGUS_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on: [server]
+
+  # Split deployment only (profile "tunnel", install.sh enables it with ARGUS_INGEST_DOMAIN): the
+  # outbound-only connection that carries the private hostname from Cloudflare (Access in front) to
+  # Caddy's :8080. Its ingress rules (which paths need an Access token) live in Cloudflare and are set
+  # by deploy/cloudflare/setup.sh; the token only lets this process serve the tunnel.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${ARGUS_TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [caddy]
+    deploy:
+      resources:
+        limits: { memory: 256m }
 
   # One-shot: `docker compose run --rm bootstrap`
   bootstrap:
@@ -132,6 +156,10 @@ services:
     environment:
       <<: *argus-env
       ARGUS_ADMIN_PASSWORD: ${ARGUS_ADMIN_PASSWORD}
+      # Here only the DSN that `bootstrap` prints is made from it: it names the hostname apps send
+      # to, the ingest hostname when the deployment is split (ARGUS_INGEST_DOMAIN), else the one
+      # hostname. Server and worker keep https://${ARGUS_DOMAIN} (OAuth metadata, alert links).
+      ARGUS_PUBLIC_URL: https://${ARGUS_INGEST_DOMAIN:-${ARGUS_DOMAIN}}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
