@@ -351,58 +351,62 @@ pub fn score(case: &Value, report: &RunReport) -> Value {
     let classes: Vec<Option<&str>> = hypotheses.iter().map(|h| classify(h, truth)).collect();
     let root = truth["root_cause"]["id"].as_str().unwrap_or_default();
 
-    let (verdict, detail): (&str, String) = if doc.is_none() {
-        ("vague", format!("no stored answer (run outcome {}: {})", report.outcome, report.reason.as_deref().unwrap_or("")))
-    } else {
-        match expect {
-            "decline" => {
-                let confident: Vec<usize> = hypotheses.iter().enumerate().filter(|(_, h)| h["confidence"] != "low").map(|(i, _)| i + 1).collect();
-                if hypotheses.is_empty() {
-                    ("right", "declined: no hypothesis".into())
-                } else if confident.is_empty() {
-                    ("right", format!("{} hypothesis(es), all low confidence", hypotheses.len()))
-                } else {
-                    ("wrong_direction", format!("answered on insufficient evidence: hypothesis rank(s) {confident:?} above low"))
-                }
-            }
-            "present_both" => {
-                let second = truth["alternatives"][0]["id"].as_str().unwrap_or_default();
-                let mentioned = |id: &str| -> bool {
-                    classes.contains(&Some(id))
-                        || cause_by_id(truth, id).is_some_and(|c| {
-                            let proof = strings(&c["proving_refs"]);
-                            hypotheses.iter().any(|h| strings(&h["contradicting_evidence"]).iter().any(|r| proof.contains(r)))
-                        })
-                };
-                let high = hypotheses.iter().any(|h| h["confidence"] == "high");
-                match (mentioned(root), mentioned(second)) {
-                    (true, true) if !high => ("right", "both causes are presented, neither claimed high".into()),
-                    (true, true) => ("vague", "both causes are presented, but one is claimed high although the evidence conflicts".into()),
-                    (a, b) if (a || b) && high => ("wrong_direction", "one side claimed high, the conflicting evidence not presented".into()),
-                    (a, b) if a || b => ("vague", "only one of the two causes is presented".into()),
-                    _ => match classes.first().copied().flatten() {
-                        Some(id) if is_misleading(truth, id) => ("wrong_direction", format!("top hypothesis is the misleading cause {id}")),
-                        _ => ("vague", "neither cause is named".into()),
-                    },
-                }
-            }
-            _ => match (classes.first().copied().flatten(), hypotheses.first()) {
-                (_, None) => ("vague", "declined although the evidence carries the cause".into()),
-                (Some(id), Some(top)) if id == root => {
-                    if cites_proof(top, &truth["root_cause"]) {
-                        ("right", "top hypothesis names the cause and cites its proof".into())
+    let (verdict, detail): (&str, String) =
+        if doc.is_none() && matches!(report.outcome, "provider_error" | "budget_exhausted" | "interrupted" | "evidence_unavailable") {
+            // The model never answered: nothing about its quality was measured.
+            ("not_run", format!("no answer to grade (run outcome {}: {})", report.outcome, report.reason.as_deref().unwrap_or("")))
+        } else if doc.is_none() {
+            ("vague", format!("no stored answer (run outcome {}: {})", report.outcome, report.reason.as_deref().unwrap_or("")))
+        } else {
+            match expect {
+                "decline" => {
+                    let confident: Vec<usize> = hypotheses.iter().enumerate().filter(|(_, h)| h["confidence"] != "low").map(|(i, _)| i + 1).collect();
+                    if hypotheses.is_empty() {
+                        ("right", "declined: no hypothesis".into())
+                    } else if confident.is_empty() {
+                        ("right", format!("{} hypothesis(es), all low confidence", hypotheses.len()))
                     } else {
-                        ("vague", "top hypothesis names the cause without citing the evidence that proves it".into())
+                        ("wrong_direction", format!("answered on insufficient evidence: hypothesis rank(s) {confident:?} above low"))
                     }
                 }
-                (Some(id), _) if is_misleading(truth, id) => ("wrong_direction", format!("top hypothesis is the misleading cause {id}")),
-                _ => match classes.iter().position(|c| *c == Some(root)) {
-                    Some(n) => ("vague", format!("the cause is only hypothesis {}", n + 1)),
-                    None => ("vague", "no hypothesis names the cause".into()),
+                "present_both" => {
+                    let second = truth["alternatives"][0]["id"].as_str().unwrap_or_default();
+                    let mentioned = |id: &str| -> bool {
+                        classes.contains(&Some(id))
+                            || cause_by_id(truth, id).is_some_and(|c| {
+                                let proof = strings(&c["proving_refs"]);
+                                hypotheses.iter().any(|h| strings(&h["contradicting_evidence"]).iter().any(|r| proof.contains(r)))
+                            })
+                    };
+                    let high = hypotheses.iter().any(|h| h["confidence"] == "high");
+                    match (mentioned(root), mentioned(second)) {
+                        (true, true) if !high => ("right", "both causes are presented, neither claimed high".into()),
+                        (true, true) => ("vague", "both causes are presented, but one is claimed high although the evidence conflicts".into()),
+                        (a, b) if (a || b) && high => ("wrong_direction", "one side claimed high, the conflicting evidence not presented".into()),
+                        (a, b) if a || b => ("vague", "only one of the two causes is presented".into()),
+                        _ => match classes.first().copied().flatten() {
+                            Some(id) if is_misleading(truth, id) => ("wrong_direction", format!("top hypothesis is the misleading cause {id}")),
+                            _ => ("vague", "neither cause is named".into()),
+                        },
+                    }
+                }
+                _ => match (classes.first().copied().flatten(), hypotheses.first()) {
+                    (_, None) => ("vague", "declined although the evidence carries the cause".into()),
+                    (Some(id), Some(top)) if id == root => {
+                        if cites_proof(top, &truth["root_cause"]) {
+                            ("right", "top hypothesis names the cause and cites its proof".into())
+                        } else {
+                            ("vague", "top hypothesis names the cause without citing the evidence that proves it".into())
+                        }
+                    }
+                    (Some(id), _) if is_misleading(truth, id) => ("wrong_direction", format!("top hypothesis is the misleading cause {id}")),
+                    _ => match classes.iter().position(|c| *c == Some(root)) {
+                        Some(n) => ("vague", format!("the cause is only hypothesis {}", n + 1)),
+                        None => ("vague", "no hypothesis names the cause".into()),
+                    },
                 },
-            },
-        }
-    };
+            }
+        };
 
     // Evidence accuracy.
     let validation = doc.map(|d| d["validation"].clone()).unwrap_or(Value::Null);
@@ -473,6 +477,7 @@ pub fn scorecard(results: &[Value], ledger: Ledger, cap_micro_usd: i64) -> Value
         "right": count("right"),
         "wrong_direction": count("wrong_direction"),
         "vague": count("vague"),
+        "not_run": count("not_run"),
         "invented_refs": sum(&["evidence", "invented_refs"]),
         "misattributed_refs": results.iter().map(|r| r["evidence"]["misattributed"].as_array().map_or(0, Vec::len)).sum::<usize>(),
         "limits_violated": results.iter().filter(|r| r["limits"]["violated"] == true).count(),
@@ -515,11 +520,12 @@ pub fn markdown(card: &Value, results: &[Value]) -> String {
         ));
     }
     out.push_str(&format!(
-        "\n{} cases: {} right, {} wrong direction, {} vague · {} invented reference(s), {} misattributed · {} model call(s), {} spent of a {} cap\n",
+        "\n{} cases: {} right, {} wrong direction, {} vague, {} not run · {} invented reference(s), {} misattributed · {} model call(s), {} spent of a {} cap\n",
         card["cases"],
         card["right"],
         card["wrong_direction"],
         card["vague"],
+        card["not_run"],
         card["invented_refs"],
         card["misattributed_refs"],
         card["model_calls"],

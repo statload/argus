@@ -152,8 +152,19 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     assert_eq!(hyps.len(), 1, "the hypothesis without resolvable evidence was not stored");
     // The model said `high` and cited a stack frame, but no artifact resolved that stack: the
     // coverage model reports symbolication as missing, and Argus caps the claim (docs/adr/0014).
-    assert_eq!((hyps[0]["rank"].as_u64(), hyps[0]["confidence"].as_str()), (Some(1), Some("medium")));
-    assert_eq!((hyps[0]["coverage_limits"].clone(), hyps[0]["flags"].clone()), (json!(["symbolication"]), json!(["confidence_capped_missing_coverage"])));
+    // The issue's limit of conclusions is low for the same reason, and the claim rests on nothing
+    // else (a frame, a release, an event): it is stored at low (docs/adr/0036).
+    assert_eq!((hyps[0]["rank"].as_u64(), hyps[0]["confidence"].as_str()), (Some(1), Some("low")));
+    assert_eq!(
+        (hyps[0]["coverage_limits"].clone(), hyps[0]["flags"].clone()),
+        (json!(["symbolication"]), json!(["confidence_capped_missing_coverage", "confidence_capped_evidence_limits"]))
+    );
+    assert_eq!(result["evidence_limits"]["level"], "low");
+    assert_eq!(
+        result["evidence_limits"],
+        h.get(&format!("/issues/{issue}/coverage")).await["data"]["limits"],
+        "the limit is stored exactly as the coverage endpoint shows it"
+    );
     assert_eq!(result["validation"]["hypotheses_dropped"], 1);
     assert!(!result.to_string().contains("CDN"));
 
@@ -214,7 +225,7 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     // The result is linked from the issue and the bundle; the agent's own bundle did not carry it.
     let detail = h.get(&format!("/issues/{issue}")).await;
     assert_eq!(detail["data"]["triage"]["outcome"], "hypotheses");
-    assert_eq!(detail["data"]["triage"]["top_hypothesis"]["confidence"], "medium");
+    assert_eq!(detail["data"]["triage"]["top_hypothesis"]["confidence"], "low");
     assert_eq!(detail["data"]["triage"]["hypotheses"], 1);
     let bundle = h.get(&format!("/issues/{issue}/bundle")).await;
     assert_eq!(bundle["data"]["triage"]["run_id"], run["run_id"]);
@@ -691,4 +702,77 @@ async fn results_are_removed_with_the_data_they_quote() {
     assert_eq!(store::clear_results_before(&mut tx, chrono::Utc::now() + chrono::Duration::seconds(1)).await.unwrap(), 1);
     assert_eq!(store::delete_runs_before(&mut tx, chrono::Utc::now() - chrono::Duration::days(90)).await.unwrap(), 0);
     assert_eq!(store::delete_runs_before(&mut tx, chrono::Utc::now() + chrono::Duration::seconds(1)).await.unwrap(), 1);
+}
+
+/// P4 G14: a run is bound to one project — and that includes the other projects of the SAME
+/// tenant, which row level security alone does not separate. Whatever the model asks for, with
+/// whatever id or extra parameter, no tool answers with another project's data: every id-taking
+/// parameter of every tool is tried with every id of the sibling project, and every tool is
+/// tried with a project / tenant / issue parameter.
+#[tokio::test]
+async fn no_tool_input_reaches_another_project_of_the_same_tenant() {
+    use argus_server::triage::evidence::{Evidence, ProjectEvidence, tool_specs};
+    let h = start(FakeProvider::grounded()).await;
+    // A second project of tenant A, with its own error, session, trace, release and commits.
+    let shop = h.db.create_project(h.a.tenant_id, "shop", "shop").await.unwrap();
+    let shop_ingest = h.db.create_api_key(h.a.tenant_id, Some(shop.id), argus_storage_postgres::auth::KeyKind::Ingest, "t").await.unwrap();
+    const SECRET: &str = "SHOP_ONLY_FAILURE_7781";
+    let (shop_session, shop_operation) = (Uuid::now_v7(), Uuid::now_v7());
+    let shop_trace = format!("{:032x}", 0x5609_u64);
+    let shop_error = json!({ "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(), "session_id": shop_session, "trace_id": shop_trace,
+                             "span_id": "00000000000005a1", "operation_id": shop_operation,
+                             "exception": { "handled": false, "values": [{ "type": "ShopError", "message": SECRET }] } });
+    let (status, ingested) = h
+        .ingest_as(
+            &shop_ingest,
+            vec![
+                json!({ "event_id": Uuid::now_v7(), "kind": "session", "name": "session.start", "occurred_at": now_iso(), "session_id": shop_session }),
+                json!({ "event_id": Uuid::now_v7(), "kind": "span", "name": "GET /shop", "occurred_at": now_iso(), "trace_id": shop_trace,
+                        "span_id": "00000000000005a1", "duration_ms": 5, "span": { "kind": "server", "status": "error" } }),
+                shop_error.clone(),
+            ],
+            json!({ "release": "shop@9.9.9", "environment": "production", "platform": "web" }),
+        )
+        .await;
+    assert!(status == 200 && ingested["results"].as_array().unwrap().iter().all(|r| r["status"] == "accepted"), "{ingested}");
+    new_issue(&h, &h.a.ingest_key, "APP_ISSUE", "boom").await;
+    h.drain().await;
+    let app_issue = issue_id(&h, "APP_ISSUE").await;
+    let shop_event = shop_error["event_id"].as_str().unwrap().to_string();
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let shop_issue: String = sqlx::query("SELECT id::text FROM issues WHERE project_id = $1").bind(shop.id).fetch_one(&mut *tx).await.unwrap().get(0);
+    drop(tx);
+
+    let project = h.db.find_project(h.a.tenant_id, "app").await.unwrap().unwrap();
+    let ev = ProjectEvidence { db: h.db.clone(), project, issue_id: app_issue.parse().unwrap() };
+    let foreign = [shop_event.clone(), shop_session.to_string(), shop_trace.clone(), "shop@9.9.9".to_string(), shop_issue.clone(), shop_operation.to_string()];
+    let mut answered = 0;
+    for spec in tool_specs() {
+        let props = spec.input_schema["properties"].as_object().unwrap().clone();
+        // Every string parameter, with every id of the other project.
+        for (name, schema) in &props {
+            if schema["type"] != "string" {
+                continue;
+            }
+            for id in &foreign {
+                let input = json!({ name.as_str(): id });
+                if let Ok(answer) = ev.call(spec.name, &input).await {
+                    answered += 1;
+                    // An answer may echo the value it was asked about; it must hold nothing else
+                    // of the other project.
+                    let text = answer.to_string().replace(id.as_str(), "<asked>");
+                    assert!(!text.contains(SECRET), "{} {input}: {text}", spec.name);
+                    assert!(foreign.iter().all(|f| !text.contains(f.as_str())), "{} {input}: {text}", spec.name);
+                }
+            }
+        }
+        // Parameters that would name a scope are not parameters.
+        for scope in ["project", "project_id", "tenant", "tenant_id", "issue", "issue_id"] {
+            let err = ev.call(spec.name, &json!({ scope: "shop" })).await.unwrap_err();
+            assert!(err.contains("unknown parameter"), "{}: {err}", spec.name);
+        }
+    }
+    assert!(answered > 0, "some tools answer for the run's own issue whatever the filter says (an empty window, no such release)");
+    // And the run's own issue is readable through the same executor.
+    assert!(ev.call("get_investigation_bundle", &json!({})).await.unwrap().to_string().contains("APP_ISSUE"));
 }
