@@ -3,11 +3,11 @@
   "packages": {
     "@getargus/core": {
       "tarball": 164864,
-      "unpacked": 552960
+      "unpacked": 555008
     },
     "@getargus/browser": {
       "tarball": 55296,
-      "unpacked": 179200
+      "unpacked": 184320
     },
     "@getargus/node": {
       "tarball": 112640,

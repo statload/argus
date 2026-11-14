@@ -56,29 +56,32 @@ same change costs `@getargus/core` 105 bytes of tarball (the scrubber's identifi
 162 597 of 162 816) and the browser bundle 25 bytes gzip (`init` + `captureException`, esbuild 0.27.7, macOS zlib
 1.2.12: 96 790 minified, 33 070 gzip; was 33 045), both within their budgets.
 
-### Budget change after the 0.7.0 cut, 2026-11-14: `@getargus/core` and `@getargus/browser` tarballs, the browser bundle (ADR 0040, user interactions)
+### Budget change after the 0.7.0 cut, 2026-11-15: `@getargus/core` and `@getargus/browser` (ADR 0040, user interactions)
 
 The browser SDK's interaction collector (`src/collectors/interactions.ts`: `ui.click` / `ui.submit` / `ui.input` / `ui.key`
-with a value-free target, change record `browser-interaction-capture`) and core's recorder class `interaction` with
-`ArgusClient.interaction` (breadcrumb and mark now share one private `keep`). Measured with `pnpm pack` of `main` before
-and after (macOS, Node 24.22, system zlib 1.2.12), and the `init` + `captureException` bundle (esbuild 0.27.7, minified,
-ES2020, gzip level 9):
+with a value-free target, `:nth-of-type` in the selector, change record `browser-interaction-capture`), its README section,
+and core's recorder class `interaction` with `ArgusClient.interaction` and the interactions sent with a failed request
+(breadcrumb and mark now share one private `keep`). Measured with `pnpm pack` (pnpm 12.18.0, macOS, Node 24.22, system zlib
+1.2.12) of this change rebased on `main` 149798e, and the `init` + `captureException` bundle (esbuild 0.27.7,
+minified, ES2020, gzip level 9):
 
-| | before | after | budget before → after |
+| | before (core and bundle: 149798e, the row above; browser tarball: bf27ec0) | after | budget before → after |
 |---|---:|---:|---:|
-| `@getargus/core` tarball | 162 492 | 162 875 (+383) | 162 816 → 164 864 (161 KiB) |
-| `@getargus/browser` tarball | 50 651 | 54 367 (+3 716) | 53 248 → 55 296 (54 KiB) |
-| browser bundle, minified | 96 704 | 99 456 (+2 752) | — |
-| browser bundle, gzip (system zlib) | 33 083 | 34 397 (+1 314) | 33 792 → 35 328 (34.5 KiB) |
+| `@getargus/core` tarball | 162 597 | 163 381 (+784) | 162 816 → 164 864 (161 KiB) |
+| `@getargus/core` unpacked | — | 552 906 | 552 960 → 555 008 (542 KiB) |
+| `@getargus/browser` tarball | 50 651 | 54 849 (+4 198) | 53 248 → 55 296 (54 KiB) |
+| `@getargus/browser` unpacked | — | 179 646 | 179 200 → 184 320 (180 KiB) |
+| browser bundle, minified | 96 790 | 99 745 (+2 955) | — |
+| browser bundle, gzip (system zlib) | 33 070 | 34 503 (+1 433) | 33 792 → 35 328 (34.5 KiB) |
 
 The browser tarball grows more than the bundle because the collector ships twice (the ESM and the CJS chunk, comments
-kept) plus its declarations. "after" includes the selector's `:nth-of-type` (a later commit of the same change, +97 gzip).
-Under the Chromium zlib CI uses the bundle measured 89 bytes larger before (above), so about 34 486 bytes: 842 under the
-new budget. A first version (documentation in the source, a list of five test id
-attributes, longer selectors) measured 34 429 gzip and 54 605 for the tarball; the documentation now lives in wire-v1
-§9.2 and ADR 0040. The reason the budgets move instead of the feature: the click that triggered a failure was the one
-thing no recipe could say (docs/evidence/g14-repro-followability-2026-11-14), and a collector that apps must opt into
-would leave most failures without it. Core is 1 989 bytes under its new tarball budget, browser 929.
+kept), plus its declarations and the README section on what is recorded. Under the Chromium zlib CI uses the bundle
+measured 89 bytes larger before (above), so about 34 592 bytes: 736 under the new budget. A first version (documentation in
+the source, five test id attributes) measured 1 400 gzip more than the one shipped; the documentation lives in wire-v1 §9.2
+and ADR 0040. The reason the budgets move instead of the feature: the click that triggered a failure was the one thing no
+recipe could say (docs/evidence/g14-repro-followability-2026-11-14), and a collector apps must opt into would leave most
+failures without it (decision of 2026-11-15: on by default). Headroom after: core 1 483 tarball / 2 102 unpacked, browser
+447 / 4 674.
 
 ## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 
