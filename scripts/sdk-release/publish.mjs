@@ -85,9 +85,18 @@ async function verifyLanded(name, version, want, tag) {
     else if (tag && got.tags[tag] !== version) last = `dist-tag ${tag} is ${got.tags[tag] ?? 'unset'}`;
     else {
       // The bytes the registry hands out, not only the metadata.
-      const file = await download(got.tarball, path.join(tmp, `verify-${Date.now()}.tgz`));
-      if (integrity(file) !== want) return { ok: false, why: `downloaded tarball has integrity ${integrity(file)}, expected ${want}` };
-      return { ok: true };
+      // The metadata can be visible before the CDN serves the file (a 404 for some seconds
+      // right after the publish): that is "not yet", not a failure.
+      let file = null;
+      try {
+        file = await download(got.tarball, path.join(tmp, `verify-${Date.now()}.tgz`));
+      } catch (e) {
+        last = `tarball not served yet: ${e.message}`;
+      }
+      if (file) {
+        if (integrity(file) !== want) return { ok: false, why: `downloaded tarball has integrity ${integrity(file)}, expected ${want}` };
+        return { ok: true };
+      }
     }
     if (Date.now() > deadline) return { ok: false, why: `not verified within ${verifyTimeoutMs / 1000}s: ${last}` };
     await sleep(pollMs);
