@@ -78,9 +78,22 @@ fn is_digit(b: Option<&u8>) -> bool {
     b.is_some_and(u8::is_ascii_digit)
 }
 
+// `mayHoldCredential` of shapes.ts: each shape has a `_` / `-` right after one of these prefixes, or
+// one of the literals. Only skips the scan; never changes a result.
+const BEFORE_UNDERSCORE: [&str; 13] = ["ghp", "gho", "ghu", "ghs", "ghr", "github", "npm", "aws", "AWS", "k_live", "k_test", "whsec", "argus"];
+const BEFORE_DASH: [&str; 8] = ["PRIVATE KEY", "sk", "xoxa", "xoxb", "xoxp", "xoxo", "xoxs", "xoxr"];
+const LITERALS: [&str; 5] = ["AKIA", "ASIA", "AIza", "ecretAccessKey", "hooks.slack.com"];
+
+fn may_hold_credential(s: &str) -> bool {
+    let preceded = |i: usize, prefixes: &[&str]| prefixes.iter().any(|p| s[..i].ends_with(p));
+    s.match_indices('_').any(|(i, _)| preceded(i, &BEFORE_UNDERSCORE))
+        || s.match_indices('-').any(|(i, _)| preceded(i, &BEFORE_DASH))
+        || LITERALS.iter().any(|l| s.contains(l))
+}
+
 /// Rule 3: credential shapes → `[credential]`, PEM private key blocks → `[private key]`.
 pub fn mask_credentials(s: String, n: &mut u32) -> String {
-    if s.len() < 15 {
+    if s.len() < 15 || !may_hold_credential(&s) {
         return s; // the shortest shape (`xoxb-` + 10) is 15 characters
     }
     replace_with(&RE_CREDENTIAL, s, n, |s, a, b| {
@@ -239,9 +252,65 @@ fn octet_ok(o: &str) -> bool {
     (o.len() == 1 || !o.starts_with('0')) && o.parse::<u32>().is_ok_and(|v| v <= 255)
 }
 
+/// `dottedQuad` of shapes.ts: three dots in a row with digits around each. Only skips the scan.
+fn dotted_quad(s: &[u8]) -> bool {
+    let mut chain = 0;
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] != b'.' {
+            i += 1;
+            continue;
+        }
+        if !(i > 0 && s[i - 1].is_ascii_digit() && is_digit(s.get(i + 1))) {
+            chain = 0;
+            i += 1;
+            continue;
+        }
+        chain += 1;
+        if chain >= 3 {
+            return true;
+        }
+        let mut j = i + 1;
+        while is_digit(s.get(j)) {
+            j += 1;
+        }
+        if s.get(j) != Some(&b'.') {
+            chain = 0;
+        }
+        i = j;
+    }
+    false
+}
+
+/// `sevenColonRun` of shapes.ts: a run of hex digits and colons with 7 colons. Only skips the scan.
+fn seven_colon_run(s: &[u8]) -> bool {
+    let mut colons = 0;
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] != b':' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while s.get(j).is_some_and(u8::is_ascii_hexdigit) {
+            j += 1;
+        }
+        if s.get(j) != Some(&b':') {
+            colons = 0;
+        } else {
+            colons += 1;
+            if colons >= 6 {
+                return true;
+            }
+        }
+        i = j;
+    }
+    false
+}
+
 /// `maskIpv4` of shapes.ts: last octet → 0; loopback and 0.0.0.0 kept.
 fn mask_ipv4(s: String, n: &mut u32) -> String {
-    if s.len() < 7 || !s.contains('.') {
+    if s.len() < 7 || !dotted_quad(s.as_bytes()) {
         return s;
     }
     replace_with(&RE_IPV4, s, n, |s, a, b| {
@@ -293,7 +362,7 @@ fn ipv6_prefix(c: &str) -> Option<Vec<u32>> {
 
 /// `maskIpv6` of shapes.ts: an address is cut to its first 48 bits (`2001:db8:85a3::`).
 fn mask_ipv6(s: String, n: &mut u32) -> String {
-    if !s.contains("::") && s.bytes().filter(|b| *b == b':').count() < 7 {
+    if !s.contains("::") && !seven_colon_run(s.as_bytes()) {
         return s;
     }
     replace_with(&RE_IPV6, s, n, |s, a, b| {
