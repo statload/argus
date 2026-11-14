@@ -113,12 +113,12 @@ const argusTrpc: TrpcOptions<Context> = {
 const procedure = t.procedure.use(createTrpcMiddleware(argusTrpc));   // first, before auth / input
 export const POST = wrapFetchHandler((req) => fetchRequestHandler({ …, req, onError: createTrpcOnError(argusTrpc) }));
 
-// BullMQ — every worker of the process, once at startup (after init)
+// BullMQ — every worker and producer of the process, once at startup (after init)
 import * as bullmq from 'bullmq';
-import { instrumentBullmq, withJobTrace } from '@getargus/node/bullmq';
+import { instrumentBullmq } from '@getargus/node/bullmq';
 instrumentBullmq(bullmq);                                   // { monitor: true } for repeatable jobs
-await queue.add('send', data, withJobTrace({ attempts: 3 }));
-// …or per worker: new Worker('mail', wrapProcessor(processor), opts) + instrumentWorker(worker)
+// …or per worker: new Worker('mail', wrapProcessor(processor), opts) + instrumentWorker(worker),
+// and per job: queue.add('send', data, withJobTrace({ attempts: 3 }))
 
 // Scheduled jobs: alert when a run is missing, late, failing or stuck
 import { monitor, checkIn } from '@getargus/node';
@@ -239,9 +239,12 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs, ignoreUr
   signal (one report per distinct message and minute); `stalled` is a domain event. `DelayedError`,
   `WaitingError`, `WaitingChildrenError` and the manual rate limit are control flow, not failures. Worker
   events are observed through `emit`: no listener is added, so a worker without an `error` listener still
-  prints its errors the way BullMQ does. `instrumentBullmq(bullmq)` patches the `Worker` class your code
-  imports (`emit` and the processor boundary `callProcessJob`, sandboxed processors included); pass the
-  module the application itself imports (ESM and CJS copies of bullmq are different classes). A BullMQ
+  prints its errors the way BullMQ does. `instrumentBullmq(bullmq)` patches the classes your code imports:
+  `Worker` (`emit` and the processor boundary `callProcessJob`, sandboxed processors included) and the
+  producers (`Queue.add` / `addBulk`, `FlowProducer.add` / `addBulk`): a job queued inside a request span
+  gets its trace in `opts.telemetry.metadata` of a copy of your options, so its attempts are linked to that
+  request — not for repeatable jobs, jobs that carry a trace or `omitContext`, or with BullMQ's own
+  telemetry. Pass the module the application itself imports (ESM and CJS copies of bullmq are different classes). A BullMQ
   without `callProcessJob` reports events only (capability `bullmq_processor_boundary: false`). Verified with
   BullMQ 5.76.9 and 6.7.5 under injected faults (`scripts/bullmq-matrix`). Job data is never read.
 * Monitors: `monitor(slug, schedule, fn)` sends `in_progress`, then `ok` or `error` with the duration, and

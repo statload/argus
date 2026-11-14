@@ -3,10 +3,10 @@
  * no dependency on bullmq. Job `data` and return values are never read.
  *
  *   import * as bullmq from 'bullmq';
- *   instrumentBullmq(bullmq);                                       // every worker of the process, once at startup
- *   await queue.add('send', data, withJobTrace({ attempts: 3 }));   // producer side
+ *   instrumentBullmq(bullmq);   // every worker and producer of the process, once at startup
  *
- * or per worker: `new Worker('mail', wrapProcessor(async (job) => { … }), opts)` + `instrumentWorker(worker)`.
+ * or per worker: `new Worker('mail', wrapProcessor(async (job) => { … }), opts)` + `instrumentWorker(worker)`,
+ * and per job on the producer side: `queue.add('send', data, withJobTrace({ attempts: 3 }))`.
  *
  * Repeatable jobs can report to a schedule monitor (opt-in), so a run that did not happen alerts:
  *
@@ -86,21 +86,18 @@ function namespaceOf(job: JobLike | undefined, opts: BullmqOptions, workerName?:
   return opts.queueNamespace ?? job?.queueQualifiedName ?? `bull:${job?.queueName ?? workerName ?? 'unknown'}`;
 }
 
-/**
- * Identity of ONE execution of a job: `ex1` + 32 letters `a`–`p` (wire-v1 §10.1).
- *
- * A job id can be reused or manually re-run; the creation timestamp distinguishes executions of
- * the same id. Both are hashed together with the queue namespace instead of being written out,
- * for two reasons:
- *  - the id must survive the scrubber, in the SDK and again in the server. The earlier
- *    `<job id>@<timestamp ms>` did not: a 13-digit timestamp passes the card checksum one time
- *    in ten and became `[card]`. Letters only cannot match any digit rule, whatever is added;
- *  - `job_id` and the queue name are chosen by the application (a phone number or an e-mail
- *    address as a de-duplication id is common), so they stay free text and may be redacted.
- *    The execution id is therefore the whole identity by itself and carries nothing of them.
- * Two jobs of one queue with the same id created in the same millisecond would collide; BullMQ
- * does not allow two live jobs with one id.
- */
+// A job id can be reused or manually re-run; the creation timestamp distinguishes executions of
+// the same id. Both are hashed together with the queue namespace instead of being written out,
+// for two reasons:
+//  - the id must survive the scrubber, in the SDK and again in the server. The earlier
+//    `<job id>@<timestamp ms>` did not: a 13-digit timestamp passes the card checksum one time
+//    in ten and became `[card]`. Letters only cannot match any digit rule, whatever is added;
+//  - `job_id` and the queue name are chosen by the application (a phone number or an e-mail
+//    address as a de-duplication id is common), so they stay free text and may be redacted.
+//    The execution id is therefore the whole identity by itself and carries nothing of them.
+// Two jobs of one queue with the same id created in the same millisecond would collide; BullMQ
+// does not allow two live jobs with one id.
+/** Identity of ONE execution of a job: `ex1` + 32 letters `a`–`p` (wire-v1 §10.1). */
 export function executionId(job: JobLike, ns: string): string {
   const digest = createHash('sha256').update(`${ns}\n${job.id ?? ''}\n${job.timestamp ?? 0}`).digest();
   let out = 'ex1';
@@ -183,7 +180,7 @@ function defaultTraceparent(job: JobLike): string | undefined {
   }
 }
 
-/** Producer side: carries the current trace context in job metadata so the attempt span can link to it. */
+/** Producer side: carries the current trace context in job metadata so the attempt span can link to it. `instrumentBullmq` does this for every job. */
 export function withJobTrace<T extends object>(opts?: T): T & { telemetry?: { metadata?: string } } {
   type Out = T & { telemetry?: { metadata?: string } };
   const current = (opts as Out | undefined)?.telemetry;
@@ -192,12 +189,10 @@ export function withJobTrace<T extends object>(opts?: T): T & { telemetry?: { me
   return { ...(opts as T), telemetry: { ...current, metadata: traceparent } };
 }
 
-/**
- * Errors a processor throws to steer BullMQ, not because the attempt failed: `DelayedError`
- * (after `job.moveToDelayed`), `WaitingError` / `WaitingChildrenError` (after
- * `moveToWaitingChildren`) and the manual rate limit (`Worker.RateLimitError()`). BullMQ moves
- * the job and emits no `failed` for them; reporting them would count a failure that never was.
- */
+// `DelayedError` (after `job.moveToDelayed`), `WaitingError` / `WaitingChildrenError` (after
+// `moveToWaitingChildren`) and the manual rate limit (`Worker.RateLimitError()`). BullMQ moves
+// the job and emits no `failed` for them; reporting them would count a failure that never was.
+/** Errors a processor throws to steer BullMQ, not because the attempt failed. */
 export function isControlFlowError(err: unknown): boolean {
   try {
     const e = err as { name?: unknown; message?: unknown } | null;
@@ -392,11 +387,10 @@ function observe(o: Observer, event: unknown, args: unknown[]): void {
 const observed = (): WeakSet<object> => globalSingleton('bullmq.observed', () => new WeakSet<object>());
 const PATCH = Symbol.for('argus.bullmq.patch');
 
-/**
- * Reports one worker's events. Observes `emit` itself instead of adding listeners: an `error`
- * listener would change the worker's behaviour — without one, BullMQ prints every worker error
- * to stderr (its `emit` falls back to `console.error`); with one, that output would disappear.
- */
+// Observes `emit` itself instead of adding listeners: an `error` listener would change the
+// worker's behaviour — without one, BullMQ prints every worker error to stderr (its `emit` falls
+// back to `console.error`); with one, that output would disappear.
+/** Reports one worker's events, without adding a listener. */
 export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}): Unsubscribe {
   const w = worker as WorkerLike & { emit?: (event: string | symbol, ...args: unknown[]) => boolean; [PATCH]?: boolean };
   if (observed().has(w) || isPatched(w)) return () => {};
@@ -428,10 +422,70 @@ export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}
   };
 }
 
-/** The `Worker` class of the application's own `bullmq` import. */
+/** The classes of the application's own `bullmq` import. */
 export interface BullmqModuleLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any class
   Worker: abstract new (...args: any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  Queue?: abstract new (...args: any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  FlowProducer?: abstract new (...args: any[]) => any;
+}
+
+type JobOpts = { telemetry?: { metadata?: string; omitContext?: boolean }; repeat?: unknown } | undefined;
+type JobNode = { opts?: JobOpts; children?: unknown };
+type Producer = { opts?: { telemetry?: unknown }; telemetry?: unknown; jobsOpts?: JobOpts };
+type Change = [key: string, index: number, change: (tp: string, arg: unknown, self: Producer) => unknown];
+
+/**
+ * What `withJobTrace` adds, for the producer patch: a copy of `opts` with the trace, or `opts`
+ * itself when the job carries a trace already (`withJobTrace`), asks for none (`omitContext`) or
+ * repeats (its runs are not caused by this request). `defaults`: the queue's job defaults, which
+ * BullMQ's `add` merges shallowly; their `telemetry` is kept the same way.
+ */
+function traced(opts: JobOpts, tp: string, defaults?: JobOpts): JobOpts {
+  if (opts !== undefined && (typeof opts !== 'object' || opts === null)) return opts;
+  const base = opts && 'telemetry' in opts ? opts.telemetry : defaults?.telemetry;
+  if (opts?.repeat || base?.metadata || base?.omitContext) return opts;
+  return { ...opts, telemetry: { ...base, metadata: tp } };
+}
+
+/** A copy of an `addBulk` entry or a flow (its children too), with `traced` options. */
+function node(n: unknown, tp: string): unknown {
+  if (!n || typeof n !== 'object') return n;
+  const src = n as JobNode;
+  const out: JobNode = { ...src, opts: traced(src.opts, tp) };
+  if (Array.isArray(src.children)) out.children = src.children.map((c) => node(c, tp));
+  return out;
+}
+
+const nodes = (tp: string, list: unknown): unknown => (Array.isArray(list) ? list.map((n) => node(n, tp)) : list);
+
+/**
+ * Producer side of `instrumentBullmq`: argument `index` of each method becomes `change`'s copy.
+ * Without an enabled client or an active span, or with BullMQ's own telemetry configured (it owns
+ * the job metadata then), the method gets the caller's arguments as they are.
+ */
+function patchProducer(cls: unknown, methods: Change[]): () => void {
+  const proto = (cls as { prototype?: Record<string, unknown> } | undefined)?.prototype;
+  const undo: (() => void)[] = [];
+  for (const [key, index, change] of proto ? methods : []) {
+    const original = proto![key];
+    if (typeof original !== 'function') continue;
+    const own = Object.prototype.hasOwnProperty.call(proto, key);
+    const patched = function (this: Producer, ...args: unknown[]): unknown {
+      try {
+        const tp = getClient()?.enabled && !this.opts?.telemetry && !this.telemetry ? getTraceparent() : undefined;
+        if (tp) args[index] = change(tp, args[index], this);
+      } catch {
+        /* the caller's arguments as they are */
+      }
+      return original.apply(this, args);
+    };
+    proto![key] = patched;
+    undo.push(() => proto![key] === patched && restore(proto!, key, original, own));
+  }
+  return () => undo.forEach((u) => u());
 }
 
 interface WorkerProto {
@@ -455,19 +509,20 @@ function isPatched(w: object): boolean {
   }
 }
 
+// Patches the classes the application itself imports. Worker: `emit` (observed as
+// `instrumentWorker` does) and the processor boundary `callProcessJob` (each attempt a span, a
+// failure captured with its real stack, then re-thrown unchanged). Nothing about retries, backoff,
+// locks or listeners changes. If this BullMQ version has no `callProcessJob`, only the events are
+// reported and the capability `bullmq_processor_boundary` says so; `wrapProcessor` then gives the
+// span. Producers: `Queue.add` / `addBulk` and `FlowProducer.add` / `addBulk` pass a copy of the
+// options with what `withJobTrace` adds (see `traced`; the caller's objects are not changed).
 /**
- * Every worker of the process, in one line at startup — those created before and after the call,
- * through any factory, sandboxed processors included:
+ * Every worker and producer of the process, in one line at startup — created before and after the
+ * call, through any factory, sandboxed processors included. A job queued inside a request is
+ * linked to it. Returns a function that removes the patches.
  *
  *   import * as bullmq from 'bullmq';
  *   instrumentBullmq(bullmq);
- *
- * Patches the class the application itself imports: `emit` (observed as `instrumentWorker` does)
- * and the processor boundary `callProcessJob` (each attempt a span, a failure captured with its
- * real stack, then re-thrown unchanged). Nothing about retries, backoff, locks or listeners
- * changes. If this BullMQ version has no `callProcessJob`, only the events are reported and the
- * capability `bullmq_processor_boundary` says so; `wrapProcessor` then gives the span. Returns
- * a function that removes the patch.
  */
 export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions = {}): Unsubscribe {
   let proto: WorkerProto;
@@ -509,7 +564,19 @@ export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions =
   if (originalCall) proto.callProcessJob = callProcessJob;
   Object.defineProperty(proto, PATCH, { value: true, configurable: true });
   getClient()?.setCapability('bullmq_processor_boundary', originalCall !== undefined);
+  const producers = [
+    patchProducer(mod.Queue, [
+      // `add(name, data, opts)`: the queue's `defaultJobOptions` are `jobsOpts` (BullMQ 5 and 6).
+      ['add', 2, (tp, opts, queue) => traced(opts as JobOpts, tp, queue.jobsOpts)],
+      ['addBulk', 0, nodes],
+    ]),
+    patchProducer(mod.FlowProducer, [
+      ['add', 0, (tp, flow) => node(flow, tp)],
+      ['addBulk', 0, nodes],
+    ]),
+  ];
   return () => {
+    producers.forEach((u) => u());
     if (proto.emit === emit) restore(proto as unknown as Record<string, unknown>, 'emit', originalEmit, ownEmit);
     if (originalCall && proto.callProcessJob === callProcessJob) proto.callProcessJob = originalCall;
     try {

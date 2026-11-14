@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureException, formatTraceparent, track } from '@getargus/core';
+import { captureException, formatTraceparent, setClient, track } from '@getargus/core';
 import { executionId, instrumentBullmq, instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
 import { getContext, runWithContext, setContext, startSpan, withSpan, wrapHttpHandler } from '../src/index';
 import { createOnRequestError } from '../src/next';
@@ -498,6 +498,93 @@ describe('BullMQ', () => {
     off();
     expect(Worker.prototype.callProcessJob.name).toBe('callProcessJob');
     expect(Object.prototype.hasOwnProperty.call(Worker.prototype, 'emit')).toBe(false);
+  });
+
+  it('instrumentBullmq, producer side: add / addBulk / flows get a COPY with the trace, only when there is one to add', () => {
+    const { client } = fresh();
+    const calls: unknown[][] = [];
+    class Worker extends EventEmitter {}
+    class Queue {
+      opts: { telemetry?: unknown } = {};
+      jobsOpts: Record<string, unknown> = {};
+      add(...args: unknown[]) {
+        calls.push(args);
+        return 'job';
+      }
+      addBulk(...args: unknown[]) {
+        calls.push(args);
+      }
+    }
+    class FlowProducer {
+      add(...args: unknown[]) {
+        calls.push(args);
+      }
+      addBulk(...args: unknown[]) {
+        calls.push(args);
+      }
+    }
+    const off = instrumentBullmq({ Worker, Queue, FlowProducer });
+    const q = new Queue();
+    const flows = new FlowProducer();
+    const last = () => calls[calls.length - 1]!;
+    const opts = { attempts: 3, jobId: 'j-1' };
+    expect(q.add('a', {}, opts)).toBe('job');
+    expect(last()[2]).toBe(opts); // no span: the caller's object itself
+    let tp = '';
+    withSpan('POST /offers', { kind: 'server', root: true }, (s) => {
+      tp = formatTraceparent({ trace_id: s.trace_id, span_id: s.span_id });
+      q.add('a', { d: 1 }, opts);
+      expect(last()).toEqual(['a', { d: 1 }, { attempts: 3, jobId: 'j-1', telemetry: { metadata: tp } }]);
+      expect(opts).toEqual({ attempts: 3, jobId: 'j-1' }); // not mutated
+      q.add('b', {});
+      expect(last()[2]).toEqual({ telemetry: { metadata: tp } });
+      // left as they are: an explicit trace (no second one), repeatable jobs, omitContext
+      for (const keep of [withJobTrace({ attempts: 1 }), { repeat: { every: 60_000 } }, { telemetry: { omitContext: true } }]) {
+        q.add('c', {}, keep);
+        expect(last()[2]).toBe(keep);
+      }
+      expect((last()[2] as { telemetry: unknown }).telemetry).toEqual({ omitContext: true });
+      // the queue's default `telemetry` (BullMQ merges shallowly): kept, or respected
+      q.jobsOpts = { telemetry: { omitContext: true } };
+      const plain = { attempts: 1 };
+      q.add('d', {}, plain);
+      expect(last()[2]).toBe(plain);
+      q.jobsOpts = {};
+      // BullMQ's own telemetry configured: it owns the metadata
+      q.opts.telemetry = { tracer: {} };
+      q.add('e', {}, plain);
+      expect(last()[2]).toBe(plain);
+      q.opts = {};
+      const bulk = [{ name: 'x', data: {}, opts: { attempts: 2 } }, { name: 'y', data: {} }];
+      const bulkCopy = structuredClone(bulk);
+      q.addBulk(bulk);
+      expect(last()[0]).toEqual([
+        { name: 'x', data: {}, opts: { attempts: 2, telemetry: { metadata: tp } } },
+        { name: 'y', data: {}, opts: { telemetry: { metadata: tp } } },
+      ]);
+      expect(bulk).toEqual(bulkCopy);
+      const flow = { name: 'parent', queueName: 'q', children: [{ name: 'child', queueName: 'q', opts: { attempts: 2 }, children: [{ name: 'leaf', queueName: 'r' }] }] };
+      const flowCopy = structuredClone(flow);
+      flows.add(flow, { queuesOptions: {} });
+      const sent = last()[0] as { opts: unknown; children: { opts: unknown; children: { opts: unknown }[] }[] };
+      expect([sent.opts, sent.children[0]!.opts, sent.children[0]!.children[0]!.opts]).toEqual([{ telemetry: { metadata: tp } }, { attempts: 2, telemetry: { metadata: tp } }, { telemetry: { metadata: tp } }]);
+      expect(last()[1]).toEqual({ queuesOptions: {} });
+      expect(flow).toEqual(flowCopy);
+      flows.addBulk([flow]);
+      expect((last()[0] as { opts: unknown }[])[0]!.opts).toEqual({ telemetry: { metadata: tp } });
+    });
+    expect(instrumentBullmq({ Worker, Queue, FlowProducer })).toBeTypeOf('function'); // idempotent: one trace, not two
+    withSpan('GET /x', { kind: 'server', root: true }, () => q.add('f', {}, {}));
+    expect((last()[2] as { telemetry: unknown }).telemetry).toEqual({ metadata: expect.stringMatching(/^00-/) });
+    setClient(undefined);
+    const noClient = { attempts: 1 };
+    withSpan('GET /x', { kind: 'server', root: true }, () => q.add('g', {}, noClient));
+    expect(last()[2]).toBe(noClient); // no Argus client: untouched
+    setClient(client);
+    off();
+    expect([Queue.prototype.add.name, Queue.prototype.addBulk.name, FlowProducer.prototype.add.name, FlowProducer.prototype.addBulk.name]).toEqual(['add', 'addBulk', 'add', 'addBulk']);
+    withSpan('GET /x', { kind: 'server', root: true }, () => q.add('h', {}, noClient));
+    expect(last()[2]).toBe(noClient); // patch removed
   });
 
   it('telemetry failure never fails the job', async () => {
