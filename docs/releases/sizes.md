@@ -66,15 +66,14 @@ Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 
 New budgets 480 / 1760 KiB (about 4 % / 5 % over the measurement). The browser bundle is unchanged in kind: init +
 capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnostics()` is not part of it.
 
-### Size of the capture-time error send, 2026-11-14: `@getargus/core` (G8, no budget change)
+### Budget change 2026-11-14: `@getargus/core` (G8, the capture-time error send)
 
 The capture-time send of browser errors (`DeliveryEngine`: a token bucket, a one-event `sendBeacon` batch and the
 bookkeeping that lets the pagehide send repeat it with the same id) is in the engine, so it is in every build of the
-core. Its own delta, `npm pack` of the core on `main` 56cc4a5 without and with it: 138 944 → 140 457 bytes tarball
-(+1.5 KiB), 480 992 → 486 338 unpacked (+5.2 KiB). It fits the budgets G16 set after the 0.6.0 cut (146 / 502 KiB);
-the `--no-native-core` pack of `0.6.0-rc.0` on the branch rebased on `main` e1f200b measures 143.4 KiB tarball /
-491.3 KiB unpacked (budgets 146 / 502 KiB). Browser bundle (init + capture) in the same run: 84.9 KiB minified, 28.3 KiB
-gzip (budget 30 KiB).
+core. Its own delta, `npm pack` of the core on `main` b0b38b1 without and with it: 147 624 → 149 171 bytes tarball
+(+1.5 KiB), 509 945 → 515 291 unpacked (+5.2 KiB). The `--no-native-core` pack of `0.6.0-rc.0` with it measures
+147.2 KiB tarball / 503.2 KiB unpacked, over the 146 / 502 KiB budgets that `main` alone was just under. New budgets
+150 / 512 KiB (153 600 / 524 288 bytes), about 2 % over the measurement.
 
 ### Budget change 2026-11-14: `@getargus/core` tarball (G10)
 
