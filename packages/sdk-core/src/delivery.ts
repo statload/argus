@@ -72,6 +72,9 @@ const MAX_ROUNDS_PER_CYCLE = 200;
 const MIN_RETRY_MS = 50;
 /** Events kept in RAM for the going-away send; older ones are durable in the spool by then. */
 const TAIL_MAX_EVENTS = 100;
+/** Accepted events waiting for the spool write, at most (then the lowest priority is dropped). */
+const PENDING_MAX_EVENTS = 1000;
+const PENDING_MAX_BYTES = 4 * 1024 * 1024;
 
 /** Hoists fields that are identical in every event into `defaults` (keeps batches small). */
 export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, sentAt: string): Batch {
@@ -109,6 +112,10 @@ export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, 
 export class DeliveryEngine {
   private readonly d: DeliveryDeps;
   private writeChain: Promise<void> = Promise.resolve();
+  /** Accepted, not yet handed to the spool (bounded, see `addPending`). */
+  private pending: SpoolRecord[] = [];
+  private pendingBytes = 0;
+  private writing = false;
   private timer: unknown;
   private timerDue = Infinity;
   private cycle: Promise<void> | null = null;
@@ -156,24 +163,53 @@ export class DeliveryEngine {
       };
       this.tail.set(record.id, record);
       if (this.tail.size > TAIL_MAX_EVENTS) this.tail.delete(this.tail.keys().next().value!);
-      this.writeChain = this.writeChain.then(() => this.write(record));
+      this.addPending(record);
+      if (!this.writing) {
+        this.writing = true;
+        this.writeChain = this.writeChain.then(() => this.writePending());
+      }
     } catch {
       this.d.health.sdkError();
     }
   }
 
-  private async write(record: SpoolRecord): Promise<void> {
-    try {
-      await this.d.spool.put([record]);
-      const size = await this.d.spool.size();
-      if (size.bytes > this.d.config.maxSpoolBytes || size.count > this.d.config.maxSpoolEvents) {
-        await this.prune();
-      }
-      const urgent = size.count >= this.d.config.flushAt || size.bytes >= this.d.config.batchBytes;
-      this.schedule(urgent ? 0 : this.d.config.flushIntervalMs);
-    } catch {
-      this.d.health.drop('spool_error');
+  /**
+   * Events accepted but not yet written are bounded: when the spool cannot keep up (a slow disk,
+   * or a full spool whose every write prunes), the lowest-priority, oldest one is dropped — the
+   * spool's own eviction rule, counted the same way — instead of the app's memory growing.
+   */
+  private addPending(record: SpoolRecord): void {
+    this.pending.push(record);
+    this.pendingBytes += record.bytes;
+    while (this.pending.length > PENDING_MAX_EVENTS || (this.pendingBytes > PENDING_MAX_BYTES && this.pending.length > 1)) {
+      let victim = 0;
+      for (let i = 1; i < this.pending.length; i++) if (this.pending[i]!.priority < this.pending[victim]!.priority) victim = i;
+      const [dropped] = this.pending.splice(victim, 1);
+      this.pendingBytes -= dropped!.bytes;
+      this.tail.delete(dropped!.id);
+      this.d.health.drop(OVERFLOW_REASON[dropped!.priority] ?? 'overflow');
     }
+  }
+
+  /** Writes what is pending in batches: one spool write and at most one prune per batch. */
+  private async writePending(): Promise<void> {
+    while (this.pending.length > 0) {
+      const batch = this.pending;
+      this.pending = [];
+      this.pendingBytes = 0;
+      try {
+        await this.d.spool.put(batch);
+        const size = await this.d.spool.size();
+        if (size.bytes > this.d.config.maxSpoolBytes || size.count > this.d.config.maxSpoolEvents) {
+          await this.prune();
+        }
+        const urgent = size.count >= this.d.config.flushAt || size.bytes >= this.d.config.batchBytes;
+        this.schedule(urgent ? 0 : this.d.config.flushIntervalMs);
+      } catch {
+        this.d.health.drop('spool_error', batch.length);
+      }
+    }
+    this.writing = false;
   }
 
   /** Resolves when every event enqueued so far has been handed to the spool. */

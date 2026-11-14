@@ -541,7 +541,16 @@ fn delivery_scenario(c: &Value, durable: bool) {
         let mut req = Object::new();
         req.set("mono_ms", sim.mono);
         let health = call(handle, op::HEALTH, &req);
-        assert_eq!(health.get("dropped").map(Value::to_json), expect.get("dropped").map(Value::to_json), "{what}: dropped");
+        // Counts per reason; the order the reasons first occurred in is not part of the contract
+        // (the TypeScript engine writes a backlog in batches, so evictions of one batch are counted together).
+        let counts = |v: Option<&Value>| {
+            v.and_then(Value::as_object).map(|o| {
+                let mut c: Vec<(String, String)> = o.iter().map(|(k, v)| (k.to_string(), v.to_json())).collect();
+                c.sort();
+                c
+            })
+        };
+        assert_eq!(counts(health.get("dropped")), counts(expect.get("dropped")), "{what}: dropped");
         for key in ["delivered", "consecutive_failures", "sdk_errors"] {
             assert_eq!(health.get(key).and_then(Value::as_f64), expect.get(key).and_then(Value::as_f64), "{what}: {key}");
         }

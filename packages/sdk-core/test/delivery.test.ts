@@ -567,4 +567,51 @@ describe('delivery engine', () => {
     expect(transport.requests.length).toBe(n + 1);
     void spool;
   });
+
+  it('a spool that cannot keep up bounds the backlog by priority, counts the drops, and writes and prunes in batches', async () => {
+    // A full spool on a slow disk (G16): every write prunes. The events accepted meanwhile must
+    // neither pile up without bound nor cost one write and one prune each.
+    const inner = new MemorySpool();
+    let release!: () => void;
+    let gate: Promise<void> = new Promise((r) => (release = r));
+    const puts: number[] = [];
+    let prunes = 0;
+    const slow: Spool = {
+      kind: 'slow',
+      put: async (r) => {
+        puts.push(r.length);
+        await gate;
+        return inner.put(r);
+      },
+      peekBatch: (o) => inner.peekBatch(o),
+      ack: (i) => inner.ack(i),
+      delete: (i) => inner.delete(i),
+      size: () => inner.size(),
+      prune: (o) => (prunes++, inner.prune(o)),
+    };
+    const { engine, health } = setup({ maxSpoolEvents: 50 }, slow);
+    const errors = new Set<string>();
+    engine.enqueue(ev('domain'));
+    await vi.advanceTimersByTimeAsync(0); // its write has started and hangs
+    expect(puts).toEqual([1]);
+    for (let i = 0; i < 3000; i++) {
+      const e = i % 10 === 0 ? ev('error') : ev('domain');
+      if (e.kind === 'error') errors.add(e.event_id);
+      engine.enqueue(e);
+    }
+    // 3001 accepted while one write hangs: at most 1000 wait, the rest were dropped by priority.
+    const dropped = health.dropped;
+    expect(Object.values(dropped).reduce((a, b) => a + b, 0)).toBe(3001 - 1 - 1000);
+    expect(dropped.overflow_error ?? 0).toBe(0); // errors outrank the domain events that went
+    release();
+    gate = Promise.resolve();
+    await engine.settled();
+    // One write for the first event, one for the whole backlog; one prune for that batch.
+    expect(puts).toEqual([1, 1000]);
+    expect(prunes).toBe(1);
+    const kept = await inner.peekBatch({ maxEvents: 100, maxBytes: 1 << 30 });
+    expect(kept.length).toBe(50);
+    // Errors are kept before domain events when the spool's own cap applies too.
+    expect(kept.every((r) => errors.has(r.id))).toBe(true);
+  });
 });
