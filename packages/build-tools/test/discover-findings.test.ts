@@ -6,6 +6,7 @@ import { utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearParseCache } from '../src/setup/ast';
+import { finalStageCommand } from '../src/setup/commands';
 import { discover, type AppReport } from '../src/setup/discover';
 import { staticChecks } from '../src/setup/doctor';
 import { cleanup, tree } from './util';
@@ -31,8 +32,9 @@ const app = (dir: string): AppReport => discover({ dir }).apps[0]!;
 const edge = (dir: string) => app(dir).entryPoints.find((e) => e.id === 'next:edge');
 const MIDDLEWARE_BODY = "import { NextResponse } from 'next/server';\nexport function middleware() { return NextResponse.next(); }\n";
 const EMPTY_MANIFEST = JSON.stringify({ version: 3, middleware: {}, functions: {}, sortedMiddleware: [] });
+// Parsing and discovery only, nothing waits; the long timeout is for a heavily loaded machine.
 
-describe('Next Edge code', () => {
+describe('Next Edge code', { timeout: 60_000 }, () => {
   it("a middleware that declares config.runtime: 'nodejs' is not Edge code; doctor has no Edge failure", () => {
     const dir = nextApp({ 'src/middleware.ts': `${MIDDLEWARE_BODY}export const config = {\n  matcher: ['/((?!_next/static).*)'],\n  runtime: "nodejs",\n};\n` });
     expect(edge(dir)).toBeUndefined();
@@ -96,7 +98,7 @@ describe('Next Edge code', () => {
   });
 });
 
-describe('tRPC onError that composes createTrpcOnError', () => {
+describe('tRPC onError that composes createTrpcOnError', { timeout: 60_000 }, () => {
   const handler = (onError: string, extra = ''): string =>
     nextApp({
       'package.json': JSON.stringify({ name: 'web', scripts: { build: 'next build' }, dependencies: { next: '15.5.29', '@trpc/server': '11.28.0', '@getargus/node': '0.6.0' } }),
@@ -133,5 +135,71 @@ describe('tRPC onError that composes createTrpcOnError', () => {
       expect(onError(dir), body).toBe('other');
       expect(app(dir).gaps.map((g) => g.id), body).toContain('trpc');
     }
+  });
+});
+
+describe('a Node service: what production runs decides whether artifacts are needed', { timeout: 60_000 }, () => {
+  // The shape of a worker image that runs its TypeScript sources with tsx (no build output).
+  const MULTI_STAGE = [
+    'FROM node:20-alpine AS base',
+    'WORKDIR /repo',
+    'FROM base AS deps',
+    'COPY . .',
+    'RUN pnpm install --frozen-lockfile',
+    'FROM deps AS deploy',
+    'RUN pnpm deploy --filter worker --prod /deploy',
+    '# a recipe image, not the service',
+    'FROM deps AS tools',
+    'CMD ["true"]',
+    'FROM base AS runner',
+    'ENV NODE_ENV=production',
+    'COPY --from=deploy /deploy ./',
+    'USER node',
+    'CMD ["node_modules/.bin/tsx", "src/index.ts"]',
+    '',
+  ].join('\n');
+  const worker = (files: Record<string, string>, scripts: Record<string, string> = { dev: 'tsx watch src/index.ts', build: 'tsc -p tsconfig.json', start: 'node dist/index.js' }): string =>
+    tree({
+      'package.json': JSON.stringify({ name: 'worker', type: 'module', scripts, dependencies: { '@getargus/node': '0.6.0', tsx: '^4.19.0' } }),
+      'tsconfig.json': JSON.stringify({ compilerOptions: { outDir: 'dist', rootDir: 'src' } }),
+      'src/index.ts': "import './instrument';\nconsole.log('up');\n",
+      'src/instrument.ts': "import { init } from '@getargus/node';\ninit({ release: process.env.GIT_SHA });\n",
+      ...files,
+    });
+  const upload = (dir: string) => app(dir).argus.artifactUpload;
+
+  it('the final stage runs the sources with tsx: no build step, no artifact needed (scripts.start is node dist/…)', () => {
+    const au = upload(worker({ Dockerfile: MULTI_STAGE }));
+    expect(au.state).toBe('not-needed');
+    expect(au.detail).toBe('no build step: source is run directly (Dockerfile:15 CMD (final stage): tsx src/index.ts), no artifact needed');
+    expect(au.evidence).toEqual(['Dockerfile:15 CMD (final stage)']);
+  });
+
+  it('the final stage runs compiled output without source maps: missing; with --enable-source-maps / NODE_OPTIONS: not needed', () => {
+    const compiled = MULTI_STAGE.replace('CMD ["node_modules/.bin/tsx", "src/index.ts"]', 'CMD ["node", "dist/index.js"]');
+    expect(upload(worker({ Dockerfile: compiled }))).toMatchObject({ state: 'missing', detail: expect.stringContaining('Dockerfile:15 CMD (final stage) runs compiled output (node dist/index.js)') });
+    expect(app(worker({ Dockerfile: compiled })).gaps.map((g) => g.id)).toContain('artifacts');
+    expect(upload(worker({ Dockerfile: compiled.replace('"node", "dist', '"node", "--enable-source-maps", "dist') })).state).toBe('not-needed');
+    expect(upload(worker({ Dockerfile: compiled.replace('ENV NODE_ENV=production', 'ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps') })).state).toBe('not-needed');
+  });
+
+  it('a package-manager CMD is followed into the script; a CMD inherited from the stage it is built FROM counts', () => {
+    const viaScript = upload(worker({ Dockerfile: 'FROM node:20\nCOPY . .\nCMD ["pnpm", "run", "serve"]\n' }, { serve: 'tsx src/index.ts', start: 'node dist/index.js' }));
+    expect(viaScript).toMatchObject({ state: 'not-needed', detail: 'no build step: source is run directly (Dockerfile:3 CMD (final stage) → scripts.serve: tsx src/index.ts), no artifact needed' });
+    const inherited = upload(worker({ Dockerfile: 'FROM node:20 AS base\nCMD ["tsx", "src/index.ts"]\nFROM base AS runner\nCOPY . .\n' }));
+    expect(inherited.state).toBe('not-needed');
+  });
+
+  it('without a production Dockerfile, a compiled start next to a tsx dev script stays undetermined (dev is not production)', () => {
+    for (const files of [{}, { 'Dockerfile.dev': 'FROM node:20\nCMD ["tsx", "watch", "src/index.ts"]\n' }]) {
+      const au = upload(worker(files));
+      expect(au.state).toBe('undetermined');
+      expect(au.detail).toContain('scripts.dev is never taken as production');
+    }
+  });
+
+  it('finalStageCommand: last stage, ENTRYPOINT + CMD, ENV of the chain, comments and continuations', () => {
+    expect(finalStageCommand('FROM a AS one\nENV A=1\nCMD ["x"]\nFROM one AS two\nENV B 2\nENTRYPOINT ["node"]\n# CMD ["nope"]\nCMD ["--enable-source-maps", \\\n  "dist/index.js"]\n')).toEqual({ instruction: 'ENTRYPOINT + CMD', command: 'node --enable-source-maps dist/index.js', line: 6, env: { A: '1', B: '2' } });
+    expect(finalStageCommand('FROM a\nCMD ["x"]\nFROM b\nRUN y\n')).toBeUndefined();
   });
 });

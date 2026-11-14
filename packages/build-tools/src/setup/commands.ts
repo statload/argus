@@ -106,6 +106,74 @@ export function processCommands(command: string): ProcessCommand[] {
   return out;
 }
 
+export interface ImageCommand {
+  /** `CMD`, `ENTRYPOINT` or `ENTRYPOINT + CMD`. */
+  instruction: string;
+  command: string;
+  line: number;
+  /** `ENV` of the stage and the stages it is built FROM. */
+  env: Record<string, string>;
+}
+
+/**
+ * What the image a Dockerfile builds runs: the CMD / ENTRYPOINT in force in its last stage (the
+ * one `docker build` produces without `--target`), inherited from the earlier stage it is built
+ * FROM when it sets none. `undefined` when the Dockerfile sets none (the base image's applies).
+ */
+export function finalStageCommand(dockerfile: string): ImageCommand | undefined {
+  type Stage = { name: string | undefined; from: string; cmd?: { command: string; line: number }; entrypoint?: { command: string; line: number }; env: Record<string, string> };
+  const stages: Stage[] = [];
+  const lines = dockerfile.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i]!.trim();
+    const start = i;
+    if (line.startsWith('#')) continue;
+    while (line.endsWith('\\') && i + 1 < lines.length) line = `${line.slice(0, -1)} ${lines[++i]!.trim()}`;
+    const m = /^([A-Za-z]+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const instruction = m[1]!.toUpperCase();
+    const rest = m[2]!.trim();
+    if (instruction === 'FROM') {
+      const w = rest.split(/\s+/).filter((x) => !x.startsWith('--'));
+      stages.push({ name: w[1]?.toUpperCase() === 'AS' ? w[2]?.toLowerCase() : undefined, from: (w[0] ?? '').toLowerCase(), env: {} });
+      continue;
+    }
+    const stage = stages.at(-1);
+    if (!stage) continue;
+    if (instruction === 'CMD' || instruction === 'ENTRYPOINT') stage[instruction === 'CMD' ? 'cmd' : 'entrypoint'] = { command: execForm(rest), line: start + 1 };
+    else if (instruction === 'ENV') {
+      const words = shellWords(rest)[0] ?? [];
+      if (words[0]?.includes('=')) for (const w of words) stage.env[w.slice(0, w.indexOf('='))] = w.slice(w.indexOf('=') + 1);
+      else if (words[0]) stage.env[words[0]] = words.slice(1).join(' ');
+    }
+  }
+  const last = stages.at(-1);
+  if (!last) return undefined;
+  const chain: Stage[] = [];
+  for (let s: Stage | undefined = last; s && !chain.includes(s) && chain.length < 32; ) {
+    chain.push(s);
+    const from: string = s.from;
+    s = stages.slice(0, stages.indexOf(s)).reverse().find((x) => x.name === from);
+  }
+  const cmd = chain.find((s) => s.cmd)?.cmd;
+  const entrypoint = chain.find((s) => s.entrypoint)?.entrypoint;
+  const env = Object.assign({}, ...[...chain].reverse().map((s) => s.env)) as Record<string, string>;
+  if (entrypoint) return { instruction: cmd ? 'ENTRYPOINT + CMD' : 'ENTRYPOINT', command: cmd ? `${entrypoint.command} ${cmd.command}` : entrypoint.command, line: entrypoint.line, env };
+  return cmd ? { instruction: 'CMD', command: cmd.command, line: cmd.line, env } : undefined;
+}
+
+/** `["node", "x"]` → `node x` (an argument with spaces quoted); the shell form as it is. */
+function execForm(command: string): string {
+  if (!command.startsWith('[')) return command;
+  try {
+    const arr = JSON.parse(command) as unknown;
+    if (Array.isArray(arr)) return arr.map((a) => (/\s/.test(String(a)) ? `'${String(a)}'` : String(a))).join(' ');
+  } catch {
+    // Not JSON: Docker runs it with a shell.
+  }
+  return command;
+}
+
 /** `CMD ["node", "x"]` / `CMD node x` / `ENTRYPOINT …` of a Dockerfile, last one of each kind per stage. */
 export function dockerCommands(dockerfile: string): { instruction: string; command: string; line: number }[] {
   const out: { instruction: string; command: string; line: number }[] = [];

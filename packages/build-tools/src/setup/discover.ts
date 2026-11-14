@@ -9,7 +9,7 @@ import { join, relative, resolve } from 'node:path';
 import packageJson from '../../package.json';
 import { parse as parseYaml } from 'yaml';
 import { discoverBullmq, type BullmqReport } from './bullmq';
-import { dockerCommands, processCommands, shellWords, type ProcessCommand } from './commands';
+import { dockerCommands, finalStageCommand, processCommands, shellWords, type ProcessCommand } from './commands';
 import { expoConfigFacts, metroConfigFacts, nextConfigFacts, type ExpoConfigFacts, type MetroConfigFacts, type NextConfigFacts } from './configs';
 import { suggestFlows, type FlowSuggestion } from './flows';
 import { allDeps, isDir, isFile, listDir, readJson, readText, rel, sourceFiles, type PackageJson } from './fsx';
@@ -277,6 +277,42 @@ function nextEdgeCode(graph: ModuleGraph, appDir: string, middleware: string | u
     if (entries.length > 0) out.push(`${r(manifestFile)} (the last build has Edge code: ${entries.join(', ')})`);
   }
   return out;
+}
+
+/**
+ * How production starts a Node service, from the image it ships as: the CMD / ENTRYPOINT of the
+ * final stage of the app's Dockerfile(s) (`npm|pnpm|yarn [run] <script>` there is followed into
+ * package.json). Dockerfiles named `*.dev` / `*.test` / `*.local` are not production. Package
+ * scripts alone are no evidence of what production runs, so without such a Dockerfile (or when
+ * two disagree) the answer is `undefined` and the caller falls back to the scripts.
+ */
+function productionStart(appDir: string, pkg: PackageJson): { kind: 'source' | 'mapped' | 'compiled'; where: string; what: string } | undefined {
+  const found: { kind: 'source' | 'mapped' | 'compiled'; where: string; what: string }[] = [];
+  for (const f of listDir(appDir)) {
+    if (!/^Dockerfile/.test(f) || /[.-](dev|development|test|local)$/i.test(f)) continue;
+    const image = finalStageCommand(readText(join(appDir, f)) ?? '');
+    if (!image) continue;
+    let where = `${f}:${image.line} ${image.instruction} (final stage)`;
+    let cmd = processCommands(image.command).find((c) => c.file && c.runner !== 'next' && c.runner !== 'expo');
+    const words = shellWords(image.command)[0] ?? [];
+    if (!cmd && ['npm', 'pnpm', 'yarn'].includes(words[0] ?? '')) {
+      const script = words[1] === 'run' || words[1] === 'run-script' ? words[2] : words[1];
+      const body = script ? pkg.scripts?.[script] : undefined;
+      cmd = body ? processCommands(body).find((c) => c.file && c.runner !== 'next' && c.runner !== 'expo') : undefined;
+      if (cmd) where += ` → scripts.${script}`;
+    }
+    if (!cmd?.file || cmd.runner === 'nodemon') continue;
+    const what = `${cmd.runner} ${cmd.file}`;
+    if (cmd.runner !== 'node') found.push({ kind: 'source', where, what });
+    else if (cmd.flags.includes('--enable-source-maps') || /--enable-source-maps/.test(cmd.env.NODE_OPTIONS ?? image.env.NODE_OPTIONS ?? '')) found.push({ kind: 'mapped', where, what });
+    else {
+      const abs = resolve(appDir, cmd.file);
+      // Node runs TypeScript itself (type stripping); a .js file checked in next to the sources is a source too.
+      const compiled = !/\.[cm]?tsx?$/.test(cmd.file) && (!isFile(abs) || !!compiledToSource(appDir, abs) || /(^|\/)(dist|build|out)\//.test(cmd.file));
+      found.push({ kind: compiled ? 'compiled' : 'source', where, what });
+    }
+  }
+  return found.length > 0 && found.every((x) => x.kind === found[0]!.kind) ? found[0] : undefined;
 }
 
 /* ------------------------------------------------------------------------------------- per app */
@@ -662,9 +698,19 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
     report.build.node = { runners, sourceMaps: enableMaps ? 'yes' : 'no', compiled };
     const services = report.entryPoints.filter((e) => e.role === 'service');
     const serviceRunners = new Set(services.flatMap((e) => (e.runner ?? '').split(', ')));
+    const prod = uploads.length > 0 ? undefined : productionStart(app.dir, pkg);
     if (uploads.length > 0) {
       au.state = 'present';
       au.detail = 'an upload command runs';
+    } else if (prod) {
+      au.evidence.push(prod.where);
+      au.state = prod.kind === 'compiled' ? 'missing' : 'not-needed';
+      au.detail =
+        prod.kind === 'source'
+          ? `no build step: source is run directly (${prod.where}: ${prod.what}), no artifact needed`
+          : prod.kind === 'mapped'
+            ? `${prod.where}: ${prod.what} — node --enable-source-maps maps frames in the process`
+            : `${prod.where} runs compiled output (${prod.what}) without --enable-source-maps and no source maps are uploaded`;
     } else if (services.length > 0 && [...serviceRunners].every((x) => sourceRunners.includes(x) || x === 'nodemon')) {
       au.state = 'not-needed';
       au.detail = `services run their TypeScript sources through ${[...serviceRunners].join(', ')}: frames point at source files`;
@@ -676,7 +722,7 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
       au.detail = 'services run compiled output without --enable-source-maps and no source maps are uploaded';
     } else {
       au.state = 'undetermined';
-      au.detail = `the service is started in more than one way — ${services.map((e) => `${e.file} by ${e.runner} (${e.via.join(', ')})`).join('; ')}; compiled output run by node without --enable-source-maps would need its maps uploaded, sources run by tsx would not. Which one production uses could not be determined`;
+      au.detail = `the service is started in more than one way — ${services.map((e) => `${e.file} by ${e.runner} (${e.via.join(', ')})`).join('; ')}; compiled output run by node without --enable-source-maps would need its maps uploaded, sources run by tsx would not. Which one production uses could not be determined (no Dockerfile whose final stage starts it; scripts.dev is never taken as production)`;
     }
     const rel0 = report.argus.initSites.filter((s) => s.runtime === 'node');
     report.argus.buildIdentity = rel0.length === 0 ? { state: 'missing', detail: 'no init' } : rel0.every((s) => s.release !== 'not set in code') ? { state: 'present', detail: `release: ${rel0.map((s) => s.release).join('; ')}` } : { state: 'partial', detail: 'release is not set in code: only ARGUS_RELEASE at runtime would set it' };
