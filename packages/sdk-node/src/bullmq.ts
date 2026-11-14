@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto';
 import { captureException, getClient, globalSingleton, normalizePath, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@getargus/core';
 import { runWithContext } from './context';
+import { patched, sdkOff } from './dependency';
 import { checkIn, monitorSlug, type MonitorSchedule, type MonitorTolerances } from './monitor';
 import { getTraceparent, startSpan } from './spans';
 
@@ -396,6 +397,7 @@ const PATCH = Symbol.for('argus.bullmq.patch');
 // back to `console.error`); with one, that output would disappear.
 /** Reports one worker's events, without adding a listener. */
 export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}): Unsubscribe {
+  if (sdkOff()) return () => {};
   const w = worker as WorkerLike & { emit?: (event: string | symbol, ...args: unknown[]) => boolean; [PATCH]?: boolean };
   if (observed().has(w) || isPatched(w)) return () => {};
   observed().add(w);
@@ -529,6 +531,8 @@ function isPatched(w: object): boolean {
  *   instrumentBullmq(bullmq);
  */
 export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions = {}): Unsubscribe {
+  // `init` ran and the SDK is off: nothing would be recorded, so nothing is patched.
+  if (sdkOff()) return () => {};
   let proto: WorkerProto;
   try {
     proto = (mod.Worker as unknown as { prototype: WorkerProto }).prototype;
@@ -579,8 +583,8 @@ export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions =
       ['addBulk', 0, nodes],
     ]),
   ];
-  return () => {
-    producers.forEach((u) => u());
+  const undo = (): void => {
+    producers.splice(0).forEach((u) => u());
     if (proto.emit === emit) restore(proto as unknown as Record<string, unknown>, 'emit', originalEmit, ownEmit);
     if (originalCall && proto.callProcessJob === callProcessJob) proto.callProcessJob = originalCall;
     try {
@@ -589,4 +593,6 @@ export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions =
       /* ignore */
     }
   };
+  patched(undo);
+  return undo;
 }

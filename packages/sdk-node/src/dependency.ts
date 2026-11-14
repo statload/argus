@@ -107,7 +107,13 @@ export function flushDependencyStats(): void {
   s.counters = new Map();
   s.overflow = 0;
   s.since = now;
-  if (!client?.enabled || (entries.length === 0 && overflow === 0)) return;
+  if (!client?.active) {
+    // Disabled, closed or consent withheld: the interval stops; the next call starts it again.
+    if (s.timer) clearInterval(s.timer);
+    s.timer = undefined;
+    return;
+  }
+  if (entries.length === 0 && overflow === 0) return;
   try {
     // Outside any request: the statistics belong to the process, not to whoever triggered the flush.
     runInContext(undefined, () => {
@@ -170,7 +176,39 @@ export class CallStart {
 /** Start of a dependency call in the caller's context; `undefined` when the SDK is off. */
 export function beginCall(): CallStart | undefined {
   const client = getClient();
-  return client?.enabled ? new CallStart(client, getContext()) : undefined;
+  return client?.active ? new CallStart(client, getContext()) : undefined;
+}
+
+const PENDING = 'node.pendingPatches';
+
+/**
+ * For the instrument functions: `true` when `init` ran and the SDK is disabled — nothing would be
+ * recorded, so nothing is patched.
+ */
+export function sdkOff(): boolean {
+  const client = getClient();
+  return client !== undefined && !client.enabled;
+}
+
+/**
+ * A patch made before `init`: kept when `init` enables the SDK, undone when it does not
+ * (`settlePatches`). Process-wide, so a bundle's own copy of this package is covered too.
+ */
+export function patched(undo: () => void): void {
+  if (!getClient()) globalSingleton<(() => void)[]>(PENDING, () => []).push(undo);
+}
+
+/** Called by `init`: removes the patches made before it when the SDK turned out disabled. */
+export function settlePatches(enabled: boolean): void {
+  const list = globalSingleton<(() => void)[]>(PENDING, () => []);
+  for (const undo of list.splice(0)) {
+    if (enabled) continue;
+    try {
+      undo();
+    } catch {
+      /* a patch someone else wrapped again stays: it records nothing */
+    }
+  }
 }
 
 export interface CallEnd {

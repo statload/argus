@@ -12,7 +12,7 @@
  * the key itself, the reply, the error message (`ERR value is not an integer` quotes data).
  */
 import { globalSingleton } from '@getargus/core';
-import { beginCall, endCall, errnoOf, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
+import { beginCall, endCall, errnoOf, patched, sdkOff, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
 import { fingerprintOf } from './sql-normalize';
 
 export interface RedisOptions extends DependencyOptions {
@@ -255,10 +255,21 @@ function finish(start: CallStart, name: string, keyPattern: string | undefined, 
  * before or after) or one connection. Idempotent.
  */
 export function instrumentRedis<T extends object>(target: T, options: RedisOptions = {}): T {
+  // `init` ran and the SDK is off: nothing would be recorded, so nothing is patched.
+  if (sdkOff()) return target;
   try {
     const holder = (typeof target === 'function' ? (target as { prototype?: unknown }).prototype : target) as Record<string, any> | undefined;
     const original = holder?.sendCommand as (AnyFn & { [PATCHED]?: boolean }) | undefined;
-    if (holder && typeof original === 'function' && !original[PATCHED]) holder.sendCommand = wrapSendCommand(original, options);
+    if (holder && typeof original === 'function' && !original[PATCHED]) {
+      const own = Object.prototype.hasOwnProperty.call(holder, 'sendCommand');
+      const wrapped = wrapSendCommand(original, options);
+      holder.sendCommand = wrapped;
+      patched(() => {
+        if (holder.sendCommand !== wrapped) return;
+        if (own) holder.sendCommand = original;
+        else delete holder.sendCommand;
+      });
+    }
   } catch {
     /* an unknown shape is left alone */
   }

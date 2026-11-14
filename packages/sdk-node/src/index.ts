@@ -3,6 +3,7 @@
  * monitors and server-side integrations (subpaths: /next, /trpc, /bullmq).
  */
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -18,6 +19,7 @@ import {
   type Unsubscribe,
 } from '@getargus/core';
 import { getContext } from './context';
+import { settlePatches } from './dependency';
 import { installDriverMessageRewriter } from './driver-errors';
 import { installValidationMessageRewriter } from './validation-errors';
 import { FileSpool } from './file-spool';
@@ -45,7 +47,6 @@ export interface NodeOptions extends ArgusOptions {
 }
 
 const gzipAsync = promisify(zlib.gzip);
-let teardown: Unsubscribe[] = [];
 
 /** Initialises the Node SDK. Never throws; a misconfiguration yields a disabled client. */
 /**
@@ -65,7 +66,6 @@ export function withEnvDefaults(options: NodeOptions, env: Record<string, string
 
 export function init(input: NodeOptions = {}): ArgusClient {
   const options = withEnvDefaults(input);
-  for (const t of teardown.splice(0)) t();
   let client: ArgusClient;
   let durable = false;
   let degraded = false;
@@ -86,11 +86,14 @@ export function init(input: NodeOptions = {}): ArgusClient {
     if (!opts.spool) {
       if (options.spoolDir) {
         durable = true;
-        opts.spool = new FallbackSpool(FileSpool.open(path.join(options.spoolDir, 'events')), {
+        const dir = path.join(options.spoolDir, 'events');
+        // The directory is created by the first spool operation of an active client, not here.
+        opts.spool = new FallbackSpool(() => FileSpool.open(dir), {
           onDegrade: () => {
             degraded = true;
             getClient()?.setCapability('durable_spool', false);
           },
+          discard: () => fs.rm(dir, { recursive: true, force: true }).catch(() => undefined),
         });
       } else {
         opts.spool = new MemorySpool();
@@ -98,8 +101,11 @@ export function init(input: NodeOptions = {}): ArgusClient {
     }
     client = coreInit(opts);
   } catch {
+    settlePatches(false);
     return coreInit({ enabled: false });
   }
+  // Patches `instrumentHttp` & co. made before init record nothing for a disabled SDK: removed.
+  settlePatches(client.enabled);
   if (!client.enabled) return client;
   // Drizzle / PostgreSQL error messages that quote statements, parameters or input values, and
   // validation errors (Zod) that quote what was submitted.
@@ -109,7 +115,13 @@ export function init(input: NodeOptions = {}): ArgusClient {
   client.setCapability('source_maps_premapped', sourceMapsEnabled());
   // Fatal delivery is best effort without a persistent spool (serverless, ephemeral disks).
   client.setCapability('fatal_delivery', durable ? 'next_start' : 'best_effort');
+  // Process listeners and the emergency directory only while consent is granted.
+  const c = client;
+  c.whenActive(() => processCapture(c, options, durable));
+  return client;
+}
 
+function processCapture(client: ArgusClient, options: NodeOptions, durable: boolean): Unsubscribe | undefined {
   if (options.captureProcessErrors !== false) {
     let emergencyDir: string | false;
     if (options.emergencyDir !== undefined) emergencyDir = options.emergencyDir;
@@ -120,8 +132,9 @@ export function init(input: NodeOptions = {}): ArgusClient {
     }
     try {
       const rejections = options.unhandledRejections;
-      teardown.push(installProcessCapture(client, rejections ? { emergencyDir, unhandledRejections: rejections } : { emergencyDir }));
+      const undo = installProcessCapture(client, rejections ? { emergencyDir, unhandledRejections: rejections } : { emergencyDir });
       if (emergencyDir) void drainEmergencyRecords(client, emergencyDir, { durable }).catch(() => client.health.sdkError());
+      return undo;
     } catch {
       client.health.sdkError();
     }
@@ -129,13 +142,11 @@ export function init(input: NodeOptions = {}): ArgusClient {
     client.setCapability('uncaught_exception', false);
     client.setCapability('unhandled_rejection', 'not_covered');
   }
-  return client;
+  return undefined;
 }
 
 /** Removes process listeners and stops the client (events stay in the spool). */
 export function close(): void {
-  for (const t of teardown.splice(0)) t();
-  teardown = [];
   getClient()?.close();
 }
 

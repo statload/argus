@@ -17,7 +17,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { getClient, linkToRequest, normalizePath, type Outcome, type Unsubscribe } from '@getargus/core';
-import { beginCall, endCall, errnoOf, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
+import { beginCall, endCall, errnoOf, patched, sdkOff, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
 import { fingerprintOf } from './sql-normalize';
 
 export interface HttpOptions extends DependencyOptions {
@@ -376,6 +376,8 @@ function wrapRequest(original: AnyFn, defaultProtocol: string, options: HttpOpti
  */
 export function instrumentHttp(options: HttpOptions = {}): Unsubscribe {
   const undo: Unsubscribe[] = [];
+  // `init` ran and the SDK is off: nothing would be recorded, so nothing is patched.
+  if (sdkOff()) return () => {};
   try {
     const g = globalThis as { fetch?: FetchFn & { [PATCHED]?: boolean } };
     if (options.fetch !== false && typeof g.fetch === 'function' && !g.fetch[PATCHED]) {
@@ -406,9 +408,11 @@ export function instrumentHttp(options: HttpOptions = {}): Unsubscribe {
   } catch {
     getClient()?.health.sdkError();
   }
-  return () => {
+  const remove = (): void => {
     for (const u of undo.splice(0)) u();
   };
+  patched(remove);
+  return remove;
 }
 
 export { flushDependencyStats } from './dependency';

@@ -22,7 +22,7 @@
  * the statement's. Not known for this driver: pool wait and "in a transaction".
  */
 import { getClient } from '@getargus/core';
-import { beginCall, endCall, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
+import { beginCall, endCall, patched, sdkOff, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
 import { classifyPgError } from './pg';
 import { normalizeSql, type NormalizedSql } from './sql-normalize';
 
@@ -170,6 +170,8 @@ function normalized(text: string): NormalizedSql {
  * postgres.js statement executes only when awaited.
  */
 export function instrumentPostgres<T>(sql: T, options: PostgresOptions = {}): T {
+  // `init` ran and the SDK is off: nothing would be recorded, so nothing is patched.
+  if (sdkOff()) return sql;
   try {
     const unsafe = (sql as unknown as SqlLike).unsafe;
     if (typeof unsafe !== 'function') return sql;
@@ -177,7 +179,12 @@ export function instrumentPostgres<T>(sql: T, options: PostgresOptions = {}): T 
     const proto = probe ? (Object.getPrototypeOf(probe) as QueryProto | null) : null;
     if (!proto || typeof proto.handle !== 'function' || proto.handle === Promise.prototype.then) return sql;
     if ((proto.handle as { [PATCHED]?: boolean })[PATCHED]) return sql;
-    proto.handle = wrapHandle(proto.handle, options, normalized);
+    const original = proto.handle;
+    const wrapped = wrapHandle(original, options, normalized);
+    proto.handle = wrapped;
+    patched(() => {
+      if (proto.handle === wrapped) proto.handle = original;
+    });
   } catch {
     /* an unknown shape is left alone */
   }

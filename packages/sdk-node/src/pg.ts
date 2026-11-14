@@ -20,7 +20,7 @@
  */
 import { globalSingleton } from '@getargus/core';
 import { runInContext } from './context';
-import { beginCall, endCall, errnoOf, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
+import { beginCall, endCall, errnoOf, patched, sdkOff, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
 import { fingerprintOf, normalizeSql, type NormalizedSql } from './sql-normalize';
 
 export interface PgOptions extends DependencyOptions {
@@ -268,7 +268,14 @@ function wrapConnect(original: AnyFn, options: PgOptions): AnyFn {
 function patch(target: Record<string, any> | undefined, method: string, wrap: (original: AnyFn) => AnyFn): boolean {
   const original = target?.[method] as (AnyFn & { [PATCHED]?: boolean }) | undefined;
   if (typeof original !== 'function' || original[PATCHED]) return false;
-  target![method] = wrap(original);
+  const own = Object.prototype.hasOwnProperty.call(target, method);
+  const wrapped = wrap(original);
+  target![method] = wrapped;
+  patched(() => {
+    if (target![method] !== wrapped) return;
+    if (own) target![method] = original;
+    else delete target![method];
+  });
   return true;
 }
 
@@ -277,6 +284,8 @@ function patch(target: Record<string, any> | undefined, method: string, wrap: (o
  * pool runs go through its clients, so a query is recorded once whichever way it was issued.
  */
 export function instrumentPg<T extends object>(target: T, options: PgOptions = {}): T {
+  // `init` ran and the SDK is off: nothing would be recorded, so nothing is patched.
+  if (sdkOff()) return target;
   try {
     const t = target as Partial<ModuleLike> & Partial<PoolLike> & Partial<ClientLike>;
     const moduleLike = typeof (t as ModuleLike).Client === 'function' && typeof (t as ModuleLike).Client.prototype?.query === 'function' && typeof t.connect !== 'function';
