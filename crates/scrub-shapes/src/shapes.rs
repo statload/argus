@@ -1,7 +1,8 @@
 //! Value shapes the scrubber masks wherever it applies its value rules (wire-v1 §10, rules 3, 4, 7
 //! and 8): credentials, secrets written after their name, IBANs, IP addresses — `packages/sdk-core/src/shapes.ts`, rule for rule.
-//! The server's scrubber (`crates/domain/src/scrub.rs`) calls these functions too, so the SDKs,
-//! the mobile core and the server mask the same values; `fixtures/conformance/scrub.json` holds
+//! The mobile core (`crates/mobile-core/src/scrub.rs`) and the server's scrubber
+//! (`crates/domain/src/scrub.rs`) both call these functions, so the SDKs, the mobile core and the
+//! server mask the same values; `fixtures/conformance/scrub.json` holds
 //! the cases both languages replay.
 //!
 //! Every function takes the text and a counter of the replacements it made.

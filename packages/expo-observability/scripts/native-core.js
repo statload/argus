@@ -25,6 +25,8 @@ const REPO = path.resolve(PACKAGE, '../..');
 const OUT = path.join(PACKAGE, 'native-core');
 const MANIFEST = path.join(OUT, 'manifest.json');
 const CRATE = path.join(REPO, 'crates/mobile-core');
+// The workspace crate the core links (MIT, ADR 0031): its sources decide the binaries as much as the core's.
+const SHAPES = path.join(REPO, 'crates/scrub-shapes');
 
 // Size budget per shipped binary, in bytes (ADR 0009, "Binary size"). Raising one is a decision,
 // not a side effect: change the ADR with it.
@@ -58,7 +60,7 @@ const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 /** The lock entries of the crates linked into the core (name, version, checksum). */
 function lockedDependencies() {
   const lock = fs.readFileSync(path.join(REPO, 'Cargo.lock'), 'utf8');
-  const names = ['regex-lite', 'unicode-properties', 'jni-sys'];
+  const names = ['regex-lite', 'unicode-properties', 'jni-sys', 'argus-scrub-shapes', 'argus-mobile-core'];
   return lock
     .split('\n[[package]]\n')
     .filter((block) => names.some((n) => block.startsWith(`name = "${n}"\n`)))
@@ -79,7 +81,7 @@ function mobileProfile() {
 function sourceHash() {
   if (!fs.existsSync(CRATE)) return undefined; // an unpacked npm tarball has no crate next to it
   const h = crypto.createHash('sha256');
-  const files = [path.join(CRATE, 'Cargo.toml'), ...walk(path.join(CRATE, 'src')), ...walk(path.join(CRATE, 'include')), path.join(REPO, 'rust-toolchain.toml'), path.join(REPO, 'scripts/mobile-core-build.sh')];
+  const files = [path.join(CRATE, 'Cargo.toml'), ...walk(path.join(CRATE, 'src')), ...walk(path.join(CRATE, 'include')), path.join(SHAPES, 'Cargo.toml'), ...walk(path.join(SHAPES, 'src')), path.join(REPO, 'rust-toolchain.toml'), path.join(REPO, 'scripts/mobile-core-build.sh')];
   for (const file of files) {
     h.update(path.relative(REPO, file).split(path.sep).join('/'));
     h.update('\0');
@@ -156,7 +158,7 @@ function check() {
   for (const name of present.keys()) if (!listed.has(name)) problems.push(`not in the manifest: ${name}`);
   const current = sourceHash();
   if (current !== undefined && manifest.source_sha256 !== current) {
-    problems.push('the binaries were built from other sources than this checkout (crates/mobile-core changed since): rebuild with scripts/mobile-core-build.sh');
+    problems.push('the binaries were built from other sources than this checkout (crates/mobile-core or crates/scrub-shapes changed since): rebuild with scripts/mobile-core-build.sh');
   }
   if (current !== undefined && manifest.abi_version !== abiVersion()) problems.push(`ABI version ${manifest.abi_version} != ${abiVersion()}`);
   if (problems.length > 0) throw new Error(`native-core is not publishable:\n  - ${problems.join('\n  - ')}`);

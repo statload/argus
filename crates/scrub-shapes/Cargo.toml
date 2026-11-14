@@ -1,0 +1,19 @@
+[package]
+name = "argus-scrub-shapes"
+description = "Argus scrubber value shapes shared by the mobile SDK core and the server: credentials, secrets after their name, IBAN, IP addresses, key segments"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# MIT, unlike the rest of the workspace: it is linked into customer apps through the mobile core
+# (ADR 0009, ADR 0031). It must never depend on an AGPL crate of this workspace, and it has no
+# platform dependency: the server links it too.
+license = "MIT"
+publish.workspace = true
+
+[lib]
+name = "argus_scrub_shapes"
+
+[dependencies]
+# Exact pins (ADR 0009): everything here is linked into customer apps.
+regex-lite = "=0.1.9"
+unicode-properties = { version = "=0.1.5", default-features = false, features = ["general-category"] }

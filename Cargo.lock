@@ -152,7 +152,7 @@ dependencies = [
 name = "argus-domain"
 version = "0.1.0"
 dependencies = [
- "argus-mobile-core",
+ "argus-scrub-shapes",
  "chrono",
  "chrono-tz",
  "croner",
@@ -228,7 +228,15 @@ dependencies = [
 name = "argus-mobile-core"
 version = "0.1.0"
 dependencies = [
+ "argus-scrub-shapes",
  "jni-sys 0.3.0",
+ "regex-lite",
+]
+
+[[package]]
+name = "argus-scrub-shapes"
+version = "0.1.0"
+dependencies = [
  "regex-lite",
  "unicode-properties",
 ]

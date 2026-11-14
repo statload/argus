@@ -4,7 +4,7 @@ import { isVersionKey } from '../src/scrub';
 import { CREDENTIAL_RULES, ibanChecksumOk, maskCredentials, maskIbans, maskIps, maskNamedSecrets } from '../src/shapes';
 
 // Rules 3 (credentials), 4 (secrets after their name), 7 (IBAN) and 8 (IP addresses) of wire-v1 §10. The same cases are in
-// crates/mobile-core/src/shapes.rs, and fixtures/conformance/scrub.json replays them on both sides.
+// crates/scrub-shapes/src/shapes.rs, and fixtures/conformance/scrub.json replays them on both sides.
 // Credential-shaped values are assembled at run time: no file of the repository holds one.
 const a = (n: number): string => 'aB3dE6gH9k'.repeat(Math.ceil(n / 10)).slice(0, n);
 const hex = (n: number): string => '0123456789abcdef'.repeat(Math.ceil(n / 16)).slice(0, n);

@@ -26,7 +26,8 @@ pub mod limits;
 pub mod ops;
 pub mod queue;
 pub mod scrub;
-pub mod shapes;
+/// The value shapes the scrubber shares with the server (`crates/scrub-shapes`, ADR 0031).
+pub use argus_scrub_shapes::shapes;
 pub mod text;
 pub mod time;
 

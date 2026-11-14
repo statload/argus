@@ -1,7 +1,7 @@
 /**
  * Value shapes the scrubber masks wherever it applies its value rules (wire-v1 §10, rules 3, 4, 7
- * and 8): credentials, secrets written after their name, IBANs, IP addresses. Mirrored by crates/mobile-core/src/shapes.rs, which
- * the server's scrubber (crates/domain) calls as well; the conformance corpus proves the two agree.
+ * and 8): credentials, secrets written after their name, IBANs, IP addresses. Mirrored by crates/scrub-shapes/src/shapes.rs, which
+ * the mobile core and the server's scrubber (crates/domain) both call; the conformance corpus proves the two agree.
  *
  * Self-contained on purpose (no imports): scripts/sdk-release/content-scan.mjs imports this file
  * directly, so the tarball scan and the scrubber use one list of credential shapes.

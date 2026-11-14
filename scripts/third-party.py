@@ -47,7 +47,10 @@ for line in open("Cargo.lock"):
 
 third = sorted((pkgs[i] for i in seen if pkgs[i]["source"]), key=lambda p: (p["name"], p["version"]))
 mobile_third = sorted((pkgs[i] for i in mobile_seen if pkgs[i]["source"]), key=lambda p: (p["name"], p["version"]))
-mobile_local = sorted(pkgs[i]["name"] for i in mobile_seen if not pkgs[i]["source"] and i != mobile_root)
+# Workspace crates linked into the core: allowed only when they are MIT themselves (crates/scrub-shapes,
+# shared with the server, ADR 0031); an AGPL workspace crate must never reach a customer app (ADR 0009).
+mobile_local = sorted((i for i in mobile_seen if not pkgs[i]["source"] and i != mobile_root), key=lambda i: pkgs[i]["name"])
+mobile_crates = [mobile_root] + mobile_local
 
 def terms(expr):
     return [t.strip("() ") for t in expr.replace("/", " OR ").replace(" AND ", " OR ").split(" OR ")]
@@ -89,12 +92,13 @@ print("\nThese are server-side libraries only. No vendor SDK, transport, protoco
 
 print("## Rust mobile core (`crates/mobile-core`, MIT)\n")
 print("Linked into customer apps through `@getargus/expo` when the app opts in (docs/adr/0009). Every dependency is")
-print("pinned with an `=` requirement; the core depends on no other crate of this workspace.\n")
+local_names = ", ".join(f"`{pkgs[i]['name']}`" for i in mobile_local)
+print("pinned with an `=` requirement; the only workspace crates in it are MIT" + (f" ({local_names}, shared with the server: docs/adr/0031)" if mobile_local else "") + ".\n")
 print("| Crate | Version | License (crate metadata) | Registry checksum (sha256) | Features the core asks for | License files in crate (sha256) |")
 print("|---|---|---|---|---|---|")
-asked = {d["name"]: d for d in pkgs[mobile_root]["dependencies"] if d["kind"] in (None, "build")}
-pins = exact_pins(os.path.join(os.path.dirname(pkgs[mobile_root]["manifest_path"]), "Cargo.toml"))
-direct = {pkgs[d["pkg"]]["name"] for d in nodes[mobile_root]["deps"] if any(k["kind"] in (None, "build") for k in d["dep_kinds"])}
+asked = {d["name"]: d for c in mobile_crates for d in pkgs[c]["dependencies"] if d["kind"] in (None, "build") and d.get("path") is None}
+pins = set().union(*(exact_pins(os.path.join(os.path.dirname(pkgs[c]["manifest_path"]), "Cargo.toml")) for c in mobile_crates))
+direct = {pkgs[d["pkg"]]["name"] for c in mobile_crates for d in nodes[c]["deps"] if any(k["kind"] in (None, "build") for k in d["dep_kinds"])}
 for p in mobile_third:
     # Not the workspace-wide feature union: the core is built on its own (-p argus-mobile-core).
     d = asked.get(p["name"])
@@ -106,8 +110,9 @@ for p in mobile_third:
         problems.append(f"mobile core: {p['name']} ships no license file")
     if not p["license"] or not any(t in ALLOWED for t in terms(p["license"])):
         problems.append(f"mobile core: {p['name']} {p['version']}: license `{p['license']}` is not on the allow-list")
-for name in mobile_local:
-    problems.append(f"mobile core depends on the workspace crate `{name}` (AGPL): it must not (docs/adr/0009)")
+for i in mobile_local:
+    if pkgs[i]["license"] != "MIT":
+        problems.append(f"mobile core depends on the workspace crate `{pkgs[i]['name']}` ({pkgs[i]['license']}): only MIT ones may be linked into it (docs/adr/0009)")
 if pkgs[mobile_root]["license"] != "MIT":
     problems.append(f"mobile core is licensed `{pkgs[mobile_root]['license']}`, expected MIT")
 print("\n`jni-sys` is linked on Android only.\n")
