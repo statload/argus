@@ -61,6 +61,8 @@ DIGEST="$(crane digest "$ECR:$TAG")"; IMAGE="$ECR@$DIGEST"; echo "   build $RUN 
 # installation may also read its tunnel token there.
 STATEMENTS="{\"Effect\":\"Allow\",\"Action\":[\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/*\"}"
 [ -n "$INGEST" ] && STATEMENTS="$STATEMENTS,{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\"],\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/tunnel-token\"}"
+# The triage provider key and workspace id, when the operator stored them, are read by the server too.
+STATEMENTS="$STATEMENTS,{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\"],\"Resource\":[\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/triage-anthropic-api-key\",\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/triage-anthropic-workspace-id\"]}"
 aws iam put-role-policy --role-name "$NAME" --policy-name argus-parameters --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[$STATEMENTS]}"
 
 b64() { base64 < "$1" | tr -d '\n'; }
