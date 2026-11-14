@@ -773,6 +773,32 @@ kesinti release'e atfediliyor; platformlar arası zaman hizalaması kullanılmı
 bilinmiyor; süre sinyallerinin tekrarlanan bakış altında boş oranı simüle edilmedi; `previous_release` tabanı saat
 dilimine göre eşlenmiyor; gerçek SNK trafiğinde koşulmadı.
 
+## SNK entegrasyonunun ve gerçek telefon koşusunun SDK bulguları (2026-11-14)
+
+İlk gerçek entegrasyon (SNK: Next.js + tRPC + Drizzle / postgres.js + BullMQ / ioredis, Expo) ve gerçek telefonla
+uçtan uca koşu (`scripts/fullstack-matrix`) şu kusurları buldu; hepsi önceki kodda kırmızı olan testle düzeltildi
+(ayrıntı ve test adları: VERIFICATION.md "SNK integration findings fixed on the SDK side"):
+
+- **Gizlilik:** Drizzle `Failed query … params:` metni tRPC'nin `TRPCError`'ı mesajı ve yığını kopyaladığı için bind
+  değerleriyle gidiyordu; yeniden yazım artık tüm neden zincirinde geçerli ve metin şekli tipli hata olmadan da
+  yeniden yazılıyor (sınıf 22 dahil). Zod issue JSON'u (gönderilen değerler) değer taşımayan özete iniyor, başlık
+  `TRPCError: Invalid input`, prosedür başına tek issue. İstemci `TRPCClientError` sunucunun metnini taşımıyor
+  (`<prosedür> <kod>`), prosedür ve kod başına gruplanıyor (telefonda 10 prosedür tek issue'daydı).
+- **Nedensellik:** bağlantısı sıfırlanan giden istekten gelen hata ebeveyn span'ini kaybediyordu (`dep_http_reset`):
+  istek bağı artık isteğin yapıldığı span'i taşıyor.
+- **Giden HTTP:** opak token'lar (`/fcm/send/<token>`) rota olarak gidiyordu: `:token` kuralı (ölçülen kaçırma
+  oranları testte) ve `route` seçeneği.
+- **tRPC seçenekleri:** `attributes` hata ve sınıflandırmayı görüyor; `expectedPerMinute` (aşan `throttled` sayılır).
+- **React Native:** `mobileVitals` cihaz maliyeti ölçülene kadar varsayılan kapalı; telefondaki `delivery_fetch_failed`
+  metni artık CORS / CSP demiyor.
+- **Keşif:** `runtime: 'nodejs'` middleware'i Edge sayılmıyor (SNK'de doctor 1 yerine 0 ile çıkıyor), onError
+  bileşimi bağlı sayılıyor, tsx ile kaynak koşan worker "artifact gerekmez". Next'te `instrumentation.ts`'ten sınıf
+  düzeyinde yama yalnız o bundle'ın kopyasını yamalıyor (Next 15.5.29, webpack ve turbopack; VERIFICATION
+  `NEXT-LAYERS`): istemciler oluşturuldukları yerde örnek düzeyinde enstrümante edilmeli; setup notu ve doctor uyarısı.
+
+Rust tarafı (derlenmedi, sahibi koşacak): geç span e2e testi (`late_dependency_evidence.rs`), teşhis düzeltmeleri
+(`UNCOMPILED:` commit'leri), gruplama v2 (`DROPPABLE` commit'i, sahibinin kararı).
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 
