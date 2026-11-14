@@ -110,6 +110,9 @@ export interface IssueDetail extends Issue {
   environments: string[];
   sample_event_ids: string[];
   symbolication: Partial<Record<SymbolicationStatus, number>>;
+  /** Server versions with G15 data on the detail; the investigation screen also loads them on their own. */
+  fix_attempts?: Json[];
+  fix_verification?: Json | null;
 }
 
 export interface IssueOccurrence {
@@ -424,6 +427,10 @@ export interface Release {
   sessions: number;
   crashed_sessions: number;
   error_occurrences: number;
+  /** Per platform + environment: the regression check's status and counts (ADR 0007). */
+  regressions?: Array<{ platform: string | null; environment: string | null; status: string; baseline_release: string | null; counts: Record<string, number> }>;
+  /** Per platform + environment: adoption and performance signals (ADR 0013). */
+  signals?: Array<{ platform: string | null; environment: string | null; regressed: number; adoption: import('./investigation').ReleaseAdoption | null }>;
 }
 
 export type CompareClass = 'new_in_target' | 'only_in_target' | 'only_in_base' | 'regressed' | 'in_both';

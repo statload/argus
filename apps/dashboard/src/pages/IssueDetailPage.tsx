@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError, api, type IssueDetail, type IssueOccurrence } from '../api';
 import { EventView } from '../components/EventView';
+import {
+  ArtifactReport, CausalPanel, DependencyFindings, Findings, FixPanel, FlagsPanel, HandOver, ImpactOperations, MissingEvidence, SuspectCommitsPanel, useInvestigation,
+} from '../components/Investigation';
 import { useProject } from '../components/Shell';
 import {
   Badge, Disclosure, Empty, ErrorPanel, LevelBadge, LoadMore, Loading, Mono, Notices, Panel, PlatformTag, ProvisionalBadge, RowBars, StateBadge,
@@ -204,13 +207,40 @@ export function IssueDetailPage() {
 
       <Notices warnings={env.warnings} truncated={env.truncated} title="About this issue" />
 
+      <Investigate project={project} issue={issue} selected={selected} maxRelease={maxRelease} />
+    </>
+  );
+}
+
+/** The investigation screen below the header: what was found first, then the evidence, all on one page. */
+function Investigate({ project, issue, selected, maxRelease }: { project: string; issue: IssueDetail; selected: string | null; maxRelease: number }) {
+  const inv = useInvestigation(project, issue.id);
+  return (
+    <>
+      <ImpactOperations inv={inv} />
+      <Findings project={project} inv={inv} />
+      <nav className="jump" aria-label="On this page">
+        <a href="#causal">How it happened</a>
+        <a href="#stack">Stack and context</a>
+        <a href="#coverage">What is missing</a>
+        <a href="#dependencies">Dependencies</a>
+        <a href="#commits">Changes and owners</a>
+        <a href="#fix">Fix</a>
+      </nav>
       <div className="cols">
         <div>
-          {selected
-            ? <EventView key={selected} project={project} eventId={selected} />
-            : <div className="panel"><Empty title="No sample event">No occurrence of this issue is retained any more, so there is no stack to show. Counts and grouping are kept.</Empty></div>}
+          <CausalPanel project={project} inv={inv} />
+          <section id="stack" tabIndex={-1} className="anchor stack-gap">
+            {selected
+              ? <EventView key={selected} project={project} eventId={selected} />
+              : <div className="panel"><Empty title="No sample event">Every occurrence of this issue has expired under retention, so there is no stack or context to show. Counts, grouping and links found earlier are kept.</Empty></div>}
+          </section>
+          <DependencyFindings project={project} inv={inv} />
         </div>
         <div>
+          <MissingEvidence inv={inv} />
+          <SuspectCommitsPanel inv={inv} />
+          <FixPanel project={project} issue={issue} inv={inv} />
           <Occurrences project={project} issue={issue} selected={selected} />
           <Panel title="Releases" hint="occurrences per release, top 10">
             <RowBars rows={issue.releases.map((r) => ({
@@ -220,11 +250,13 @@ export function IssueDetailPage() {
               note: maxRelease > 0 ? `${Math.round((r.count / maxRelease) * 100)}%` : undefined,
             }))} />
           </Panel>
+          <FlagsPanel inv={inv} />
           <Panel title="Symbolication" hint="of this issue's error events">
             <SymbolicationMix counts={issue.symbolication} />
           </Panel>
+          <ArtifactReport inv={inv} />
           <Fingerprints issue={issue} />
-          <Panel title="For agents"><BundleButton project={project} issue={issue} /></Panel>
+          <HandOver project={project} issue={issue} bundle={<BundleButton project={project} issue={issue} />} />
         </div>
       </div>
     </>

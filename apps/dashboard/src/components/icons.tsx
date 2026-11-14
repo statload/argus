@@ -42,4 +42,7 @@ export const NAV_ICONS = {
   monitors: <Svg size={16}><circle cx="8" cy="8.500" r="5" /><path d="M8 6v2.500l1.800 1.200" /><path d="M6.500 1.500h3" /></Svg>,
   alerts: <Svg size={16}><path d="M4 11V7.500a4 4 0 0 1 8 0V11l1.200 1.500H2.800z" /><path d="M6.800 14.200h2.400" /></Svg>,
   health: <Svg size={16}><path d="M1.500 8h3l1.500-4 3 8 1.500-4h4" /></Svg>,
+  flows: <Svg size={16}><circle cx="3.500" cy="4" r="1.500" /><circle cx="12.500" cy="12" r="1.500" /><path d="M5 4h4.500a2 2 0 0 1 0 4h-3a2 2 0 0 0 0 4H11" /></Svg>,
+  intake: <Svg size={16}><path d="M2.500 3h11l-4 5v4.500l-3 1.500V8z" /></Svg>,
+  processing: <Svg size={16}><rect x="2" y="3" width="12" height="3.500" rx="1" /><rect x="2" y="9.500" width="12" height="3.500" rx="1" /><path d="M4.500 4.750h.1" /><path d="M4.500 11.250h.1" /></Svg>,
 };

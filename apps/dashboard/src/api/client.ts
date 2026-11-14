@@ -70,6 +70,8 @@ interface RequestOptions {
   query?: Query;
   body?: unknown;
   signal?: AbortSignal;
+  /** A read the server gates like a change (admin-only reads): sends the CSRF token too. */
+  csrf?: boolean;
   /** Login is the one call where a 401 is an answer, not a lost session. */
   quiet401?: boolean;
 }
@@ -86,7 +88,7 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (MUTATING.has(method) && state.csrf) headers['X-Argus-CSRF'] = state.csrf;
+  if ((MUTATING.has(method) || options.csrf) && state.csrf) headers['X-Argus-CSRF'] = state.csrf;
 
   let response: Response;
   try {

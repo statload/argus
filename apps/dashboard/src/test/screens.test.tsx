@@ -42,7 +42,7 @@ describe('shell', () => {
     open('/');
     await heading('Issues');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Flows', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health', 'Data intake', 'Processing']);
     expect(within(nav).getByRole('link', { name: 'Issues' }).getAttribute('aria-current')).toBe('page');
     expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('atlas');
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
@@ -284,7 +284,7 @@ describe('releases', () => {
   it('lists releases and compares two of them with the raw-count warning', async () => {
     open('/p/atlas/releases');
     await heading('Releases');
-    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(6));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'All releases' })).getAllByRole('row')).toHaveLength(6));
     expect(screen.getByText('6,204')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Base/), { target: { value: 'atlas@3.7.2+205' } });
     fireEvent.change(screen.getByLabelText(/^Target/), { target: { value: 'atlas@3.8.0+212' } });

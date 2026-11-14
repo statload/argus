@@ -37,8 +37,14 @@ import type {
   WebVitalsCoverage,
   WebVitalsRoute,
 } from './types';
+import type {
+  AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, Impact, IngestDrops, IngestSettings,
+  IngestSettingsValue, IssueCoverage, IssueDependencies, IssueFlags, JobMetrics, ProjectAlarms, ReleaseCommits, ReleaseFlowImpact, ReleaseRegressions,
+  SuspectCommits, SymbolicationReport, TriageState,
+} from './investigation';
 
 export * from './types';
+export * from './investigation';
 export { ApiError, onUnauthorized, setTransport, setCsrfToken } from './client';
 
 const p = (project: string) => `/projects/${seg(project)}`;
@@ -121,6 +127,52 @@ export const api = {
   deleteAlertRule: (project: string, ruleId: string) => envelope<{ deleted: string }>('DELETE', `${p(project)}/alert-rules/${seg(ruleId)}`),
   alertDeliveries: (project: string, ruleId: string, o: Opt = {}) =>
     envelope<AlertDelivery[]>('GET', `${p(project)}/alert-rules/${seg(ruleId)}/deliveries`, o),
+  /** Changes a rule in place; only the fields given change. A webhook rule may get a new signing secret (shown once). */
+  patchAlertRule: (project: string, ruleId: string, body: Record<string, Json>) =>
+    envelope<{ rule: AlertRule; signing_secret?: string }>('PATCH', `${p(project)}/alert-rules/${seg(ruleId)}`, { body }),
+  /** Queues one test message through the rule's channel; its outcome appears in the deliveries. */
+  testAlertRule: (project: string, ruleId: string) => envelope<AlertTestResult>('POST', `${p(project)}/alert-rules/${seg(ruleId)}/test`),
+
+  // ---- investigation of one issue ----
+  causalGraph: (project: string, issue: string, o: Opt = {}) => envelope<CausalGraph>('GET', `${p(project)}/issues/${seg(issue)}/causal-graph`, o),
+  issueImpact: (project: string, issue: string, o: Opt = {}) => envelope<Impact>('GET', `${p(project)}/issues/${seg(issue)}/impact`, o),
+  issueCoverage: (project: string, issue: string, o: Opt = {}) => envelope<IssueCoverage>('GET', `${p(project)}/issues/${seg(issue)}/coverage`, o),
+  issueDependencies: (project: string, issue: string, o: Opt = {}) => envelope<IssueDependencies>('GET', `${p(project)}/issues/${seg(issue)}/dependencies`, o),
+  issueFlags: (project: string, issue: string, o: Opt = {}) => envelope<IssueFlags>('GET', `${p(project)}/issues/${seg(issue)}/flags`, o),
+  suspectCommits: (project: string, issue: string, o: Opt = {}) => envelope<SuspectCommits>('GET', `${p(project)}/issues/${seg(issue)}/suspect-commits`, o),
+  issueSymbolication: (project: string, issue: string, o: Opt = {}) => envelope<SymbolicationReport>('GET', `${p(project)}/issues/${seg(issue)}/symbolication`, o),
+  issueTriage: (project: string, issue: string, o: Opt = {}) => envelope<TriageState>('GET', `${p(project)}/issues/${seg(issue)}/triage`, o),
+  fixAttempts: (project: string, issue: string, o: Opt = {}) => envelope<FixAttempt[]>('GET', `${p(project)}/issues/${seg(issue)}/fix-attempts`, o),
+  registerFixAttempt: (project: string, issue: string, body: FixAttemptInput) =>
+    envelope<FixAttempt & { already_registered?: boolean }>('POST', `${p(project)}/issues/${seg(issue)}/fix-attempts`, { body }),
+  updateFixAttempt: (project: string, issue: string, attempt: string, body: { state: 'merged' | 'abandoned'; release?: string }) =>
+    envelope<FixAttempt>('PATCH', `${p(project)}/issues/${seg(issue)}/fix-attempts/${seg(attempt)}`, { body }),
+  fixVerification: (project: string, issue: string, o: Opt = {}) => envelope<FixVerification>('GET', `${p(project)}/issues/${seg(issue)}/fix-verification`, o),
+  /** Same-origin download links: the session cookie authorizes them. */
+  handoffUrl: (project: string, issue: string, format: 'markdown' | 'json') => `/api/v1${p(project)}/issues/${seg(issue)}/handoff?format=${format}`,
+  reproUrl: (project: string, issue: string) => `/api/v1${p(project)}/issues/${seg(issue)}/repro?format=markdown`,
+
+  // ---- flows ----
+  listFlows: (project: string, o: Opt = {}) => envelope<FlowList>('GET', `${p(project)}/flows`, o),
+  getFlow: (project: string, name: string, o: Opt = {}) => envelope<FlowDetail>('GET', `${p(project)}/flows/${seg(name)}`, o),
+
+  // ---- releases: verdicts, commits, fixes ----
+  releaseRegressions: (project: string, release: string, o: Opt = {}) => envelope<ReleaseRegressions>('GET', `${p(project)}/releases/${seg(release)}/regressions`, o),
+  releaseFlowImpact: (project: string, release: string, o: Opt = {}) => envelope<ReleaseFlowImpact>('GET', `${p(project)}/releases/${seg(release)}/flow-impact`, o),
+  releaseCommits: (project: string, release: string, o: Opt = {}) => envelope<ReleaseCommits>('GET', `${p(project)}/releases/${seg(release)}/commits`, o),
+  fixVerifications: (project: string, o: Opt = {}) => envelope<FixVerification[]>('GET', `${p(project)}/fix-verifications`, o),
+
+  // ---- intake: quotas, drops, integration diagnosis ----
+  ingestSettings: (project: string, o: Opt = {}) => envelope<IngestSettings>('GET', `${p(project)}/settings/ingest`, o),
+  putIngestSettings: (project: string, body: IngestSettingsValue) => envelope<IngestSettings>('PUT', `${p(project)}/settings/ingest`, { body }),
+  ingestDrops: (project: string, hours = 24, o: Opt = {}) => envelope<IngestDrops>('GET', `${p(project)}/stats/ingest-drops`, { query: { hours }, ...o }),
+  diagnose: (project: string, o: Opt = {}) => envelope<Diagnosis>('GET', `${p(project)}/diagnose`, o),
+
+  // ---- processing: the project's own jobs (admin key or dashboard writer) ----
+  projectAlarms: (project: string, minutes = 15, o: Opt = {}) => envelope<ProjectAlarms>('GET', `${p(project)}/alarms`, { query: { minutes }, csrf: true, ...o }),
+  jobMetrics: (project: string, minutes = 60, o: Opt = {}) => envelope<JobMetrics>('GET', `${p(project)}/jobs/metrics`, { query: { minutes }, csrf: true, ...o }),
+  deadJobs: (project: string, o: Opt = {}) => envelope<{ jobs: DeadJob[] }>('GET', `${p(project)}/jobs/dead`, { csrf: true, ...o }),
+  rerunJob: (project: string, id: number) => envelope<{ id: number; result: string }>('POST', `${p(project)}/jobs/${seg(id)}/rerun`),
 
   // ---- privacy ----
   deleteSubject: (project: string, subjectId: string) =>

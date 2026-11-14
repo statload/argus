@@ -1,10 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth';
 import { IS_MOCK } from '../env';
 import { paths } from '../lib/paths';
 import { ArgusMark, NAV_ICONS } from './icons';
 
-const SECTIONS = ['issues', 'sessions', 'releases', 'vitals', 'dependencies', 'monitors', 'alerts', 'health'] as const;
+const SECTIONS = ['issues', 'flows', 'sessions', 'releases', 'vitals', 'dependencies', 'monitors', 'alerts', 'health', 'intake', 'processing'] as const;
 
 export function useProject(): string {
   return useParams().project ?? '';
@@ -16,6 +17,14 @@ export function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const current = projects.find((p) => p.slug === project || p.id === project);
+  // After moving to another screen, keyboard and screen-reader users continue from the new content, not from
+  // wherever the link they pressed used to be (it is gone). Same-screen changes (?event=…) keep focus.
+  const mainRef = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
 
   // Keep the section when switching project: /p/a/sessions/123 -> /p/b/sessions
   const section = SECTIONS.find((s) => location.pathname.startsWith(`/p/${encodeURIComponent(project)}/${s}`)) ?? 'issues';
@@ -39,6 +48,7 @@ export function Shell() {
         </div>
         <nav className="nav" aria-label="Sections">
           <NavLink to={paths.issues(project)}>{NAV_ICONS.issues} Issues</NavLink>
+          <NavLink to={paths.flows(project)}>{NAV_ICONS.flows} Flows</NavLink>
           <NavLink to={paths.sessions(project)}>{NAV_ICONS.sessions} Sessions</NavLink>
           <NavLink to={paths.releases(project)}>{NAV_ICONS.releases} Releases</NavLink>
           <NavLink to={paths.vitals(project)}>{NAV_ICONS.vitals} Web Vitals</NavLink>
@@ -46,6 +56,8 @@ export function Shell() {
           <NavLink to={paths.monitors(project)}>{NAV_ICONS.monitors} Monitors</NavLink>
           <NavLink to={paths.alerts(project)}>{NAV_ICONS.alerts} Alert rules</NavLink>
           <NavLink to={paths.health(project)}>{NAV_ICONS.health} SDK health</NavLink>
+          <NavLink to={paths.intake(project)}>{NAV_ICONS.intake} Data intake</NavLink>
+          <NavLink to={paths.processing(project)}>{NAV_ICONS.processing} Processing</NavLink>
         </nav>
         <div className="rail-foot">
           {IS_MOCK && <span className="mock-flag" title="VITE_ARGUS_MOCK=1: no server is being called">Fixture data</span>}
@@ -53,7 +65,7 @@ export function Shell() {
           <button type="button" className="btn btn-quiet" style={{ alignSelf: 'flex-start', marginLeft: -6 }} onClick={() => void logout()}>Log out</button>
         </div>
       </aside>
-      <main className="main" id="main" tabIndex={-1}>
+      <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <div className="page">
           {current ? (
             <Outlet />

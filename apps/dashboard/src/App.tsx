@@ -6,6 +6,10 @@ import { paths } from './lib/paths';
 import { AlertRulesPage } from './pages/AlertRulesPage';
 import { DependenciesPage, DependencyPage } from './pages/DependenciesPage';
 import { EventPage } from './pages/EventPage';
+import { FlowPage, FlowsPage } from './pages/FlowsPage';
+import { IntakePage } from './pages/IntakePage';
+import { ProcessingPage } from './pages/ProcessingPage';
+import { ReleaseDetailPage } from './pages/ReleaseDetailPage';
 import { IssueDetailPage } from './pages/IssueDetailPage';
 import { IssuesPage } from './pages/IssuesPage';
 import { LoginPage } from './pages/LoginPage';
@@ -76,6 +80,11 @@ function App() {
         <Route path="operations/:operationId" element={<OperationPage />} />
         <Route path="releases" element={<ReleasesPage />} />
         <Route path="releases/compare" element={<ReleaseComparePage />} />
+        <Route path="releases/r/:release" element={<ReleaseDetailPage />} />
+        <Route path="flows" element={<FlowsPage />} />
+        <Route path="flows/:name" element={<FlowPage />} />
+        <Route path="intake" element={<IntakePage />} />
+        <Route path="processing" element={<ProcessingPage />} />
         <Route path="vitals" element={<WebVitalsPage />} />
         <Route path="dependencies" element={<DependenciesPage />} />
         <Route path="dependencies/:fingerprint" element={<DependencyPage />} />

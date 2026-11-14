@@ -261,7 +261,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---- data rows ------------------------------------------------------------------------------ */
 
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; } /* contains .sr-only cells: an absolute box outside it widened the page */
 .table-wrap > table.data { min-width: 540px; }
 table.data { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 table.data th { text-align: left; font-weight: 550; font-size: 12.5px; color: var(--ink-3); padding: 7px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -566,3 +566,98 @@ details.disclose > .panel-body { padding-top: 0; }
 /* ---- dependencies ------------------------------------------------------------------------ */
 .dep-shape { display: block; font-size: 12.5px; white-space: pre-wrap; color: var(--ink-2); }
 .dep-notes { list-style: disc; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
+
+/* ---- investigation (G15) -----------------------------------------------------------------------
+ * Link strength has one line style everywhere: solid = proven by ids, dashed = inferred (a step in
+ * between was not observed), dotted = only recorded next to each other. Hatching keeps its single
+ * meaning: evidence we do not have. */
+
+.main:focus { outline: none; }
+.anchor { scroll-margin-top: 12px; }
+.anchor:focus { outline: none; }
+.sub-h { font-size: 13px; font-weight: 650; color: var(--ink-2); margin-bottom: 6px; }
+.sub-h-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.jump { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; padding: 2px; }
+.jump a { color: var(--ink-2); border-bottom: 1px solid var(--line-strong); }
+.jump a:hover { color: var(--accent); text-decoration: none; border-bottom-color: var(--accent); }
+
+.line { display: inline-block; width: 26px; height: 0; border-top: 2px solid var(--good-mark); flex: none; }
+.line[data-strength='inferred'] { border-top: 2px dashed var(--warn-mark); }
+.line[data-strength='correlation_only'] { border-top: 2px dotted var(--neutral-mark); }
+.strength-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--ink-2); }
+.strength-legend li { display: flex; align-items: baseline; gap: 7px; max-width: 46ch; }
+.strength-legend li .line { align-self: center; }
+.strength-legend b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.strength-legend span { display: none; }
+@media (min-width: 1200px) { .strength-legend span { display: inline; } }
+
+.chain { display: flex; flex-direction: column; }
+.chain-node { border: 1px solid var(--line-strong); border-radius: var(--r-m); padding: 8px 12px 9px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; }
+.chain-node.focus { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.chain-node.unobserved { border-style: dashed; background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--hatch-ink) 4px 5px); }
+.chain-type { font-size: 12px; color: var(--ink-3); }
+.chain-label { font-weight: 600; }
+.chain-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: baseline; font-size: 12.5px; color: var(--ink-2); }
+.chain-issue { font-weight: 550; overflow-wrap: anywhere; }
+.chain-why { font-size: 12.5px; color: var(--ink-3); max-width: 70ch; }
+.chain-link { margin-left: 20px; padding: 8px 0 8px 16px; border-left: 2px solid var(--good-mark); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
+.chain-link[data-strength='inferred'] { border-left: 2px dashed var(--warn-mark); }
+.chain-link[data-strength='correlation_only'] { border-left: 2px dotted var(--neutral-mark); }
+.chain-gaps, .gap-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12.5px; }
+.chain-gaps li { border: 1px dashed var(--ink-3); border-radius: var(--r-s); padding: 5px 9px; color: var(--ink); background: var(--panel); box-shadow: inset 6px 0 0 var(--sunken); }
+.gap-list li { border-left: 1px dashed var(--ink-3); padding: 1px 0 1px 9px; color: var(--ink-2); }
+.gap-box { display: flex; flex-direction: column; gap: 4px; font-size: 13px; border: 1px dashed var(--ink-3); border-radius: var(--r-s); padding: 7px 10px; }
+
+.lead-list { display: flex; flex-direction: column; }
+.lead-list > li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.lead-list > li:last-child { border-bottom: 0; }
+.strong-link { font-weight: 600; overflow-wrap: anywhere; }
+
+.findings { display: flex; flex-direction: column; }
+.findings > li { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.findings > li:last-child { border-bottom: 0; }
+.finding-kind { font-size: 12.5px; color: var(--ink-3); }
+.finding-text { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .findings > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .finding-kind { grid-column: 1 / -1; }
+}
+.impact-ops { font-size: 13px; display: flex; flex-direction: column; gap: 3px; padding: 0 2px; }
+
+.coverage-score { font-weight: 650; margin-bottom: 8px; }
+.evidence-list { display: flex; flex-direction: column; gap: 10px; }
+.evidence-list > li { display: flex; flex-direction: column; gap: 3px; font-size: 13px; padding-left: 10px; border-left: 3px solid var(--good-mark); }
+.evidence-list > li[data-status='partial'], .evidence-list > li[data-status='missing'] { border-left: 3px dashed var(--warn-mark); }
+.evidence-list > li[data-status='unknown'] { border-left: 3px dotted var(--ink-3); }
+.evidence-list > li[data-status='not_applicable'] { border-left-color: var(--line); }
+
+.suspects, .owner-list, .attempts { display: flex; flex-direction: column; gap: 9px; font-size: 13.5px; }
+.attempts > li { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+.attempts > li:last-child { border-bottom: 0; }
+.verify { border: 1px solid var(--line-strong); border-radius: var(--r-m); padding: 9px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.verify[data-state='verified'] { border-color: var(--good-mark); }
+.verify[data-state='recurred'] { border-color: var(--bad-mark); }
+.progress { height: 8px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--accent); min-width: 2px; }
+
+/* ---- flows, releases, intake, processing ----------------------------------------------------- */
+.flow-list > li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(160px, 1fr) 96px 110px; gap: 4px 16px; padding: 11px 14px; border-bottom: 1px solid var(--line); align-items: start; }
+.flow-list > li:last-child { border-bottom: 0; }
+.flow-list > li.list-head { padding-top: 8px; padding-bottom: 7px; font-size: 12.5px; color: var(--ink-3); }
+.flow-name { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .flow-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .flow-list > li > :first-child, .flow-list > li > :nth-child(2) { grid-column: 1 / -1; }
+  .flow-list > li.list-head { display: none; }
+}
+.step { font-family: var(--font-code); font-size: 12px; background: var(--sunken); border-radius: var(--r-s); padding: 1px 6px; overflow-wrap: anywhere; }
+.check-list > li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 14px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.check-list > li:last-child { border-bottom: 0; }
+.check-list h3 { font-size: 14px; font-weight: 600; }
+.check-list p { font-size: 13px; color: var(--ink-2); max-width: 90ch; overflow-wrap: anywhere; }
+.check-list .fix { color: var(--ink); }
+@media (max-width: 560px) { .check-list > li { grid-template-columns: minmax(0, 1fr); } }
+.status-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.section-h { font-size: 15px; font-weight: 650; margin-top: 4px; }
+.adopt { display: inline-block; width: 46px; height: 6px; background: var(--sunken); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.adopt > span { display: block; height: 100%; background: var(--accent); }

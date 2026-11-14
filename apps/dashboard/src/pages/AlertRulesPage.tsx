@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { ApiError, api, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem } from '../api';
+import { ApiError, api, type Json, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem } from '../api';
 import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
 import { Badge, ConfirmDelete, Empty, ErrorPanel, FormField, Loading, Mono, Notices, Panel, Time } from '../components/ui';
@@ -96,12 +96,12 @@ function Deliveries({ project, rule, onClose }: { project: string; rule: AlertRu
                   {rows.map((d) => (
                     <tr key={d.id}>
                       <td><Time iso={d.created_at} /></td>
-                      <td><DeliveryBadge state={d.state} /><div className="cell-sub">{TRIGGER_LABEL[d.trigger as AlertTrigger] ?? d.trigger}</div></td>
+                      <td><DeliveryBadge state={d.state} /><div className="cell-sub">{d.trigger === 'test' ? 'Test message' : TRIGGER_LABEL[d.trigger as AlertTrigger] ?? d.trigger}</div></td>
                       <td className="num">{fmtInt(d.attempts)}</td>
                       <td className="num">{d.response_status === null ? <span className="muted">none</span> : <span className="mono">{d.response_status}</span>}</td>
                       <td style={{ minWidth: 200 }}>{d.last_error ? <span className="break">{d.last_error}</span> : <span className="muted">none</span>}</td>
                       <td>{d.sent_at ? <Time iso={d.sent_at} /> : <span className="muted">not sent</span>}</td>
-                      <td>{d.issue_id ? <Link to={paths.issue(project, d.issue_id)}>Open issue</Link> : <span className="muted">none</span>}</td>
+                      <td>{d.issue_id ? <Link to={paths.issue(project, d.issue_id)}>Open issue</Link> : <span className="muted">{d.trigger === 'test' ? 'test, no issue' : 'none'}</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -260,7 +260,7 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
   const at = (f: Field) => ({ error: fieldError?.field === f ? fieldError.text : null, errorId });
 
   return (
-    <Panel title="Create an alert rule" hint="one channel per rule; a rule cannot be edited, only deleted and created again">
+    <Panel title="Create an alert rule" hint="one channel per rule; trigger and channel cannot be changed later">
       <form onSubmit={submit} noValidate>
         <div className="form-grid">
           <FormField label="Name" {...at('name')}>
@@ -341,6 +341,126 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
   );
 }
 
+// ---- edit -------------------------------------------------------------------------------------
+
+function editDraft(r: AlertRule): Draft & { enabled: boolean; rotate: boolean } {
+  return {
+    ...EMPTY,
+    name: r.name, trigger: r.trigger as AlertTrigger, channel: r.channel as AlertChannel, url: '', emails: '', minLevel: r.min_level ?? 'error',
+    environment: r.environment ?? '', cooldown: String(r.cooldown_secs), notifyRecovery: r.notify_recovery === true,
+    depErrorPct: typeof r.dep_error_rate === 'number' ? String(Number((r.dep_error_rate * 100).toPrecision(12))) : '',
+    depP95: typeof r.dep_p95_ms === 'number' ? String(r.dep_p95_ms) : '',
+    depMinCalls: typeof r.dep_min_calls === 'number' ? String(r.dep_min_calls) : '20',
+    depWindowMin: typeof r.dep_window_secs === 'number' ? String(r.dep_window_secs / 60) : '10',
+    depSystem: (r.dep_system as DependencySystem | null) ?? 'any',
+    enabled: r.enabled, rotate: false,
+  };
+}
+
+/** Changes a rule in place (PATCH): only what differs from the stored rule is sent. */
+function EditRule({ project, rule, onSaved, onClose }: { project: string; rule: AlertRule; onSaved: (text: string, secret: string | null, warnings: string[]) => void; onClose: () => void }) {
+  const [d, setD] = useState(() => editDraft(rule));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => { ref.current?.focus(); }, [rule.id]);
+  const set = (patch: Partial<typeof d>) => setD((prev) => ({ ...prev, ...patch }));
+  const base = editDraft(rule);
+  const isDep = rule.trigger === 'dependency';
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const body: Record<string, Json> = {};
+    if (d.name.trim() !== base.name) body.name = d.name.trim();
+    if (d.enabled !== base.enabled) body.enabled = d.enabled;
+    if (!isDep && d.minLevel !== base.minLevel) body.min_level = d.minLevel;
+    if (d.environment.trim() !== base.environment) body.environment = d.environment.trim() === '' ? null : d.environment.trim();
+    if (d.cooldown.trim() !== base.cooldown) body.cooldown_secs = Number(d.cooldown);
+    if (RECOVERS.includes(rule.trigger as AlertTrigger) && d.notifyRecovery !== base.notifyRecovery) body.notify_recovery = d.notifyRecovery;
+    if (rule.channel === 'email' && d.emails.trim()) body.email_to = d.emails.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean);
+    if (rule.channel !== 'email' && d.url.trim()) body.webhook_url = d.url.trim();
+    if (rule.channel === 'webhook' && d.rotate) body.rotate_signing_secret = true;
+    if (isDep) {
+      const dep = dependencyFields(d);
+      if ('field' in dep) { setError(dep.text); return; }
+      if (d.depErrorPct !== base.depErrorPct) body.dep_error_rate = dep.dep_error_rate ?? null;
+      if (d.depP95 !== base.depP95) body.dep_p95_ms = dep.dep_p95_ms ?? null;
+      if (d.depMinCalls !== base.depMinCalls) body.dep_min_calls = dep.dep_min_calls ?? 20;
+      if (d.depWindowMin !== base.depWindowMin) body.dep_window_secs = dep.dep_window_secs ?? 600;
+      if (d.depSystem !== base.depSystem) body.dep_system = dep.dep_system ?? null;
+    }
+    if (Object.keys(body).length === 0) { setError('Nothing was changed.'); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const env = await api.patchAlertRule(project, rule.id, body);
+      onSaved(`Alert rule ${env.data.rule?.name ?? rule.name} saved.`, env.data.signing_secret ?? null, env.warnings);
+    } catch (err) {
+      const f = err instanceof ApiError ? err : null;
+      setError(f?.status === 403 ? `You cannot change alert rules: ${f.message}.` : `Not saved: ${f?.message ?? 'unexpected error'}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel" aria-label={`Edit ${rule.name}`} tabIndex={-1} ref={ref}>
+      <div className="panel-head">
+        <h2>Edit {rule.name}</h2>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>Close</button>
+      </div>
+      <form className="panel-body" onSubmit={(e) => void submit(e)} noValidate onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+        <div className="form-grid">
+          <FormField label="Name"><input className="input" value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} /></FormField>
+          <label className="check"><input type="checkbox" checked={d.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Rule is on (sends messages)</label>
+          {!isDep && (
+            <FormField label="Minimum level"><select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })}>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></FormField>
+          )}
+          <FormField label="Environment" hint="Empty: every environment"><input className="input mono" value={d.environment} onChange={(e) => set({ environment: e.target.value })} /></FormField>
+          <FormField label="Cooldown (seconds)" hint="60 to 604800"><input className="input" type="number" min={60} max={604800} value={d.cooldown} onChange={(e) => set({ cooldown: e.target.value })} /></FormField>
+          {rule.channel === 'email' ? (
+            <FormField className="wide" label="New recipients" hint="Leave empty to keep the current ones (they are not shown in full)"><textarea className="input mono" rows={2} value={d.emails} onChange={(e) => set({ emails: e.target.value })} /></FormField>
+          ) : (
+            <FormField className="wide" label="New target URL" hint={`Leave empty to keep the current one (${rule.webhook_host ?? 'host unknown'})`}><input className="input mono" type="url" value={d.url} onChange={(e) => set({ url: e.target.value })} maxLength={2000} /></FormField>
+          )}
+          {isDep && (
+            <>
+              <FormField label="Error rate at least (%)"><input className="input" type="number" step="any" value={d.depErrorPct} onChange={(e) => set({ depErrorPct: e.target.value })} /></FormField>
+              <FormField label="p95 at least (ms)"><input className="input" type="number" step="any" value={d.depP95} onChange={(e) => set({ depP95: e.target.value })} /></FormField>
+              <FormField label="Minimum calls"><input className="input" type="number" value={d.depMinCalls} onChange={(e) => set({ depMinCalls: e.target.value })} /></FormField>
+              <FormField label="Window (minutes)"><select value={d.depWindowMin} onChange={(e) => set({ depWindowMin: e.target.value })}>{WINDOW_MINUTES.map((m) => <option key={m} value={String(m)}>{m}</option>)}</select></FormField>
+            </>
+          )}
+          {RECOVERS.includes(rule.trigger as AlertTrigger) && <label className="check"><input type="checkbox" checked={d.notifyRecovery} onChange={(e) => set({ notifyRecovery: e.target.checked })} /> Also notify on recovery</label>}
+          {rule.channel === 'webhook' && <label className="check"><input type="checkbox" checked={d.rotate} onChange={(e) => set({ rotate: e.target.checked })} /> New signing secret (the old one stops working)</label>}
+        </div>
+        <div className="actions" style={{ marginTop: 12 }}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        </div>
+        {error && <p className="form-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
+      </form>
+    </section>
+  );
+}
+
+function TestButton({ project, rule, onSent }: { project: string; rule: AlertRule; onSent: (text: string, ok: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true);
+    try {
+      await api.testAlertRule(project, rule.id);
+      onSent(`Test message of ${rule.name} queued. Its result appears in the deliveries within seconds.`, true);
+    } catch (e) {
+      const f = e instanceof ApiError ? e : null;
+      onSent(f?.code === 'test_too_soon' ? `A test message of ${rule.name} was sent less than a minute ago; see its deliveries.` : f?.code === 'rule_disabled' ? `${rule.name} is off: turn it on to send a test message.` : `No test message was sent: ${f?.message ?? 'unexpected error'}.`, false);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <button type="button" className="btn" disabled={busy || !rule.enabled} title={rule.enabled ? undefined : 'Turn the rule on to send a test'} aria-label={`Send a test message for ${rule.name}`} onClick={() => void send()}>{busy ? 'Sending…' : 'Send test'}</button>;
+}
+
 // ---- page -------------------------------------------------------------------------------------
 
 export function AlertRulesPage() {
@@ -357,8 +477,11 @@ export function AlertRulesPage() {
   useEffect(() => { if (done && !secret) doneRef.current?.focus(); }, [done, secret]);
   useEffect(() => { setDone(null); setSecret(null); setOpenRule(null); }, [project]);
 
+  const [editRule, setEditRule] = useState<string | null>(null);
+  const [testMsg, setTestMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const rules = q.data?.data ?? [];
   const shown = rules.find((r) => r.id === openRule) ?? null;
+  const editing = rules.find((r) => r.id === editRule) ?? null;
   const closeDeliveries = () => { const id = openRule; setOpenRule(null); if (id) toggles.current.get(id)?.focus(); };
 
   return (
@@ -413,6 +536,12 @@ export function AlertRulesPage() {
                                 Deliveries
                               </button>
                               {canWrite && (
+                                <TestButton project={project} rule={r} onSent={(text, ok) => { setTestMsg({ text, ok }); if (ok) setOpenRule(r.id); q.reload(); }} />
+                              )}
+                              {canWrite && (
+                                <button type="button" className="btn" aria-expanded={editRule === r.id} aria-label={`Edit ${r.name}`} onClick={() => setEditRule(editRule === r.id ? null : r.id)}>Edit</button>
+                              )}
+                              {canWrite && (
                                 <ConfirmDelete
                                   what={`alert rule ${r.name}`}
                                   noun="rule"
@@ -435,6 +564,21 @@ export function AlertRulesPage() {
                 </div>
               )}
             </Panel>
+            {testMsg && <p className={testMsg.ok ? 'toast' : 'form-error'} role={testMsg.ok ? 'status' : 'alert'}>{testMsg.text}</p>}
+            {editing && (
+              <EditRule
+                key={editing.id}
+                project={project}
+                rule={editing}
+                onClose={() => setEditRule(null)}
+                onSaved={(text, value, warnings) => {
+                  setEditRule(null);
+                  setSecret(value ? { value, rule: editing.name } : null);
+                  setDone({ text, warnings });
+                  q.reload();
+                }}
+              />
+            )}
             {shown && <Deliveries key={shown.id} project={project} rule={shown} onClose={closeDeliveries} />}
             <Notices warnings={q.data.warnings} truncated={q.data.truncated} title="About this list" />
             {canWrite

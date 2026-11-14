@@ -6,6 +6,7 @@ import { Empty, ErrorPanel, Loading, Notices, Panel, Time } from '../components/
 import { fmtInt, percent } from '../lib/format';
 import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
+import { AdoptionCell, FixVerificationList, RegressionSummary } from './ReleaseDetailPage';
 
 export function ComparePicker({ project, releases, base, target }: { project: string; releases: Release[]; base?: string; target?: string }) {
   const navigate = useNavigate();
@@ -29,6 +30,17 @@ export function ComparePicker({ project, releases, base, target }: { project: st
   );
 }
 
+function FixesPanel({ project }: { project: string }) {
+  const q = useQuery((signal) => api.fixVerifications(project, { signal }), [project]);
+  return (
+    <Panel title="Are the fixes holding?" hint="every resolved issue whose fix release is being watched" flush>
+      {q.error ? <div style={{ padding: 14 }}><ErrorPanel error={q.error} what="fix verification" onRetry={q.reload} /></div>
+        : !q.data ? <Loading rows={2} label="Loading fixes" />
+        : <FixVerificationList project={project} rows={q.data.data} />}
+    </Panel>
+  );
+}
+
 export function ReleasesPage() {
   const project = useProject();
   const q = useQuery((signal) => api.listReleases(project, { signal }), [project]);
@@ -45,11 +57,13 @@ export function ReleasesPage() {
             <Panel title="All releases" hint="newest first, by first event seen" flush>
               <div className="table-wrap">
                 <table className="data">
-                  <thead><tr><th>Release</th><th>First seen</th><th>Last seen</th><th className="num">Sessions</th><th className="num">Crashed sessions</th><th className="num">Error occurrences</th></tr></thead>
+                  <thead><tr><th>Release</th><th>Users on it</th><th>New or worse issues</th><th>First seen</th><th>Last seen</th><th className="num">Sessions</th><th className="num">Crashed sessions</th><th className="num">Error occurrences</th></tr></thead>
                   <tbody>
                     {releases.map((r) => (
                       <tr key={r.release}>
-                        <td><Link to={`${paths.issues(project)}?release=${encodeURIComponent(r.release)}`} className="mono">{r.release}</Link></td>
+                        <td><Link to={paths.release(project, r.release)} className="mono">{r.release}</Link><div className="cell-sub"><Link to={`${paths.issues(project)}?release=${encodeURIComponent(r.release)}`}>issues</Link></div></td>
+                        <td><AdoptionCell a={r.signals?.[0]?.adoption ?? null} /></td>
+                        <td><RegressionSummary r={r} />{(r.signals ?? []).some((s) => s.regressed > 0) && <div className="cell-sub">a flow or timing got worse</div>}</td>
                         <td><Time iso={r.first_seen_at} /></td>
                         <td><Time iso={r.last_seen_at} /></td>
                         <td className="num">{fmtInt(r.sessions)}</td>
@@ -61,6 +75,7 @@ export function ReleasesPage() {
                 </table>
               </div>
             </Panel>
+            <FixesPanel project={project} />
             <Notices warnings={q.data.warnings} truncated={q.data.truncated || releases.length >= 100} truncatedText="Only the 100 newest releases are listed." title="About this list" />
           </>
         )}

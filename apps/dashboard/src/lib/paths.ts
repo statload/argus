@@ -19,6 +19,11 @@ export const paths = {
   trace: (project: string, traceId: string) => `/p/${e(project)}/traces/${e(traceId)}`,
   operation: (project: string, operationId: string) => `/p/${e(project)}/operations/${e(operationId)}`,
   releases: (project: string) => `/p/${e(project)}/releases`,
+  release: (project: string, release: string) => `/p/${e(project)}/releases/r/${e(release)}`,
+  flows: (project: string) => `/p/${e(project)}/flows`,
+  flow: (project: string, name: string) => `/p/${e(project)}/flows/${e(name)}`,
+  intake: (project: string) => `/p/${e(project)}/intake`,
+  processing: (project: string) => `/p/${e(project)}/processing`,
   compare: (project: string, base?: string, target?: string) =>
     `/p/${e(project)}/releases/compare${base && target ? `?base=${e(base)}&target=${e(target)}` : ''}`,
   vitals: (project: string) => `/p/${e(project)}/vitals`,
