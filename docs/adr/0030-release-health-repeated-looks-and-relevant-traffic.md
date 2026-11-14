@@ -64,7 +64,10 @@ With `reasons`, a sentence, the counts and the telemetry numbers.
 
 * Abandonment is not judged when quota-refused `domain` events **plus the drops the release's SDKs reported**
   (`sessions.sdk_dropped` of the scope's sessions in the window) could be more than 1 % of the settled runs.
-* `sdk_dropped` no longer counts `sampled_out`: sampling holds a session's events whole and is not a loss.
+* `sessions.sdk_dropped` counts only drop reasons that can bias counts (`argus_domain::drops::biases_counts`, on the
+  classes of ADR 0029, which moved to the domain crate so coverage and verdicts share one rule): SDK or server
+  sampling and withheld consent drop a session whole, suppressed repeats are copies; every other reason, unknown ones
+  included, is loss.
 * Error verdicts on the event basis are not made (`status: unreliable_coverage`) when non-error events refused by a
   quota since the release appeared reach 1 % of what was stored.
 * Fix verification is not `verified` while errors were refused by a quota since the fix, or SDKs of the fix scopes

@@ -3,6 +3,7 @@
 
 pub mod artifact;
 pub mod derived;
+pub mod drops;
 pub mod fingerprint;
 pub mod flags;
 pub mod flow;

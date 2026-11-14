@@ -276,4 +276,5 @@ caddy and postgres containers keep default capabilities.
 | `triage_runs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `user_sessions` | off | — | no RLS: looked up by the hash of the session token |
 | `users` | off | — | no RLS: dashboard accounts are global (one login, several memberships); reached by e-mail at sign-in |
+| `verdict_candidates` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 <!-- /inventory:tables -->

@@ -87,9 +87,7 @@ pub async fn load_timeline_row(tx: &mut Tx, project_id: Uuid, event_id: Uuid, re
     let row = sqlx::query(
         r#"SELECT occurred_at, kind, session_id, subject_id, release, environment, platform, sequence,
                   CASE WHEN kind = 'health' AND jsonb_typeof(payload #> '{attributes,dropped}') = 'object'
-                       THEN (SELECT COALESCE(sum((v)::numeric), 0)::bigint
-                             FROM jsonb_each_text(payload #> '{attributes,dropped}') AS d(k, v) WHERE v ~ '^[0-9]{1,12}$' AND k <> 'sampled_out')
-                       ELSE 0 END AS sdk_dropped,
+                       THEN payload #> '{attributes,dropped}' END AS dropped,
                   (kind = 'crash' OR COALESCE((payload #>> '{exception,fatal}')::boolean, false)) AS fatal
            FROM events WHERE received_at = $3 AND project_id = $1 AND event_id = $2"#,
     )
@@ -107,7 +105,15 @@ pub async fn load_timeline_row(tx: &mut Tx, project_id: Uuid, event_id: Uuid, re
         environment: r.get("environment"),
         platform: r.get("platform"),
         sequence: r.get("sequence"),
-        sdk_dropped: r.get("sdk_dropped"),
+        // Only drops that can bias counts (docs/adr/0030): sampling and withheld consent drop a
+        // session whole, suppressed repeats are copies (`argus_domain::drops`).
+        sdk_dropped: r.get::<Option<serde_json::Value>, _>("dropped").as_ref().and_then(|d| d.as_object()).map_or(0, |d| {
+            d.iter()
+                .filter(|(reason, _)| argus_domain::drops::biases_counts(reason))
+                .filter_map(|(_, n)| n.as_i64().or_else(|| n.as_str().and_then(|s| s.parse().ok())))
+                .filter(|n| (0..1_000_000_000_000).contains(n))
+                .sum()
+        }),
         fatal: r.get("fatal"),
     }))
 }

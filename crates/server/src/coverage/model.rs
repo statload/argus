@@ -916,30 +916,8 @@ pub struct TelemetryFacts {
     pub expired: bool,
 }
 
-/// The class of an SDK drop reason (`HealthSnapshot.dropped`, wire-v1 §7 and §9). The list is
-/// every reason an SDK of this repository can emit (sdk-core, sdk-node, sdk-react-native, the
-/// mobile core; `every_reason_an_sdk_emits_has_a_class` reads them from the sources) and every
-/// reject reason of this server. A reason nobody listed here is `sdk_other_drops`: counted as
-/// loss, never as "nothing happened".
-pub fn drop_class(reason: &str) -> &'static str {
-    match reason {
-        "sampled_out" => "sdk_sampled_out",
-        "rejected:quota_exceeded" | "rejected:sampled" | "rejected:subject_deleted" => "sdk_rejected_by_server",
-        "rejected:duplicate_in_batch" | "throttled" => "sdk_repeats_suppressed",
-        "before_send" => "sdk_before_send",
-        "consent" => "sdk_consent_withheld",
-        r if r.starts_with("overflow") || matches!(r, "ttl_expired" | "spool_error" | "spool_corrupt" | "queue_full" | "emergency_corrupt") => {
-            "sdk_spool_eviction"
-        }
-        r if matches!(r, "too_large" | "bad_request" | "native_report_invalid")
-            || r.starts_with("native_report_dropped:")
-            || matches!(r, "rejected:invalid_schema" | "rejected:too_large" | "rejected:unsupported_kind" | "rejected:too_old" | "rejected:unknown") =>
-        {
-            "sdk_invalid_dropped"
-        }
-        _ => "sdk_other_drops",
-    }
-}
+/// The class of an SDK drop reason: one rule for coverage and for release verdicts (docs/adr/0029, 0030).
+pub use argus_domain::drops::drop_class;
 
 fn reason_list(reasons: &BTreeMap<&str, i64>) -> String {
     reasons.iter().map(|(r, n)| format!("{r}: {n}")).collect::<Vec<_>>().join(", ")
