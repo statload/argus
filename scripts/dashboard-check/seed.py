@@ -8,7 +8,8 @@ Three projects, made with `argus bootstrap` beforehand (keys in a JSONL file, on
   that caused them (proven causal links), errors that only follow one another (correlation), an error whose server
   side ended ok (inferred link), dependency failures, feature flags, commits with CODEOWNERS for both API releases,
   a fix attempt, errors pointing at a build whose artifacts were never uploaded, quota drops, a monitor, and an alert
-  rule whose target cannot be reached (failed deliveries).
+  rule whose target cannot be reached (failed deliveries). The seed ends when the worker has evaluated the release
+  monitoring check (docs/adr/0038) of the live releases.
 * `bulk`  — volume only: `--bulk-issues` distinct issues and as many sessions, for the large-list states.
 * `empty` — nothing at all.
 
@@ -340,6 +341,29 @@ def burst_network(url, ingest_key):
     return snd
 
 
+def wait_monitoring(url, read_key, project, timeout_s=300):
+    """Waits until the worker has evaluated the release monitoring check (docs/adr/0038) of the live releases.
+
+    The check is periodic, so the seed waits on its answer (polling, not a fixed sleep). Returns the rows as
+    "release platform state" strings, or None when the server has no such route (an older binary)."""
+    deadline = time.time() + timeout_s
+    while True:
+        s, out = http("GET", f"{url}/api/v1/projects/{project}/monitoring", read_key)
+        if s == 404:
+            print("monitoring check: the server has no GET …/monitoring route", file=sys.stderr)
+            return None
+        if s == 200:
+            data = out.get("data") or {}
+            groups = data.get("releases")
+            rows = [dict(a, release=a.get("release", r.get("release"))) for r in groups for a in r.get("apps", [])] if isinstance(groups, list) else data.get("apps", [])
+            if rows:
+                return [f"{a.get('release')} {a.get('platform')} {a.get('state')}" for a in rows]
+        if time.time() > deadline:
+            print(f"monitoring check: no evaluated release after {timeout_s} s (HTTP {s})", file=sys.stderr)
+            return []
+        time.sleep(2)
+
+
 # ------------------------------------------------------------------------------------------------
 # bulk
 
@@ -385,6 +409,8 @@ def main():
     b = burst_network(a.url, shop["ingest_key"])
     print(f"shop burst: {b.sent} sent, not accepted: {b.rejected}")
     fix_attempt(a.url, shop["admin_key"], shop["read_key"], "shop")
+    mon = wait_monitoring(a.url, shop["read_key"], "shop")
+    print(f"shop monitoring check: {mon}")
     if not a.skip_bulk:
         bk = seed_bulk(a.url, keys["bulk"], a.bulk_issues)
         print(f"bulk: {bk.sent} sent, not accepted: {bk.rejected}")

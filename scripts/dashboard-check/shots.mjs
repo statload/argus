@@ -91,6 +91,11 @@ const SCREENS = [
   ['alerts-empty', 'owner', '/p/empty/alerts', 'No alert rules yet', 'empty'],
   ['alerts-viewer', 'viewer', '/p/shop/alerts', 'Your role is read-only', 'permission'],
   ['dependencies', 'owner', '/p/shop/dependencies', 'Dependencies', 'normal'],
+  // Release monitoring check (docs/adr/0038): the release page, Data intake, and the empty project's calm state.
+  ['release-monitoring-web-3.1.0', 'owner', '/p/shop/releases/r/web%403.1.0', 'Does Argus receive this release’s errors?', 'normal'],
+  ['intake-monitoring', 'owner', '/p/shop/intake', 'Monitoring of live releases', 'normal'],
+  ['intake-monitoring-empty', 'owner', '/p/empty/intake', 'No release is live right now', 'empty'],
+  ['release-monitoring-viewer', 'viewer', '/p/shop/releases/r/web%403.1.0', 'Does Argus receive this release’s errors?', 'permission'],
   ['issues-bulk', 'owner', '/p/bulk/issues', 'JobFailedError', 'large'],
   ['releases-bulk', 'owner', '/p/bulk/releases', 'worker@1.', 'large'],
   ['project-not-found', 'owner', '/p/nope/issues', 'Project not found', 'error'],
@@ -146,6 +151,50 @@ for (const width of WIDTHS) {
     const why = await page.locator('.issue-list li[data-priority]:not([data-priority="none"]) .issue-why').count();
     const assessed = order.filter((p) => p !== 'none').length;
     check(`issues-priority-order @${width}: rows ordered urgent → low, each assessed row with its sentence`, order[0] === 'urgent' && sorted && why === assessed, order.join(','));
+  }
+
+  // Release monitoring check (docs/adr/0038): every screen says what the API says, per release and app.
+  {
+    const { page } = sessions.owner;
+    const res = await page.request.get(`${BASE}/api/v1/projects/shop/monitoring`);
+    const body = res.ok() ? await res.json() : null;
+    const rows = body ? (body.data.releases ?? []).flatMap((r) => r.apps.map((a) => ({ ...a, release: a.release ?? r.release }))).concat(body.data.apps ?? []) : [];
+    check(`monitoring-api @${width}: GET …/monitoring answers with evaluated apps`, res.ok() && rows.length > 0, `HTTP ${res.status()}, ${rows.map((r) => `${r.release} ${r.platform} ${r.state}`).join('; ')}`);
+    const openParts = (apps) => apps.flatMap((a) => a.parts.filter((p) => p.status !== 'proven' && p.status !== 'not_applicable').map((p) => p.id)).sort();
+    for (const rel of [...new Set(rows.map((r) => r.release))]) {
+      const apps = rows.filter((r) => r.release === rel);
+      await page.goto(`${BASE}/p/shop/releases/r/${encodeURIComponent(rel)}`);
+      await settled(page);
+      const states = await page.locator('.monitoring-app').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
+      const shownOpen = (await page.locator('.monitoring-app [data-part]').evaluateAll((els) => els.map((e) => e.getAttribute('data-part')))).sort();
+      const fixes = await page.locator('.monitoring-app [data-part] .fix').count();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const file = await shot(page, `release-monitoring-${rel.replace(/[^a-z0-9.]+/gi, '-')}`, width);
+      check(`release-monitoring ${rel} @${width}: one block per app in the API's state, every part not proven listed with what to do`,
+        JSON.stringify(states) === JSON.stringify(apps.map((a) => a.state)) && JSON.stringify(shownOpen) === JSON.stringify(openParts(apps)) && fixes === shownOpen.length,
+        `${file}: states ${states.join(',')}, not proven ${shownOpen.join(',') || 'none'}, ${fixes} fixes`);
+      check(`release-monitoring ${rel} @${width}: no horizontal page scroll`, overflow <= 1, `overflow ${overflow}px`);
+    }
+    await page.goto(`${BASE}/p/shop/intake`);
+    await settled(page);
+    const listed = await page.locator('.monitoring-rows > li').count();
+    check(`intake-monitoring @${width}: one row per live app, each linking to its release`, listed === rows.length && (await page.locator('.monitoring-rows > li a[href*="/releases/r/"]').count()) === rows.length, `${listed} rows`);
+    const unproven = rows.filter((r) => (r.state === 'not_proven' || r.state === 'partly') && r.live_since);
+    await page.goto(`${BASE}/p/shop/issues`);
+    await settled(page);
+    const line = await page.getByLabel('Release monitoring').count();
+    check(`issues-monitoring-today @${width}: the admin's Today line is there exactly when a live app is not proven (${unproven.length} such apps)`, (line > 0) === (unproven.length > 0),
+      await shot(page, 'issues-monitoring-today', width));
+    const viewer = sessions.viewer.page;
+    await viewer.goto(`${BASE}/p/shop/issues`);
+    await settled(viewer);
+    check(`issues-monitoring-viewer @${width}: a viewer's Today header has no monitoring line`, (await viewer.getByLabel('Release monitoring').count()) === 0, await shot(viewer, 'issues-monitoring-viewer', width));
+    await page.goto(`${BASE}/p/shop/alerts`);
+    await settled(page);
+    const hasOption = (await page.locator('option[value="monitoring_unproven"]').count()) > 0;
+    if (hasOption) await page.getByLabel('Trigger').selectOption('monitoring_unproven');
+    check(`alerts-monitoring @${width}: the form offers "Monitoring of a release is not proven", explained, without a level filter`,
+      hasOption && (await shown(page, 'Argus has not proven it receives its errors')) && (await page.getByLabel('Minimum level').count()) === 0, await shot(page, 'alerts-monitoring', width));
   }
 
   // Alert rule form: the priority filter and the "becomes urgent" trigger (not submitted).

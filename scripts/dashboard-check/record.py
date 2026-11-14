@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records real answers of a seeded server (seed.py) as the dashboard's mock fixtures for the G15 screens.
 
-    record.py --url http://127.0.0.1:56701 --keys keys.jsonl --out apps/dashboard/src/mock/recorded
+    record.py --url http://127.0.0.1:56701 --keys keys.jsonl --out apps/dashboard/src/mock/recorded [--monitoring-only]
 
 Each file is one envelope exactly as the server answered, keyed by the route it came from (see index.json). The
 seed is invented data, so nothing personal is recorded; the read key is used, never written.
@@ -24,6 +24,7 @@ def main():
     ap.add_argument("--url", required=True)
     ap.add_argument("--keys", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--monitoring-only", action="store_true", help="record only monitoring.json, keep shop.json")
     a = ap.parse_args()
     keys = {json.loads(l)["project"]: json.loads(l) for l in open(a.keys) if l.strip()}
     admin = keys["shop"]["admin_key"]
@@ -60,10 +61,22 @@ def main():
     take("job_metrics", "jobs/metrics?minutes=60")
     take("jobs_dead", "jobs/dead")
     os.makedirs(a.out, exist_ok=True)
-    with open(os.path.join(a.out, "shop.json"), "w") as f:
-        json.dump(rec, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    if not a.monitoring_only:
+        with open(os.path.join(a.out, "shop.json"), "w") as f:
+            json.dump(rec, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            f.write("\n")
+        print(f"{len(rec)} answers recorded")
+    # The release monitoring check (docs/adr/0038) in a file of its own: its answers can be recorded again
+    # without changing the G15 ones.
+    mon = {"monitoring": get(f"{base}/monitoring", admin)}
+    data = mon["monitoring"]["data"]
+    groups = data.get("releases") if isinstance(data.get("releases"), list) else [{"release": x["release"]} for x in data.get("apps", [])]
+    for r in sorted({g["release"] for g in groups}):
+        mon[f"monitoring_{r}"] = get(f"{base}/releases/{urllib.parse.quote(r, safe='')}/monitoring", admin)
+    with open(os.path.join(a.out, "monitoring.json"), "w") as f:
+        json.dump(mon, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
-    print(f"{len(rec)} answers recorded")
+    print(f"{len(mon)} monitoring answers recorded")
 
 
 if __name__ == "__main__":
