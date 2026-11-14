@@ -92,32 +92,52 @@ async fn get_settings(State(state): State<SharedState>, Path(project): Path<Stri
 async fn put_settings(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap, Json(body): Json<Value>) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, true).await?;
     let settings = TriageSettings::from_body(&body).map_err(|e| ApiError::bad_request("invalid_settings", e))?;
-    if settings.enabled {
-        let available = &state.config.triage;
-        if !available.provider_configured {
-            return Err(ApiError::bad_request(
-                "triage_not_configured",
-                "triage cannot be enabled: no model provider key is configured on this server (set ARGUS_TRIAGE_ANTHROPIC_API_KEY for server and worker)",
-            ));
-        }
-        if available.prices.get(&settings.model).is_none() {
-            return Err(ApiError::bad_request(
-                "unknown_model_price",
-                format!(
-                    "triage cannot be enabled with model {:?}: it has no configured price, so the budget could not be enforced. Priced models: {}. Add a price with ARGUS_TRIAGE_PRICES.",
-                    settings.model,
-                    available.prices.models().join(", ")
-                ),
-            ));
-        }
+    let available = &state.config.triage;
+    if settings.enabled && !available.provider_configured {
+        return Err(ApiError::bad_request(
+            "triage_not_configured",
+            "triage cannot be enabled: no model provider key is configured on this server (set ARGUS_TRIAGE_ANTHROPIC_API_KEY for server and worker)",
+        ));
+    }
+    // Every model the setting accepts has a price (docs/adr/0041 §5): an unknown id is refused
+    // whether triage is on or off, so it can never be switched on later with a wrong price.
+    if available.prices.get(&settings.model).is_none() {
+        return Err(ApiError::bad_request(
+            "unknown_model_price",
+            format!(
+                "model {:?} has no price on this server, so its monthly budget could not be enforced. Priced models: {}. Add a price with ARGUS_TRIAGE_PRICES.",
+                settings.model,
+                available.prices.models().join(", ")
+            ),
+        ));
     }
     let stored = serde_json::to_value(&settings).map_err(argus_storage_postgres::StorageError::from)?;
     let tenant = access.project.tenant_id;
     let mut tx = state.db.tenant_tx(tenant).await?;
+    let previous = store::get_settings(&mut tx, access.project.id).await?.unwrap_or(Value::Null);
     store::set_settings(&mut tx, access.project.id, &stored).await?;
-    let env = settings_envelope(&state, &mut tx, access.project.id, &settings).await?;
+    argus_storage_postgres::noise::record(
+        &mut tx,
+        tenant,
+        access.project.id,
+        &argus_storage_postgres::noise::Change {
+            control: "triage",
+            target: "",
+            actor: &access.actor,
+            cause: "user",
+            previous: (!previous.is_null()).then_some(&previous),
+            value: Some(&stored),
+            note: None,
+        },
+    )
+    .await?;
+    let mut env = settings_envelope(&state, &mut tx, access.project.id, &settings).await?;
     tx.commit().await.map_err(commit_error)?;
     state.db.audit(tenant, Some(access.project.id), &access.actor, "project.triage_settings.update", None, json!({ "settings": stored })).await?;
+    // `{}` restores the defaults (off) when nothing was stored before.
+    let restore = if previous.is_null() { json!({}) } else { previous.clone() };
+    env.data["previous"] = previous;
+    env.data["undo"] = json!({ "method": "PUT", "path": format!("projects/{}/settings/triage", access.project.slug), "body": restore });
     Ok(env.into_json())
 }
 
@@ -206,8 +226,10 @@ async fn get_triage(State(state): State<SharedState>, Path((project, issue)): Pa
         env.warnings.push(HYPOTHESIS_NOTICE.into());
         env.warnings.push(UNTRUSTED_NOTICE.into());
     }
+    let automatic_run = store::automatic_run_of_group(&mut tx, project_id, issue_id).await?;
     env.data = json!({
         "issue_id": issue_id,
+        "automatic_run": automatic_run,
         "enabled": settings.enabled,
         "available": state.config.triage.provider_configured,
         "result": result,

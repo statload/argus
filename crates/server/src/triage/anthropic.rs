@@ -18,8 +18,13 @@
 //!   rejected by current models and is never sent.
 //! * The assistant turn is echoed back exactly as received (thinking blocks included), which
 //!   the API requires in a tool-use conversation.
-//! * No prompt caching, no server-side fallback model: the budget prices a call by the one
-//!   model the project configured.
+//! * No prompt caching, no server-side fallback model, no `inference_geo`, no `speed: "fast"`:
+//!   the budget prices a call by the one model the project configured, at standard rates. The
+//!   price check of 2026-11-14 found three rates the table did not know (1-hour cache writes,
+//!   US-only inference 1.1 ×, fast mode); none is requested, but each is read from the
+//!   response's `usage` (`cache_creation.ephemeral_1h_input_tokens`, `inference_geo`, `speed`)
+//!   and priced if it appears — a workspace can default to US-only inference — and every
+//!   reservation assumes the 1.1 × (docs/adr/0041 §5).
 //! * Retries for rate limits (429), server errors (500 `api_error`, 502, 503) and overload
 //!   (529), as the reference and the official SDKs do, and for connection failures that happen
 //!   before the request is sent; at most `MAX_RETRIES`, honouring `retry-after`. Not retried:
@@ -198,6 +203,11 @@ pub fn parse_response(body: &Value, request_id: Option<String>) -> Result<ModelR
         output_tokens: output,
         cache_creation_input_tokens: u["cache_creation_input_tokens"].as_u64().unwrap_or(0),
         cache_read_input_tokens: u["cache_read_input_tokens"].as_u64().unwrap_or(0),
+        // Argus requests neither caching, nor US-only inference, nor fast mode; whatever the
+        // response reports is still priced at its own rate, never at a cheaper one.
+        cache_creation_1h_input_tokens: u["cache_creation"]["ephemeral_1h_input_tokens"].as_u64().unwrap_or(0),
+        us_only: u["inference_geo"].as_str() == Some("us"),
+        fast: u["speed"].as_str() == Some("fast"),
     };
     Ok(ModelResponse {
         assistant: Value::Array(content.clone()),
@@ -395,7 +405,14 @@ mod tests {
         assert_eq!(r.stop, StopReason::ToolUse);
         assert_eq!(r.text, "Looking. ");
         assert_eq!(r.tool_calls, [ToolCall { id: "toolu_9".into(), name: "get_event".into(), input: json!({ "event_id": "abc" }) }]);
-        assert_eq!(r.usage, Usage { input_tokens: 1200, output_tokens: 80, cache_creation_input_tokens: 0, cache_read_input_tokens: 5 });
+        assert_eq!(r.usage, Usage { input_tokens: 1200, output_tokens: 80, cache_read_input_tokens: 5, ..Default::default() });
+        // 1-hour cache writes, US-only inference and fast mode are read from the usage when reported.
+        let special = json!({ "content": [], "stop_reason": "end_turn",
+                              "usage": { "input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 30,
+                                         "cache_creation": { "ephemeral_5m_input_tokens": 10, "ephemeral_1h_input_tokens": 20 },
+                                         "inference_geo": "us", "speed": "fast" } });
+        let u = parse_response(&special, None).unwrap().usage;
+        assert_eq!((u.cache_creation_input_tokens, u.cache_creation_1h_input_tokens, u.us_only, u.fast), (30, 20, true, true));
         assert_eq!(r.assistant.as_array().unwrap().len(), 3, "the whole turn is kept for the echo");
         assert_eq!(r.request_id.as_deref(), Some("req_1"));
 

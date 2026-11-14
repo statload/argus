@@ -47,12 +47,14 @@ pub enum Requested {
     Queued(Uuid),
     /// The issue already has a queued or running run; nothing was added.
     AlreadyActive(Uuid),
+    /// The issue's fingerprint group already had its one automatic run (docs/adr/0041 §5).
+    GroupHadRun(Uuid),
 }
 
 impl Requested {
     pub fn run_id(self) -> Uuid {
         match self {
-            Requested::Queued(id) | Requested::AlreadyActive(id) => id,
+            Requested::Queued(id) | Requested::AlreadyActive(id) | Requested::GroupHadRun(id) => id,
         }
     }
 }
@@ -328,7 +330,63 @@ const RUN_SUMMARY: &str = r#"
     'tokens', jsonb_build_object('input', r.input_tokens, 'output', r.output_tokens,
                                  'cache_creation', r.cache_creation_tokens, 'cache_read', r.cache_read_tokens),
     'cost_micro_usd', r.cost_micro_usd, 'created_at', r.created_at, 'started_at', r.started_at, 'finished_at', r.finished_at,
-    'duration_ms', r.duration_ms, 'has_result', r.result IS NOT NULL)"#;
+    'duration_ms', r.duration_ms, 'has_result', r.result IS NOT NULL,
+    'run_kind', CASE WHEN r.trigger = 'manual' THEN 'manual' ELSE 'automatic' END)"#;
+
+/// The fingerprint group of an issue (docs/adr/0041 §5): a grouping-v2 issue split from a v1 issue
+/// belongs to that issue's group, so the two share one automatic run.
+const GROUP_OF: &str = "(SELECT COALESCE(predecessor_id, id) FROM issues WHERE project_id = $1 AND id = $2)";
+
+/// The automatic run of the issue's fingerprint group, if one was ever started.
+pub async fn automatic_run_of_group(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> Result<Option<Value>> {
+    let sql = format!(
+        "SELECT jsonb_build_object('run_id', r.id, 'issue_id', r.issue_id, 'at', r.created_at, 'trigger', r.trigger)
+         FROM triage_runs r WHERE r.project_id = $1 AND r.automatic_group = {GROUP_OF}"
+    );
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(issue_id).fetch_optional(&mut **tx).await?.map(|r| r.get(0)))
+}
+
+/// An automatic run (new issue, regression): at most one per fingerprint group, ever — the unique
+/// index `triage_runs_automatic_once` decides, so two worker slots for an issue and its
+/// successor cannot both start one. Returns `GroupHadRun` when the group already had its run.
+pub async fn request_automatic_run(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    trigger: &str,
+    requested_by: &str,
+    run_at: Option<DateTime<Utc>>,
+) -> Result<Requested> {
+    let id = Uuid::now_v7();
+    let sql = format!(
+        "INSERT INTO triage_runs (id, tenant_id, project_id, issue_id, trigger, requested_by, automatic_group)
+         VALUES ($3, $4, $1, $2, $5, $6, {GROUP_OF})
+         ON CONFLICT DO NOTHING"
+    );
+    let inserted = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(project_id)
+        .bind(issue_id)
+        .bind(id)
+        .bind(tenant_id)
+        .bind(trigger)
+        .bind(requested_by)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    if inserted == 0 {
+        if let Some(run) = automatic_run_of_group(tx, project_id, issue_id).await? {
+            let run_id = run["run_id"].as_str().and_then(|s| Uuid::parse_str(s).ok()).unwrap_or(id);
+            return Ok(Requested::GroupHadRun(run_id));
+        }
+        // A manual run is live for this issue: the automatic one is not added next to it.
+        let active =
+            sqlx::query("SELECT id FROM triage_runs WHERE issue_id = $1 AND state IN ('queued', 'running')").bind(issue_id).fetch_optional(&mut **tx).await?;
+        return Ok(Requested::AlreadyActive(active.map_or(id, |r| r.get("id"))));
+    }
+    jobs::enqueue(tx, tenant_id, Some(project_id), jobs::KIND_TRIAGE_ISSUE, serde_json::json!({ "run_id": id }), run_at).await?;
+    Ok(Requested::Queued(id))
+}
 
 /// Newest runs of an issue (summaries, no result documents).
 pub async fn list_runs(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, limit: i64) -> Result<Vec<Value>> {

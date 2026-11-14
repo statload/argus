@@ -43,6 +43,9 @@ pub const MAX_ROUNDS: u8 = 3;
 pub const PROMPT_VERSION: i32 = 8;
 pub const MAX_BUDGET_USD_CENTS: u32 = 1_000_000;
 const LEVELS: &[&str] = &["debug", "info", "warning", "error", "fatal"];
+/// Lifecycle moments that may start the ONE automatic run of an issue's fingerprint group. A
+/// regression starts it only when the group never had one (for example an issue that was new
+/// before triage was turned on); a group is never triaged twice automatically (docs/adr/0041 §5).
 pub const TRIGGERS: &[&str] = &["new_issue", "regression"];
 const FIELDS: &[&str] = &["enabled", "monthly_budget_usd_cents", "max_rounds", "min_level", "triggers", "model"];
 
@@ -160,9 +163,14 @@ impl TriageSettings {
 pub struct Rates {
     pub input: f64,
     pub output: f64,
-    /// Tokens written to the prompt cache. Argus does not request caching; priced if reported.
+    /// Tokens written to the prompt cache with the default 5-minute lifetime. Argus does not
+    /// request caching; priced if reported.
     #[serde(default)]
     pub cache_write: Option<f64>,
+    /// Tokens written with the 1-hour lifetime (2 × base input on the 2026-11-14 price list).
+    /// Absent: 2 × `input`.
+    #[serde(default)]
+    pub cache_write_1h: Option<f64>,
     #[serde(default)]
     pub cache_read: Option<f64>,
 }
@@ -176,15 +184,35 @@ pub struct ModelPrice {
     pub long_prompt_over_tokens: Option<u64>,
     #[serde(default)]
     pub long_prompt: Option<Rates>,
+    /// Fast mode `(input, output)` USD per MTok, for the models that have it. Argus never asks for
+    /// fast mode; a response that reports it is priced here (cache multipliers on top, like the
+    /// provider), or at 2 × every rate when the table has no fast price.
+    #[serde(default)]
+    pub fast: Option<(f64, f64)>,
 }
+
+/// US-only inference (`inference_geo`) costs 1.1 × every rate on current models. Argus never sends
+/// the parameter, but a workspace can default to it, so a reservation assumes it and a response
+/// that reports `us` is priced with it.
+pub const US_GEO_MULTIPLIER: f64 = 1.1;
+/// Fast mode costs this many times the standard rates where the table names no fast price (every
+/// model that has fast mode on the 2026-11-14 list is at exactly 2 ×).
+pub const FAST_MULTIPLIER: f64 = 2.0;
 
 /// Token counts of one model call.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// All cache writes (both lifetimes), as `usage.cache_creation_input_tokens` reports them.
     pub cache_creation_input_tokens: u64,
     pub cache_read_input_tokens: u64,
+    /// The part of the cache writes with the 1-hour lifetime (`usage.cache_creation.ephemeral_1h_input_tokens`).
+    pub cache_creation_1h_input_tokens: u64,
+    /// `usage.inference_geo` said `us`: US-only inference, 1.1 × every rate.
+    pub us_only: bool,
+    /// `usage.speed` said `fast`.
+    pub fast: bool,
 }
 
 impl Usage {
@@ -193,6 +221,9 @@ impl Usage {
         self.output_tokens += other.output_tokens;
         self.cache_creation_input_tokens += other.cache_creation_input_tokens;
         self.cache_read_input_tokens += other.cache_read_input_tokens;
+        self.cache_creation_1h_input_tokens += other.cache_creation_1h_input_tokens;
+        self.us_only |= other.us_only;
+        self.fast |= other.fast;
     }
 }
 
@@ -208,17 +239,33 @@ impl ModelPrice {
     pub fn cost_micro_usd(&self, u: &Usage) -> i64 {
         let prompt = u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens;
         let r = self.rates_for(prompt);
+        let write_5m = r.cache_write.unwrap_or(r.input * 2.0);
+        let write_1h = r.cache_write_1h.unwrap_or(r.input * 2.0);
+        let read = r.cache_read.unwrap_or(r.input);
+        // Fast mode replaces the input and output prices; the cache prices keep their ratio to input.
+        let (input_scale, output_rate) = match (u.fast, self.fast) {
+            (false, _) => (1.0, r.output),
+            (true, Some((fi, fo))) if r.input > 0.0 => (fi / r.input, fo),
+            (true, _) => (FAST_MULTIPLIER, r.output * FAST_MULTIPLIER),
+        };
+        let geo = if u.us_only { US_GEO_MULTIPLIER } else { 1.0 };
+        let one_hour = u.cache_creation_1h_input_tokens.min(u.cache_creation_input_tokens);
+        let five_minutes = u.cache_creation_input_tokens - one_hour;
         // USD per MTok × tokens = micro-USD.
-        let cost = u.input_tokens as f64 * r.input
-            + u.output_tokens as f64 * r.output
-            + u.cache_creation_input_tokens as f64 * r.cache_write.unwrap_or(r.input * 2.0)
-            + u.cache_read_input_tokens as f64 * r.cache_read.unwrap_or(r.input);
-        cost.ceil() as i64
+        let cost = (u.input_tokens as f64 * r.input * input_scale
+            + u.output_tokens as f64 * output_rate
+            + five_minutes as f64 * write_5m * input_scale
+            + one_hour as f64 * write_1h * input_scale
+            + u.cache_read_input_tokens as f64 * read * input_scale)
+            * geo;
+        // Float noise below a thousandth of a micro-dollar (260,000 × 1.1) must not round up a whole unit.
+        ((cost * 1000.0).round() / 1000.0).ceil() as i64
     }
 
-    /// Worst case of a call that sends at most `input_tokens` and may answer `max_output_tokens`.
+    /// Worst case of a call that sends at most `input_tokens` and may answer `max_output_tokens`,
+    /// with the US-only multiplier assumed (a workspace may default to it).
     pub fn worst_case_micro_usd(&self, input_tokens: u64, max_output_tokens: u32) -> i64 {
-        self.cost_micro_usd(&Usage { input_tokens, output_tokens: u64::from(max_output_tokens), ..Default::default() })
+        self.cost_micro_usd(&Usage { input_tokens, output_tokens: u64::from(max_output_tokens), us_only: true, ..Default::default() })
     }
 }
 
@@ -229,25 +276,33 @@ impl ModelPrice {
 pub struct PriceTable(BTreeMap<String, ModelPrice>);
 
 /// The provider's published list prices this table was copied from, and when.
-pub const PRICES_AS_OF: &str = "2026-11-13 (platform.claude.com/docs/en/about-claude/pricing)";
+pub const PRICES_AS_OF: &str = "2026-11-14 (platform.claude.com/docs/en/about-claude/pricing: base input, 5-minute and 1-hour cache writes, cache reads, output, fast mode, US-only inference 1.1 ×, Haiku 5.5 long-prompt prices)";
 
 impl Default for PriceTable {
     fn default() -> Self {
-        let flat = |input, output, cache_write, cache_read| ModelPrice {
-            base: Rates { input, output, cache_write: Some(cache_write), cache_read: Some(cache_read) },
+        // (input, output, 5-minute cache write, 1-hour cache write, cache read), USD per MTok.
+        let flat = |input, output, cache_write, cache_write_1h, cache_read| ModelPrice {
+            base: Rates { input, output, cache_write: Some(cache_write), cache_write_1h: Some(cache_write_1h), cache_read: Some(cache_read) },
             long_prompt_over_tokens: None,
             long_prompt: None,
+            fast: None,
         };
+        let with_fast = |p: ModelPrice, input, output| ModelPrice { fast: Some((input, output)), ..p };
         let mut m = BTreeMap::new();
-        m.insert("claude-sonnet-5-5".to_string(), flat(2.0, 10.0, 2.5, 0.10));
-        m.insert("claude-sonnet-5".to_string(), flat(2.0, 10.0, 2.5, 0.20));
-        m.insert("claude-opus-5-5".to_string(), flat(4.0, 20.0, 5.0, 0.20));
+        m.insert("claude-sonnet-5-5".to_string(), flat(2.0, 10.0, 2.5, 4.0, 0.10));
+        m.insert("claude-sonnet-5".to_string(), flat(2.0, 10.0, 2.5, 4.0, 0.20));
+        m.insert("claude-opus-5-5".to_string(), with_fast(flat(4.0, 20.0, 5.0, 8.0, 0.20), 8.0, 40.0));
+        m.insert("claude-opus-5".to_string(), with_fast(flat(5.0, 25.0, 6.25, 10.0, 0.50), 10.0, 50.0));
+        m.insert("claude-fable-5-2".to_string(), with_fast(flat(8.0, 40.0, 10.0, 16.0, 0.20), 16.0, 80.0));
+        m.insert("claude-fable-5-1".to_string(), flat(10.0, 50.0, 12.5, 20.0, 0.25));
+        m.insert("claude-fable-5".to_string(), flat(10.0, 50.0, 12.5, 20.0, 1.0));
         m.insert(
             "claude-haiku-5-5".to_string(),
             ModelPrice {
-                base: Rates { input: 0.10, output: 0.50, cache_write: Some(0.125), cache_read: Some(0.01) },
+                base: Rates { input: 0.10, output: 0.50, cache_write: Some(0.125), cache_write_1h: Some(0.20), cache_read: Some(0.01) },
                 long_prompt_over_tokens: Some(100_000),
-                long_prompt: Some(Rates { input: 0.50, output: 2.50, cache_write: Some(0.625), cache_read: Some(0.05) }),
+                long_prompt: Some(Rates { input: 0.50, output: 2.50, cache_write: Some(0.625), cache_write_1h: Some(1.0), cache_read: Some(0.05) }),
+                fast: None,
             },
         );
         PriceTable(m)
@@ -265,7 +320,11 @@ impl PriceTable {
         for (model, price) in overrides {
             let rates = [Some(price.base), price.long_prompt];
             let ok = |v: f64| v.is_finite() && (0.0..=10_000.0).contains(&v);
-            let all_ok = rates.iter().flatten().all(|r| ok(r.input) && ok(r.output) && r.cache_write.is_none_or(ok) && r.cache_read.is_none_or(ok));
+            let all_ok = rates
+                .iter()
+                .flatten()
+                .all(|r| ok(r.input) && ok(r.output) && r.cache_write.is_none_or(ok) && r.cache_write_1h.is_none_or(ok) && r.cache_read.is_none_or(ok))
+                && price.fast.is_none_or(|(i, o)| ok(i) && ok(o));
             if !all_ok || price.long_prompt_over_tokens.is_some() != price.long_prompt.is_some() {
                 return Err(format!("price of {model:?} is not valid (USD per million tokens, 0..=10000; long_prompt needs long_prompt_over_tokens)"));
             }
@@ -390,7 +449,13 @@ pub async fn request_automatic(
     // A short delay lets the rest of the batch (timeline, trace, session rollup) be processed
     // before the evidence is read.
     let run_at = (delay_secs > 0.0).then(|| chrono::Utc::now() + chrono::Duration::milliseconds((delay_secs * 1000.0) as i64));
-    let requested = store::request_run(tx, tenant_id, project_id, issue_id, trigger, &format!("system:{trigger}"), run_at).await?;
+    // At most one automatic run per fingerprint group, ever (docs/adr/0041 §5): a regression of an
+    // issue that was triaged when it was new, or of the v1 issue a v2 issue was split from, costs
+    // nothing more. A manual run stays possible.
+    let requested = store::request_automatic_run(tx, tenant_id, project_id, issue_id, trigger, &format!("system:{trigger}"), run_at).await?;
+    if let store::Requested::GroupHadRun(run) = requested {
+        tracing::debug!(%issue_id, %run, trigger, "triage: the issue's fingerprint group already had its automatic run");
+    }
     Ok(matches!(requested, store::Requested::Queued(_)))
 }
 
@@ -437,11 +502,23 @@ mod tests {
         // 12,000 input at $2/MTok + 1,500 output at $10/MTok = $0.024 + $0.015.
         assert_eq!(sonnet.cost_micro_usd(&Usage { input_tokens: 12_000, output_tokens: 1_500, ..Default::default() }), 39_000);
         // Cache tokens are priced at their own rates when a provider reports them.
-        let cached = Usage { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
+        let cached = Usage { cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, ..Default::default() };
         assert_eq!(sonnet.cost_micro_usd(&cached), 2_600_000);
+        // 1-hour cache writes cost 2 × base input, not the 5-minute rate (price check 2026-11-14).
+        let one_hour = Usage { cache_creation_input_tokens: 1_000_000, cache_creation_1h_input_tokens: 1_000_000, ..Default::default() };
+        assert_eq!(sonnet.cost_micro_usd(&one_hour), 4_000_000);
+        // US-only inference: 1.1 × every rate; fast mode: the model's fast price (Opus 5.5: 8 / 40).
+        let plain = Usage { input_tokens: 1_000_000, output_tokens: 100_000, ..Default::default() };
+        let opus = prices.get("claude-opus-5-5").unwrap();
+        assert_eq!(opus.cost_micro_usd(&plain), 6_000_000);
+        assert_eq!(opus.cost_micro_usd(&Usage { us_only: true, ..plain }), 6_600_000);
+        assert_eq!(opus.cost_micro_usd(&Usage { fast: true, ..plain }), 12_000_000);
+        // A fast answer from a model without a fast price is charged 2 × rather than the standard rate.
+        assert_eq!(sonnet.cost_micro_usd(&Usage { fast: true, ..plain }), 6_000_000);
         // A fraction of a micro-dollar rounds up, never down.
         assert_eq!(prices.get("claude-haiku-5-5").unwrap().cost_micro_usd(&Usage { input_tokens: 1, ..Default::default() }), 1);
-        assert_eq!(sonnet.worst_case_micro_usd(50_000, 16_000), 260_000);
+        // The reservation assumes US-only inference (a workspace may default to it): 1.1 × 260,000.
+        assert_eq!(sonnet.worst_case_micro_usd(50_000, 16_000), 286_000);
 
         // Tiered model: the whole call is priced at the long-prompt rates once the prompt passes the limit.
         let haiku = prices.get("claude-haiku-5-5").unwrap();
