@@ -1,9 +1,9 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli';
-import { dsnsInBundle, knownFrame, openCheckPage, proveRelease, routeNonceLimit, renderProof, type ReleaseProofReport } from '../src/setup/release-proof';
+import { dsnsInBundle, knownFrame, openCheckPage, pipelineKey, proofHosts, proveRelease, routeNonceLimit, renderProof, type ReleaseProofReport } from '../src/setup/release-proof';
 import { VERIFY_MARKERS, verifyClient, verifyRoute } from '../src/setup/templates';
-import { fakeReleaseArgus, fakeVerifyApp, type ReleaseScenario } from './fake-server';
+import { fakeReleaseArgus, fakeSplit, fakeVerifyApp, type ReleaseScenario } from './fake-server';
 import { cleanup, tree } from './util';
 
 const RELEASE = 'shop@1.4.0';
@@ -365,6 +365,106 @@ describe('argus-build verify --release --platform ios|android: the build, withou
     expect(byId(none.report, 'ios:build').cause).toContain('did not run in this directory');
     const skipped = await mobile({ sets: {} }, { status: 'skipped', reason: 'ARGUS_UPLOAD_KEY is not set in the build environment' });
     expect(byId(skipped.report, 'ios:upload')).toMatchObject({ status: 'fail', detail: 'the build step recorded "skipped": ARGUS_UPLOAD_KEY is not set in the build environment' });
+  });
+});
+
+/* ------------------------------------------------------------------- split deployment, one secret */
+
+const UPLOAD = 'argus_up_pipelinepipelinepipeline';
+
+describe('argus-build verify --release: hosts and key (ADR 0038, the pipeline routes in the split deployment)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('host selection: the DSN host for the pipeline calls, --url for the read API; one host when they are equal or --url is unset', () => {
+    const dsn = `https://${INGEST}@argus-in.example.com`;
+    expect(proofHosts(dsn, undefined)).toEqual({ pipeline: 'https://argus-in.example.com', api: 'https://argus-in.example.com', split: false });
+    expect(proofHosts(dsn, 'https://argus-in.example.com/')).toEqual({ pipeline: 'https://argus-in.example.com', api: 'https://argus-in.example.com', split: false });
+    expect(proofHosts(dsn, 'https://argus.example.com')).toEqual({ pipeline: 'https://argus-in.example.com', api: 'https://argus.example.com', split: true });
+    expect(proofHosts('not a dsn', 'https://argus.example.com')).toEqual({ pipeline: 'https://argus.example.com', api: 'https://argus.example.com', split: false });
+  });
+
+  it('key choice: the upload key first (one secret in CI), else the read key; named, never shown', () => {
+    expect(pipelineKey({ uploadKey: UPLOAD, readKey: 'argus_rk_read' })).toEqual({ key: UPLOAD, name: 'the upload key (ARGUS_UPLOAD_KEY)' });
+    expect(pipelineKey({ uploadKey: undefined, readKey: 'argus_rk_read' })).toEqual({ key: 'argus_rk_read', name: 'the read key (ARGUS_API_KEY)' });
+    expect(pipelineKey({ uploadKey: UPLOAD, readKey: undefined }).name).not.toContain(UPLOAD);
+  });
+
+  /** The fake Argus behind the split front: the ingest hostname (the DSN) and the private one behind Access. */
+  async function split(pipeline: boolean, sc: ReleaseScenario = {}) {
+    const s = await setup({ uploadKey: UPLOAD, ...sc });
+    const front = fakeSplit(() => s.url, { pipeline });
+    const hosts = await front.start();
+    stops.push(front.stop);
+    // The Access login redirects to <team>.cloudflareaccess.com: not followed here (no network).
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', (u: string | URL | Request, init?: RequestInit) => real(u, String(u).startsWith(hosts.private) ? { ...init, redirect: 'manual' } : init));
+    return { ...s, front, dsn: `http://${INGEST}@${new URL(hosts.ingest).host}`, privateUrl: hosts.private };
+  }
+  const ci = (privateUrl?: string): Record<string, string> => ({ ARGUS_UPLOAD_KEY: UPLOAD, ARGUS_PROJECT: 'shop', ...(privateUrl ? { ARGUS_URL: privateUrl } : {}) });
+  const PIPELINE_CALL = /\/(canaries|monitoring|resolve-check)/;
+
+  it('split, switch on: CI with the upload key alone proves the release over the ingest hostname; the private hostname is asked once and never gets a key', async () => {
+    const s = await split(true);
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '10'], ci(s.privateUrl));
+    expect(code, JSON.stringify(report.verdict)).toBe(0);
+    expect(report.verdict.status).toBe('proven');
+    expect(byId(report, 'dsn').detail).toContain('is behind Cloudflare Access: the hints that need the read API are skipped');
+    expect(byId(report, 'read-key')).toMatchObject({ status: 'pass', detail: 'project shop, the upload key (ARGUS_UPLOAD_KEY)' });
+    for (const id of ['node:canary', 'node:arrived', 'node:grouping', 'node:symbols', 'monitoring:node']) expect(byId(report, id).status, id).toBe('pass');
+    // Every pipeline call reached Argus through the ingest hostname, with the upload key.
+    const calls = s.argus.requests.filter((r) => PIPELINE_CALL.test(r.url));
+    expect(calls.length).toBeGreaterThan(2);
+    expect(calls.every((r) => r.key === 'upload')).toBe(true);
+    expect(s.front.seen.ingest.filter((x) => PIPELINE_CALL.test(x)).length).toBe(calls.length);
+    expect(s.front.seen.private).toEqual(['GET /api/v1/projects']);
+    expect(JSON.stringify(report)).not.toContain(UPLOAD);
+  });
+
+  it('split, switch off: named with the server switch to turn on, before any canary is registered', async () => {
+    const s = await split(false);
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '2'], ci(s.privateUrl));
+    expect(code).toBe(1);
+    const k = byId(report, 'read-key');
+    expect(k.status).toBe('fail');
+    expect(k.detail).toContain('behind Cloudflare Access');
+    expect(k.fix).toContain('ARGUS_INGEST_PIPELINE=on');
+    expect(s.argus.canaries.size).toBe(0);
+    expect(s.app.nonces).toEqual([]);
+  });
+
+  it('without the read API the project must be named; a key of the wrong kind is named by its variable', async () => {
+    const s = await split(true);
+    const noProject = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl], { ARGUS_UPLOAD_KEY: UPLOAD, ARGUS_URL: s.privateUrl });
+    expect(byId(noProject.report, 'read-key').fix).toContain('ARGUS_PROJECT');
+    const wrong = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl], { ...ci(s.privateUrl), ARGUS_UPLOAD_KEY: 'argus_ak_admin' });
+    expect(byId(wrong.report, 'read-key').detail).toBe('the server refused the upload key (ARGUS_UPLOAD_KEY) (401)');
+  });
+
+  it('one host (ARGUS_URL unset, the DSN host serves the pipeline routes): the upload key alone works there too', async () => {
+    const s = await split(true);
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '10'], ci());
+    expect(code, JSON.stringify(report.verdict)).toBe(0);
+    expect(byId(report, 'dsn').detail).toContain('serves no read API');
+    expect(s.front.seen.private).toEqual([]);
+  });
+
+  it('an older server that refuses the upload key on these routes: the read key, as before', async () => {
+    const s = await setup({});
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '10'], { ARGUS_UPLOAD_KEY: UPLOAD, ARGUS_API_KEY: 'argus_rk_read' });
+    expect(code, JSON.stringify(report.verdict)).toBe(0);
+    const canaryCalls = s.argus.requests.filter((r) => r.url.endsWith('/canaries') && r.method === 'POST').map((r) => r.key);
+    expect(canaryCalls).toEqual(['other', 'read']);
+  });
+
+  it('mobile build in the split deployment: resolve-check over the ingest hostname with the upload key', async () => {
+    const s = await split(true, { sets: { 'ios-1.4.0-12-abc': () => ({ resolved: { file: 'app/screen.tsx', line: 3, column: 3, function: 'boom' }, reason: null }) }, monitoring: [monitoring([{ platform: 'ios', state: 'no_traffic' }])] });
+    const host = new URL(s.dsn).host;
+    const dir = mobileApp({}, `var dsn="http://${INGEST}@${host}";`);
+    const { code, report } = await run(['verify', '--release', RELEASE, '--platform', 'ios', '--dir', dir], { ...ci(s.privateUrl), EXPO_PUBLIC_ARGUS_DSN: s.dsn }, dir);
+    expect(code, JSON.stringify(report.verdict)).toBe(0);
+    expect(byId(report, 'ios:symbols').status).toBe('pass');
+    expect(s.argus.requests.find((r) => r.url.endsWith('/resolve-check'))?.key).toBe('upload');
+    expect(s.front.seen.private).toEqual(['GET /api/v1/projects']);
   });
 });
 

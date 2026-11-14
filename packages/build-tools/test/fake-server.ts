@@ -129,14 +129,19 @@ export interface ReleaseScenario {
   tracePlatforms?: string[];
   /** The app reports this release: the server does not take its error as the canary (an ordinary issue instead). */
   appRelease?: string;
+  /** The project's upload key, taken on the build pipeline's routes only (ADR 0038); unset: an older server that refuses it. */
+  uploadKey?: string;
 }
+
+/** The build pipeline's routes (deploy/routes.tsv class `pipeline`) of the release proof. */
+export const PIPELINE_ROUTE = /^\/api\/v1\/projects\/[^/]+\/(canaries(\/[^/?]+)?|releases\/[^/?]+\/monitoring(\?.*)?|artifact-sets\/[^/]+\/resolve-check)$/;
 
 /** A stand-in Argus for the release proof: health, projects, the ingest probe, canaries, monitoring, resolve-check. */
 export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
   const readKey = sc.readKey ?? 'argus_rk_read';
   const project = sc.project ?? 'shop';
   const canaries = new Map<string, { id: string; token: string; release: string; platform: string | null; environment: string | null; expires_at: string; delivered: string[]; polls: number }>();
-  const requests: { method: string; url: string; body: string; probe: boolean }[] = [];
+  const requests: { method: string; url: string; body: string; probe: boolean; key: 'read' | 'upload' | 'other' | 'none' }[] = [];
   let monitoringReads = 0;
   let n = 0;
   const ordinary: { id: string; title: string; platform: string; message: string }[] = [];
@@ -146,14 +151,19 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString();
       const url = req.url ?? '';
-      requests.push({ method: req.method ?? '', url, body, probe: req.headers['x-argus-probe'] === '1' });
+      const auth = req.headers.authorization;
+      const kind = !auth ? 'none' : auth === `Bearer ${readKey}` ? 'read' : sc.uploadKey && auth === `Bearer ${sc.uploadKey}` ? 'upload' : 'other';
+      requests.push({ method: req.method ?? '', url, body, probe: req.headers['x-argus-probe'] === '1', key: kind });
       const send = (status: number, json: unknown): void => {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(json));
       };
       if (url === '/health') return send(200, { status: 'ok' });
       if (url === '/v1/events' && req.method === 'POST') return send(req.headers.authorization?.startsWith('Bearer argus_pk_') ? 400 : 401, { error: { code: 'invalid_batch', message: 'missing field' } });
-      if (req.headers.authorization !== `Bearer ${readKey}`) return send(401, { error: { code: 'unauthorized', message: 'missing or invalid credential' } });
+      // The upload key reaches the pipeline routes only; an older server (no uploadKey) refuses every upload key.
+      if (kind === 'upload' && !PIPELINE_ROUTE.test(url)) return send(403, { error: { code: 'forbidden', message: 'this endpoint does not accept upload keys' } });
+      if (kind === 'other' && auth?.startsWith('Bearer argus_up_')) return send(403, { error: { code: 'forbidden', message: 'this endpoint does not accept upload keys' } });
+      if (kind !== 'read' && kind !== 'upload') return send(401, { error: { code: 'unauthorized', message: 'missing or invalid credential' } });
       if (url === '/api/v1/projects') return send(200, { data: [{ slug: project }] });
       const base = `/api/v1/projects/${project}`;
       if (url === `${base}/canaries` && req.method === 'POST' && !sc.noCanaries) {
@@ -253,5 +263,46 @@ export function fakeVerifyApp(argus: { deliver(message: string, platform: string
     nonces,
     start: () => new Promise<string>((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))),
     stop: () => new Promise<void>((r) => server.close(() => r())),
+  };
+}
+
+/**
+ * The split deployment in front of a fake Argus (deploy/Caddyfile.split): the public ingest hostname
+ * serves ingest and health, and the build pipeline's routes only with the switch on (otherwise
+ * Caddy's empty 404); the private hostname answers everything with the Cloudflare Access login.
+ */
+export function fakeSplit(upstream: () => string, opts: { pipeline: boolean }) {
+  const seen = { ingest: [] as string[], private: [] as string[] };
+  const forward = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): void => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const headers: Record<string, string> = {};
+      for (const h of ['authorization', 'content-type', 'x-argus-probe']) if (typeof req.headers[h] === 'string') headers[h] = req.headers[h] as string;
+      const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      void fetch(`${upstream()}${req.url}`, { method: req.method ?? 'GET', headers, ...(body && req.method !== 'GET' ? { body } : {}) }).then(async (r) => {
+        res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/json' });
+        res.end(Buffer.from(await r.arrayBuffer()));
+      });
+    });
+  };
+  const ingest: Server = createServer((req, res) => {
+    const url = req.url ?? '';
+    seen.ingest.push(`${req.method} ${url}`);
+    const served = url === '/health' || (url === '/v1/events' && req.method === 'POST') || (opts.pipeline && PIPELINE_ROUTE.test(url));
+    if (served) return forward(req, res);
+    res.writeHead(404);
+    res.end();
+  });
+  const priv: Server = createServer((req, res) => {
+    seen.private.push(`${req.method} ${req.url}`);
+    res.writeHead(302, { location: 'https://argusteam.cloudflareaccess.com/cdn-cgi/access/login/argus.example.com' });
+    res.end();
+  });
+  const listen = (s: Server): Promise<string> => new Promise((r) => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
+  return {
+    seen,
+    start: async () => ({ ingest: await listen(ingest), private: await listen(priv) }),
+    stop: () => Promise.all([ingest, priv].map((s) => new Promise<void>((r) => s.close(() => r())))).then(() => undefined),
   };
 }

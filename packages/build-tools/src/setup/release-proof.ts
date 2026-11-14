@@ -18,6 +18,14 @@
  *   both         finally reads the server's monitoring state of the release
  *                (`GET …/releases/{r}/monitoring`) and prints it.
  *
+ * Hosts and key (docs/adr/0038 "The pipeline routes in the split deployment"): the build pipeline's
+ * calls (canary, its read-back, the monitoring state, resolve-check) go to the DSN host, which in a
+ * split deployment is the public ingest hostname that serves them with ARGUS_INGEST_PIPELINE=on, and
+ * take the upload key the build already holds (ARGUS_UPLOAD_KEY; else the read key ARGUS_API_KEY). The
+ * read API (`--url` / ARGUS_URL) is asked only for hints and the trace check, and only when it is
+ * reachable with a read key: behind Cloudflare Access it is skipped. With one host, every call goes to
+ * it, as before.
+ *
  * Nothing of the release's own data comes from this tool: no test event of its own is stored (the
  * ingest key is checked with the probe request that stores nothing), and the canary is the app's
  * own error, which the server keeps out of alerts, triage, priorities and release health.
@@ -31,7 +39,7 @@ import { readRecord, recordPath, type BuildRecord } from '../mobile';
 import { isFile, readText } from './fsx';
 import { VERIFY_MARKERS } from './templates';
 import { chromeReason, chromeSandboxUnavailable, launchChrome } from './doctor';
-import { checkDsn, checkReadKey, markerLine, triggerServerCheck, type CheckResult, type VerifyContext } from './verify';
+import { checkReadKey, isAccessLogin, markerLine, triggerServerCheck, type CheckResult, type VerifyContext } from './verify';
 
 export const RELEASE_PROOF_SCHEMA = 'argus.release_proof';
 
@@ -46,6 +54,38 @@ export interface ProofContext extends VerifyContext {
   environment?: string | undefined;
   /** Polling: first wait and the longest wait between two looks (ms). */
   poll?: { first: number; max: number } | undefined;
+  /** The project's upload key (ARGUS_UPLOAD_KEY): the one secret a build pipeline needs. */
+  uploadKey?: string | undefined;
+  /** Set by the probe: the read API answers here with the read key (hints, trace check). */
+  readApi?: boolean | undefined;
+}
+
+/** Where the proof's calls go: the build pipeline's routes to the DSN host, the read API to `--url`. */
+export interface ProofHosts {
+  /** Canary, monitoring state, resolve-check. */
+  pipeline: string;
+  /** The read API (`--url` / ARGUS_URL; default: the DSN host). */
+  api: string;
+  /** Two hostnames (the split deployment): the pipeline calls fall back to `api` if the DSN host does not serve them. */
+  split: boolean;
+}
+
+export function proofHosts(dsn: string, url: string | undefined): ProofHosts {
+  let base: string | undefined;
+  try {
+    base = parseDsn(dsn).base;
+  } catch {
+    base = undefined;
+  }
+  const api = (url ?? '').replace(/\/+$/, '') || base || '';
+  const pipeline = base ?? api;
+  return { pipeline, api, split: pipeline !== api };
+}
+
+/** The key of the pipeline calls and how to name it (never its value): the upload key first, so CI holds one secret. */
+export function pipelineKey(ctx: Pick<ProofContext, 'uploadKey' | 'readKey'>): { key: string | undefined; name: string } {
+  if (ctx.uploadKey) return { key: ctx.uploadKey, name: 'the upload key (ARGUS_UPLOAD_KEY)' };
+  return { key: ctx.readKey, name: 'the read key (ARGUS_API_KEY)' };
 }
 
 /* ------------------------------------------------------------------------------------ API */
@@ -55,17 +95,65 @@ interface Envelope<T> {
   error?: { code?: string; message?: string } | string;
 }
 
-async function call<T>(ctx: ProofContext, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; body: Envelope<T> | undefined }> {
-  const headers: Record<string, string> = { authorization: `Bearer ${ctx.readKey}` };
+interface Answer<T> {
+  status: number;
+  body: Envelope<T> | undefined;
+  /** Cloudflare Access answered instead of Argus. */
+  access?: boolean;
+  /** Pipeline call: neither host serves the route (the split deployment without ARGUS_INGEST_PIPELINE=on). */
+  notServed?: 'access' | 'missing' | undefined;
+}
+
+async function send<T>(ctx: ProofContext, base: string, key: string | undefined, method: 'GET' | 'POST', path: string, body?: unknown): Promise<Answer<T>> {
+  const headers: Record<string, string> = key ? { authorization: `Bearer ${key}` } : {};
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await ctx.fetch(`${ctx.url}/api/v1${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const res = await ctx.fetch(`${base}/api/v1${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   let parsed: Envelope<T> | undefined;
   try {
     parsed = (await res.json()) as Envelope<T>;
   } catch {
     parsed = undefined;
   }
-  return { status: res.status, body: parsed };
+  return { status: res.status, body: parsed, ...(isAccessLogin(res) ? { access: true } : {}) };
+}
+
+/** A read API call (`--url`, read key): hints and the trace check. */
+function call<T>(ctx: ProofContext, method: 'GET' | 'POST', path: string, body?: unknown): Promise<Answer<T>> {
+  return send<T>(ctx, ctx.url, ctx.readKey, method, path, body);
+}
+
+/** A 404 that is the proxy's own (no Argus answer): the route is not served on that host. */
+const proxy404 = (r: Answer<unknown>): boolean => r.status === 404 && r.body === undefined;
+
+/**
+ * A build pipeline's call: the DSN host with the upload key (else the read key). An older server
+ * that refuses the upload key here is asked again with the read key, if there is one; a DSN host
+ * that does not serve the route (split deployment, switch off) hands over to `--url`, and when that
+ * is behind Access too, the answer says so (`notServed`).
+ */
+async function pipe<T>(ctx: ProofContext, method: 'GET' | 'POST', path: string, body?: unknown): Promise<Answer<T>> {
+  const hosts = proofHosts(ctx.dsn, ctx.url);
+  const { key } = pipelineKey(ctx);
+  let r = await send<T>(ctx, hosts.pipeline, key, method, path, body);
+  if (r.status === 403 && ctx.uploadKey && ctx.readKey && ctx.readKey !== ctx.uploadKey) r = await send<T>(ctx, hosts.pipeline, ctx.readKey, method, path, body);
+  if (hosts.split && proxy404(r)) {
+    const viaApi = await send<T>(ctx, hosts.api, key, method, path, body).catch(() => undefined);
+    if (viaApi && !viaApi.access && !proxy404(viaApi)) return viaApi;
+    return { ...r, notServed: viaApi?.access ? 'access' : 'missing' };
+  }
+  return r;
+}
+
+/** The pipeline routes are not reachable from here: which switch serves them. */
+function notServed(id: string, title: string, ctx: ProofContext, r: Pick<Answer<unknown>, 'notServed'>): CheckResult {
+  const hosts = proofHosts(ctx.dsn, ctx.url);
+  return fail(
+    id,
+    title,
+    `${hosts.pipeline} answered 404 to a build-pipeline call${r.notServed === 'access' ? `, and ${hosts.api} is behind Cloudflare Access` : ''}`,
+    `the ingest hostname does not serve the build pipeline's addresses (canary, monitoring state, resolve-check)${r.notServed === 'access' ? ', and CI cannot pass the Access login of the dashboard hostname' : ''}`,
+    'on the Argus server set ARGUS_INGEST_PIPELINE=on (in /opt/argus/.env, then `docker compose up -d caddy`; with deploy/aws/deploy.sh: ARGUS_INGEST_PIPELINE=on), docs/operations.md "Apps and builds"',
+  );
 }
 
 const errorText = (b: Envelope<unknown> | undefined): string => (typeof b?.error === 'string' ? b.error : (b?.error?.message ?? ''));
@@ -134,13 +222,15 @@ export async function registerCanary(ctx: ProofContext, platform: 'web' | 'node'
   try {
     // The check page also calls the server route with its token: a web canary names no platform, so
     // that server error is a canary too (not an ordinary issue the probe leaves behind).
-    res = await call<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform: platform === 'web' ? null : platform, environment: ctx.environment ?? null, ttl_seconds: Math.min(3600, Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300)) });
+    res = await pipe<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform: platform === 'web' ? null : platform, environment: ctx.environment ?? null, ttl_seconds: Math.min(3600, Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300)) });
   } catch (e) {
-    return { result: fail(id, title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL') };
+    return { result: fail(id, title, `${proofHosts(ctx.dsn, ctx.url).pipeline} is not reachable`, e instanceof Error ? e.message : String(e), 'check the host of the DSN (--dsn / ARGUS_DSN)') };
   }
+  if (res.notServed) return { result: notServed(id, title, ctx, res) };
+  if (res.status === 404 && /project/i.test(errorText(res.body))) return { result: fail(id, title, `project ${ctx.project} is not visible to ${pipelineKey(ctx).name}`, 'wrong project slug, or a key of another project', 'pass --project / ARGUS_PROJECT = the project the key belongs to') };
   if (res.status === 404 || res.status === 405)
     return { result: fail(id, title, `the server answered ${res.status} to the canary request`, 'this Argus server is too old: it cannot prove a release yet', 'upgrade the Argus server, then run this again') };
-  if (res.status === 401 || res.status === 403) return { result: fail(id, title, `the server refused the read key (${res.status})`, 'the read key is wrong, revoked, or not allowed to register a canary', 'use the read key `argus bootstrap` printed (ARGUS_API_KEY)') };
+  if (res.status === 401 || res.status === 403) return { result: fail(id, title, `the server refused ${pipelineKey(ctx).name} (${res.status})`, 'the key is wrong, revoked or of another kind, or the server is too old to take the upload key here', 'use the upload key of this project (`argus key --kind upload`, ARGUS_UPLOAD_KEY), or a read key (ARGUS_API_KEY)') };
   const canary = res.body?.data;
   if (res.status >= 300 || !canary?.token || !canary.id) return { result: fail(id, title, `the server answered ${res.status}${errorText(res.body) ? `: ${errorText(res.body)}` : ''}`, 'the canary could not be registered', 'look at the server log; `argus doctor` on the server') };
   if (!/^[A-Za-z0-9-]+$/.test(canary.token)) return { canary, result: fail(id, title, 'the token the server issued has characters the check route removes', 'the error would not carry the token', 'upgrade the Argus server') };
@@ -158,7 +248,7 @@ export async function waitForCanary(ctx: ProofContext, canary: Canary, platform:
   const arrival = await pollUntil(
     Date.now() + ctx.timeoutMs,
     async () => {
-      const r = await call<CanaryState>(ctx, 'GET', `/projects/${p(ctx)}/canaries/${encodeURIComponent(canary.id)}`).catch(() => undefined);
+      const r = await pipe<CanaryState>(ctx, 'GET', `/projects/${p(ctx)}/canaries/${encodeURIComponent(canary.id)}`).catch(() => undefined);
       const s = r?.body?.data;
       if (!s) return undefined;
       last = s.state;
@@ -194,6 +284,8 @@ export interface StrayCanary {
  * only an error of exactly the registered release (and platform) is one.
  */
 export async function findStrayCanary(ctx: ProofContext, token: string, platform: string): Promise<StrayCanary | undefined> {
+  // A hint from the read API: only where it answers with a read key (not behind Access).
+  if (ctx.readApi === false) return undefined;
   // The error groups with earlier check errors, so the issue title may carry an older token: look
   // for the check error's issues, then for the token in their newest events.
   const q = `Argus verification error (${platform === 'web' ? 'browser' : 'server'})`;
@@ -290,6 +382,8 @@ export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival
 export async function checkCanaryTrace(ctx: ProofContext, eventId: string): Promise<CheckResult> {
   const id = 'web:trace';
   const title = 'web: browser error linked to the backend trace';
+  if (ctx.readApi === false)
+    return skip(id, title, `not checked from here: the event and its trace are read through the read API (${ctx.url}), which needs a read key and is not reachable from here (Cloudflare Access, or no ARGUS_API_KEY); the server's own "trace_link" part of the monitoring state covers it`);
   const ev = (await call<{ raw?: { trace_id?: string } }>(ctx, 'GET', `/projects/${p(ctx)}/events/${encodeURIComponent(eventId)}`).catch(() => undefined))?.body?.data;
   const traceId = ev?.raw?.trace_id;
   if (!ev) return skip(id, title, `event ${eventId} could not be read`);
@@ -407,10 +501,10 @@ const PART_TITLE: Record<string, string> = {
   canary: 'the last canary arrived',
 };
 
-async function readMonitoring(ctx: ProofContext, platform?: string): Promise<{ status: number; data?: ReleaseMonitoring; error?: string }> {
+async function readMonitoring(ctx: ProofContext, platform?: string): Promise<{ status: number; data?: ReleaseMonitoring; error?: string; notServed?: 'access' | 'missing' }> {
   const q = platform ? `?platform=${encodeURIComponent(platform)}` : '';
-  const r = await call<ReleaseMonitoring>(ctx, 'GET', `/projects/${p(ctx)}/releases/${encodeURIComponent(ctx.release)}/monitoring${q}`);
-  return { status: r.status, ...(r.body?.data ? { data: r.body.data } : {}), error: errorText(r.body) };
+  const r = await pipe<ReleaseMonitoring>(ctx, 'GET', `/projects/${p(ctx)}/releases/${encodeURIComponent(ctx.release)}/monitoring${q}`);
+  return { status: r.status, ...(r.body?.data ? { data: r.body.data } : {}), error: errorText(r.body), ...(r.notServed ? { notServed: r.notServed } : {}) };
 }
 
 function appOf(m: ReleaseMonitoring | undefined, platform: string, environment: string | undefined): MonitoringApp | undefined {
@@ -424,7 +518,7 @@ function appOf(m: ReleaseMonitoring | undefined, platform: string, environment: 
  * be in the state yet), at most until the timeout.
  */
 export async function checkMonitoring(ctx: ProofContext, platforms: string[], opts: { wait: boolean; strict?: boolean }): Promise<{ results: CheckResult[]; monitoring?: ReleaseMonitoring }> {
-  let last: { status: number; data?: ReleaseMonitoring; error?: string } | undefined;
+  let last: Awaited<ReturnType<typeof readMonitoring>> | undefined;
   const settled = (m: ReleaseMonitoring | undefined): boolean =>
     platforms.every((pl) => {
       const a = appOf(m, pl, ctx.environment);
@@ -436,17 +530,20 @@ export async function checkMonitoring(ctx: ProofContext, platforms: string[], op
         Date.now() + ctx.timeoutMs,
         async () => {
           last = await readMonitoring(ctx);
-          if (last.status === 404 && !last.data) return true; // nothing to wait for
+          if ((last.status === 404 || last.status === 401 || last.status === 403) && !last.data) return true; // nothing to wait for
           return settled(last.data) ? true : undefined;
         },
         ctx.poll,
       );
     } else last = await readMonitoring(ctx);
   } catch (e) {
-    return { results: [fail('monitoring', 'monitoring state', `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL')] };
+    return { results: [fail('monitoring', 'monitoring state', `${proofHosts(ctx.dsn, ctx.url).pipeline} is not reachable`, e instanceof Error ? e.message : String(e), 'check the host of the DSN (--dsn / ARGUS_DSN)')] };
   }
+  if (last?.notServed) return { results: [notServed('monitoring', 'monitoring state', ctx, last)] };
   if (!last || (last.status !== 200 && !last.data)) {
     const code = last?.status ?? 0;
+    if (code === 401 || code === 403)
+      return { results: [fail('monitoring', 'monitoring state', `the server refused ${pipelineKey(ctx).name} (${code})`, 'the key may not read the monitoring state of this project', 'use the upload key of this project (ARGUS_UPLOAD_KEY), or a read key (ARGUS_API_KEY)')] };
     return {
       results: [
         code === 404
@@ -644,10 +741,14 @@ export async function checkMobileBuild(ctx: ProofContext, input: MobileBuildInpu
       const frame = { kind: 'js', file: generated, line: known.generated.line, column: known.generated.column };
       let res;
       try {
-        res = await call<ResolveAnswer>(ctx, 'POST', `/projects/${p(ctx)}/artifact-sets/${encodeURIComponent(setId!)}/resolve-check`, { frames: [frame] });
+        res = await pipe<ResolveAnswer>(ctx, 'POST', `/projects/${p(ctx)}/artifact-sets/${encodeURIComponent(setId!)}/resolve-check`, { frames: [frame] });
       } catch (e) {
         res = undefined;
-        out.push(fail(`${pl}:symbols`, t('uploaded symbols resolve a frame of this build'), `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL'));
+        out.push(fail(`${pl}:symbols`, t('uploaded symbols resolve a frame of this build'), `${proofHosts(ctx.dsn, ctx.url).pipeline} is not reachable`, e instanceof Error ? e.message : String(e), 'check the host of the DSN (--dsn / ARGUS_DSN / EXPO_PUBLIC_ARGUS_DSN)'));
+      }
+      if (res?.notServed) {
+        out.push(notServed(`${pl}:symbols`, t('uploaded symbols resolve a frame of this build'), ctx, res));
+        res = undefined;
       }
       if (res) {
         const r = res.body?.data?.frames?.[0];
@@ -740,6 +841,58 @@ export function verifyFiles(dir: string): { route?: string; client?: string } {
 
 export const relativeTo = (dir: string, file: string): string => (isAbsolute(file) ? relative(dir, file) : file);
 
+/**
+ * The DSN host is an Argus server; and does the read API answer from here with a read key? In a
+ * split deployment the API hostname is behind Cloudflare Access: that is no failure here, because
+ * the proof's own calls go to the DSN host (`proofHosts`); only the read-API hints are skipped.
+ */
+export async function checkProofServer(ctx: ProofContext): Promise<CheckResult> {
+  const id = 'dsn';
+  const title = 'DSN and server';
+  const hosts = proofHosts(ctx.dsn, ctx.url);
+  try {
+    parseDsn(ctx.dsn);
+  } catch (e) {
+    return fail(id, title, 'the DSN does not parse', e instanceof Error ? e.message : String(e), 'use the DSN `argus bootstrap` printed: https://<ingest key>@<host>');
+  }
+  try {
+    const res = await ctx.fetch(`${hosts.pipeline}/health`);
+    if (!res.ok) return fail(id, title, `${hosts.pipeline}/health answered ${res.status}`, 'the DSN host answers but is not an Argus server (or a proxy rejects the request)', 'check the host part of the DSN');
+  } catch (e) {
+    return fail(id, title, `${hosts.pipeline} is not reachable`, e instanceof Error ? e.message : String(e), 'start the server, or fix the host and port in the DSN');
+  }
+  let why = '';
+  try {
+    const res = await ctx.fetch(`${hosts.api}/api/v1/projects`, { headers: ctx.readKey ? { authorization: `Bearer ${ctx.readKey}` } : {} });
+    if (isAccessLogin(res)) why = `${hosts.api} is behind Cloudflare Access`;
+    else if (res.status === 404) why = `${hosts.api} serves no read API (an ingest hostname)`;
+    else if (!ctx.readKey) why = 'no read key (ARGUS_API_KEY)';
+  } catch (e) {
+    why = `${hosts.api} is not reachable (${e instanceof Error ? e.message : String(e)})`;
+  }
+  ctx.readApi = !why;
+  const where = hosts.split ? `events and the build-pipeline calls go to ${hosts.pipeline}, the read API is ${hosts.api}` : `${hosts.api} is an Argus server`;
+  return pass(id, title, `${where}; the DSN is well-formed${why ? `; ${why}: the hints that need the read API are skipped` : ''}`);
+}
+
+/** Without the read API: the pipeline key and the project, checked on the release's monitoring state (a pipeline route). */
+export async function checkPipelineKey(ctx: ProofContext): Promise<CheckResult> {
+  const id = 'read-key';
+  const title = 'key and project';
+  const { name } = pipelineKey(ctx);
+  if (!ctx.project) return fail(id, title, 'no project', 'the project cannot be looked up without the read API', 'pass --project <slug> or set ARGUS_PROJECT (the project the key belongs to)');
+  let r: Answer<unknown>;
+  try {
+    r = await pipe<unknown>(ctx, 'GET', `/projects/${p(ctx)}/releases/${encodeURIComponent(ctx.release)}/monitoring`);
+  } catch (e) {
+    return fail(id, title, `${proofHosts(ctx.dsn, ctx.url).pipeline} is not reachable`, e instanceof Error ? e.message : String(e), 'check the host of the DSN (--dsn / ARGUS_DSN)');
+  }
+  if (r.notServed) return notServed(id, title, ctx, r);
+  if (r.status === 401 || r.status === 403) return fail(id, title, `the server refused ${name} (${r.status})`, 'the key is wrong, revoked or of another kind, or the server is too old to take the upload key here', 'use the upload key of this project (`argus key --kind upload`, ARGUS_UPLOAD_KEY), or a read key (ARGUS_API_KEY)');
+  if (r.status === 404 && /project/i.test(errorText(r.body))) return fail(id, title, `project ${ctx.project} is not visible to ${name}`, 'wrong project slug, or a key of another project', 'pass --project / ARGUS_PROJECT = the project the key belongs to');
+  return pass(id, title, `project ${ctx.project}, ${name}`);
+}
+
 /** The ingest key in the DSN, checked with the probe request the server never stores (`x-argus-probe`). */
 export async function checkIngestKey(ctx: ProofContext): Promise<CheckResult> {
   const id = 'ingest-key';
@@ -789,13 +942,13 @@ export async function proveRelease(o: ProveOptions): Promise<ReleaseProofReport>
   const failed = (from = 0): boolean => results.slice(from).some((r) => r.status === 'fail');
   const done = (monitoring?: ReleaseMonitoring): ReleaseProofReport => proofReport(ctx, platforms, canaries, results, monitoring);
 
-  results.push(await checkDsn(ctx));
+  results.push(await checkProofServer(ctx));
   if (failed()) return done();
-  if (!ctx.readKey) {
-    results.push(fail('read-key', 'read key and project', 'no read key', 'a release can only be proven by asking the server what arrived', 'set ARGUS_API_KEY to a read key of the project (`argus bootstrap` printed one)'));
+  if (!ctx.readKey && !ctx.uploadKey) {
+    results.push(fail('read-key', 'key and project', 'no key', 'a release can only be proven by asking the server what arrived', 'set ARGUS_UPLOAD_KEY to the upload key of the project (the one the build already uses for symbols), or ARGUS_API_KEY to a read key'));
     return done();
   }
-  results.push(await checkReadKey(ctx));
+  results.push(await (ctx.readApi ? checkReadKey(ctx) : checkPipelineKey(ctx)));
   if (failed()) return done();
   results.push(await checkIngestKey(ctx));
 

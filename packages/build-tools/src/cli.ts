@@ -70,6 +70,10 @@ export const USAGE = `argus-build <command>
                                             to its source line; ios / android: the build's DSN, release and uploaded
                                             symbols (one known frame resolved by the server); then the server's
                                             monitoring state of the release. Exit 1 names what is missing.
+                                            Key: $ARGUS_UPLOAD_KEY (the build's upload key; else the read key
+                                            $ARGUS_API_KEY). Canary, monitoring and resolve-check go to the DSN host,
+                                            the read API (--url / $ARGUS_URL) only for hints; two hostnames
+                                            (private dashboard): the server needs ARGUS_INGEST_PIPELINE=on.
   verify --event <id> | --issue <id> [--url <api>] [--project <slug>] [--json]
                                             was this (mobile) event symbolicated? per identity looked up (JS map, dSYM
                                             UUID, ELF build id, R8 mapping): found, or why not and what fixes it
@@ -438,7 +442,8 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
           const environment = s(args.flags.environment);
           const mobile = { artifactSetId: s(args.flags['set-id']), sourcemap: s(args.flags.sourcemap), bundle: s(args.flags.bundle) };
           const report = await proveRelease({
-            ctx: { ...ctx, release, ...(environment ? { environment } : {}) },
+            // The upload key the build already holds is the pipeline calls' key (ADR 0038); never printed.
+            ctx: { ...ctx, release, ...(environment ? { environment } : {}), ...(env.ARGUS_UPLOAD_KEY ? { uploadKey: env.ARGUS_UPLOAD_KEY } : {}) },
             dir,
             platforms: platforms as ProofPlatform[] | undefined,
             appUrl: s(args.flags['app-url'])?.replace(/\/+$/, ''),
