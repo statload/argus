@@ -222,7 +222,7 @@ function wrapFetch(original: FetchFn, options: HttpOptions): FetchFn {
     return out.then(
       (res) => {
         try {
-          linkToRequest(res, { trace_id: s.traceId, span_id: s.spanId });
+          linkToRequest(res, s.link);
           finish(s, t, propagated, retries, options, { status: res.status });
         } catch {
           s.client.health.sdkError();
@@ -233,7 +233,7 @@ function wrapFetch(original: FetchFn, options: HttpOptions): FetchFn {
         try {
           if (isAbort(err)) finish(s, t, propagated, retries, options, { cancelled: true });
           else {
-            linkToRequest(err, { trace_id: s.traceId, span_id: s.spanId });
+            linkToRequest(err, s.link);
             finish(s, t, propagated, retries, options, { error: err ?? new Error('fetch failed') });
           }
         } catch {
@@ -340,7 +340,7 @@ function wrapRequest(original: AnyFn, defaultProtocol: string, options: HttpOpti
       if (done) return;
       done = true;
       try {
-        if (result.error !== undefined && !result.cancelled) linkToRequest(result.error, { trace_id: s.traceId, span_id: s.spanId });
+        if (result.error !== undefined && !result.cancelled) linkToRequest(result.error, s.link);
         finish(s, t, propagated, retries, options, result);
       } catch {
         s.client.health.sdkError();

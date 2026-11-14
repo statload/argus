@@ -470,6 +470,7 @@ describe('outgoing HTTP against a local server: fetch (undici) and http.request'
     server = http.createServer((req, res) => {
       seen.push({ url: req.url ?? '', traceparent: req.headers.traceparent as string | undefined });
       if (req.url?.startsWith('/hang')) return; // never answers
+      if (req.url?.startsWith('/reset')) return void req.socket.resetAndDestroy(); // RST: ECONNRESET at the client
       res.statusCode = req.url?.startsWith('/boom') ? 500 : 200;
       res.end('{"ok":true,"secret":"response-body"}');
     });
@@ -538,6 +539,31 @@ describe('outgoing HTTP against a local server: fetch (undici) and http.request'
     expect(sent.filter((e) => e.attributes.route === '/v1/thing').every((e) => e.attributes.trace_propagated === false)).toBe(true);
     expect(sent.filter((e) => e.attributes.route !== '/v1/thing').every((e) => e.attributes.trace_propagated === undefined)).toBe(true);
     expect(JSON.stringify(sent)).not.toMatch(/tok-secret|4111111111111111|amount=5|key-value|response-body|debug=1/);
+  });
+
+  it('a connection reset: the captured error sits in the span of the failed call and keeps the parent of that span (like a 5xx)', async () => {
+    const { events } = fresh({ sampleRate: 1 });
+    undo = instrumentHttp({ slowMs: 60_000 });
+    class PartnerUnavailableError extends Error {}
+    let parent = { trace: '', span: '' };
+    await withSpan('partner.quote', { kind: 'internal', root: true }, async (span) => {
+      parent = { trace: span.trace_id, span: span.span_id };
+      for (const [url, via] of [[`${base}/reset/quote`, 'fetch'], [`${base}/reset/items`, 'http']] as const) {
+        const err = await (via === 'fetch' ? fetch(url) : viaHttp(url)).catch((e) => e);
+        expect(err).toBeInstanceOf(Error);
+        captureException(new PartnerUnavailableError(`quote service unreachable (${via})`, { cause: err }));
+      }
+    });
+    const ev = await events();
+    const calls = deps(ev).filter((e) => e.outcome === 'error');
+    const errs = ev.filter((e) => e.kind === 'error');
+    expect(calls).toHaveLength(2);
+    expect(errs).toHaveLength(2);
+    for (const [i, call] of calls.entries()) {
+      expect(call).toMatchObject({ trace_id: parent.trace, parent_span_id: parent.span });
+      // The error is about this call: its span, and the span the call was made in as parent.
+      expect(errs[i]).toMatchObject({ trace_id: parent.trace, span_id: call.span_id, parent_span_id: parent.span });
+    }
   });
 
   it('a push endpoint token in the path is not the route; `route` decides the reported route', async () => {

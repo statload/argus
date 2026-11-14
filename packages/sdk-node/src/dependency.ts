@@ -158,6 +158,13 @@ export class CallStart {
   get spanId(): string {
     return (this.span ??= this.client.ids.spanId());
   }
+
+  /** What an error or response of this call is linked to (request-link.ts in the core). */
+  get link(): { trace_id: string; span_id: string; parent_span_id?: string } {
+    const out: { trace_id: string; span_id: string; parent_span_id?: string } = { trace_id: this.traceId, span_id: this.spanId };
+    if (this.parentSpanId) out.parent_span_id = this.parentSpanId;
+    return out;
+  }
 }
 
 /** Start of a dependency call in the caller's context; `undefined` when the SDK is off. */

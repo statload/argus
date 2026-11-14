@@ -26,6 +26,8 @@ import { LIMITS } from './wire';
 export interface RequestIdentity {
   trace_id: string;
   span_id: string;
+  /** The span the request was made in: the reported error keeps its place in the trace. */
+  parent_span_id?: string;
   // The call of a multi-call request (tRPC batch) the error is about (ADR 0025).
   call?: string;
 }
@@ -51,7 +53,12 @@ export function linkToRequest(carrier: unknown, request: TraceContext | RequestI
   const map = registry();
   const known = map.get(carrier);
   const same = known !== undefined && known !== null && known.trace_id === request.trace_id && known.span_id === request.span_id;
-  if (known === undefined || replace) map.set(carrier, { trace_id: request.trace_id, span_id: request.span_id });
+  if (known === undefined || replace) {
+    const id: RequestIdentity = { trace_id: request.trace_id, span_id: request.span_id };
+    const parent = (request as RequestIdentity).parent_span_id;
+    if (parent) id.parent_span_id = parent;
+    map.set(carrier, id);
+  }
   else if (!same) map.set(carrier, null);
 }
 

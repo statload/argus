@@ -1120,6 +1120,8 @@ export class ArgusClient {
     if (!request) return;
     input.trace_id = request.trace_id;
     input.span_id = request.span_id;
+    // Without it the error would sit in a span with no parent: cut off from the span it was made in.
+    if (request.parent_span_id) input.parent_span_id = request.parent_span_id;
     // Which call of a tRPC batch; the app's attribute wins.
     if (request.call) input.attributes = { procedure_path: request.call, ...input.attributes };
   }
