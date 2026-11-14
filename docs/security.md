@@ -281,6 +281,7 @@ caddy and postgres containers keep default capabilities.
 | `occurrence_flags` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `perf_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `processing_ledger` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `project_grouping_versions` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `projects` | ENABLE + FORCE | tenant_id | tenant policy, FORCE |
 | `release_commit_sets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_commits` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
