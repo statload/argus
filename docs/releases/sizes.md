@@ -47,6 +47,12 @@ tarball / 516 317 unpacked against 149 504 / 514 048). Added: in core, the messa
 options, the opaque-token route rule and `route` option, the BullMQ producer-side trace patch, the G16 cost fixes and
 their README sections (node 102 704 / 362 342 against 98 304 / 337 920). New budgets, about 4 % over the measurement:
 core 152 / 525 KiB (155 648 / 537 600 bytes), node 105 / 370 KiB (107 520 / 378 880 bytes).
+`test-packages.mjs --no-native-core` on the final tree: core 147.6 / 504.2 KiB, node 102.1 / 353.9 KiB,
+browser 45.3 / 152.1, react-native 96.9 / 338.2, expo 102.2 / 323.3 (all within budget), and `@getargus/build-tools`
+481.4 KiB tarball over its 480 KiB (unpacked 1738.8 of 1760): the discover / doctor fixes of the same findings
+(Node middleware and the build's Edge manifest, tRPC onError composition, a worker image's final stage, data clients
+instrumented at creation) on top of main's own additions; build-tools is bundled into four dist files, so each
+addition counts four times. Its tarball budget is raised to 490 KiB (501 760 bytes); unpacked unchanged.
 
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
