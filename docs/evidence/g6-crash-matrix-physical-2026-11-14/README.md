@@ -13,6 +13,7 @@ Android 12 / API 31, arm64-v8a** (build `S.G510.231205.A-s`, MediaTek, locale en
 | `g510-core-on-corrupt-reports-rerun-before-dialog-fix.json` | core on | same | the cell alone: failed again (deterministic on this phone) |
 | `g510-core-on-corrupt-reports-rerun-dialog-answered.json` | core on | harness answers the crash dialog | passed (`CRASH` from the OS exit record, stack unavailable) |
 | `g510-core-on-native-double-crash-repro{1,2}.json` | core on | same | `native` failed twice: ONE crash became TWO crash issues (product defect, below) |
+| `g510-core-off-fix-verification.*` | core off | `match_uncertain` fix, rebuilt app, waits ×2 | `native`, `corrupt_reports`, `native_lib` passed; the dialog answered 17.5 s after the crash → one crash + one observation (`match_uncertain: outside_strict_time_window`) |
 
 ## What the phone showed that the emulator did not
 

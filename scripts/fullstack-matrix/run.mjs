@@ -7,7 +7,7 @@
 // intent — no screen taps —, host faults), then everything read back from Argus (API + database)
 // and checked against the scenario's `expect`. Results: <out>/run-<n>.json + .md.
 //
-//   node scripts/fullstack-matrix/run.mjs --run 1 [--only a,b] [--out dir] [--apk path] [--no-install]
+//   node scripts/fullstack-matrix/run.mjs --run 1 [--only a,b] [--out dir] [--apk path] [--no-install] [--keep-artifacts]
 //
 // Env: ARGUS_URL (local Argus), ARGUS_BIN, ARGUS_ADMIN_DATABASE_URL (owner role: bootstrap and the
 // read-back queries), APP_DATABASE_URL (the backend's own database), ANDROID_SERIAL (required: the
@@ -160,6 +160,17 @@ async function teardown() {
   for (const s of servers) s.close();
   await qredis.stop('SIGKILL');
   await credis.stop('SIGKILL');
+  // The run's symbol upload (≈ 0.7 GB for this example: unstripped native libraries of four ABIs)
+  // is no longer read once the checks are done. Only for a local server whose data directory is
+  // under this checkout's .dev; the database rows stay (a throwaway installation). --keep-artifacts keeps them.
+  const dataDir = process.env.ARGUS_DATA_DIR;
+  if (project && dataDir && path.resolve(dataDir).startsWith(path.join(ROOT, '.dev')) && !argv.includes('--keep-artifacts')) {
+    const dir = path.join(dataDir, 'blobs', project.tenant_id, project.project_id);
+    if (fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      log(`  removed this run's uploaded artifacts (${dir})`);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ steps */
