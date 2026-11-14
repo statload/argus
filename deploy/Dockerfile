@@ -4,7 +4,7 @@
 # Hub on 2026-11-14, so one commit builds from one set of bases; Dependabot proposes new digests
 # (.github/dependabot.yml). Bump a tag and its digest together.
 
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS dashboard
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS dashboard
 WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
