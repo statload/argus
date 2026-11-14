@@ -35,6 +35,7 @@ pub mod priority;
 pub mod query;
 pub mod quota;
 pub mod regressions;
+pub mod repro_runs;
 pub mod subject_text;
 pub mod triage;
 

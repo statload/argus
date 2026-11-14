@@ -12,12 +12,20 @@
 //! * [`markdown`] — the Markdown rendering and the test skeleton / manual checklist.
 //! * [`api`] — the endpoints; the handoff links to the same document.
 //! * [`settings`] — the project's reproduction map: base URL and a code line per step key, which
-//!   turns the test skeleton into a runnable test (docs/adr/0036).
+//!   turns the test skeleton into a runnable test (docs/adr/0036); selector order and the origins a
+//!   "run again" may name (docs/adr/0040).
+//! * [`interaction`] — user interactions (wire-v1 §9.2) as steps, checked field by field.
+//! * [`generate`] — the tests a project runs and keeps, and their manifest (docs/adr/0040).
+//! * [`runs`] — what a runner reported, grouped like an occurrence: `reproduced` only on the
+//!   issue's own fingerprint.
 
 pub mod api;
 pub mod build;
 pub mod distill;
+pub mod generate;
+pub mod interaction;
 pub mod markdown;
+pub mod runs;
 pub mod sanitize;
 pub mod settings;
 

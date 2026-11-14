@@ -26,7 +26,7 @@ const MAX_DROPPED_REFS: usize = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Step {
-    /// `navigate | lifecycle | network_state | operation | action | request | error`.
+    /// `navigate | lifecycle | network_state | operation | action | interact | request | error`.
     pub kind: &'static str,
     /// What the step is, without when and how often: equal keys in two sessions are the same step.
     pub key: String,
@@ -74,6 +74,8 @@ pub(crate) struct Distilled {
     /// `event:<id>` of an earlier completion of that same operation in this session.
     pub completed_before: Option<String>,
     pub events_read: usize,
+    /// Interaction steps the SDK recorded (before merging repeats).
+    pub interactions: usize,
 }
 
 /// The identifiers of the failing event.
@@ -236,7 +238,8 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
                     _ => format!("Open `{to}`"),
                 };
                 step.data_requirements = parameters_requirement(&to);
-                step.detail = json!({ "to": to, "from": from });
+                // `initial`: the first route of a page load (the browser SDK's navigation collector).
+                step.detail = json!({ "to": to, "from": from, "initial": attrs["initial"] == true });
             }
             "lifecycle" => {
                 if name.starts_with("network.") {
@@ -249,6 +252,19 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
                 }
                 step.key = format!("{}:{name}", step.kind);
                 step.detail = json!({ "name": name });
+            }
+            // A user interaction the SDK recorded (wire-v1 §9.2): the step a recipe could never name before.
+            "domain" if name.starts_with("ui.") && attrs["target"].is_object() => {
+                let Some(ui) = super::interaction::step(&name, attrs) else {
+                    d.dropped.bookkeeping += 1;
+                    continue;
+                };
+                step.kind = "interact";
+                step.key = ui.key;
+                step.action = ui.action;
+                step.detail = ui.detail;
+                step.data_requirements = ui.data_requirements;
+                d.interactions += 1;
             }
             "domain" => {
                 let keys = attribute_keys(e);

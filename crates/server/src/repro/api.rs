@@ -185,9 +185,18 @@ fn request(scope: Value, focus: Vec<Value>, session: Option<Uuid>) -> Request {
     Request { scope, focus, session, expects_error, commit_data: None, deletions_since: None }
 }
 
+/// The recipe of an issue, with its reproduction status from the runs reported for it
+/// (docs/adr/0040): `reproduced` only when a run produced the issue's own fingerprint.
+pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Value, issue_id: Uuid, session: Option<Uuid>) -> ApiResult<Value> {
+    let mut doc = distilled_recipe(tx, project, issue_data, issue_id, session).await?;
+    let runs = argus_storage_postgres::repro_runs::list(tx, project.id, issue_id).await?;
+    doc["reproduction"] = super::runs::reproduction(&runs);
+    Ok(doc)
+}
+
 /// The recipe of an issue. `session`: distil from that failing session; otherwise from the one
 /// of the newest failing sessions whose timeline yields the most steps.
-pub(crate) async fn issue_recipe(tx: &mut Tx, project: &Project, issue_data: &Value, issue_id: Uuid, session: Option<Uuid>) -> ApiResult<Value> {
+async fn distilled_recipe(tx: &mut Tx, project: &Project, issue_data: &Value, issue_id: Uuid, session: Option<Uuid>) -> ApiResult<Value> {
     let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS);
     let issue = issue_id.to_string();
     let issue_ref = || Some((issue.as_str(), issue_data["short_id"].clone()));

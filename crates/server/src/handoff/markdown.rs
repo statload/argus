@@ -453,6 +453,9 @@ pub(crate) fn render(doc: &Value) -> String {
             plain(&repro["steps"]),
             plain(&repro["ref"])
         );
+        if repro["reproduction"]["statement"].is_string() {
+            let _ = writeln!(o, "\nReproduction: {} ({})", plain(&repro["reproduction"]["statement"]), plain(&repro["reproduction"]["tests_ref"]));
+        }
     }
     let _ = writeln!(o, "\nKnown inputs — {}\n", plain(&test["known_inputs"]["note"]));
     let mut inputs = test["known_inputs"].clone();

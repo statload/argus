@@ -55,6 +55,25 @@ fn route_regex(route: &str) -> String {
     format!("/^{}$/", parts.join("\\/"))
 }
 
+/// One Playwright line for a recorded interaction. Every captured string is a JSON string literal.
+fn interaction_line(detail: &Value) -> String {
+    use super::generate::js_string;
+    let t = &detail["target"];
+    let locator = match (t["test_id"].as_str(), t["role"].as_str(), t["name"].as_str(), t["selector"].as_str()) {
+        (Some(id), _, _, _) => format!("page.getByTestId({})", js_string(id)),
+        (None, Some(role), Some(name), _) => format!("page.getByRole({}, {{ name: {}, exact: true }})", js_string(role), js_string(name)),
+        (None, _, Some(name), _) => format!("page.getByLabel({}, {{ exact: true }})", js_string(name)),
+        (None, _, None, Some(sel)) => format!("page.locator({})", js_string(sel)),
+        _ => "page.locator('body')".to_string(),
+    };
+    match detail["interaction"].as_str() {
+        Some("input") => format!("await {locator}.fill('…');  // TODO: a `{}` value; the session's value is never recorded", plain(&detail["input"]["kind"])),
+        Some("key") => format!("await {locator}.press({});", js_string(detail["key"].as_str().unwrap_or("Enter"))),
+        Some("submit") => format!("await {locator}.evaluate((f) => f.requestSubmit());"),
+        _ => format!("await {locator}.click();"),
+    }
+}
+
 /// A runnable Playwright test where the project's reproduction map covers every step that needs
 /// the app's own code; otherwise pseudocode whose TODOs name the step keys still missing.
 fn web_test(steps: &[Value], failure: &Value, preconditions: &Value, data: &[String], map: Option<&Value>) -> Value {
@@ -116,6 +135,9 @@ fn web_test(steps: &[Value], failure: &Value, preconditions: &Value, data: &[Str
             ("lifecycle", None) => {
                 let _ = writeln!(body, "  // A lifecycle step; not driven by this test (a page load is a cold start).");
             }
+            ("interact", None) => {
+                let _ = writeln!(body, "  {}", interaction_line(&s["detail"]));
+            }
             ("error", None) | ("", None) => {
                 let _ = writeln!(body, "  // An earlier error was reported here; decide whether it belongs to the reproduction.");
             }
@@ -140,9 +162,13 @@ fn web_test(steps: &[Value], failure: &Value, preconditions: &Value, data: &[Str
     for c in failure["dependency_calls"].as_array().into_iter().flatten() {
         let _ = writeln!(body, "  // Behind it, on the server: a failed {} call ({})", plain(&c["system"]), plain(&c["error_class"]));
     }
-    // What raised it: user interaction is not recorded, so only the map can say.
+    // What raised it: the last recorded interaction, else only the map can say.
     let failure_key = format!("failure:{}", failure["exception_type"].as_str().unwrap_or("error"));
+    let raised_by_interaction = steps.last().is_some_and(|s| s["kind"] == "interact");
     match mapped(Some(&failure_key)).or_else(|| mapped(Some("failure"))) {
+        None if raised_by_interaction => {
+            let _ = writeln!(body, "  // (the last recorded interaction above is what preceded the failure)");
+        }
         Some("") => {}
         Some(code) => {
             let _ = writeln!(body, "  {code}  // key: {failure_key}");

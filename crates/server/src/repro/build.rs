@@ -11,7 +11,7 @@ use super::{REPRO_SCHEMA, REPRO_SCHEMA_VERSION, markdown, sanitize};
 use crate::coverage::linkage::RequestLink;
 use crate::coverage::model::{Coverage, Level};
 
-pub(crate) const NOT_A_REPLAY: &str = "A recipe distilled from the events one failing session recorded. It is not a deterministic replay: inputs, the UI interactions between recorded events and the state from before the session were never captured. The steps are what happened as far as it was recorded; nothing here says they are sufficient, or that every one of them is necessary.";
+pub(crate) const NOT_A_REPLAY: &str = "A recipe distilled from the events one failing session recorded. It is not a deterministic replay: typed values, the UI interactions the SDK does not record and the state from before the session were never captured. The steps are what happened as far as it was recorded; nothing here says they are sufficient, or that every one of them is necessary.";
 
 pub(crate) const REPRODUCTION_NOT_RUN: &str = "Not reproduced by Argus: it distils recipes and writes test skeletons, it never runs them. The failure counts as reproduced only when the test (or a person following the steps) produces it against the app; until then this is a recipe, not a reproduction.";
 
@@ -431,7 +431,11 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
     let mut unknown: Vec<String> = vec![
         "Whether these steps are sufficient to reproduce the failure, and whether each of them is necessary.".into(),
         "Inputs: form values, request and response bodies, ids. Argus never captures them; attribute values are deliberately left out of a recipe.".into(),
-        "UI interactions between the recorded events (clicks, typing, scrolling): only navigation, lifecycle, domain and network events are recorded.".into(),
+        if d.interactions > 0 {
+            "UI interactions beyond the recorded clicks, submits, field changes and named keys (scrolling, hovering, dragging, anything inside `data-argus-ignore`), and every typed value: a field change carries its input kind and length only.".into()
+        } else {
+            "UI interactions between the recorded events (clicks, typing, scrolling): none was recorded for this session (an SDK before interaction capture, `collect.interactions: false`, or a platform that does not record them).".into()
+        },
         "State from before the session: stored data, caches, account and server-side state.".into(),
         // The flag line follows the slot: once the event carried evaluations, saying "not captured"
         // would contradict `environment.feature_flags`; what stays unknown is what the app never declared.
@@ -536,6 +540,9 @@ pub(crate) fn summary(doc: &Value, path: &str) -> Value {
         "first_step": steps.first().map(|s| s["action"].clone()), "last_step": steps.last().map(|s| s["action"].clone()),
         "session_id": doc["source"]["session_id"],
         "ref": path,
+        // Only `reproduced` is a reproduction (docs/adr/0040); every other status says it is not one.
+        "reproduction": { "status": doc["reproduction"]["status"], "statement": doc["reproduction"]["statement"], "run_id": doc["reproduction"]["run_id"],
+                          "tests_ref": format!("{path}/tests") },
         "note": "The reproduction recipe is its own document (schema `argus.repro`): environment, preconditions, ordered steps with evidence, data requirements and a test skeleton. It is distilled from one failing session and is not a deterministic replay.",
     })
 }

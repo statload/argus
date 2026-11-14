@@ -22,7 +22,11 @@ use crate::query::Envelope;
 pub const MAX_ACTIONS: usize = 200;
 const MAX_KEY: usize = 200;
 const MAX_CODE: usize = 500;
-const FIELDS: &[&str] = &["base_url", "actions", "failure_assertion"];
+const FIELDS: &[&str] = &["base_url", "actions", "failure_assertion", "selectors", "runner"];
+/// Locator strategies a generated test tries, in the project's order (docs/adr/0040).
+pub const SELECTOR_STRATEGIES: &[&str] = &["test_id", "role", "label", "selector"];
+/// Base URLs a dashboard "run again" may name: at most this many, each an origin.
+pub const MAX_RUNNER_URLS: usize = 20;
 
 pub fn router() -> Router<SharedState> {
     Router::new().route("/projects/{project}/settings/repro", get(get_map).put(put_map))
@@ -74,7 +78,80 @@ pub fn validate(body: &Value) -> Result<Value, String> {
         Some(Value::String(c)) if !c.trim().is_empty() && one_line(c, MAX_CODE) => json!(c.trim()),
         Some(_) => return Err(format!("failure_assertion must be one line of at most {MAX_CODE} characters")),
     };
-    Ok(json!({ "base_url": base_url, "actions": actions, "failure_assertion": failure_assertion }))
+    let selectors = match obj.get("selectors") {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::Object(sel)) => {
+            if let Some(unknown) = sel.keys().find(|k| !matches!(k.as_str(), "prefer" | "test_id_attribute")) {
+                return Err(format!("unknown selectors field {unknown:?} (allowed: prefer, test_id_attribute)"));
+            }
+            let prefer = match sel.get("prefer") {
+                None | Some(Value::Null) => Value::Null,
+                Some(Value::Array(list)) if !list.is_empty() && list.len() <= SELECTOR_STRATEGIES.len() => {
+                    let mut out: Vec<&str> = Vec::new();
+                    for p in list {
+                        match p.as_str().filter(|p| SELECTOR_STRATEGIES.contains(p)) {
+                            Some(p) if !out.contains(&p) => out.push(p),
+                            _ => return Err(format!("selectors.prefer lists each of {} at most once", SELECTOR_STRATEGIES.join(", "))),
+                        }
+                    }
+                    json!(out)
+                }
+                Some(_) => return Err(format!("selectors.prefer must be a non-empty list of {}", SELECTOR_STRATEGIES.join(", "))),
+            };
+            let attr = match sel.get("test_id_attribute") {
+                None | Some(Value::Null) => Value::Null,
+                Some(Value::String(a))
+                    if a.len() <= 40 && a.starts_with("data-") && a.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') =>
+                {
+                    json!(a)
+                }
+                Some(_) => return Err("selectors.test_id_attribute must be a data-* attribute name (lowercase letters, numbers, dashes)".into()),
+            };
+            json!({ "prefer": prefer, "test_id_attribute": attr })
+        }
+        Some(_) => return Err("selectors must be an object { prefer, test_id_attribute }".into()),
+    };
+    let runner = match obj.get("runner") {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::Object(r)) => {
+            if let Some(unknown) = r.keys().find(|k| k.as_str() != "allowed_base_urls") {
+                return Err(format!("unknown runner field {unknown:?} (allowed: allowed_base_urls)"));
+            }
+            let mut urls: Vec<String> = Vec::new();
+            for u in r.get("allowed_base_urls").and_then(Value::as_array).into_iter().flatten() {
+                let origin = u
+                    .as_str()
+                    .and_then(runner_origin)
+                    .ok_or("runner.allowed_base_urls holds http(s) origins (scheme, host, optional port; no path, query or credentials)")?;
+                if !urls.contains(&origin) {
+                    urls.push(origin);
+                }
+            }
+            if urls.len() > MAX_RUNNER_URLS {
+                return Err(format!("at most {MAX_RUNNER_URLS} runner.allowed_base_urls"));
+            }
+            json!({ "allowed_base_urls": urls })
+        }
+        Some(_) => return Err("runner must be an object { allowed_base_urls }".into()),
+    };
+    Ok(json!({ "base_url": base_url, "actions": actions, "failure_assertion": failure_assertion, "selectors": selectors, "runner": runner }))
+}
+
+/// An http(s) origin, lowercased, or `None`: what a "run again" request may name. The Argus server
+/// never connects to it; a runner the project operates does (docs/adr/0040).
+pub fn runner_origin(u: &str) -> Option<String> {
+    let lower = u.trim().trim_end_matches('/').to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"))?;
+    let ok = !rest.is_empty()
+        && rest.len() <= 253
+        && !rest.starts_with(['.', ':', '-'])
+        && rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'));
+    ok.then_some(lower)
+}
+
+/// The base URLs a "run again" may name for this project (empty without a runner setting).
+pub fn allowed_base_urls(map: Option<&Value>) -> Vec<String> {
+    map.and_then(|m| m["runner"]["allowed_base_urls"].as_array()).map(|a| a.iter().filter_map(|u| u.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
 pub async fn load(tx: &mut Tx, project_id: Uuid) -> ApiResult<Option<Value>> {
@@ -94,7 +171,9 @@ fn envelope(map: Value) -> Envelope {
 async fn get_map(State(state): State<SharedState>, Path(project): Path<String>, headers: axum::http::HeaderMap) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    let map = load(&mut tx, access.project.id).await?.unwrap_or_else(|| json!({ "base_url": null, "actions": {}, "failure_assertion": null }));
+    let map = load(&mut tx, access.project.id)
+        .await?
+        .unwrap_or_else(|| json!({ "base_url": null, "actions": {}, "failure_assertion": null, "selectors": null, "runner": null }));
     Ok(envelope(map).into_json())
 }
 
@@ -144,8 +223,19 @@ mod tests {
             json!({ "actions": { "navigate:/": 7 } }),
             json!({ "failure_assertion": "" }),
             json!({ "steps": {} }),
+            json!({ "selectors": { "prefer": ["xpath"] } }),
+            json!({ "selectors": { "prefer": ["role", "role"] } }),
+            json!({ "selectors": { "test_id_attribute": "onclick" } }),
+            json!({ "runner": { "allowed_base_urls": ["http://user:pw@staging.example.com"] } }),
+            json!({ "runner": { "allowed_base_urls": ["https://staging.example.com/path?x=1"] } }),
+            json!({ "runner": { "allowed_base_urls": ["file:///etc/passwd"] } }),
         ] {
             assert!(validate(&bad).is_err(), "{bad}");
         }
+        let ok = validate(&json!({ "selectors": { "prefer": ["role", "test_id"], "test_id_attribute": "data-qa" },
+                                   "runner": { "allowed_base_urls": ["https://Staging.Example.com/", "http://127.0.0.1:5173"] } }))
+        .unwrap();
+        assert_eq!(ok["selectors"], json!({ "prefer": ["role", "test_id"], "test_id_attribute": "data-qa" }));
+        assert_eq!(allowed_base_urls(Some(&ok)), ["https://staging.example.com", "http://127.0.0.1:5173"]);
     }
 }
