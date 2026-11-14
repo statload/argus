@@ -1,6 +1,6 @@
 # ADR 0021 — Credential lifecycle: expiry, rotation, immediate revocation, audited operator actions
 
-Status: accepted · 2026-11-14 · Scope: G17 (`docs/scope/p4-saglamlastirma-kapsam.md`) · Migration 0020 ·
+Status: accepted · 2026-11-14 · Scope: G17 (`docs/scope/p4-saglamlastirma-kapsam.md`) · Migration 0021 ·
 Evidence: `crates/e2e/tests/security_keys.rs`, `security_isolation.rs`; guarantees listed in `docs/security.md`
 
 ## Context

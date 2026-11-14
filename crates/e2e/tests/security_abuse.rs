@@ -59,6 +59,29 @@ async fn the_per_project_rate_limit_answers_429_after_the_burst() {
     assert!((1800..=2200).contains(&accepted), "burst let {accepted} events through");
 }
 
+/// `x-argus-probe` (the doctor's credential probe) only keeps a refusal out of the project's
+/// diagnosis: it buys no exemption from the rate limit, and accepted events are stored as usual.
+#[tokio::test]
+async fn the_probe_header_does_not_lift_the_rate_limit() {
+    let h = Harness::start().await;
+    let mut accepted = 0;
+    let mut throttled = false;
+    for round in 0..12 {
+        let events: Vec<Value> = (0..200).map(|i| error(&format!("p{round}-{i}"))).collect();
+        let batch = json!({ "schema_version": 1, "batch_id": Uuid::now_v7(), "events": events });
+        let res = h.http.post(h.url("/v1/events")).bearer_auth(&h.a.ingest_key).header("x-argus-probe", "1").json(&batch).send().await.unwrap();
+        match res.status().as_u16() {
+            200 => accepted += 200,
+            429 => {
+                throttled = true;
+                break;
+            }
+            other => panic!("unexpected {other}"),
+        }
+    }
+    assert!(throttled && (1800..=2200).contains(&accepted), "probe requests passed {accepted} events, throttled: {throttled}");
+}
+
 /// Amplification a public key can still cause: every distinct fingerprint is a new issue, and
 /// every new issue is one alert delivery per matching rule. Pinned as measured (no per-rule cap).
 #[tokio::test]
