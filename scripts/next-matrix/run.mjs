@@ -847,7 +847,9 @@ async function main() {
           const resent = o.copies.filter((c) => c.length > 1).length;
           if (lost) problems.push(`${lost} of ${per.length} repetition(s) not delivered`);
           if (doubled) problems.push(`${doubled} of ${per.length} repetition(s) stored more than once`);
-          if (exp.dedup && resent === 0) problems.push('no repetition reached the server twice: deduplication was not exercised');
+          // Whether a copy is cancelled with the page is the browser's choice: with a few repetitions
+          // none may have gone twice. From 10 on, at least one must have (MATRIX_REPEAT=100: all but a few).
+          if (exp.dedup && resent === 0 && per.length >= 10) problems.push('no repetition reached the server twice: deduplication was not exercised');
           if (exp.from_storage) {
             // A keepalive or beacon copy is plain JSON the proxy can read; the next visit's spool
             // drain is gzip. Chromium may still send the closed tab's keepalive request once the
