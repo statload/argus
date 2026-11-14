@@ -296,7 +296,19 @@ pub async fn run(cmd: ArtifactsCommand) -> anyhow::Result<()> {
                     .body(reqwest::Body::from(file))
                     .send()
                     .await?;
-                client::into_json(res).await.with_context(|| format!("upload of {} failed", local.path.display()))?;
+                let answer = client::into_json(res).await.with_context(|| format!("upload of {} failed", local.path.display()))?;
+                // The project's artifact storage quota made room by evicting older builds (docs/adr/0034 §3).
+                for e in answer["evicted"].as_array().into_iter().flatten() {
+                    eprintln!(
+                        "storage quota: evicted build {}{} ({} bytes freed); its events show \"artifact missing\" (evicted by quota) until it is uploaded again",
+                        e["artifact_set_id"].as_str().unwrap_or("?"),
+                        e["release"].as_str().map(|r| format!(" of release {r}")).unwrap_or_default(),
+                        e["freed_bytes"].as_i64().unwrap_or(0)
+                    );
+                }
+                if let (Some(used), Some(quota)) = (answer["storage"]["used_bytes"].as_i64(), answer["storage"]["quota_bytes"].as_i64()) {
+                    eprintln!("project artifact storage: {used} of {quota} bytes");
+                }
             }
 
             let res = http.post(client::join(&auth.url, &format!("/v1/artifact-sets/{set_id}/finalize"))).bearer_auth(&auth.upload_key).send().await?;
