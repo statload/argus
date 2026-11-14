@@ -78,7 +78,7 @@ class DocFactsCheck(unittest.TestCase):
             "    #[tool(",
             '    #[tool(description = "new")]\n    async fn get_something_new(&self) {}\n    #[tool(',
         )
-        self.assertDrift("mcp_tools is 24 in the code")
+        self.assertDrift("mcp_tools is 26 in the code")
 
     def test_a_stale_prompt_version_in_the_document(self):
         self.edit("docs/VERIFICATION.md", "| Triage `PROMPT_VERSION` | 8 |", "| Triage `PROMPT_VERSION` | 6 |")

@@ -76,6 +76,47 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## Sonuç beklentileri: istisnasız bozulan iş — ödeme → sipariş → worker (2026-11-15)
+
+ADR 0039, migration 0032 / 0033, wire-v1 "Outcomes", VERIFICATION OUTCOME-MATRIX, kanıt `docs/evidence/outcome-matrix-2026-11-15/`.
+Sahibin isteği: "ödeme → sipariş → worker: sonucu kontrol et; istisna atmadan bozulan işleri yakalar; doğru sonuç kuralları tanımlı olmalı".
+
+**Yapıldı.** Tek model, iki kaynak: uygulama kodunda `@getargus/node` `defineOutcome(ad, { within, states, critical })` →
+`.expect(anahtar, değerler)` (bir şey olduğunda, commit'ten sonra) ve `.fulfil(anahtar, değerler, durum)` (sonuç kalıcı olarak
+yazıldığında; "iş tamamlandı" değil); ya da panel / API'de mevcut olaylar üzerine kural (`PUT …/outcomes/{ad}`: tetikleyici ve
+karşılayan eşleyici, anahtar özniteliği, süre, karşılaştırılan öznitelikler, izinli durumlar) — uygulamada kod değişikliği yok. İkisi
+aynı örneğe (ad × ortam × anahtar özeti) gider; örnek başına tek karar: `met`, `late`, `unmet`, `wrong`, `unknown`. Sıra dışı varış
+(karşılama önce gelir, bekler), tekrar teslim (sayılır, ikinci karar yok), geç varış (`unmet` → `late`, sayaçlar taşınır). Kayıp
+telemetri `unknown`, asla `unmet`: karşılayan tarafın SDK'larının sağlık raporundaki düşmeler, kuralın olayları için kota / örnekleme;
+karar son tarihten sonra bekleme süresi (varsayılan 360 s: SDK'nın 5 dakikalık sağlık aralığı + 1 dk) dolunca veriliyor. `unmet`
+için gerçekleşen yol düz dille: "worker çalıştı, tamamlandı, hiçbir şey yazmadı", "işin rotası hiçbir yerde çalışmadı: worker kapalı",
+"rota başkaları için çalıştı: büyük olasılıkla kuyruğa hiç konmadı", "iş başarısız oldu". Kararlar birinci sınıf: beklenti × hata
+türü × ortam başına tek issue (`OutcomeUnmet` / `OutcomeWrong`), her hata bir occurrence (kişiler, release, silme hataların gibi);
+alarm `new_issue`, `regression` ve yeni tetik `outcome` (olay başına değil, olay dizisinin ilk hatası; taşkın sınırları geçerli);
+öncelik kritik akış gibi (kritik beklenti 5 kişide karşılanmadı → urgent); release sağlığı `outcome_unmet` sinyali (ADR 0013 motoru,
+ADR 0030 kapısı; release `regressed`, karar aynı issue'ya bağlanıyor); düzeltme doğrulaması yalnız düzeltmeden sonra yeterli
+karşılanmış örnekle (`max(30, ⌈3 ÷ oran⌉)`), `unknown` varsa bekletiliyor. Gizlilik: anahtar ve değerler ingest'te, temizleyiciden ve
+depolamadan önce proje anahtarlı HMAC özetine çevriliyor; değerler karşılaştırılıyor, saklanmıyor; anahtar yalnız `showKey` ile
+(temizlenmiş) metin. Panel: Outcomes sayfası (oranlar, release başına, son tarihe göre en yavaşlar, yol cümlesiyle hatalar) ve
+issue ekranında Outcome paneli; MCP `list_outcomes`, `get_outcome` (25 araç).
+
+**Gerçek senaryolar (9 / 9 geçti):** gerçek Postgres, Redis, BullMQ ve yerel Argus (sunucu + worker) ile ödeme callback'i → sipariş
+işi zinciri: sağlıklı (20 met); iş kuyruğa hiç konmadı (3 unmet, `never_enqueued_likely`); worker kapalı (4 unmet, `worker_silent`),
+sonra açıldı (4 `late`); iş hiçbir şey yazmadan tamamlandı (3 unmet, `completed_without_fulfilment`); yanlış tutar (3 wrong,
+`amount`); çift callback (5 met, 5 tekrar); karşılama önce geldi (5 met); karşılayan tarafta telemetri kaybı (4 `unknown`, 0
+unmet); 1 000'lik patlama (1 000 met, son callback'ten 2.1 s sonra hepsi karara bağlı).
+
+**Ölçüldü** (patlama, Apple M2, debug build): beklenti başına ≈ 5.8 ms iş süresi (2 olay × 2.9 ms, veritabanı gidiş-dönüşleri
+dahil), Argus worker'ının CPU'su tüm senaryoda 1.52 s (API ve worker span'leri dahil, beklenti başına ≤ 1.5 ms); depolama beklenti
+başına 544 B örnek satırı (indeksleriyle 909 B) + iki olayın 1 908 B yükü (zaman çizelgesi saklama süresince). SDK boyutu:
+`@getargus/node` 111 041 B tarball (bütçe 110 KiB'a çıkarıldı, gerekçe `docs/releases/sizes.md`), çekirdek +105 B, tarayıcı paketi
++25 B gzip (bütçe içinde).
+
+**Kapanmadı:** karar gecikmesi son tarih + 6 dk (kayıp telemetriyi bozuk saymamanın bedeli; worker başına ayar); karardan sonra gelen
+düşme raporu `unmet`'i `unknown`'a çevirmiyor; outbox üzerinden yeni trace başlatan zincirde yol "büyük olasılıkla kuyruğa konmadı"
+diyebilir; release ataması bekleyen tarafın release'i; triage ajanı yeni araçları kullanmıyor; gerçek SNK trafiği ve staging koşulmadı;
+SNK'ye `expect` / `fulfil` yerleştirmek SNK entegrasyon işinin (yerler: rapordaki tablo).
+
 ## Öncelik: hangi hata en önemli, neden — tek cümleyle (2026-11-14)
 
 ADR 0037, migration 0030, `docs/protocol/priority-v1.md`, VERIFICATION PRIORITY, kanıt `docs/evidence/priority-dashboard-2026-11-14/`.

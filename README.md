@@ -159,7 +159,7 @@ Local (stdio):
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Twenty-three read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twenty-five read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_symbolication_report` (which build identities an event's frames were looked up by, what was found, why a candidate was rejected, what fixes it),
@@ -167,6 +167,7 @@ Twenty-three read-only tools: `search_issues`, `get_issue`, `get_event`, `get_se
 `get_suspect_commits` (commits that touched the failing path, and owners; from what builds uploaded),
 `get_dependency_context` (failed / slow PostgreSQL, Redis and HTTP calls around an issue's errors; shapes, no values),
 `get_issue_flags` (feature flag variants an issue is over-represented in, or why that cannot be said),
+`list_outcomes` / `get_outcome` (outcome expectations: what had to follow did not, or was wrong — work that broke without an exception),
 `get_issue_handoff` (the handoff document; reporting a fix is an API call with a `fix` key, not an MCP tool),
 `get_coverage` (how much of the truth was observed for an issue, an event or a session: eight dimensions and an
 explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a session),

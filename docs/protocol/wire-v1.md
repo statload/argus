@@ -117,6 +117,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`; reasons: `sampled_out`, `consent`, `before_send`, `overflow_<priority>`, `ttl_expired`, `spool_error`, `spool_corrupt`, `emergency_corrupt`, `too_large`, `bad_request`, `throttled`, `native_report_invalid`, `native_report_dropped:<reason>`, `rejected:<reason>`; coverage classes in ADR 0029 §2 — an unknown reason is counted as loss), `attributes.last_success_at`, `attributes.capabilities`; since 0.6.0-rc.2 (final: 0.7.0) also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
+| `health` | `argus.outcome` (reserved) | one side of an outcome expectation, see "Outcomes" below: `attributes.outcome`, `outcome_event` (`expect` \| `fulfil`), `key`, `within_ms`, `values`, `states`, `state`, `critical`, `show_key` |
 | `health` | `argus.dependency.stats` (reserved) | per-fingerprint call counts and duration histograms of a server runtime, see "Dependency calls" below |
 | `span` | `postgresql <VERB> …` \| `redis <COMMAND>` | a datastore call: `attributes.db.system`, `db.statement_shape`, `db.statement_fingerprint`, …; see "Dependency calls" below |
 
@@ -287,6 +288,45 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
     except an `expected` rejection, which is `failed` without an error event — and an `AbortError` is `cancelled`.
     The events are the same as those of `startOperation`; on Node, `fn` runs in the operation's context, so errors
     and spans inside carry its `operation_id`.
+
+### Outcomes (`health` / `argus.outcome`, docs/adr/0039)
+
+"When X happened, Y must follow within T, with these values." One event per side; both sides of one occurrence
+share `outcome` (the expectation's name) and `key`. The event's own fields (`trace_id`, `operation_id`,
+`subject_id`, `release`, `platform`, `environment`) say where it happened; an event emitted inside a BullMQ job
+carries the job's attributes (`queue_namespace`, `job_name`), from which the server learns where fulfilments run.
+
+| attribute | side | value |
+|---|---|---|
+| `outcome` | both | the expectation's name, `[A-Za-z0-9][A-Za-z0-9._:-]{0,99}` — a kind of outcome (`order.paid`), never an id |
+| `outcome_event` | both | `expect` \| `fulfil` (set by the SDK after the app's attributes) |
+| `key` | both | the business key naming ONE occurrence: a string of 1–256 bytes or an integer. Never personal data |
+| `within_ms` | expect | the deadline after the expect event's own time, 1 000 … 604 800 000 (7 days); required |
+| `values` | both | up to 16 fields `[A-Za-z0-9._-]{1,64}` → string (≤ 256 bytes), number or boolean; `null` is "not reported". The fulfilment's values must equal the expectation's: numbers and decimal text compare as numbers (`"120.50"` = `120.5`), other strings exactly |
+| `states` | expect | up to 16 states `[A-Za-z0-9._:-]{1,64}` that are a correct result |
+| `state` | fulfil | the result's state |
+| `critical` | expect | JSON `true`: an unmet one ranks like a broken critical flow |
+| `show_key` | both | JSON `true`: keep the key as (scrubbed) text on the server |
+
+* **Never sampled, never limited.** Like a check-in, the event is exempt from SDK `sampleRate`, server-side
+  sampling and project quotas (§12): a sampled-out fulfilment would read as an unmet expectation.
+* **Sealed at ingest, before the scrubber.** The server replaces `key` by `key_digest` and `values` by
+  `value_digests` (`[[field, digest], …]`) — HMAC-SHA256 under a per-project key that never leaves the server,
+  16 bytes as 32 letters `a`–`p` — and stores neither the key (unless `show_key`, then scrubbed as any string)
+  nor any value. A malformed event is refused `invalid_schema` with the reason. A key that carries a mark of the
+  SDK's scrubber (`[phone]`, `[email]`, …) is refused: it would equal every other key rewritten the same way. A
+  value that carries one is not compared. The SDK scrubber leaves `key` alone while it reads as an id
+  (`[\w.:-]{1,128}`), as it does for a check-in id.
+* **One verdict per (name, environment, key):** `met` (fulfilled by the deadline as expected), `late` (correct,
+  after it), `wrong` (a value differs or the state is not allowed — the field is named, never the value),
+  `unmet` (no fulfilment by the deadline plus the server's settle time), `unknown` (no fulfilment, and the
+  fulfilling side's SDKs reported drops in the window, or a rule's fulfilment events were refused or sampled —
+  never `unmet` on missing evidence). A repeated side is counted as a duplicate; a fulfilment before its
+  expectation waits for it (7 days); one after `unmet` / `unknown` revises it to `late` / `wrong`; the first
+  fulfilment decides, a later different one is counted as conflicting.
+* Server-side **rules** (`PUT /api/v1/projects/{project}/outcomes/{name}`) derive the same two sides from `domain`
+  or `span` events the app already sends (a key attribute, optional `status` / `where` / compared attributes /
+  allowed states). Their events stay ordinary events, sampled and limited as such; that is part of their loss check.
 
 ### 3.1 `recorder` (kinds `error`, `crash`)
 
