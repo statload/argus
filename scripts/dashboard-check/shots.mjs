@@ -1,6 +1,6 @@
 // Real-browser pass of the dashboard (G15) against a server started by server.sh and seeded by seed.py:
 // every screen in its normal, empty, large and error states, a viewer's permission states, keyboard-only
-// navigation of the investigation flow, at two widths. Writes PNGs and checks.json into OUT.
+// navigation of the investigation flow, at two widths. Writes JPEGs (quality 80) and checks.json into OUT.
 //
 //   PLAYWRIGHT_DIR=<dir containing playwright/> [CHROME=<chrome-headless-shell>] \
 //     node scripts/dashboard-check/shots.mjs http://127.0.0.1:56701 docs/evidence/g15-dashboard-<date>
@@ -45,9 +45,9 @@ async function settled(page) {
   await page.waitForTimeout(300);
 }
 
-async function shot(page, name, width) {
-  const file = `${name}-${width}.png`;
-  await page.screenshot({ path: join(OUT, file), fullPage: true });
+async function shot(page, name, width, fullPage = true) {
+  const file = `${name}-${width}.jpg`;
+  await page.screenshot({ path: join(OUT, file), fullPage, type: 'jpeg', quality: 80 });
   return file;
 }
 
@@ -137,6 +137,8 @@ for (const width of WIDTHS) {
     const msg = page.getByText(/Test message of Regressions queued|was sent less than a minute ago/);
     await msg.first().waitFor({ timeout: 10_000 });
     await page.waitForTimeout(3000);
+    // A test less than a minute old (an earlier width) is refused by the server; the deliveries are opened by hand.
+    if ((await page.getByRole('region', { name: 'Deliveries of Regressions' }).count()) === 0) await page.getByRole('button', { name: 'Deliveries of Regressions' }).click();
     await page.getByRole('region', { name: 'Deliveries of Regressions' }).getByRole('button', { name: 'Refresh' }).click();
     await settled(page);
     check(`alerts-test @${width}: the test message is in the deliveries`, await shown(page, 'test, no issue'), await shot(page, 'alerts-test', width));
@@ -160,10 +162,10 @@ for (const width of WIDTHS) {
   for (let i = 0; i < 60 && !found; i++) {
     await page.keyboard.press('Tab');
     const f = await focusName();
-    if (f.startsWith('a:') && (await page.evaluate(() => document.activeElement?.classList.contains('issue-title')))) found = true;
+    if (f.startsWith('a:ApiError') && (await page.evaluate(() => document.activeElement?.classList.contains('issue-title')))) found = true;
   }
-  check('keyboard: Tab reaches an issue in the list', found, await focusName());
-  await shot(page, 'keyboard-1-issue-list-focus', 1280);
+  check('keyboard: Tab reaches the ApiError issue in the list', found, await focusName());
+  await shot(page, 'keyboard-1-issue-list-focus', 1280, false);
   await page.keyboard.press('Enter');
   await page.waitForSelector('text=What Argus found');
   await settled(page);
@@ -174,7 +176,7 @@ for (const width of WIDTHS) {
     jump = (await focusName()).startsWith('a:How it happened');
   }
   check('keyboard: Tab reaches the "How it happened" jump link', jump, await focusName());
-  await shot(page, 'keyboard-2-jump-link-focus', 1280);
+  await shot(page, 'keyboard-2-jump-link-focus', 1280, false);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   const hash = await page.evaluate(() => location.hash);
@@ -187,7 +189,7 @@ for (const width of WIDTHS) {
   }
   if (occ) await page.keyboard.press('Enter');
   check('keyboard: the occurrence switch is reachable and pressable', occ && (await page.locator('button[aria-pressed="true"]', { hasText: 'Occurrence 2' }).count()) === 1, await focusName());
-  await shot(page, 'keyboard-3-occurrence-switch', 1280);
+  await shot(page, 'keyboard-3-occurrence-switch', 1280, false);
   const ring = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   check('keyboard: the focused control shows a focus ring', ring !== 'none', ring);
   await context.close();

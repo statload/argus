@@ -1,0 +1,910 @@
+{
+ "base": "http://127.0.0.1:56701",
+ "widths": [
+  1280,
+  390
+ ],
+ "at": "2026-11-14T10:36:40.610Z",
+ "checks": [
+  {
+   "name": "issues @1280: shows \"OfferLimitError\" (normal)",
+   "ok": true,
+   "detail": "issues-1280.jpg"
+  },
+  {
+   "name": "issues @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-empty @1280: shows \"No issues\" (empty)",
+   "ok": true,
+   "detail": "issues-empty-1280.jpg"
+  },
+  {
+   "name": "issues-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-investigation @1280: shows \"What Argus found\" (normal)",
+   "ok": true,
+   "detail": "issue-investigation-1280.jpg"
+  },
+  {
+   "name": "issue-investigation @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-investigation @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-inferred-link @1280: shows \"Inferred\" (normal)",
+   "ok": true,
+   "detail": "issue-inferred-link-1280.jpg"
+  },
+  {
+   "name": "issue-inferred-link @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-inferred-link @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-suspect-commit @1280: shows \"Changed the failing line\" (normal)",
+   "ok": true,
+   "detail": "issue-suspect-commit-1280.jpg"
+  },
+  {
+   "name": "issue-suspect-commit @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-suspect-commit @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-fix-verification @1280: shows \"Waiting for enough traffic\" (normal)",
+   "ok": true,
+   "detail": "issue-fix-verification-1280.jpg"
+  },
+  {
+   "name": "issue-fix-verification @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-fix-verification @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-no-sample-event @1280: shows \"Every occurrence of this issue has expired\" (missing)",
+   "ok": true,
+   "detail": "issue-no-sample-event-1280.jpg"
+  },
+  {
+   "name": "issue-no-sample-event @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-no-sample-event @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-not-found @1280: shows \"This issue was not found\" (error)",
+   "ok": true,
+   "detail": "issue-not-found-1280.jpg"
+  },
+  {
+   "name": "issue-not-found @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-not-found @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "event-expired @1280: shows \"expired under retention\" (expired)",
+   "ok": true,
+   "detail": "event-expired-1280.jpg"
+  },
+  {
+   "name": "event-expired @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "event-expired @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flows @1280: shows \"checkout\" (normal)",
+   "ok": true,
+   "detail": "flows-1280.jpg"
+  },
+  {
+   "name": "flows @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flows @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flow-checkout @1280: shows \"Runs that did not finish\" (normal)",
+   "ok": true,
+   "detail": "flow-checkout-1280.jpg"
+  },
+  {
+   "name": "flow-checkout @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flow-checkout @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flows-empty @1280: shows \"No flows yet\" (empty)",
+   "ok": true,
+   "detail": "flows-empty-1280.jpg"
+  },
+  {
+   "name": "flows-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flows-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases @1280: shows \"Are the fixes holding?\" (normal)",
+   "ok": true,
+   "detail": "releases-1280.jpg"
+  },
+  {
+   "name": "releases @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "release-web-3.1.0 @1280: shows \"New in this release\" (normal)",
+   "ok": true,
+   "detail": "release-web-3.1.0-1280.jpg"
+  },
+  {
+   "name": "release-web-3.1.0 @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "release-web-3.1.0 @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "release-api-2.4.1 @1280: shows \"Changes in this release\" (normal)",
+   "ok": true,
+   "detail": "release-api-2.4.1-1280.jpg"
+  },
+  {
+   "name": "release-api-2.4.1 @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "release-api-2.4.1 @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases-empty @1280: shows \"No releases yet\" (empty)",
+   "ok": true,
+   "detail": "releases-empty-1280.jpg"
+  },
+  {
+   "name": "releases-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake @1280: shows \"Setup check\" (normal)",
+   "ok": true,
+   "detail": "intake-1280.jpg"
+  },
+  {
+   "name": "intake @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake-empty @1280: shows \"Setup check\" (empty)",
+   "ok": true,
+   "detail": "intake-empty-1280.jpg"
+  },
+  {
+   "name": "intake-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake-viewer @1280: shows \"Your role can see these settings but not change them\" (permission)",
+   "ok": true,
+   "detail": "intake-viewer-1280.jpg"
+  },
+  {
+   "name": "intake-viewer @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake-viewer @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "processing @1280: shows \"Alarms\" (normal)",
+   "ok": true,
+   "detail": "processing-1280.jpg"
+  },
+  {
+   "name": "processing @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "processing @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "processing-viewer @1280: shows \"Only for project administrators\" (permission)",
+   "ok": true,
+   "detail": "processing-viewer-1280.jpg"
+  },
+  {
+   "name": "processing-viewer @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "processing-viewer @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts @1280: shows \"All rules\" (normal)",
+   "ok": true,
+   "detail": "alerts-1280.jpg"
+  },
+  {
+   "name": "alerts @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-empty @1280: shows \"No alert rules yet\" (empty)",
+   "ok": true,
+   "detail": "alerts-empty-1280.jpg"
+  },
+  {
+   "name": "alerts-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-viewer @1280: shows \"Your role is read-only\" (permission)",
+   "ok": true,
+   "detail": "alerts-viewer-1280.jpg"
+  },
+  {
+   "name": "alerts-viewer @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-viewer @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "dependencies @1280: shows \"Dependencies\" (normal)",
+   "ok": true,
+   "detail": "dependencies-1280.jpg"
+  },
+  {
+   "name": "dependencies @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "dependencies @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-bulk @1280: shows \"JobFailedError\" (large)",
+   "ok": true,
+   "detail": "issues-bulk-1280.jpg"
+  },
+  {
+   "name": "issues-bulk @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-bulk @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases-bulk @1280: shows \"worker@1.\" (large)",
+   "ok": true,
+   "detail": "releases-bulk-1280.jpg"
+  },
+  {
+   "name": "releases-bulk @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases-bulk @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "project-not-found @1280: shows \"Project not found\" (error)",
+   "ok": true,
+   "detail": "project-not-found-1280.jpg"
+  },
+  {
+   "name": "project-not-found @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "project-not-found @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-bulk-paged @1280: 125 of 12000 issues after four pages, more on the server",
+   "ok": true,
+   "detail": "125 rows"
+  },
+  {
+   "name": "server-unreachable @1280: says the server could not be reached",
+   "ok": true,
+   "detail": "server-unreachable-1280.jpg"
+  },
+  {
+   "name": "alerts-test @1280: the test message is in the deliveries",
+   "ok": true,
+   "detail": "alerts-test-1280.jpg"
+  },
+  {
+   "name": "issues @390: shows \"OfferLimitError\" (normal)",
+   "ok": true,
+   "detail": "issues-390.jpg"
+  },
+  {
+   "name": "issues @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-empty @390: shows \"No issues\" (empty)",
+   "ok": true,
+   "detail": "issues-empty-390.jpg"
+  },
+  {
+   "name": "issues-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-investigation @390: shows \"What Argus found\" (normal)",
+   "ok": true,
+   "detail": "issue-investigation-390.jpg"
+  },
+  {
+   "name": "issue-investigation @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-investigation @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-inferred-link @390: shows \"Inferred\" (normal)",
+   "ok": true,
+   "detail": "issue-inferred-link-390.jpg"
+  },
+  {
+   "name": "issue-inferred-link @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-inferred-link @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-suspect-commit @390: shows \"Changed the failing line\" (normal)",
+   "ok": true,
+   "detail": "issue-suspect-commit-390.jpg"
+  },
+  {
+   "name": "issue-suspect-commit @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-suspect-commit @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-fix-verification @390: shows \"Waiting for enough traffic\" (normal)",
+   "ok": true,
+   "detail": "issue-fix-verification-390.jpg"
+  },
+  {
+   "name": "issue-fix-verification @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-fix-verification @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-no-sample-event @390: shows \"Every occurrence of this issue has expired\" (missing)",
+   "ok": true,
+   "detail": "issue-no-sample-event-390.jpg"
+  },
+  {
+   "name": "issue-no-sample-event @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-no-sample-event @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-not-found @390: shows \"This issue was not found\" (error)",
+   "ok": true,
+   "detail": "issue-not-found-390.jpg"
+  },
+  {
+   "name": "issue-not-found @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-not-found @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "event-expired @390: shows \"expired under retention\" (expired)",
+   "ok": true,
+   "detail": "event-expired-390.jpg"
+  },
+  {
+   "name": "event-expired @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "event-expired @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flows @390: shows \"checkout\" (normal)",
+   "ok": true,
+   "detail": "flows-390.jpg"
+  },
+  {
+   "name": "flows @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flows @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flow-checkout @390: shows \"Runs that did not finish\" (normal)",
+   "ok": true,
+   "detail": "flow-checkout-390.jpg"
+  },
+  {
+   "name": "flow-checkout @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flow-checkout @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "flows-empty @390: shows \"No flows yet\" (empty)",
+   "ok": true,
+   "detail": "flows-empty-390.jpg"
+  },
+  {
+   "name": "flows-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flows-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases @390: shows \"Are the fixes holding?\" (normal)",
+   "ok": true,
+   "detail": "releases-390.jpg"
+  },
+  {
+   "name": "releases @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "release-web-3.1.0 @390: shows \"New in this release\" (normal)",
+   "ok": true,
+   "detail": "release-web-3.1.0-390.jpg"
+  },
+  {
+   "name": "release-web-3.1.0 @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "release-web-3.1.0 @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "release-api-2.4.1 @390: shows \"Changes in this release\" (normal)",
+   "ok": true,
+   "detail": "release-api-2.4.1-390.jpg"
+  },
+  {
+   "name": "release-api-2.4.1 @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "release-api-2.4.1 @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases-empty @390: shows \"No releases yet\" (empty)",
+   "ok": true,
+   "detail": "releases-empty-390.jpg"
+  },
+  {
+   "name": "releases-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake @390: shows \"Setup check\" (normal)",
+   "ok": true,
+   "detail": "intake-390.jpg"
+  },
+  {
+   "name": "intake @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake-empty @390: shows \"Setup check\" (empty)",
+   "ok": true,
+   "detail": "intake-empty-390.jpg"
+  },
+  {
+   "name": "intake-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "intake-viewer @390: shows \"Your role can see these settings but not change them\" (permission)",
+   "ok": true,
+   "detail": "intake-viewer-390.jpg"
+  },
+  {
+   "name": "intake-viewer @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "intake-viewer @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "processing @390: shows \"Alarms\" (normal)",
+   "ok": true,
+   "detail": "processing-390.jpg"
+  },
+  {
+   "name": "processing @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "processing @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "processing-viewer @390: shows \"Only for project administrators\" (permission)",
+   "ok": true,
+   "detail": "processing-viewer-390.jpg"
+  },
+  {
+   "name": "processing-viewer @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "processing-viewer @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts @390: shows \"All rules\" (normal)",
+   "ok": true,
+   "detail": "alerts-390.jpg"
+  },
+  {
+   "name": "alerts @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-empty @390: shows \"No alert rules yet\" (empty)",
+   "ok": true,
+   "detail": "alerts-empty-390.jpg"
+  },
+  {
+   "name": "alerts-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-viewer @390: shows \"Your role is read-only\" (permission)",
+   "ok": true,
+   "detail": "alerts-viewer-390.jpg"
+  },
+  {
+   "name": "alerts-viewer @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-viewer @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "dependencies @390: shows \"Dependencies\" (normal)",
+   "ok": true,
+   "detail": "dependencies-390.jpg"
+  },
+  {
+   "name": "dependencies @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "dependencies @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-bulk @390: shows \"JobFailedError\" (large)",
+   "ok": true,
+   "detail": "issues-bulk-390.jpg"
+  },
+  {
+   "name": "issues-bulk @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-bulk @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "releases-bulk @390: shows \"worker@1.\" (large)",
+   "ok": true,
+   "detail": "releases-bulk-390.jpg"
+  },
+  {
+   "name": "releases-bulk @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "releases-bulk @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "project-not-found @390: shows \"Project not found\" (error)",
+   "ok": true,
+   "detail": "project-not-found-390.jpg"
+  },
+  {
+   "name": "project-not-found @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "project-not-found @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-bulk-paged @390: 125 of 12000 issues after four pages, more on the server",
+   "ok": true,
+   "detail": "125 rows"
+  },
+  {
+   "name": "server-unreachable @390: says the server could not be reached",
+   "ok": true,
+   "detail": "server-unreachable-390.jpg"
+  },
+  {
+   "name": "alerts-test @390: the test message is in the deliveries",
+   "ok": true,
+   "detail": "alerts-test-390.jpg"
+  },
+  {
+   "name": "keyboard: the first Tab reaches \"Skip to content\"",
+   "ok": true,
+   "detail": "a:Skip to content"
+  },
+  {
+   "name": "keyboard: Tab reaches the ApiError issue in the list",
+   "ok": true,
+   "detail": "a:ApiError: Request failed with status 500 (POST /v1/offers)"
+  },
+  {
+   "name": "keyboard: Tab reaches the \"How it happened\" jump link",
+   "ok": true,
+   "detail": "a:How it happened"
+  },
+  {
+   "name": "keyboard: Enter on the jump link moves to the causal chain",
+   "ok": true,
+   "detail": "#causal"
+  },
+  {
+   "name": "keyboard: the occurrence switch is reachable and pressable",
+   "ok": true,
+   "detail": "button:Occurrence 2"
+  },
+  {
+   "name": "keyboard: the focused control shows a focus ring",
+   "ok": true,
+   "detail": "solid"
+  }
+ ]
+}

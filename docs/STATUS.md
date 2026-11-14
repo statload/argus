@@ -76,6 +76,33 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## G15: panelde inceleme — API çağrısı yazmadan (2026-11-14)
+
+Kanıt: `docs/evidence/g15-dashboard-2026-11-14/` (68 ekran görüntüsü, `checks.json`; VERIFICATION anahtarı G15-DASHBOARD),
+ADR 0028. Koşu: `scripts/dashboard-check/server.sh` (kendi Postgres kümesi, gerçek `argus server` + `argus worker`,
+build edilmiş panel), `seed.py` (uydurma ama gerçekçi veri; kişisel veri yok), `shots.mjs` (Playwright, headless Chromium,
+1280 ve 390 px). Sonuç: **180/180 kontrol** — 28 ekran her biri beklenen metni gösteriyor, sayfa hatası yok, yatay sayfa
+kaydırması yok; 12 000 issue'lu projede liste sayfa sayfa (125 satır, "sunucuda daha fazla") ; sunucuya ulaşılamayınca
+"The server could not be reached"; viewer için kota formu salt okunur, İşleme sayfası hata kodu yerine açıklama; yalnız
+klavyeyle issue listesi → inceleme → "How it happened" → başka oluşum seçimi, odak halkası görünür.
+
+| Ekran | Kaynak (sunucu) | Durumlar |
+|---|---|---|
+| Issue = inceleme ekranı | issue, impact, causal-graph, coverage, dependencies, flags, suspect-commits, symbolication, fix-attempts, fix-verification, handoff / repro | normal, kanıtlı / tahmini bağlantı, şüpheli commit, düzeltme doğrulaması, örnek olay yok, bulunamadı |
+| Akışlar, akış | flows, flows/{name} | normal, boş |
+| Release listesi, release | releases, releases/{r}/regressions, flow-impact, commits, fix-verifications | normal, boş, 40 release |
+| Veri girişi | diagnose, settings/ingest (GET / PUT), stats/ingest-drops | normal, boş proje, viewer |
+| İşleme | **yeni** alarms, jobs/metrics, jobs/dead, jobs/{id}/rerun | normal, viewer (yetki) |
+| Alarm kuralları | alert-rules PATCH, **yeni** alert-rules/{id}/test, deliveries | normal, düzenleme, test, boş, viewer |
+
+Bulunup düzeltilen: dar ekranda tablo başlığındaki `sr-only` metin mutlak konumlu olduğu için sayfayı 182 px yatay
+kaydırıyordu (alarm kuralları; `.table-wrap` artık onu içeriyor); bir bağlantıyla ekran değişince klavye odağı kayboluyor ve
+Tab sayfanın başından değil belirsiz bir yerden devam ediyordu (odak artık yeni ekranın içeriğine geçiyor); izleme
+(monitor) issue'sunda şüpheli commit cevabındaki `release: null` sayfayı çökertiyordu (Playwright koşusu buldu).
+
+Yapılmayan: gerçek ekran okuyucu (VoiceOver / NVDA), Firefox ve Safari, staging veya üretim; zincir oluşum başına çiziliyor,
+serbest grafik yok.
+
 ## G5: entegrasyon teşhisi — "Argus neden hatayı göstermiyor?" (2026-11-14)
 
 Kanıt: ADR 0022, `docs/protocol/diagnosis-v1.md`, VERIFICATION anahtarı G5-DOCTOR. Yerel Postgres 18, gerçek `argus server` ve
