@@ -35,7 +35,9 @@ use crate::query::{Envelope, ReadCtx, load_issue};
 
 /// Observed failures compared per run.
 pub const MAX_OBSERVED: usize = 10;
-const BLOCK_REASONS: &[&str] = &["selector", "fixture", "auth", "runner", "symbols", "path"];
+/// Half-second rounds a report waits for the worker to group a backend error of the run's traces.
+const BACKEND_WAIT_ROUNDS: usize = 30;
+const BLOCK_REASONS: &[&str] = &["selector", "fixture", "auth", "runner", "symbols", "path", "backend_unobserved"];
 
 pub fn router() -> Router<SharedState> {
     Router::new()
@@ -99,6 +101,9 @@ pub fn test_digest(files: &[Value]) -> Option<String> {
 
 /// One observed failure, grouped as an occurrence would be.
 pub(crate) struct Observed {
+    /// `run`: an error the run observed, grouped here; `backend`: an error a backend reported in
+    /// the run's traces, grouped by the worker like any occurrence.
+    pub source: &'static str,
     pub hash: String,
     pub components: Vec<String>,
     pub provisional: bool,
@@ -144,7 +149,7 @@ async fn group_observed(state: &SharedState, tenant_id: Uuid, project_id: Uuid, 
         let hints = Hints::of_event(&event, platform.as_deref());
         let (fp, provisional) = fingerprint::compute_version(&derived, &hints, version);
         let template = derived.exceptions.iter().rev().find_map(|e| e.message.as_deref()).map(fingerprint::normalize_message);
-        out.push(Observed { hash: fp.hash, components: fp.components, provisional, error_type: fp.error_type, template });
+        out.push(Observed { source: "run", hash: fp.hash, components: fp.components, provisional, error_type: fp.error_type, template });
     }
     Ok((out, invalid))
 }
@@ -166,6 +171,13 @@ pub(crate) fn path_of(body: &Value) -> Value {
 }
 
 /// The verdict from the runner's result and the grouped observations. Pure.
+/// What the run could see of the failure: `backend` when the issue is a backend's (its events are
+/// not the browser's) — the run then sees it only through the backend's own reports in its traces.
+pub(crate) struct Sight {
+    pub backend: bool,
+    pub backend_reports: usize,
+}
+
 pub(crate) fn verdict(
     result: &str,
     blocked: &Value,
@@ -173,6 +185,7 @@ pub(crate) fn verdict(
     issue_id: Uuid,
     issue_provisional: bool,
     path: &Value,
+    sight: &Sight,
 ) -> (&'static str, Value) {
     if let Some((o, _)) = observed.iter().find(|(_, issue)| issue.is_some_and(|(id, _)| id == issue_id)) {
         let why = if path["followed"] == false {
@@ -208,6 +221,12 @@ pub(crate) fn verdict(
         ),
         // Nothing failed, but the run did not demonstrably do what the session did: no statement
         // about the failure (and never a passing fix check).
+        // A backend failure: "did not occur" needs the backend's reports of the run's traces, or
+        // there is nothing to say it did not happen unseen.
+        _ if sight.backend && sight.backend_reports == 0 && path["followed"] != false => (
+            "blocked",
+            json!({ "why": "This is a backend failure and the backend reported nothing in the run's traces: whether it failed cannot be seen from the run. Point the build under test at Argus (its DSN), so its error reports carry the run's traces.", "reason": "backend_unobserved" }),
+        ),
         _ if path["followed"] == false => (
             "blocked",
             json!({ "why": "Nothing failed, but the run did not follow the recorded path (a target several elements answer, or a step whose effect was not seen): it says nothing about the failure. Add the targets or values the manifest names to argus-repro.config.json.", "reason": "path" }),
@@ -280,7 +299,8 @@ async fn report_run(
 
     let tenant = access.project.tenant_id;
     let mut tx = state.db.tenant_tx(tenant).await?;
-    let (_, issue_id) = load_issue(&mut tx, access.project.id, &issue).await?;
+    let (issue_data, issue_id) = load_issue(&mut tx, access.project.id, &issue).await?;
+    let issue_platform = issue_data["platform"].as_str().map(str::to_string);
     if let Some(attempt) = fix_attempt_id {
         let a = argus_storage_postgres::fix_attempts::get(&mut tx, access.project.id, attempt).await?.ok_or_else(|| ApiError::not_found("fix attempt"))?;
         if a["issue_id"].as_str() != Some(issue_id.to_string().as_str()) {
@@ -299,18 +319,56 @@ async fn report_run(
         let issue = repro_runs::issue_of_fingerprint(&mut tx, access.project.id, &o.hash).await?;
         grouped.push((o, issue));
     }
+    // A backend failure the run caused is reported by the backend's own SDK, in the traces the
+    // run's requests carried: the worker groups it like any occurrence. Wait a little for that.
+    let traces: Vec<String> = body["observed"]["traces"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+        .take(100)
+        .map(str::to_string)
+        .collect();
+    let mut backend_events = 0;
+    if !traces.is_empty() && !grouped.iter().any(|(_, i)| i.is_some_and(|(id, _)| id == issue_id)) {
+        drop(tx);
+        let since = Utc::now() - chrono::Duration::minutes(30);
+        let mut found = Vec::new();
+        for _ in 0..BACKEND_WAIT_ROUNDS {
+            let mut t = state.db.tenant_tx(tenant).await?;
+            found = repro_runs::errors_in_traces(&mut t, access.project.id, &traces, since).await?;
+            t.commit().await.map_err(|e| ApiError::from(argus_storage_postgres::StorageError::from(e)))?;
+            if found.iter().any(|(_, i)| i.is_some_and(|(id, _)| id == issue_id)) || (!found.is_empty() && found.iter().all(|(_, i)| i.is_some())) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        let mut t = state.db.tenant_tx(tenant).await?;
+        backend_events = repro_runs::backend_events_in_traces(&mut t, access.project.id, &traces, since).await?;
+        t.commit().await.map_err(|e| ApiError::from(argus_storage_postgres::StorageError::from(e)))?;
+        for (event, issue) in found {
+            let o =
+                Observed { source: "backend", hash: format!("event:{event}"), components: Vec::new(), provisional: false, error_type: None, template: None };
+            grouped.push((o, issue));
+        }
+        tx = state.db.tenant_tx(tenant).await?;
+    }
     let issue_provisional = !known.is_empty() && known.iter().all(|(_, _, c)| c.as_array().is_some_and(|c| c.iter().any(|x| x == "provisional")));
     let path = path_of(&body);
-    let (status, why) = verdict(result, &body["blocked"], &grouped, issue_id, issue_provisional, &path);
+    let sight = Sight { backend: issue_platform.as_deref().is_some_and(|p| p != "web"), backend_reports: usize::try_from(backend_events).unwrap_or(0) };
+    let (status, why) = verdict(result, &body["blocked"], &grouped, issue_id, issue_provisional, &path, &sight);
     let evidence = json!({
         "verdict": why,
         "path": path,
         "grouping_version": version,
-        "observed": grouped.iter().map(|(o, issue)| json!({ "fingerprint": o.hash, "components": o.components, "provisional": o.provisional,
+        "observed": grouped.iter().map(|(o, issue)| json!({ "source": o.source, "fingerprint": o.hash, "components": o.components, "provisional": o.provisional,
                      "error_type": o.error_type, "message_template": o.template, "issue_id": issue.map(|i| i.0), "issue_short_id": issue.map(|i| i.1) })).collect::<Vec<_>>(),
         "observed_not_comparable": invalid,
         "expected": known.iter().map(|(hash, v, components)| json!({ "fingerprint": hash, "grouping_version": v, "components": components })).collect::<Vec<_>>(),
-        "rule": "reproduced only when an observed failure, validated, scrubbed, symbolicated and grouped exactly as an occurrence with the issue's grouping version, has this issue's fingerprint (docs/adr/0040).",
+        "rule": "reproduced only when an observed failure, validated, scrubbed, symbolicated and grouped exactly as an occurrence with the issue's grouping version, has this issue's fingerprint — or, for a backend failure, when the backend's own report in the run's traces was grouped into this issue by the worker (docs/adr/0040).",
+        "traces": traces.len(),
+        "backend_events_in_traces": backend_events,
     });
     let outcome = outcome_of(&body);
     let build = build_of(&body);
@@ -469,7 +527,7 @@ mod tests {
     use super::*;
 
     fn obs(hash: &str, provisional: bool) -> Observed {
-        Observed { hash: hash.into(), components: vec![], provisional, error_type: Some("TypeError".into()), template: None }
+        Observed { source: "run", hash: hash.into(), components: vec![], provisional, error_type: Some("TypeError".into()), template: None }
     }
 
     #[test]
@@ -478,7 +536,8 @@ mod tests {
         let other = Uuid::now_v7();
         let none = json!(null);
         let followed = json!({ "followed": true });
-        let verdict = |r: &str, b: &Value, o: &[(Observed, Option<(Uuid, i64)>)], me: Uuid, p: bool| verdict(r, b, o, me, p, &followed);
+        let browser = Sight { backend: false, backend_reports: 0 };
+        let verdict = |r: &str, b: &Value, o: &[(Observed, Option<(Uuid, i64)>)], me: Uuid, p: bool| verdict(r, b, o, me, p, &followed, &browser);
         assert_eq!(verdict("failed", &none, &[(obs("a", false), Some((me, 1)))], me, false).0, "reproduced");
         // Even a runner that says "passed" reproduced it when the observed failure is this issue's.
         assert_eq!(verdict("passed", &none, &[(obs("a", false), Some((me, 1)))], me, false).0, "reproduced");
@@ -496,9 +555,14 @@ mod tests {
         // A pass on a path that was not followed is no pass.
         let diverged = path_of(&json!({ "ambiguous": [{ "n": 6, "key": "click:css=p > button", "matches": 8 }] }));
         assert_eq!(diverged["followed"], false);
-        let (s, why) = super::verdict("passed", &none, &[], me, false, &diverged);
+        let (s, why) = super::verdict("passed", &none, &[], me, false, &diverged, &browser);
         assert_eq!((s, why["reason"].as_str()), ("blocked", Some("path")));
-        assert_eq!(super::verdict("failed", &none, &[(obs("a", false), Some((me, 1)))], me, false, &diverged).0, "reproduced");
+        assert_eq!(super::verdict("failed", &none, &[(obs("a", false), Some((me, 1)))], me, false, &diverged, &browser).0, "reproduced");
+        // A backend failure is only "passed" when the backend reported on the run's traces.
+        let unseen = Sight { backend: true, backend_reports: 0 };
+        assert_eq!(super::verdict("passed", &none, &[], me, false, &followed, &unseen).1["reason"], "backend_unobserved");
+        let seen = Sight { backend: true, backend_reports: 1 };
+        assert_eq!(super::verdict("passed", &none, &[], me, false, &followed, &seen).0, "passed");
     }
 
     #[test]

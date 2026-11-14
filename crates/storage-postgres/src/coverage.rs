@@ -153,6 +153,43 @@ pub struct FailingSession {
     pub occurred_at: DateTime<Utc>,
 }
 
+/// For an issue whose occurrences carry no session (a backend failure): the client sessions whose
+/// requests share a trace with one of its newest occurrences, newest first — the browser or app
+/// session that sent the request the backend failed on (docs/adr/0040). The failing event stays
+/// the occurrence itself.
+pub async fn trace_sessions(
+    tx: &mut Tx,
+    project_id: Uuid,
+    issue_id: Uuid,
+    timeline_since: DateTime<Utc>,
+    session: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<FailingSession>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT DISTINCT ON (c.session_id) c.session_id, o.event_id, o.occurred_at
+        FROM (SELECT event_id, occurred_at, received_at FROM issue_occurrences
+              WHERE project_id = $1 AND issue_id = $2 AND session_id IS NULL AND received_at >= $3
+              ORDER BY occurred_at DESC, event_id DESC LIMIT $5) o
+        JOIN events f ON f.project_id = $1 AND f.event_id = o.event_id AND f.received_at = o.received_at AND f.trace_id IS NOT NULL
+        JOIN events c ON c.tenant_id = f.tenant_id AND c.project_id = $1 AND c.trace_id = f.trace_id AND c.kind = 'network'
+                     AND c.session_id IS NOT NULL AND c.platform IN ('web', 'ios', 'android') AND c.received_at >= $3
+                     AND ($4::uuid IS NULL OR c.session_id = $4)
+        ORDER BY c.session_id, o.occurred_at DESC, o.event_id DESC
+        LIMIT $6
+        "#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(timeline_since)
+    .bind(session)
+    .bind(SESSION_SEARCH_OCCURRENCES)
+    .bind(limit.clamp(1, 10))
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| FailingSession { session_id: r.get(0), event_id: r.get(1), occurred_at: r.get(2) }).collect())
+}
+
 /// Distinct sessions among the newest occurrences of an issue that the timeline still holds,
 /// newest first. `session`: only that session.
 pub async fn issue_sessions(

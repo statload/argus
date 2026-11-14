@@ -200,7 +200,14 @@ async fn distilled_recipe(tx: &mut Tx, project: &Project, issue_data: &Value, is
     let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS);
     let issue = issue_id.to_string();
     let issue_ref = || Some((issue.as_str(), issue_data["short_id"].clone()));
-    let candidates = store::issue_sessions(tx, project.id, issue_id, since, session, MAX_SESSIONS).await?;
+    let mut candidates = store::issue_sessions(tx, project.id, issue_id, since, session, MAX_SESSIONS).await?;
+    // A backend failure has no session of its own: the client session whose request it failed on
+    // (the same trace) is the path to it (docs/adr/0040).
+    let mut through_trace = false;
+    if candidates.is_empty() {
+        candidates = store::trace_sessions(tx, project.id, issue_id, since, session, MAX_SESSIONS).await?;
+        through_trace = !candidates.is_empty();
+    }
     if session.is_some() && candidates.is_empty() {
         // The session exists for this issue or it does not: nothing about other sessions leaks.
         return Err(ApiError::not_found("session"));
@@ -238,7 +245,12 @@ async fn distilled_recipe(tx: &mut Tx, project: &Project, issue_data: &Value, is
     let focus = store::error_facts(tx, project.id, &[event_id]).await?;
     let scope = json!({ "kind": "session", "session_id": session_id, "failure_event": event_id });
     let a = load::assess(tx, project, request(scope, focus, Some(session_id))).await?;
-    let selected_by = if session.is_some() { "requested_session" } else { "richest_of_newest_failing_sessions" };
+    let selected_by = match (session.is_some(), through_trace) {
+        (true, false) => "requested_session",
+        (false, false) => "richest_of_newest_failing_sessions",
+        (true, true) => "requested_client_session_of_the_failing_trace",
+        (false, true) => "client_session_of_the_failing_trace",
+    };
     let stored = stored(tx, project, &a).await?;
     Ok(document(project, &a, issue_ref(), selected_by, &others, &stored, None))
 }

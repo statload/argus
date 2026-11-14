@@ -76,10 +76,11 @@ fn mapped<'a>(map: Option<&'a Value>, key: &str) -> Option<&'a str> {
 }
 
 /// What the test does for each recipe step, and on what it rests.
-fn plan(recipe: &Value, map: Option<&Value>) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+fn plan(recipe: &Value, map: Option<&Value>) -> (Vec<Value>, Vec<Value>, Vec<Value>, Vec<Value>) {
     let mut steps = Vec::new();
     let mut fixtures = Vec::new();
     let mut withheld = Vec::new();
+    let mut staged = Vec::new();
     let mut since_navigation_interaction = false;
     let mut previous_op = "";
     for (i, s) in recipe["steps"].as_array().into_iter().flatten().enumerate() {
@@ -146,8 +147,18 @@ fn plan(recipe: &Value, map: Option<&Value>) -> (Vec<Value>, Vec<Value>, Vec<Val
             ("request", None) => {
                 step["method"] = detail["method"].clone();
                 step["route"] = detail["route"].clone();
-                step["no_answer"] = json!(detail["status_code"].is_null() && s["outcome"] == "error");
-                ("request", "recorded", Some("the test waits for the request the app sends; it does not send it".into()))
+                let no_answer = detail["status_code"].is_null() && s["outcome"] == "error";
+                step["no_answer"] = json!(no_answer);
+                if no_answer {
+                    // The request got no answer (refused, offline, blocked): the network's doing, not the
+                    // app's or the backend's. The test makes it fail the same way, and says so.
+                    step["stage"] = json!("network_error");
+                    staged.push(json!({ "step": s["n"], "fault": "network_error", "request": format!("{} {}", detail["method"].as_str().unwrap_or("?"), detail["route"].as_str().unwrap_or("?")),
+                                        "how": "the test aborts this request (page.route … abort) from the interaction before it; `faults: \"none\"` in the config turns staging off" }));
+                    ("request", "staged", Some("the request failed without an answer in production: the test makes it fail the same way".into()))
+                } else {
+                    ("request", "recorded", Some("the test waits for the request the app sends; it does not send it".into()))
+                }
             }
             ("network_state", None) => {
                 let off = detail["name"].as_str().is_some_and(|n| n.ends_with("offline"));
@@ -163,7 +174,21 @@ fn plan(recipe: &Value, map: Option<&Value>) -> (Vec<Value>, Vec<Value>, Vec<Val
         step["why"] = json!(why);
         steps.push(step);
     }
-    (steps, fixtures, withheld)
+    (steps, fixtures, withheld, staged)
+}
+
+/// Where a staged request is armed: before the last driven step that precedes it (the interaction
+/// that sends it, or the page load), so earlier requests of the same route are left alone.
+fn arm_points(steps: &[Value]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, s) in steps.iter().enumerate() {
+        if s["stage"].is_null() {
+            continue;
+        }
+        let at = steps[..i].iter().rposition(|p| matches!(p["op"].as_str(), Some("open" | "click" | "fill" | "press" | "submit" | "mapped"))).unwrap_or(0);
+        out.push((at, i));
+    }
+    out
 }
 
 fn call(step: &Value, index: usize) -> String {
@@ -202,7 +227,9 @@ pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
     if recipe["status"] != "recipe" {
         return not_generated(recipe, format!("No usable recipe: {}", recipe["reason"].as_str().unwrap_or("the failing session left no steps")));
     }
-    if recipe["environment"]["platform"] != "web" {
+    // A backend failure reached through the browser session whose request it failed on is a browser test too.
+    let platform = recipe["source"]["session_platform"].as_str().or(recipe["environment"]["platform"].as_str());
+    if platform != Some("web") {
         return not_generated(
             recipe,
             "The failing session is not a browser session: a browser test cannot replay it (mobile: the recipe's manual checklist; servers: the server layer)."
@@ -212,7 +239,8 @@ pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
     let failure = &recipe["failure"];
     let short = recipe["source"]["issue_short_id"].as_u64().map_or("session".to_string(), |n| n.to_string());
     let stem = format!("argus-repro-{short}");
-    let (steps, mut fixtures, withheld) = plan(recipe, map);
+    let (steps, mut fixtures, withheld, staged) = plan(recipe, map);
+    let arms = arm_points(&steps);
     let interactions = steps.iter().filter(|s| s["kind"] == "interact").count();
 
     // What decides whether the failure recurred, as data: the exception type and its message shape.
@@ -275,6 +303,11 @@ pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
     let _ = writeln!(m, "  const s = session(page, RECIPE, config);");
     let _ = writeln!(m, "  return s.run(async () => {{");
     for (i, s) in steps.iter().enumerate() {
+        for (_, staged_step) in arms.iter().filter(|(at, _)| *at == i) {
+            let _ =
+                writeln!(m, "    // Staged: step {} failed without an answer in production; the test makes it fail the same way.", steps[*staged_step]["n"]);
+            let _ = writeln!(m, "    await s.stage(R[{staged_step}]);");
+        }
         let _ = writeln!(
             m,
             "    // {}. {}  [{}] {}",
@@ -337,6 +370,7 @@ pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
         "interactions_recorded": interactions,
         "fixtures_needed": fixtures,
         "values_withheld": withheld,
+        "faults_staged": staged,
         "targets": steps.iter().filter(|s| s["target"].is_object()).map(|s| json!({ "step": s["n"], "target_key": s["target_key"], "recorded": s["target"],
                        "override": format!("targets[{}] in {CONFIG_FILE}: {{ testId | role + name | label | text | css }}", js_string(s["target_key"].as_str().unwrap_or_default())) })).collect::<Vec<_>>(),
         "failure": data["failure"],

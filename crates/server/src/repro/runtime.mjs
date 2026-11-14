@@ -114,7 +114,7 @@ export function session(page, recipe, config = {}) {
   const stepTimeout = (cfg.timeouts && cfg.timeouts.step) || 10000;
   const settleMs = (cfg.timeouts && cfg.timeouts.settle) || 6000;
   const base = String(cfg.baseUrl || process.env.BASE_URL || recipe.base_url || '').replace(/\/+$/, '');
-  const obs = { pageErrors: [], sdkErrors: [], sdkEvents: 0, requests: [], console: [], steps: [], unconfirmed: [], ambiguous: [] };
+  const obs = { pageErrors: [], sdkErrors: [], sdkEvents: 0, requests: [], console: [], steps: [], unconfirmed: [], ambiguous: [], traces: new Set() };
   let cursor = 0;
 
   page.on('pageerror', (e) => obs.pageErrors.push({ name: e.name, message: e.message, stack: e.stack, at: new Date() }));
@@ -122,6 +122,11 @@ export function session(page, recipe, config = {}) {
     if (m.type() === 'error' && obs.console.length < 50) obs.console.push(m.text().slice(0, 300));
   });
   page.on('response', (r) => obs.requests.push({ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() }));
+  // The trace the app's SDK sent with a request: what a backend's error report names (wire-v1 §3).
+  page.on('request', (r) => {
+    const tp = /^00-([0-9a-f]{32})-/.exec(r.headers()['traceparent'] || '');
+    if (tp && obs.traces.size < 100) obs.traces.add(tp[1]);
+  });
   page.on('requestfailed', (r) => obs.requests.push({ method: r.method(), path: new URL(r.url()).pathname, status: 0, failed: true }));
   const ingest = cfg.ingest || {};
   const intercepting =
@@ -144,7 +149,14 @@ export function session(page, recipe, config = {}) {
         );
 
   const note = (step, how) => obs.steps.push({ n: step.n, key: step.key, how });
+  const failed = recipe.failure && recipe.failure.match && recipe.failure.match.request;
+  const failedRe = failed && failed.route && failed.route.startsWith('/') ? routeRegExp(failed.route) : undefined;
   const recurrence = () => {
+    // A backend failure, seen from the browser: the request it failed on fails the same way again.
+    if (failedRe) {
+      const r = obs.requests.find((q) => q.method === failed.method && failedRe.test(q.path) && (failed.status ? q.status === failed.status : q.failed));
+      if (r) return { source: 'request', type: `${r.method} ${failed.route}`, message: `answered ${r.status || 'nothing'}` };
+    }
     for (const e of obs.sdkErrors) for (const v of (e.exception && e.exception.values) || []) if (matches(recipe, v.type, v.message)) return { source: 'sdk', type: v.type, message: v.message };
     for (const e of obs.pageErrors) if (matches(recipe, e.name, e.message)) return { source: 'pageerror', type: e.name, message: e.message };
     return null;
@@ -211,6 +223,23 @@ export function session(page, recipe, config = {}) {
     observed: obs,
     async begin() {
       await intercepting;
+      // Page loads carry no trace header of their own (the app's SDK adds one to fetch / XHR only): the
+      // run gives each document request of the app a fresh W3C trace, so a backend that fails on it
+      // reports the failure in a trace the run knows (wire-v1 §3). Its other requests are left alone.
+      const origin = base ? new URL(base).origin : undefined;
+      if (origin && cfg.traceDocuments !== false) {
+        await page.route(
+          (u) => u.origin === origin,
+          (route) => {
+            const req = route.request();
+            if (req.resourceType() !== 'document' || req.headers()['traceparent']) return route.fallback();
+            const hex = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+            const trace = hex(32);
+            if (obs.traces.size < 100) obs.traces.add(trace);
+            return route.fallback({ headers: { ...req.headers(), traceparent: `00-${trace}-${hex(16)}-01` } });
+          },
+        );
+      }
       if (recipe.preconditions && recipe.preconditions.authentication === 'signed_in' && !cfg.signedIn)
         throw new Blocked('auth', 0, 'the failing session was signed in: give the run a signed-in browser state (storageState in argus-repro.config.json) or map a sign-in step');
     },
@@ -250,7 +279,7 @@ export function session(page, recipe, config = {}) {
     },
     async request(step) {
       const re = step.route && step.route.startsWith('/') ? routeRegExp(step.route) : undefined;
-      const want = (r) => r.method === step.method && (!re || re.test(r.path)) && (step.no_answer ? r.failed : !r.failed);
+      const want = (r) => (step.method === '?' || r.method === step.method) && (!re || re.test(r.path)) && (step.no_answer ? r.failed : !r.failed);
       const found = await waitUntil(() => {
         const i = obs.requests.findIndex((r, k) => k >= cursor && want(r));
         if (i >= 0) cursor = i + 1;
@@ -258,6 +287,19 @@ export function session(page, recipe, config = {}) {
       }, stepTimeout);
       if (found) note(step, 'request seen');
       else obs.unconfirmed.push({ n: step.n, key: step.key, why: `${step.method} ${step.route || ''} was not sent` });
+    },
+    /** Makes a request the recipe saw fail without an answer fail the same way (from now on). */
+    async stage(step) {
+      if (cfg.faults === 'none') return obs.steps.push({ n: step.n, key: step.key, how: 'not staged (faults: none)' });
+      // Only a recorded route shape is staged: without one, nothing could be aimed at.
+      if (!step.route || !step.route.startsWith('/')) return obs.steps.push({ n: step.n, key: step.key, how: 'not staged (no route recorded)' });
+      const re = routeRegExp(step.route);
+      const method = step.method && step.method !== '?' ? step.method : undefined;
+      await page.route(
+        (u) => re.test(u.pathname),
+        (route) => (!method || route.request().method() === method ? route.abort('failed') : route.fallback()),
+      );
+      note(step, 'staged: aborted like in production');
     },
     async offline(step, offline) {
       await page.context().setOffline(offline);
@@ -291,7 +333,7 @@ export function session(page, recipe, config = {}) {
       return {
         runtime_version: RUNTIME_VERSION,
         recurrence: r,
-        observed: { errors: events, error_source: obs.sdkErrors.length ? 'sdk' : 'pageerror', sdk_events: obs.sdkEvents, page_errors: obs.pageErrors.length, console_errors: obs.console, requests: obs.requests.slice(-50) },
+        observed: { errors: events, error_source: obs.sdkErrors.length ? 'sdk' : 'pageerror', sdk_events: obs.sdkEvents, page_errors: obs.pageErrors.length, console_errors: obs.console, requests: obs.requests.slice(-50), traces: [...obs.traces] },
         steps: obs.steps,
         unconfirmed: obs.unconfirmed,
         ambiguous: obs.ambiguous,

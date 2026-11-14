@@ -174,3 +174,48 @@ pub async fn issue_grouping_version(tx: &mut Tx, project_id: Uuid, issue_id: Uui
     .fetch_optional(&mut **tx)
     .await?)
 }
+
+/// Error and crash events of the project in these traces received since `since`, with the issue
+/// each was grouped into (`None` while the worker has not grouped it yet): a backend failure a
+/// reproduction run caused, as the backend's own SDK reported it.
+pub async fn errors_in_traces(
+    tx: &mut Tx,
+    project_id: Uuid,
+    traces: &[String],
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<(Uuid, Option<(Uuid, i64)>)>> {
+    if traces.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query(
+        "SELECT e.event_id, t.id, t.short_id FROM events e
+         LEFT JOIN issue_occurrences o ON o.project_id = e.project_id AND o.event_id = e.event_id
+         LEFT JOIN issues i ON i.id = o.issue_id
+         LEFT JOIN issues t ON t.id = COALESCE(i.merged_into, i.id)
+         WHERE e.project_id = $1 AND e.trace_id = ANY($2) AND e.kind IN ('error', 'crash') AND e.received_at >= $3
+         ORDER BY e.received_at LIMIT 20",
+    )
+    .bind(project_id)
+    .bind(traces)
+    .bind(since)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get::<Option<Uuid>, _>(1).zip(r.get::<Option<i64>, _>(2)))).collect())
+}
+
+/// Events a backend (any runtime but a browser or an app) reported in these traces since `since`:
+/// whether the build under test reports to Argus at all.
+pub async fn backend_events_in_traces(tx: &mut Tx, project_id: Uuid, traces: &[String], since: chrono::DateTime<chrono::Utc>) -> Result<i64> {
+    if traces.is_empty() {
+        return Ok(0);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM (SELECT 1 FROM events e WHERE e.project_id = $1 AND e.trace_id = ANY($2) AND e.received_at >= $3
+                                AND COALESCE(e.platform, '') NOT IN ('web', 'ios', 'android') LIMIT 1000) x",
+    )
+    .bind(project_id)
+    .bind(traces)
+    .bind(since)
+    .fetch_one(&mut **tx)
+    .await?)
+}

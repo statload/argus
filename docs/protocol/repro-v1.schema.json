@@ -26,7 +26,8 @@
         "issue_short_id": { "type": ["integer", "null"] },
         "session_id": { "type": ["string", "null"] },
         "failure_event_id": { "type": ["string", "null"] },
-        "selected_by": { "enum": ["requested_session", "richest_of_newest_failing_sessions", "session", "no_failing_session_available"] }
+        "selected_by": { "enum": ["requested_session", "richest_of_newest_failing_sessions", "session", "no_failing_session_available", "client_session_of_the_failing_trace", "requested_client_session_of_the_failing_trace"] },
+        "session_platform": { "type": ["string", "null"] }
       }
     },
     "status": { "enum": ["recipe", "no_usable_recipe"] },
@@ -254,7 +255,19 @@
     "reproduction": {
       "type": "object",
       "required": ["status", "statement"],
-      "properties": { "status": { "const": "not_run" }, "statement": { "type": "string" } }
+      "description": "From the runs reported for the issue (docs/adr/0040): the newest finished reproduce run decides. Only reproduced (the run's observed failure has the issue's own grouping fingerprint) is a reproduction.",
+      "properties": {
+        "status": { "enum": ["not_run", "reproduced", "failed_differently", "passed", "blocked"] },
+        "statement": { "type": "string" },
+        "run_id": { "type": ["string", "null"] },
+        "at": { "type": ["string", "null"] },
+        "base_url": { "type": ["string", "null"] },
+        "build": { "type": ["object", "null"] },
+        "why": { "type": ["string", "null"] },
+        "blocked": { "type": ["object", "null"] },
+        "test_sha256": { "type": ["string", "null"] },
+        "last_reproduced": { "type": "object" }
+      }
     },
     "untrusted": {
       "type": "object",
@@ -280,7 +293,7 @@
       ],
       "properties": {
         "n": { "type": "integer", "minimum": 1 },
-        "kind": { "enum": ["navigate", "lifecycle", "network_state", "operation", "action", "request", "error"] },
+        "kind": { "enum": ["navigate", "lifecycle", "network_state", "operation", "action", "interact", "request", "error"] },
         "key": { "type": "string" },
         "action": { "type": "string", "minLength": 1 },
         "detail": { "type": "object" },

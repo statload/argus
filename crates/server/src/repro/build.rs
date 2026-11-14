@@ -493,6 +493,8 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         "source": {
             "issue_id": i.issue.as_ref().map(|(id, _)| *id), "issue_short_id": i.issue.as_ref().map(|(_, short)| short.clone()),
             "session_id": i.session_id, "failure_event_id": f["event_id"], "selected_by": i.selected_by,
+            // The platform of the session the steps come from (a backend failure's client session).
+            "session_platform": i.tail.iter().find_map(|e| e["platform"].as_str()).map(|p| sanitize::text(p, 20)),
         },
         "status": if unusable.is_some() { "no_usable_recipe" } else { "recipe" },
         "reason": unusable,
