@@ -241,6 +241,7 @@ caddy and postgres containers keep default capabilities.
 | `flows` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `ingest_drops` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `ingest_rejections` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `ingest_settings_history` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_fingerprints` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
