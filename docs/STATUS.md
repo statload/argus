@@ -179,8 +179,11 @@ Ortam: `examples/next-matrix` (Next 15.5.29, App Router, React 19.3.1), Node 24.
 156.0.8078.4, Firefox 157.0, WebKit 27.2, headless, macOS arm64), Postgres 18, debug `argus`. Makine iki başka işçiyle
 paylaşıldı.
 
-Son koşu (main 9be8f3c üzerine rebase edilmiş dal): **209 geçti, 5 "reported" (Edge yetenekleri), 2 kaldı (WebKit:
-hata, aynı görevde sekme kapanıyor), 1 koşulmadı** (son build'in sürüm kayması hücresi: yerini alacak build yok).
+Son tam koşu (main b5b6bab üzerine rebase edilmiş dal, teslim düzeltmesinden sonra): **228 geçti, 5 "reported" (Edge
+yetenekleri), 1 kaldı, 1 koşulmadı**. Kalan, matrisin kendi `behaviour` sürücüsüydü (Firefox'ta bfcache sorgusu sayfa
+değişirken okundu); sürücü düzeltildi, hücre yeniden koşuldu (aşağıda). Koşulmayan: son build'in sürüm kayması hücresi
+(yerini alacak build yok). Teslim hücreleri ayrıca motor başına 100 tekrarla: 1 590 tekrar, 0 kayıp
+(`delivery-100.json`).
 
 | §G8 maddesi | Sonuç |
 |---|---|
@@ -209,6 +212,11 @@ Matrisin bulduğu ve düzeltilen hatalar (her biri testli):
   bundler'dı (`crates/symbolication/src/inapp.rs`).
 * `withArgus`'un `serverExternalPackages` uyarısı yanlıştı ("server errors are not symbolicated"): Next 15.5.29
   instrumentation'ın `@getargus/node/next` import'unu yine derliyor, id gömülü (external build env'siz geçti). Not oldu.
+* Firefox / WebKit'te aynı görevde sayfadan ayrılan hata (yukarıda "Teslim"): yakalanma anında `sendBeacon`; 100
+  tekrarlı hücreler (`unload`, `close`, `close_quit`, `beacon`) ve depodan sonraki ziyaret (`revisit`) eklendi.
+* Matris sürücüsünün kendisi: tarayıcı profilini sekme kapanır kapanmaz kapatıyordu (gerçek tarayıcı yaşar); bir
+  Chromium bağlamını sayfasının hemen ardından kapatmak zaman zaman asılıyordu (`close_quit` artık tekrar başına kendi
+  tarayıcısını kapatıyor); issue / olay listeleri sayfalanıyor (100'den çok occurrence).
 * P1 Web Vitals "full load, tab closed" CLS = 0 (G9 işçisinin koşusu): yeniden üretilmedi (P1 bu dalda koşulmadı).
   Fixture'ın geç banner'ı mount'tan 400 ms sonra ekleniyordu; yük altında ilk boyamadan önce eklenirse kayma yoktur
   (Chrome kaymayı boyanmış içerikte sayar) — test hatası olarak değerlendirildi. Banner artık ilk boyamadan 400 ms

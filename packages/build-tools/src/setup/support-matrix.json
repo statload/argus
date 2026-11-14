@@ -256,7 +256,7 @@
       "component": "Browser",
       "version": "Firefox 157, WebKit 27.2 (Playwright 1.64.1, headless, macOS)",
       "status": "Supported",
-      "evidence": "G8-MATRIX: same cells as Chromium; open: see VERIFICATION G8-MATRIX",
+      "evidence": "G8-MATRIX: same cells as Chromium; delivery when the page goes away 100 repetitions per cell with none lost",
       "class": "supported"
     },
     {

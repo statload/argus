@@ -1,8 +1,8 @@
 {
  "schema": "argus.next-matrix",
  "version": 1,
- "run": "1794639782",
- "generated_at": "2026-11-14T07:27:45.069Z",
+ "run": "1794657475",
+ "generated_at": "2026-11-14T12:42:19.961Z",
  "node": "v24.22.2",
  "next": "15.5.29",
  "engines": {
@@ -11,12 +11,12 @@
   "webkit": "27.2"
  },
  "summary": {
-  "passed": 209,
+  "passed": 228,
   "reported": 5,
-  "failed": 2,
+  "failed": 1,
   "not_run": 1
  },
- "failed": 2,
+ "failed": 1,
  "results": [
   {
    "build": "webpack",
@@ -167,17 +167,25 @@
    "build": "webpack",
    "engine": "chromium",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
    "engine": "chromium",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
@@ -185,7 +193,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "webpack",
@@ -225,7 +241,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20.3 / 20.2 ms, navigation median 19.3 / 19.7 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20.4 / 20.4 ms, navigation median 20.3 / 29.3 ms (off / on), bfcache false/false"
   },
   {
    "build": "webpack",
@@ -257,7 +273,7 @@
    "cell": "global_error",
    "title": "global-error.tsx (root layout fails)",
    "status": "passed",
-   "detail": "lib/client-sites.ts:41 failInRootLayout (1 of 1 event(s) partial: other frames unresolved)"
+   "detail": "lib/client-sites.ts:41 failInRootLayout"
   },
   {
    "build": "webpack",
@@ -311,17 +327,25 @@
    "build": "webpack",
    "engine": "firefox",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
    "engine": "firefox",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "lib/client-sites.ts:46 failBeforeLeaving (1 of 1 event(s) partial: other frames unresolved)"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
@@ -329,7 +353,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "webpack",
@@ -369,7 +401,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20 / 20 ms, navigation median 8 / 8 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20 / 20 ms, navigation median 9 / 10 ms (off / on), bfcache false/false"
   },
   {
    "build": "webpack",
@@ -455,17 +487,25 @@
    "build": "webpack",
    "engine": "webkit",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
    "engine": "webkit",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
-   "status": "failed",
-   "detail": "0 occurrence(s) of this cell, expected 1 (in 0 issue(s)) (the proxy saw: fetch, fetch)"
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "webpack",
@@ -473,7 +513,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "webpack",
@@ -513,7 +561,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20 / 20 ms, navigation median 6 / 7 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20 / 20 ms, navigation median 11 / 13 ms (off / on), bfcache false/false"
   },
   {
    "build": "webpack",
@@ -521,7 +569,7 @@
    "cell": "no_duplicates",
    "title": "No issue that no site explains (one failure, one issue)",
    "status": "passed",
-   "detail": "34 issue(s), all explained"
+   "detail": "33 issue(s), all explained"
   },
   {
    "build": "webpack",
@@ -529,7 +577,15 @@
    "cell": "build",
    "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
    "status": "passed",
-   "detail": "browser g8-1794639782-webpack, server g8-1794639782-webpack-node"
+   "detail": "browser g8-1794657475-webpack, server g8-1794657475-webpack-node"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "failed",
+   "detail": "drive: page.evaluate: Execution context was destroyed, most likely because of a navigation"
   },
   {
    "build": "turbopack",
@@ -680,17 +736,25 @@
    "build": "turbopack",
    "engine": "chromium",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "turbopack",
    "engine": "chromium",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "turbopack",
@@ -698,7 +762,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 0 sent by the next visit from storage, 1 by the closed tab's own request once back online"
   },
   {
    "build": "turbopack",
@@ -738,7 +810,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20.2 / 20.2 ms, navigation median 21.3 / 19.4 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20.5 / 20.4 ms, navigation median 26.7 / 28.2 ms (off / on), bfcache false/false"
   },
   {
    "build": "turbopack",
@@ -824,17 +896,25 @@
    "build": "turbopack",
    "engine": "firefox",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "turbopack",
    "engine": "firefox",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving (1 of 1 event(s) partial: other frames unresolved)"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 0 reached the server more than once (beacon)"
   },
   {
    "build": "turbopack",
@@ -842,7 +922,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "turbopack",
@@ -875,14 +963,6 @@
    "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
    "status": "passed",
    "detail": "diagnostics: no_dsn"
-  },
-  {
-   "build": "turbopack",
-   "engine": "firefox",
-   "cell": "behaviour",
-   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
-   "status": "passed",
-   "detail": "click→frame 20 / 20 ms, navigation median 10 / 7 ms (off / on), bfcache false/false"
   },
   {
    "build": "turbopack",
@@ -968,17 +1048,25 @@
    "build": "turbopack",
    "engine": "webkit",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "turbopack",
    "engine": "webkit",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
-   "status": "failed",
-   "detail": "0 occurrence(s) of this cell, expected 1 (in 0 issue(s)) (the proxy saw: fetch, fetch)"
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "turbopack",
@@ -986,7 +1074,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "turbopack",
@@ -1026,7 +1122,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20 / 20 ms, navigation median 7 / 7 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20 / 20 ms, navigation median 19 / 13 ms (off / on), bfcache false/false"
   },
   {
    "build": "turbopack",
@@ -1042,7 +1138,7 @@
    "cell": "build",
    "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
    "status": "passed",
-   "detail": "browser g8-1794639782-turbopack, server g8-1794639782-turbopack-node"
+   "detail": "browser g8-1794657475-turbopack, server g8-1794657475-turbopack-node"
   },
   {
    "build": "webpack",
@@ -1201,17 +1297,25 @@
    "build": "standalone",
    "engine": "chromium",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "standalone",
    "engine": "chromium",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 0 reached the server more than once (beacon)"
   },
   {
    "build": "standalone",
@@ -1219,7 +1323,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 0 sent by the next visit from storage, 1 by the closed tab's own request once back online"
   },
   {
    "build": "standalone",
@@ -1259,7 +1371,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20.2 / 20.2 ms, navigation median 18.1 / 19.8 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20.4 / 20.6 ms, navigation median 21.6 / 21.5 ms (off / on), bfcache false/false"
   },
   {
    "build": "standalone",
@@ -1275,7 +1387,7 @@
    "cell": "build",
    "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
    "status": "passed",
-   "detail": "browser g8-1794639782-standalone, server g8-1794639782-standalone-node"
+   "detail": "browser g8-1794657475-standalone, server g8-1794657475-standalone-node"
   },
   {
    "build": "turbopack",
@@ -1434,17 +1546,25 @@
    "build": "standalone-turbopack",
    "engine": "chromium",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "standalone-turbopack",
    "engine": "chromium",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "standalone-turbopack",
@@ -1452,7 +1572,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 0 sent by the next visit from storage, 1 by the closed tab's own request once back online"
   },
   {
    "build": "standalone-turbopack",
@@ -1492,7 +1620,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20.3 / 20.2 ms, navigation median 21.3 / 20.4 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20.4 / 20.4 ms, navigation median 25.1 / 22.6 ms (off / on), bfcache false/false"
   },
   {
    "build": "standalone-turbopack",
@@ -1508,7 +1636,7 @@
    "cell": "build",
    "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
    "status": "passed",
-   "detail": "browser g8-1794639782-standalone-turbopack, server g8-1794639782-standalone-turbopack-node"
+   "detail": "browser g8-1794657475-standalone-turbopack, server g8-1794657475-standalone-turbopack-node"
   },
   {
    "build": "standalone",
@@ -1675,17 +1803,25 @@
    "build": "external",
    "engine": "chromium",
    "cell": "unload",
-   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "title": "Error, then the page navigates away in the same task",
    "status": "passed",
-   "detail": "sent by fetch, fetch, fetch, fetch"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "external",
    "engine": "chromium",
    "cell": "close",
-   "title": "Error, then the tab is closed at once",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
    "status": "passed",
-   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon, fetch)"
   },
   {
    "build": "external",
@@ -1693,7 +1829,15 @@
    "cell": "beacon",
    "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
    "status": "passed",
-   "detail": "sent by fetch, fetch, beacon, beacon"
+   "detail": "1 repetition(s), each stored once; 1 reached the server more than once (beacon)"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "1 repetition(s), each stored once: 1 sent by the next visit from storage, 0 by the closed tab's own request once back online"
   },
   {
    "build": "external",
@@ -1733,7 +1877,7 @@
    "cell": "behaviour",
    "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
    "status": "passed",
-   "detail": "click→frame 20.2 / 20.2 ms, navigation median 20.1 / 19.8 ms (off / on), bfcache false/false"
+   "detail": "click→frame 20.4 / 20.4 ms, navigation median 30.2 / 28.7 ms (off / on), bfcache false/false"
   },
   {
    "build": "external",
@@ -1749,7 +1893,7 @@
    "cell": "build",
    "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
    "status": "passed",
-   "detail": "browser g8-1794639782-external, server g8-1794639782-external-node"
+   "detail": "browser g8-1794657475-external, server g8-1794657475-external-node"
   },
   {
    "build": "standalone-turbopack",
