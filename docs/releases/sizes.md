@@ -54,6 +54,18 @@ browser 45.3 / 152.1, react-native 96.9 / 338.2, expo 102.2 / 323.3 (all within 
 instrumented at creation) on top of main's own additions; build-tools is bundled into four dist files, so each
 addition counts four times. Its tarball budget is raised to 490 KiB (501 760 bytes); unpacked unchanged.
 
+### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/core` and the browser bundle (G17, scrubbing scope)
+
+The scrubber's four new rules (credential shapes, a secret after its name, IBAN with the registry lengths of 89
+countries, IPv4 / IPv6; `packages/sdk-core/src/shapes.ts`, ADR 0031, change record `core-expo-scrub-credentials-iban-ip`)
+and the README's "Scrubbing" section. `shapes.ts` alone is 5.8 KiB minified / 2.7 KiB gzip; core ships it twice
+(ESM + CJS) unminified with its comments. Measured on the same machine, `main` at `b0b38b1` against this change:
+core tarball 147 624 → 156 570 bytes, unpacked 509 945 → 531 149 (`--no-native-core` pack of `0.6.0-rc.0`, budgets
+149 504 / 514 048); browser bundle (esbuild 0.27.7, `init` + `captureException`) 28.1 → 30.7 KiB gzip, 84.1 → 90.0
+KiB minified (budget 30 KiB). New budgets: core 159 / 540 KiB (162 816 / 552 960 bytes), browser bundle 32 KiB gzip
+(32 768 bytes), each about 4 % over the measurement. The other packages are within their budgets unchanged (node
+93.9 KiB tarball of 96).
+
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
 | Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |
