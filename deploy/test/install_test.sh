@@ -128,6 +128,13 @@ for v in ARGUS_INGEST_RATE ARGUS_INGEST_BURST; do
   check "compose default of $v = the binary's" "${binary_default%.0}" "$compose_default"
 done
 check "ingest rate is a server setting" 1 "$(awk '/^  server:/{s=1} /^  worker:/{s=0} s && /ARGUS_INGEST_RATE:/' "$DEPLOY/compose.yaml" | wc -l | tr -d ' ')"
+# Retention is the worker's (it deletes; `argus capacity` in the worker container reads the same values).
+for v in ARGUS_RETENTION_TIMELINE_DAYS ARGUS_RETENTION_ERROR_DAYS; do
+  binary_default="$(grep "env = \"$v\"" "$CLI_SRC" | sed -n 's/.*default_value_t = \([0-9]*\).*/\1/p' | head -1)"
+  compose_default="$(awk '/^  worker:/{s=1} /^  caddy:/{s=0} s' "$DEPLOY/compose.yaml" | sed -n "s/^ *$v: \${$v:-\([0-9]*\)}$/\1/p")"
+  check "worker gets $v, default = the binary's" "$binary_default" "$compose_default"
+  check "$v documented in .env.example" yes "$(yes_no grep -q "^# $v=" "$DEPLOY/.env.example")"
+done
 
 # --- operator alarms (docs/adr/0027) -------------------------------------------------------------
 NOW=1800000000

@@ -7,6 +7,7 @@
 #   AWS_PROFILE=… deploy/aws/deploy.sh [name]                  # default: argus-staging, newest green image build
 #   ARGUS_DOMAIN=argus.example.com deploy/aws/deploy.sh        # real hostname instead of sslip.io
 #   ARGUS_MCP_REMOTE=true deploy/aws/deploy.sh                 # turn the remote MCP endpoint on (or false: off); unset keeps the server's setting
+#   ARGUS_RETENTION_TIMELINE_DAYS=14 ARGUS_RETENTION_ERROR_DAYS=30 deploy/aws/deploy.sh   # retention (disk); unset keeps the server's
 #
 # Split deployment (private dashboard behind Cloudflare Access, docs/adr/0032, docs/operations.md
 # "Production with a private dashboard"): name the public ingest hostname too. The tunnel token is
@@ -92,6 +93,9 @@ sed -i "/^ARGUS_IMAGE=/d;/^ARGUS_DOMAIN=/d" .env
 { echo "ARGUS_IMAGE=$IMAGE"; echo "ARGUS_DOMAIN=$DOMAIN"; } >> .env
 # Remote MCP endpoint (ADR 0018): only changed when the caller says so; otherwise the server keeps its setting.
 if [ -n "$MCP_REMOTE" ]; then sed -i "/^ARGUS_MCP_REMOTE=/d" .env; echo "ARGUS_MCP_REMOTE=$MCP_REMOTE" >> .env; fi
+# Retention in days (disk choice, docs/operations.md "Disk and retention"): only changed when given.
+if [ -n "$RET_TIMELINE" ]; then sed -i "/^ARGUS_RETENTION_TIMELINE_DAYS=/d" .env; echo "ARGUS_RETENTION_TIMELINE_DAYS=$RET_TIMELINE" >> .env; fi
+if [ -n "$RET_ERROR" ]; then sed -i "/^ARGUS_RETENTION_ERROR_DAYS=/d" .env; echo "ARGUS_RETENTION_ERROR_DAYS=$RET_ERROR" >> .env; fi
 if [ -n "$INGEST" ]; then
   # Split: Caddy serves only ingest on 80/443; the private hostname comes through the tunnel.
   sed -i "/^ARGUS_INGEST_DOMAIN=/d;/^ARGUS_CADDYFILE=/d;/^ARGUS_TUNNEL_TOKEN=/d;/^COMPOSE_PROFILES=/d" .env
@@ -125,7 +129,9 @@ SH
 )"
 MCP_REMOTE="${ARGUS_MCP_REMOTE:-}"
 case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true or false"; exit 1 ;; esac
-ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
+RET_TIMELINE="${ARGUS_RETENTION_TIMELINE_DAYS:-}"; RET_ERROR="${ARGUS_RETENTION_ERROR_DAYS:-}"
+for v in "$RET_TIMELINE" "$RET_ERROR"; do case "$v" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "ARGUS_RETENTION_*_DAYS must be a number of days (1-999)"; exit 1 ;; esac; done
+ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' RET_TIMELINE='$RET_TIMELINE' RET_ERROR='$RET_ERROR' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
 for _ in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done

@@ -55,7 +55,7 @@ remote() {
   env PATH="$WORK/bin:$PATH" CALLS="$dir/calls" ARGUS_TEST_DIR="$dir" NAME=argus-test REGION=eu-central-1 \
     IMAGE=registry.example/argus@sha256:abc MCP_REMOTE="" PROJECT=app ADMIN_EMAIL=owner@example.com \
     COMPOSE_B64="$(b64 "$DEPLOY/compose.yaml")" CADDY_B64="$(b64 "$DEPLOY/Caddyfile")" CADDY_SPLIT_B64="$(b64 "$DEPLOY/Caddyfile.split")" \
-    INGEST="" "$@" bash "$WORK/remote.sh" 2>&1
+    INGEST="" RET_TIMELINE="" RET_ERROR="" "$@" bash "$WORK/remote.sh" 2>&1
 }
 keys() { sed -n 's/^\([A-Z_]*\)=.*/\1/p' "$1/.env" | sort | tr '\n' ' ' | sed 's/ $//'; }
 
@@ -71,6 +71,9 @@ check "single: compose and Caddyfile written" "yes yes" "$(yes_no cmp -s "$S/com
 before="$(cat "$S/.env")"
 remote "$S" DOMAIN=1-2-3-4.sslip.io >/dev/null
 check "single: a redeploy keeps the secrets" "$(grep PASSWORD <<<"$before")" "$(grep PASSWORD "$S/.env")"
+remote "$S" DOMAIN=1-2-3-4.sslip.io RET_TIMELINE=7 RET_ERROR=30 >/dev/null
+remote "$S" DOMAIN=1-2-3-4.sslip.io RET_TIMELINE="" RET_ERROR="" >/dev/null
+check "retention: set once, kept when not given" "ARGUS_RETENTION_TIMELINE_DAYS=7 ARGUS_RETENTION_ERROR_DAYS=30" "$(grep '^ARGUS_RETENTION_' "$S/.env" | tr '\n' ' ' | sed 's/ $//')"
 
 # --- split ----------------------------------------------------------------------------------------
 P="$WORK/split"

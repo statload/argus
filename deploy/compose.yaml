@@ -105,6 +105,11 @@ services:
       ARGUS_WORKER_ALERT_CONCURRENCY: ${ARGUS_WORKER_ALERT_CONCURRENCY:-2}
       ARGUS_WORKER_TRIAGE_CONCURRENCY: ${ARGUS_WORKER_TRIAGE_CONCURRENCY:-1}
       ARGUS_WORKER_BACKGROUND_CONCURRENCY: ${ARGUS_WORKER_BACKGROUND_CONCURRENCY:-2}
+      # How long events are kept, in days: session timelines (everything that is not an error) and
+      # errors. They decide the disk the database settles at; `argus capacity` (run in this container)
+      # reports that steady state for these values (docs/operations.md, disk and retention).
+      ARGUS_RETENTION_TIMELINE_DAYS: ${ARGUS_RETENTION_TIMELINE_DAYS:-14}
+      ARGUS_RETENTION_ERROR_DAYS: ${ARGUS_RETENTION_ERROR_DAYS:-30}
     depends_on:
       migrate: { condition: service_completed_successfully }
     deploy:
