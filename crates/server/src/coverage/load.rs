@@ -175,7 +175,13 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         }
         r.stored = Some(stored);
     }
+    // Per-issue sampling (docs/adr/0041 §2): occurrences of the focus issue kept as counts only.
+    let issue_sampled = match uuid_of(&p["issue_id"]) {
+        Some(issue) => argus_storage_postgres::noise::sampled_between(tx, project.id, issue, DateTime::<Utc>::UNIX_EPOCH, now).await?,
+        None => 0,
+    };
     let telemetry = TelemetryFacts {
+        issue_sampled,
         has_session: session_id.is_some(),
         health_reports: health.len(),
         sdk_drops: drops(&health),

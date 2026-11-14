@@ -14,6 +14,7 @@ pub mod health;
 pub mod limits;
 pub mod monitor;
 pub mod outcome;
+pub mod noise;
 pub mod priority;
 pub mod regression;
 pub mod scrub;

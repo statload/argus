@@ -18,7 +18,9 @@ use argus_domain::artifact_quota::{ArtifactQuota, ArtifactStorageSettings};
 use argus_domain::flood::{FloodCaps, FloodSettings};
 use argus_domain::monitor::CHECKIN_EVENT_NAME;
 use argus_domain::outcome::OUTCOME_EVENT_NAME;
+use argus_domain::noise::{self as noise_rules, EventBudget};
 use argus_domain::wire::{Event, EventKind};
+use argus_storage_postgres::noise::{self as noise_store, UsageDelta};
 use argus_storage_postgres::quota::{self as store, DropDelta};
 use argus_storage_postgres::{Db, StorageError};
 use chrono::DateTime;
@@ -69,7 +71,8 @@ pub const LIMITABLE_KINDS: &[EventKind] =
 /// the session statistics, and sampling them would skew crash-free rates.
 pub const SAMPLABLE_KINDS: &[EventKind] = &[EventKind::Domain, EventKind::Network, EventKind::Navigation, EventKind::Lifecycle, EventKind::Span];
 
-const FIELDS: &[&str] = &["max_events_per_minute", "max_errors_per_minute", "max_per_kind_per_minute", "sample_rates", "flood", "artifact_storage"];
+const FIELDS: &[&str] =
+    &["max_events_per_minute", "max_errors_per_minute", "max_per_kind_per_minute", "sample_rates", "flood", "artifact_storage", "event_budget"];
 
 /// Stored per project (`projects.settings -> 'ingest'`). The default — nothing set — changes
 /// nothing: only the global per-project token bucket (`ARGUS_INGEST_RATE`) applies.
@@ -95,6 +98,11 @@ pub struct IngestSettings {
     /// Artifact storage quota (docs/adr/0034 §3); absent fields take the defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_storage: Option<ArtifactStorageSettings>,
+    /// Events the project may store per UTC day or month (docs/adr/0041 §4). From 80 % the SDK's
+    /// lowest class is dropped, from 100 % every timeline class; errors, crashes, sessions, SDK
+    /// health reports and check-ins are always kept. Absent = no budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_budget: Option<EventBudget>,
 }
 
 impl IngestSettings {
@@ -109,7 +117,11 @@ impl IngestSettings {
     }
 
     pub fn is_unlimited(&self) -> bool {
-        self.max_events_per_minute.is_none() && self.max_errors_per_minute.is_none() && self.max_per_kind_per_minute.is_empty() && self.sample_rates.is_empty()
+        self.max_events_per_minute.is_none()
+            && self.max_errors_per_minute.is_none()
+            && self.max_per_kind_per_minute.is_empty()
+            && self.sample_rates.is_empty()
+            && self.event_budget.is_none()
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -141,6 +153,9 @@ impl IngestSettings {
         }
         if let Some(a) = &self.artifact_storage {
             a.validate()?;
+        }
+        if let Some(b) = &self.event_budget {
+            b.validate()?;
         }
         Ok(())
     }
@@ -180,12 +195,25 @@ pub enum DropReason {
     QuotaExceeded,
     /// Not in the project's server-side sample. Wire reason `sampled`.
     Sampled,
+    /// The project's event budget sheds this class (docs/adr/0041 §4). Counted as `budget`; the
+    /// wire answer is `quota_exceeded` (a project limit), so SDKs need no new reason.
+    Budget,
 }
 
 impl DropReason {
+    /// The reason the drop counters (`ingest_drops`) and the diagnosis use.
     pub fn as_str(self) -> &'static str {
         match self {
             DropReason::QuotaExceeded => "quota_exceeded",
+            DropReason::Sampled => "sampled",
+            DropReason::Budget => "budget",
+        }
+    }
+
+    /// The reason of the per-event answer (wire-v1 §12).
+    pub fn wire(self) -> &'static str {
+        match self {
+            DropReason::QuotaExceeded | DropReason::Budget => "quota_exceeded",
             DropReason::Sampled => "sampled",
         }
     }
@@ -277,6 +305,20 @@ struct DropKey {
 
 type CachedSettings = (Arc<IngestSettings>, Instant);
 
+/// A budget period: (tenant, project, period, start in seconds since the epoch).
+type BudgetKey = (Uuid, Uuid, &'static str, i64);
+
+/// What this process knows of a project's budget usage in the current period: the stored count
+/// when the settings were last loaded (plus this process's counts not yet written then), and what
+/// it admitted since.
+#[derive(Debug, Clone, Copy, Default)]
+struct BudgetUse {
+    tenant_id: Uuid,
+    period_start: i64,
+    base: u64,
+    since_load: u64,
+}
+
 #[derive(Default)]
 pub struct Quota {
     settings: Mutex<HashMap<Uuid, CachedSettings>>,
@@ -284,6 +326,15 @@ pub struct Quota {
     windows: Mutex<HashMap<(Uuid, Bucket), (i64, u32)>>,
     /// Drop counters not yet written to `ingest_drops`.
     pending: Mutex<HashMap<DropKey, u64>>,
+    /// Event budget usage per project (docs/adr/0041 §4).
+    budget: Mutex<HashMap<Uuid, BudgetUse>>,
+    /// Budget usage not yet written to `event_budget_usage`.
+    budget_pending: Mutex<HashMap<BudgetKey, i64>>,
+}
+
+fn budget_start(b: &EventBudget, minute: i64) -> i64 {
+    let at = DateTime::from_timestamp(minute * 60, 0).unwrap_or_default();
+    b.period.bounds(at).0.timestamp()
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -303,11 +354,28 @@ impl Quota {
         };
         let loaded = async {
             let mut tx = db.tenant_tx(tenant_id).await?;
-            store::get_ingest_settings(&mut tx, project_id).await
+            let stored = store::get_ingest_settings(&mut tx, project_id).await?;
+            let settings = IngestSettings::from_stored(project_id, stored);
+            // The budget's stored usage is read with the settings: one query more per TTL.
+            let usage = match &settings.event_budget {
+                Some(b) => {
+                    let start = b.period.bounds(chrono::Utc::now()).0;
+                    Some((b.period.as_str(), start.timestamp(), noise_store::usage(&mut tx, project_id, b.period.as_str(), start).await?))
+                }
+                None => None,
+            };
+            Ok::<_, StorageError>((settings, usage))
         }
         .await;
         let settings = match (loaded, stale) {
-            (Ok(stored), _) => Arc::new(IngestSettings::from_stored(project_id, stored)),
+            (Ok((settings, usage)), _) => {
+                if let Some((period, start, stored)) = usage {
+                    let unflushed: i64 = lock(&self.budget_pending).get(&(tenant_id, project_id, period, start)).copied().unwrap_or(0);
+                    let base = (stored + unflushed).max(0) as u64;
+                    lock(&self.budget).insert(project_id, BudgetUse { tenant_id, period_start: start, base, since_load: 0 });
+                }
+                Arc::new(settings)
+            }
             // Keep enforcing what we know rather than failing the request over a refresh.
             (Err(e), Some(stale)) => {
                 tracing::warn!(%project_id, error = %e, "ingest settings refresh failed; using the previous settings");
@@ -331,6 +399,56 @@ impl Quota {
     /// Decides every event of one batch, in order. `minute` is the server's receive time in whole
     /// minutes since the epoch. Sampling runs first, so sampled-out events use no quota.
     pub fn admit<'a>(&self, project_id: Uuid, s: &IngestSettings, events: impl Iterator<Item = &'a Event>, minute: i64) -> Vec<Verdict> {
+        let events: Vec<&Event> = events.collect();
+        let mut verdicts = self.admit_limits(project_id, s, events.iter().copied(), minute);
+        if let Some(b) = &s.event_budget {
+            self.apply_budget(project_id, b, &events, &mut verdicts, minute);
+        }
+        verdicts
+    }
+
+    /// The project's event budget over the verdicts of the limits: an event the limits kept
+    /// either uses a unit of the budget or is dropped by it, lowest SDK class first (docs/adr/0041 §4).
+    fn apply_budget(&self, project_id: Uuid, b: &EventBudget, events: &[&Event], verdicts: &mut [Verdict], minute: i64) {
+        let start = budget_start(b, minute);
+        let mut budget = lock(&self.budget);
+        let u = budget.entry(project_id).or_default();
+        if u.period_start != start {
+            *u = BudgetUse { tenant_id: u.tenant_id, period_start: start, base: 0, since_load: 0 };
+        }
+        let mut admitted = 0i64;
+        for (e, v) in events.iter().zip(verdicts.iter_mut()) {
+            if *v != Verdict::Keep {
+                continue;
+            }
+            let used = u.base + u.since_load;
+            let stage = b.stage(used);
+            let always_kept = e.kind == EventKind::Session || classify(e) == Class::Exempt;
+            let class = noise_rules::drop_class(e.kind, e.level.as_deref());
+            if noise_rules::budget_drops(stage, class, always_kept) {
+                *v = Verdict::Drop {
+                    reason: DropReason::Budget,
+                    detail: format!(
+                        "project event budget: {used} of {} events this {} used; {} class events are dropped {}",
+                        b.max_events,
+                        b.period.as_str(),
+                        class.as_str(),
+                        if stage == noise_rules::BudgetStage::SheddingLow { "from 80 %" } else { "at 100 %" }
+                    ),
+                };
+            } else {
+                u.since_load += 1;
+                admitted += 1;
+            }
+        }
+        let tenant_id = u.tenant_id;
+        drop(budget);
+        if admitted > 0 {
+            *lock(&self.budget_pending).entry((tenant_id, project_id, b.period.as_str(), start)).or_insert(0) += admitted;
+        }
+    }
+
+    fn admit_limits<'a>(&self, project_id: Uuid, s: &IngestSettings, events: impl Iterator<Item = &'a Event>, minute: i64) -> Vec<Verdict> {
         let mut windows = lock(&self.windows);
         if windows.len() > 50_000 {
             // Bounded memory: windows of past minutes carry no information.
@@ -374,6 +492,18 @@ impl Quota {
     /// concurrent retry would use up a minute's budget for events that were never stored, and the
     /// retry itself would be dropped as over quota. Only the minute that charged is refunded.
     pub fn refund<'a>(&self, project_id: Uuid, s: &IngestSettings, events: impl Iterator<Item = &'a Event>, minute: i64) {
+        let events: Vec<&Event> = events.collect();
+        if let Some(b) = &s.event_budget {
+            let start = budget_start(b, minute);
+            let mut budget = lock(&self.budget);
+            if let Some(u) = budget.get_mut(&project_id).filter(|u| u.period_start == start) {
+                let n = (events.len() as u64).min(u.since_load);
+                u.since_load -= n;
+                let tenant_id = u.tenant_id;
+                drop(budget);
+                *lock(&self.budget_pending).entry((tenant_id, project_id, b.period.as_str(), start)).or_insert(0) -= n as i64;
+            }
+        }
         let mut windows = lock(&self.windows);
         for e in events {
             let bucket = match classify(e) {
@@ -408,6 +538,51 @@ impl Quota {
     /// Writes pending counters to `ingest_drops`, one statement per tenant. Counters whose write
     /// failed go back to memory and are retried by the next flush. Returns the rows written.
     pub async fn flush(&self, db: &Db) -> Result<usize, StorageError> {
+        let budget = self.flush_budget(db).await;
+        let drops = self.flush_drops(db).await;
+        Ok(drops? + budget?)
+    }
+
+    /// Writes pending budget usage to `event_budget_usage`; failed writes go back to memory.
+    async fn flush_budget(&self, db: &Db) -> Result<usize, StorageError> {
+        let taken = std::mem::take(&mut *lock(&self.budget_pending));
+        let mut by_tenant: HashMap<Uuid, Vec<(BudgetKey, i64)>> = HashMap::new();
+        for (k, n) in taken.into_iter().filter(|(_, n)| *n != 0) {
+            by_tenant.entry(k.0).or_default().push((k, n));
+        }
+        let mut written = 0;
+        let mut first_error = None;
+        for (tenant_id, rows) in by_tenant {
+            let deltas: Vec<UsageDelta> = rows
+                .iter()
+                .filter_map(|((_, project_id, period, start), n)| {
+                    Some(UsageDelta { project_id: *project_id, period, period_start: DateTime::from_timestamp(*start, 0)?, events: *n })
+                })
+                .collect();
+            let result = async {
+                let mut tx = db.tenant_tx(tenant_id).await?;
+                noise_store::add_usage(&mut tx, &deltas).await?;
+                tx.commit().await.map_err(StorageError::from)
+            }
+            .await;
+            match result {
+                Ok(()) => written += deltas.len(),
+                Err(e) => {
+                    let mut pending = lock(&self.budget_pending);
+                    for (k, n) in rows {
+                        *pending.entry(k).or_insert(0) += n;
+                    }
+                    first_error.get_or_insert(e);
+                }
+            }
+        }
+        match first_error {
+            Some(e) => Err(e),
+            None => Ok(written),
+        }
+    }
+
+    async fn flush_drops(&self, db: &Db) -> Result<usize, StorageError> {
         let taken = std::mem::take(&mut *lock(&self.pending));
         if taken.is_empty() {
             return Ok(0);
@@ -674,6 +849,38 @@ mod tests {
         let unlimited = IngestSettings::default();
         q.refund(p, &unlimited, batch.iter(), 5);
         assert_eq!(count(&q, p, &s, "domain", 1, 5), 0);
+    }
+
+    #[test]
+    fn the_event_budget_sheds_the_lowest_class_first_and_never_errors_crashes_or_sessions() {
+        let (q, p) = (Quota::default(), Uuid::now_v7());
+        let s = settings(json!({ "event_budget": { "period": "day", "max_events": 10 } }));
+        assert!(!s.is_unlimited());
+        let minute = 29_000_000;
+        assert_eq!(count(&q, p, &s, "domain", 8, minute), 8);
+        // 8 of 10 used: from 80 % the low class (network, navigation, lifecycle, debug) goes.
+        let v = q.admit(p, &s, [event("network", json!({})), event("domain", json!({ "level": "debug" })), event("domain", json!({}))].iter(), minute);
+        assert_eq!(v.iter().map(|v| v.reason()).collect::<Vec<_>>(), [Some(DropReason::Budget), Some(DropReason::Budget), None]);
+        assert!(matches!(&v[0], Verdict::Drop { detail, .. } if detail.contains("low class") && detail.contains("from 80 %")), "{v:?}");
+        assert_eq!(count(&q, p, &s, "span", 1, minute), 1, "9 → 10");
+        // 10 of 10: every timeline class goes; errors, crashes, sessions and check-ins stay (and count).
+        let batch = [
+            event("domain", json!({})),
+            event("span", json!({})),
+            event("error", json!({})),
+            event("crash", json!({})),
+            event("session", json!({ "name": "session.start" })),
+            event("health", json!({ "name": "argus.monitor.checkin" })),
+        ];
+        let v = q.admit(p, &s, batch.iter(), minute);
+        assert_eq!(v.iter().map(|v| v.reason()).collect::<Vec<_>>(), [Some(DropReason::Budget), Some(DropReason::Budget), None, None, None, None]);
+        assert_eq!((DropReason::Budget.as_str(), DropReason::Budget.wire()), ("budget", "quota_exceeded"));
+        // A refund gives the units back; the next UTC day starts from zero.
+        q.refund(p, &s, batch[2..].iter(), minute);
+        assert_eq!(count(&q, p, &s, "domain", 1, minute), 0, "14 admitted, 4 given back: 10 of 10");
+        assert_eq!(count(&q, p, &s, "domain", 3, minute + 24 * 60), 3);
+        let pending: i64 = lock(&q.budget_pending).values().sum();
+        assert_eq!(pending, 8 + 1 + 1 + 4 - 4 + 3);
     }
 
     #[test]

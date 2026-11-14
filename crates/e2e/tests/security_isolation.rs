@@ -118,6 +118,9 @@ static ROUTES: &[Route] = &[
     r("POST", "/api/v1/projects/{project}/alert-rules", Gate::Write),
     // Before PATCH (which disables the rule) and DELETE: the victim's own test message must be possible.
     r("POST", "/api/v1/projects/{project}/alert-rules/{rule_id}/test", Gate::Write),
+    // Digest / quiet hours of the rule (docs/adr/0041), before the rule is changed or deleted.
+    r("GET", "/api/v1/projects/{project}/alert-rules/{rule_id}/delivery", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/alert-rules/{rule_id}/delivery", Gate::Write),
     r("PATCH", "/api/v1/projects/{project}/alert-rules/{rule_id}", Gate::Write),
     r("DELETE", "/api/v1/projects/{project}/alert-rules/{rule_id}", Gate::Write),
     r("GET", "/api/v1/projects/{project}/alert-rules/{rule_id}/deliveries", Gate::Read),
@@ -126,6 +129,15 @@ static ROUTES: &[Route] = &[
     r("DELETE", "/api/v1/projects/{project}/monitors/{slug}", Gate::Write),
     r("GET", "/api/v1/projects/{project}/settings/ingest", Gate::Read),
     r("PUT", "/api/v1/projects/{project}/settings/ingest", Gate::Write),
+    // Noise and budget controls (docs/adr/0041).
+    r("GET", "/api/v1/projects/{project}/settings/event-budget", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/settings/event-budget", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/mute", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/issues/{issue}/mute", Gate::Write),
+    r("DELETE", "/api/v1/projects/{project}/issues/{issue}/mute", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Write),
+    r("DELETE", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Write),
     r("GET", "/api/v1/projects/{project}/stats/ingest-drops", Gate::Read),
     r("GET", "/api/v1/projects/{project}/stats/flood", Gate::Read),
     r("GET", "/api/v1/projects/{project}/priorities", Gate::Read),
@@ -568,6 +580,10 @@ fn body_for(method: &str, template: &str, ids: &Ids) -> Option<Value> {
         ("PATCH", _) if t.ends_with("/alert-rules/{rule_id}") => json!({ "enabled": false }),
         ("POST", _) if t.ends_with("/monitors") => json!({ "slug": ids.slug, "schedule": { "every_seconds": 3600 } }),
         ("PUT", _) if t.ends_with("/settings/ingest") => json!({}),
+        ("PUT", _) if t.ends_with("/settings/event-budget") => json!({ "period": "day", "max_events": 5_000_000 }),
+        ("PUT", _) if t.ends_with("/mute") => json!({ "until_regression": true, "reason": "probe" }),
+        ("PUT", _) if t.ends_with("/sampling") => json!({ "keep_per_hour": 50 }),
+        ("PUT", _) if t.ends_with("/delivery") => json!({ "digest_minutes": 60, "quiet_hours": null }),
         ("PUT", _) if t.ends_with("/settings/triage") => json!({ "enabled": true, "monthly_budget_usd_cents": 100 }),
         ("PUT", _) if t.ends_with("/settings/grouping") => json!({ "version": 1, "reason": "probe" }),
         // The runner allow-list makes the victim's "run again" below a valid request (ROUTES puts this PUT before it).
@@ -1006,6 +1022,17 @@ async fn isolation_scenario(plain_owner: bool) {
     .await;
     assert_eq!(status, 200, "{body}");
     ids.rule = body["data"]["id"].as_str().unwrap().to_string();
+    // The noise controls of the victim (docs/adr/0041): a mute with a reason, a sampled issue, a
+    // digest rule, an event budget — and their history rows.
+    for (path, body) in [
+        (format!("/api/v1/projects/app/issues/{}/mute", ids.issue), json!({ "until_regression": true, "reason": format!("{MARK} noisy") })),
+        (format!("/api/v1/projects/app/issues/{}/sampling", ids.issue), json!({ "keep_per_hour": 100 })),
+        (format!("/api/v1/projects/app/alert-rules/{}/delivery", ids.rule), json!({ "digest_minutes": 30 })),
+        ("/api/v1/projects/app/settings/event-budget".to_string(), json!({ "period": "month", "max_events": 50_000_000 })),
+    ] {
+        let (status, res) = send(&h, &a_admin, "PUT", &path, Some(&body)).await;
+        assert_eq!(status, 200, "{path}: {res}");
+    }
     let (status, body) =
         send(&h, &a_admin, "POST", "/api/v1/projects/app/monitors", Some(&json!({ "slug": ids.slug, "schedule": { "every_seconds": 3600 } }))).await;
     assert!(status == 200 || status == 201, "{body}");
@@ -1435,6 +1462,8 @@ const UNPOPULATED: &[(&str, &str)] = &[
     ("artifact_debug_ids", "a native artifact upload (symbolication tests)"),
     ("alert_deliveries", "the victim's rule never fires (its issue predates it)"),
     ("ingest_drops", "no quota is configured"),
+    ("issue_sampled_hours", "needs events of a sampled issue after the setting (noise_controls.rs fills it)"),
+    ("event_budget_usage", "needs events ingested after the budget is set (noise_controls.rs fills it)"),
     ("release_owner_rules", "no CODEOWNERS uploaded"),
     ("signal_issues", "no performance signal crosses its threshold"),
     ("release_signals", "no performance signal crosses its threshold"),

@@ -19,6 +19,7 @@ pub mod mcp;
 pub mod metrics;
 pub mod outcomes;
 pub mod monitoring;
+pub mod noise;
 pub mod priority;
 pub mod query;
 pub mod quota;

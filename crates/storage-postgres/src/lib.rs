@@ -30,6 +30,7 @@ pub mod mcp;
 pub mod migrate;
 pub mod monitoring;
 pub mod monitors;
+pub mod noise;
 pub mod ops;
 pub mod outcomes;
 pub mod priority;

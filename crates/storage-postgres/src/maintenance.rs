@@ -118,6 +118,8 @@ impl Db {
         crate::diagnosis::delete_rejections_before(&mut tx, now - Duration::days(retention.timeline_days)).await?;
         // The sample rates an error's coverage is judged with: kept as long as the errors.
         crate::quota::delete_settings_history_before(&mut tx, error_cutoff).await?;
+        // Per-issue sampled counts and budget usage (docs/adr/0041): as long as the errors.
+        crate::noise::delete_before(&mut tx, error_cutoff).await?;
         // Triage results quote evidence: gone with the errors. The cost rows stay as long as the aggregates.
         crate::triage::clear_results_before(&mut tx, error_cutoff).await?;
         crate::triage::delete_runs_before(&mut tx, now - Duration::days(retention.aggregate_days)).await?;

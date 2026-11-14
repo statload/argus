@@ -101,6 +101,26 @@ pub struct IssueFilter {
     pub has_triage: bool,
     /// Only issues without a fix attempt (opened or merged).
     pub no_fix_attempt: bool,
+    /// Muted issues (docs/adr/0041): `include` (default), `exclude` or `only`.
+    pub muted: MutedFilter,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MutedFilter {
+    #[default]
+    Include,
+    Exclude,
+    Only,
+}
+
+impl MutedFilter {
+    fn as_str(self) -> &'static str {
+        match self {
+            MutedFilter::Include => "include",
+            MutedFilter::Exclude => "exclude",
+            MutedFilter::Only => "only",
+        }
+    }
 }
 
 const ISSUE_JSON: &str = r#"
@@ -124,7 +144,11 @@ const ISSUE_JSON: &str = r#"
         'has_suspect', COALESCE(i.priority_facts->'has_suspect', 'false'), 'suspect_owner', i.priority_facts #> '{expensive,suspect_owner}',
         'evidence_limit', i.priority_facts #> '{expensive,evidence_limit}',
         'has_triage', COALESCE(i.priority_facts->'has_triage', 'false'), 'fix_attempts', COALESCE(i.priority_facts->'fix_attempts', '0'),
-        'growth', i.priority_facts->'growth', 'uncertain', COALESCE(i.priority_facts->'uncertain', 'false')))
+        'growth', i.priority_facts->'growth', 'uncertain', COALESCE(i.priority_facts->'uncertain', 'false'))),
+    'mute', (SELECT jsonb_build_object('until', m.until, 'until_regression', m.until_regression, 'until_more_people', m.until_more_people,
+                                       'people_at_mute', m.people_at_mute, 'reason', m.reason, 'muted_by', m.muted_by, 'muted_at', m.muted_at)
+             FROM issue_mutes m WHERE m.issue_id = i.id AND (m.until IS NULL OR m.until > now())),
+    'sampling', (SELECT jsonb_build_object('keep_per_hour', s.keep_per_hour) FROM issue_sampling s WHERE s.issue_id = i.id)
   )"#;
 
 /// Issue list, by priority (default) or newest activity. Returns up to `limit + 1` rows (the
@@ -159,6 +183,7 @@ pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Resu
           AND (NOT $16 OR i.priority_facts->>'has_suspect' = 'true')
           AND (NOT $17 OR EXISTS (SELECT 1 FROM triage_runs t WHERE t.project_id = i.project_id AND t.issue_id = i.id AND t.outcome = 'hypotheses'))
           AND (NOT $18 OR NOT EXISTS (SELECT 1 FROM fix_attempts fa WHERE fa.project_id = i.project_id AND fa.issue_id = i.id AND fa.state <> 'abandoned'))
+          AND ($19 = 'include' OR ($19 = 'only') = EXISTS (SELECT 1 FROM issue_mutes m WHERE m.issue_id = i.id AND (m.until IS NULL OR m.until > now())))
         ORDER BY {order}
         LIMIT $9
         "#
@@ -183,6 +208,7 @@ pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Resu
         .bind(f.has_suspect)
         .bind(f.has_triage)
         .bind(f.no_fix_attempt)
+        .bind(f.muted.as_str())
         .fetch_all(&mut **tx)
         .await?;
     Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3))).collect())
@@ -258,7 +284,7 @@ pub async fn issue_events(
         SELECT jsonb_build_object(
                  'event_id', o.event_id, 'occurred_at', o.occurred_at, 'received_at', o.received_at, 'release', o.release,
                  'environment', o.environment, 'session_id', o.session_id, 'subject_id', o.subject_id,
-                 'symbolication_status', e.symbolication_status,
+                 'symbolication_status', e.symbolication_status, 'sampled', o.sampled,
                  'title', concat_ws(': ', e.derived #>> '{exceptions,0,type}', e.derived #>> '{exceptions,0,message}')),
                o.occurred_at, o.event_id
         FROM issue_occurrences o

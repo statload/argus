@@ -112,6 +112,9 @@ pub(crate) struct Summary {
     /// A release live with traffic whose monitoring is not proven (`trigger:
     /// "monitoring_unproven"`, docs/adr/0038): no issue behind it.
     monitoring: bool,
+    /// Alerts a rule held for its digest window or quiet hours, in one message (`trigger:
+    /// "digest"`, docs/adr/0041 §3): no single issue behind it.
+    digest: bool,
     project: String,
     short_id: i64,
     title: String,
@@ -146,7 +149,10 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     // Project slugs are `[a-z0-9-]`, so the path needs no escaping. A test message links to the rules.
     let flood = p["trigger"].as_str() == Some("flood");
     let monitoring = p["trigger"].as_str() == Some("monitoring_unproven");
-    let page = if test {
+    let digest = p["trigger"].as_str() == Some("digest");
+    let page = if digest {
+        "issues".to_string()
+    } else if test {
         "alerts".to_string()
     } else if monitoring || flood {
         // Data intake shows both what the flood caps held and each release's monitoring check.
@@ -163,6 +169,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             test: true,
             flood: false,
             monitoring: false,
+            digest: false,
             project,
             short_id: 0,
             title: clean_title(&format!("Alert rule \"{rule}\" can reach this channel. No issue is affected.")),
@@ -182,6 +189,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             test: false,
             flood: false,
             monitoring: true,
+            digest: false,
             short_id: 0,
             title: clean_title(after_slug),
             project,
@@ -189,6 +197,25 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             count: 0,
             release: text_of(&p["monitoring"]["release"]),
             environment: text_of(&p["environment"]),
+            url,
+        };
+    }
+    if digest {
+        // The stored text: how many alerts, of which rule, why they were held, per trigger.
+        return Summary {
+            label: "Alert digest",
+            recovered: false,
+            test: false,
+            flood: false,
+            monitoring: false,
+            digest: true,
+            short_id: 0,
+            title: clean_title(p["text"].as_str().unwrap_or("Alerts held for this rule")),
+            project,
+            level: "info".into(),
+            count: p["digest"]["count"].as_i64().unwrap_or(0),
+            release: None,
+            environment: None,
             url,
         };
     }
@@ -202,6 +229,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             test: false,
             flood: true,
             monitoring: false,
+            digest: false,
             short_id: 0,
             title: clean_title(after_slug),
             project,
@@ -227,6 +255,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
         test: false,
         flood: false,
         monitoring: false,
+        digest: false,
         project,
         short_id,
         title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
@@ -241,7 +270,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
 impl Summary {
     /// `#12 TypeError: …`; a test message has no issue number.
     fn heading(&self) -> String {
-        if self.test || self.flood || self.monitoring { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
+        if self.test || self.flood || self.monitoring || self.digest { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
     }
 }
 
@@ -263,6 +292,8 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
         vec!["errors are still stored".to_string(), "one message per release and app".to_string()]
     } else if s.flood {
         vec!["events are still stored".to_string(), "one such message per hour".to_string()]
+    } else if s.digest {
+        vec!["one message per digest window or quiet period".to_string(), "the issues list has each one".to_string()]
     } else {
         vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })]
     };
@@ -304,6 +335,13 @@ pub(crate) fn email_message(s: &Summary) -> (String, String) {
             body.push_str(&format!("{url}\n\n"));
         }
         body.push_str("Sent once per release and app by Argus when a release has been live with traffic but its monitoring check is not proven. GET …/releases/<release>/monitoring lists each part and what to do.\n");
+        return (subject, body);
+    }
+    if s.digest {
+        if let Some(url) = &s.url {
+            body.push_str(&format!("{url}\n\n"));
+        }
+        body.push_str("Sent by an Argus alert rule with a digest window or quiet hours: the alerts it held are counted in this one message. The rule's delivery settings are on the Alerts page.\n");
         return (subject, body);
     }
     if s.flood {

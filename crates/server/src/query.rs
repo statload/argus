@@ -61,6 +61,8 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/priorities", get(priorities))
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
+        // noise and budget controls: mute, per-issue sampling, alert digest / quiet hours, event budget (docs/adr/0041)
+        .merge(crate::noise::router())
         .merge(crate::grouping::router())
         .merge(crate::jobs::router())
         // "why does Argus not show my error?" — the server's side of the integration diagnosis
@@ -194,6 +196,8 @@ struct IssueListParams {
     has_suspect: Option<bool>,
     has_triage: Option<bool>,
     no_fix_attempt: Option<bool>,
+    /// `include` (default) | `exclude` | `only` (docs/adr/0041).
+    muted: Option<String>,
 }
 
 /// Keyset cursor of the priority order: `rank!last_seen~id`.
@@ -242,6 +246,12 @@ async fn list_issues(
             Some(levels)
         }
     };
+    let muted = match p.muted.as_deref() {
+        None | Some("") | Some("include") => q::MutedFilter::Include,
+        Some("exclude") => q::MutedFilter::Exclude,
+        Some("only") => q::MutedFilter::Only,
+        Some(_) => return Err(ApiError::bad_request("invalid_muted", "muted must be include|exclude|only")),
+    };
     let filter = IssueFilter {
         state: p.state,
         release: p.release,
@@ -259,6 +269,7 @@ async fn list_issues(
         has_suspect: p.has_suspect.unwrap_or(false),
         has_triage: p.has_triage.unwrap_or(false),
         no_fix_attempt: p.no_fix_attempt.unwrap_or(false),
+        muted,
     };
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let rows = q::list_issues(&mut tx, access.project.id, &filter).await?;

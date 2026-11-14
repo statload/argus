@@ -139,6 +139,10 @@ pub fn reason_fix(reason: &str, detail: Option<&str>, project: &str) -> (String,
             format!("the project's server-side sample rate dropped the event{d}; errors and crashes are never sampled"),
             format!("raise `sample_rates.<kind>` (1 keeps every event) with {settings}"),
         ),
+        "budget" => (
+            format!("the project's event budget for the day or month is nearly used up, so ingest dropped timeline events, least useful first{d}; errors and crashes are always kept"),
+            format!("raise or remove the budget with PUT /api/v1/projects/{project}/settings/event-budget (GET shows its usage), or sample the noisiest issue or event kind"),
+        ),
         "revoked_key" => (
             format!("the app sends a revoked {kind} key{d}"),
             "create a new ingest key (`argus key --kind ingest --project …`) and put it into the DSN the app is built / started with".into(),
@@ -503,9 +507,20 @@ fn check_drops(drops: &Value, settings: &Value, project: &str) -> Check {
     let quota_errors: i64 = by_kind.iter().filter(|r| r["reason"] == "quota_exceeded" && r["kind"] == "error").map(|r| r["count"].as_i64().unwrap_or(0)).sum();
     let quota: i64 = drops["by_reason"]["quota_exceeded"].as_i64().unwrap_or(0);
     let sampled: i64 = drops["by_reason"]["sampled"].as_i64().unwrap_or(0);
+    let budget: i64 = drops["by_reason"]["budget"].as_i64().unwrap_or(0);
     let top = by_kind.first().cloned().unwrap_or(Value::Null);
-    let reason = if quota > 0 { "quota_exceeded" } else { "sampled" };
+    let reason = if quota > 0 {
+        "quota_exceeded"
+    } else if budget > 0 {
+        "budget"
+    } else {
+        "sampled"
+    };
     let detail = match reason {
+        "budget" => {
+            let kinds: Vec<&str> = by_kind.iter().filter(|r| r["reason"] == "budget").filter_map(|r| r["kind"].as_str()).collect();
+            format!("{budget} timeline event(s) dropped by the event budget {}, kinds {}", settings["event_budget"], kinds.join(", "))
+        }
         "quota_exceeded" if quota_errors > 0 => format!("{quota_errors} error event(s) over max_errors_per_minute = {}", settings["max_errors_per_minute"]),
         "quota_exceeded" => format!("{quota} telemetry event(s) over the project's per-minute limits, most of kind {}", top["kind"].as_str().unwrap_or("?")),
         _ => {
@@ -518,7 +533,10 @@ fn check_drops(drops: &Value, settings: &Value, project: &str) -> Check {
         "ingest_drops",
         T,
         if quota_errors > 0 { Status::Fail } else { Status::Warn },
-        format!("{total} event(s) dropped ({quota} quota_exceeded, {sampled} sampled); last at {}", drops["last_drop_at"].as_str().unwrap_or("?")),
+        format!(
+            "{total} event(s) dropped ({quota} quota_exceeded, {sampled} sampled, {budget} budget); last at {}",
+            drops["last_drop_at"].as_str().unwrap_or("?")
+        ),
         evidence,
     )
     .because(cause, fix)

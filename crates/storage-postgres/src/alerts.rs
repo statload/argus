@@ -5,7 +5,7 @@ use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{Result, Tx, flood, jobs};
+use crate::{Result, Tx, flood, jobs, noise};
 
 pub struct NewRule<'a> {
     pub name: &'a str,
@@ -329,7 +329,8 @@ async fn fan_out_inner(
     // The flood caps count alerts that would reach someone: a rule matches and its cooldown
     // window has no delivery for this issue yet. Only then is a unit of the caps taken; over a
     // cap nothing is queued (the hour's one `flood` alert says so).
-    let would_deliver: bool = sqlx::query_scalar(
+    // A muted issue (docs/adr/0041) alerts nobody: it is left out here, before the caps are asked.
+    let would_deliver: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"SELECT EXISTS (
              SELECT 1 FROM alert_rules r JOIN issues i ON i.id = $2 AND i.project_id = r.project_id
              WHERE r.project_id = $1 AND r.enabled AND r.trigger = $3 AND ($5::uuid IS NULL OR r.id = $5)
@@ -337,9 +338,11 @@ async fn fan_out_inner(
                AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
                    >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
                AND (r.min_priority IS NULL OR i.priority_rank >= array_position(ARRAY['low','medium','high','urgent'], r.min_priority) - 1)
+               AND {NOT_MUTED}
                AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.project_id = $1
                                  AND d.dedup_key = r.id::text || ':' || i.id::text || ':' || $3 || ':' || floor(extract(epoch FROM now()) / r.cooldown_secs)::bigint))"#,
-    )
+        NOT_MUTED = noise::NOT_MUTED
+    )))
     .bind(project_id)
     .bind(issue_id)
     .bind(trigger)
@@ -356,7 +359,7 @@ async fn fan_out_inner(
     }
     let sql = format!(
         r#"
-        INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
+        INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload, state, held_until, hold_reason)
         SELECT gen_random_uuid(), $1, $2, r.id, i.id, $4,
                r.id::text || ':' || i.id::text || ':' || $4 || ':' || floor(extract(epoch FROM now()) / r.cooldown_secs)::bigint,
                jsonb_build_object(
@@ -366,18 +369,25 @@ async fn fan_out_inner(
                  'environment', $5::text,
                  'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' WHEN 'dependency' THEN 'Dependency alert' WHEN 'priority' THEN 'Urgent issue' ELSE 'New issue' END
                          || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
-               || COALESCE($6::jsonb, '{{}}'::jsonb)
+               || COALESCE($6::jsonb, '{{}}'::jsonb),
+               CASE WHEN COALESCE(hold.dg, hold.qu) IS NULL THEN 'pending' ELSE 'held' END,
+               GREATEST(hold.dg, hold.qu),
+               CASE WHEN hold.qu IS NOT NULL AND (hold.dg IS NULL OR hold.qu >= hold.dg) THEN 'quiet_hours' WHEN hold.dg IS NOT NULL THEN 'digest' END
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
+        {HOLD_LATERAL}
         WHERE r.project_id = $2 AND r.enabled AND r.trigger = $4 AND ($7::uuid IS NULL OR r.id = $7)
           AND (r.environment IS NULL OR r.environment = $5)
           AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
               >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
           AND (r.min_priority IS NULL OR i.priority_rank >= array_position(ARRAY['low','medium','high','urgent'], r.min_priority) - 1)
+          AND {NOT_MUTED}
         ON CONFLICT (project_id, dedup_key) DO NOTHING
-        RETURNING id
-        "#
+        RETURNING id, state, held_until
+        "#,
+        HOLD_LATERAL = noise::HOLD_LATERAL,
+        NOT_MUTED = noise::NOT_MUTED,
     );
     let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(tenant_id)
@@ -389,7 +399,10 @@ async fn fan_out_inner(
         .bind(rule_id)
         .fetch_all(&mut **tx)
         .await?;
-    enqueue_deliveries(tx, tenant_id, project_id, &rows).await
+    // Held by a digest window or quiet hours (docs/adr/0041): sent later in one digest message.
+    let (held, now): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.get::<String, _>("state") == "held");
+    noise::schedule_for_held(tx, tenant_id, &held).await?;
+    Ok(enqueue_deliveries(tx, tenant_id, project_id, &now).await? + held.len())
 }
 
 /// Queues one "recovered" delivery per `monitor` rule that opted in (`notify_recovery`) AND

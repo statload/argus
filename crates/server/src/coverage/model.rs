@@ -242,6 +242,7 @@ gap_rules! {
     TELEMETRY_LOSS, "server_quota_drops_in_window", Medium, "The server dropped events of this project by quota while this evidence was received.";
     TELEMETRY_LOSS, "flood_cap_held", Medium, "A flood cap of the project held new issues or alerts back while this evidence was received: errors of that hour may be stored without their issue, and alerts were not sent.";
     TELEMETRY_LOSS, "sdk_before_send", High, "The application's own beforeSend hook discarded events.";
+    TELEMETRY_LOSS, "server_issue_sampled", High, "The project samples this issue on the server: some of its occurrences were counted (time, release, person) but their full events were not kept.";
     TELEMETRY_LOSS, "no_sdk_health_report", High, "The reporting runtime sent no health report: its own drops are not known.";
     DELIVERY, "crash_context_uncertain", Medium, "The operation active at crash time could not be proven.";
     DELIVERY, "clock_clamped", Medium, "The client clock was more than a day ahead: the stored time is the server's receive time.";
@@ -360,8 +361,16 @@ const LIMIT_HIGH: &str = "No known gap limits conclusions. This is not proof of 
 const LIMIT_GONE: &str = "No known gap limits conclusions about what was kept, but some evidence is known to be gone (listed): this is not complete data.";
 /// Notes that say evidence existed and is no longer, or never was, stored: they do not lower the
 /// score (what is left is intact), and they forbid calling the evidence complete.
-const EVIDENCE_GONE: &[&str] =
-    &["session_partly_expired", "telemetry_expired", "recorder_evicted", "recorder_recovered", "subjects_deleted", "sdk_before_send", "bundle_truncated"];
+const EVIDENCE_GONE: &[&str] = &[
+    "session_partly_expired",
+    "telemetry_expired",
+    "recorder_evicted",
+    "recorder_recovered",
+    "subjects_deleted",
+    "sdk_before_send",
+    "bundle_truncated",
+    "server_issue_sampled",
+];
 const LIMITS_RULE: &str = "`level` is the coverage score; `known_complete` is true only when no gap caps it, every dimension was assessed and no evidence is known to be gone; \
 `statement` is fixed per case; `lowered_by` are the capping gaps, most limiting first; `not_assessed` are the dimensions whose status is unknown; \
 `evidence_gone` are the notes that say evidence existed and is not stored. Every surface (API, MCP, bundle, handoff JSON and Markdown, dashboard) carries this block unchanged.";
@@ -935,6 +944,8 @@ pub struct TelemetryFacts {
     pub flood: Vec<FloodFacts>,
     /// The focus error itself is held by a flood cap (stored, no issue), in this hour.
     pub focus_held: Option<DateTime<Utc>>,
+    /// Occurrences of the focus issue that per-issue sampling kept as counts only (docs/adr/0041 §2).
+    pub issue_sampled: i64,
 }
 
 /// One hour in which a flood cap of the project held something back.
@@ -1066,6 +1077,15 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
             ),
         ));
     }
+    if t.issue_sampled > 0 {
+        gaps.push(gap(
+            "server_issue_sampled",
+            format!(
+                "{} occurrence(s) of this issue were sampled on the server: they are counted with their time, release and person, so the counts are exact, but their full events were not kept and cannot be examined.",
+                t.issue_sampled
+            ),
+        ));
+    }
     if t.health_reports == 0 && !t.expired {
         gaps.push(gap(
             "no_sdk_health_report",
@@ -1094,6 +1114,7 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
                     "sampling_configured": t.server_sampling_configured, "session_sampled_out_kinds": t.server_sampled_out_kinds,
                     "sampling_in_force": t.server_sampling_versions, "settings_changed_since": t.server_sampling_changed_since,
                     "note": "Project-wide counters per minute (server receive time). Sampling is judged with every version of the project's settings in force in that window, not with today's." },
+        "issue_sampling": { "sampled_occurrences": t.issue_sampled, "note": "Per-issue sampling keeps the first N events of an issue per hour whole (docs/adr/0041)." },
         "flood": { "focus_held_in": t.focus_held,
                    "hours": t.flood.iter().map(|f| json!({ "window_start": f.window_start, "caps": f.caps, "events_held": f.events_held, "alerts_held": f.alerts_held })).collect::<Vec<_>>(),
                    "note": "Flood caps count per UTC hour of receipt with the caps in force then (docs/adr/0034)." },

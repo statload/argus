@@ -318,10 +318,10 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
                     Verdict::Keep => kept.push((index, p)),
                     Verdict::Drop { reason, detail } => {
                         results[index].status = ResultStatus::Rejected;
-                        results[index].reason = Some(reason.as_str().into());
+                        results[index].reason = Some(reason.wire().into());
                         results[index].detail = Some(detail);
                         state.quota.record_drop(key.tenant_id, project_id, minute, p.event.kind, reason, 1);
-                        state.ledger.remember(project_id, p.event.event_id, "rejected", reason.as_str(), results[index].detail.as_deref(), received_at);
+                        state.ledger.remember(project_id, p.event.event_id, "rejected", reason.wire(), results[index].detail.as_deref(), received_at);
                         state.metrics.dropped(project_id, p.event.kind.as_str(), reason.as_str(), 1);
                     }
                 }

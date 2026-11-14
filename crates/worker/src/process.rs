@@ -9,7 +9,7 @@ use argus_domain::wire::Event;
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, outcomes, priority, sqlx};
+use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, noise, outcomes, priority, sqlx};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -36,6 +36,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         outcomes::KIND_SWEEP_OUTCOMES => sweep_outcomes(worker, job).await,
         priority::KIND_ASSESS_PRIORITIES => assess_priorities(worker, job).await,
         argus_storage_postgres::monitoring::KIND_EVALUATE_MONITORING => evaluate_monitoring(worker, job).await,
+        noise::KIND_NOISE_SWEEP => noise_sweep(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -85,6 +86,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // (release, environment, platform) of the event: the release summary it may have changed.
     let mut touched: Option<(Option<String>, Option<String>, Option<String>)> = None;
     let mut new_in_release: Option<Uuid> = None;
+    let mut sampled_away = false;
     if let Some((mut derived, event)) = computed {
         // Re-read under a row lock: the version may have advanced while we were symbolicating.
         if let Some(row) = errors::load_error_event(&mut tx, project_id, p.event_id).await? {
@@ -106,8 +108,12 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             }
             let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, &worker.config).await?;
             // Links to other errors are looked for once the rest of the request's telemetry had
-            // time to arrive; a regrouped event is examined again under its new issue.
-            causal::request_link(&mut tx, tenant_id, project_id, p.event_id, worker.config.causal_link_delay_secs).await?;
+            // time to arrive; a regrouped event is examined again under its new issue. A sampled
+            // event's full copy is gone: there is nothing to examine.
+            if !grouped.sampled {
+                causal::request_link(&mut tx, tenant_id, project_id, p.event_id, worker.config.causal_link_delay_secs).await?;
+            }
+            sampled_away = grouped.sampled;
             crashed_override = Some(grouped.fatal);
             new_in_release = grouped.new_in_release;
             touched = Some((row.release, row.environment, row.platform));
@@ -173,7 +179,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     }
     // Flag evaluations travel on errors (the set in effect) and session events (exposure). After
     // grouping and the session rollup: both rows this attaches to exist by now.
-    if error_like || p.kind == "session" {
+    if (error_like && !sampled_away) || p.kind == "session" {
         argus_storage_postgres::flags::observe_event(&mut tx, tenant_id, project_id, p.event_id, p.received_at).await?;
     }
     finish(tx, worker, job).await
@@ -296,6 +302,28 @@ async fn evaluate_dependencies(worker: &Worker, job: &Job) -> anyhow::Result<boo
         )
         .await?;
     }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The noise controls' own clock (docs/adr/0041): digests whose window ended are sent, mutes
+/// whose date passed are lifted (recorded as automatic changes), and the next sweep is queued for
+/// the earliest moment still pending — all in the transaction that completes the job.
+async fn noise_sweep(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let now = Utc::now();
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let digests = noise::release_due_digests(&mut tx, job.tenant_id, now).await?;
+    let lifted = noise::lift_due_mutes(&mut tx, job.tenant_id, now).await?;
+    if digests + lifted > 0 {
+        tracing::info!(tenant = %job.tenant_id, digests, lifted, "noise sweep");
+    }
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    // After the completion above, so this job no longer counts as the queued one.
+    let next = noise::next_due(&mut tx, job.tenant_id).await?;
+    noise::schedule_sweep(&mut tx, job.tenant_id, next.map(|at| at.max(now + chrono::Duration::seconds(1)))).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -624,6 +652,8 @@ struct Grouped {
     fatal: bool,
     /// The issue the event's release showed for the first time, if it did.
     new_in_release: Option<Uuid>,
+    /// Per-issue sampling kept the occurrence only (docs/adr/0041 §2).
+    sampled: bool,
 }
 
 /// Fingerprints and assigns the issue.
@@ -645,7 +675,7 @@ async fn group(
             // Reprocessing may turn an earlier "crash" into an observation: take its occurrence back.
             errors::unassign_issue(tx, project_id, row.event_id).await?;
             causal::forget_event(tx, project_id, row.event_id).await?;
-            return Ok(Grouped { fatal: false, new_in_release: None });
+            return Ok(Grouped { fatal: false, new_in_release: None, sampled: false });
         }
         Some(_) => false,
         None => row.kind == "crash" || event.exception.as_ref().and_then(|e| e.fatal).unwrap_or(false),
@@ -673,7 +703,7 @@ async fn group(
     // a unit too, but holding it sends no flood alert (docs/adr/0035).
     if row.issue_id.is_none() && flood_gate(tx, tenant_id, project_id, &fp, before.as_ref(), row).await? != flood::Gate::Open {
         flood::hold_event(tx, project_id, row.event_id, &fp, provisional, row.received_at).await?;
-        return Ok(Grouped { fatal, new_in_release: None });
+        return Ok(Grouped { fatal, new_in_release: None, sampled: false });
     }
     let assignment =
         errors::assign_issue(tx, tenant_id, project_id, row, &IssueInput { fingerprint: &fp, provisional, level, predecessor: before.as_ref() }).await?;
@@ -687,6 +717,21 @@ async fn group(
     if assignment.created || assignment.regressed || assignment.moved_from.is_some() {
         tracing::info!(issue = %assignment.issue_id, event = %row.event_id, created = assignment.created, regressed = assignment.regressed,
                        moved_from = ?assignment.moved_from, split_from = ?assignment.split_from, grouping_version = version, provisional, "issue assignment");
+    }
+    // A mute ends when its condition is met (docs/adr/0041 §1): before any alert of this
+    // occurrence is decided, so the regression that lifts it is announced.
+    if let Some(why) = noise::lift_if_met(tx, tenant_id, project_id, assignment.issue_id, assignment.regressed).await? {
+        tracing::info!(issue = %assignment.issue_id, %why, "issue unmuted automatically");
+    }
+    // Per-issue sampling (docs/adr/0041 §2): a first grouping that neither opens nor brings back
+    // the issue, and is no fatal crash, takes a place in the issue's hour; over the setting the
+    // occurrence stays (counts, people, release health, priority) and the full event goes.
+    let sampled = row.issue_id.is_none()
+        && !fatal
+        && !(assignment.created || assignment.regressed || assignment.adopted || assignment.moved_from.is_some())
+        && !noise::take_sample_slot(tx, tenant_id, project_id, assignment.issue_id, row.received_at).await?;
+    if sampled {
+        noise::drop_sampled_copy(tx, project_id, row.event_id).await?;
     }
     // Alerts only for what a human should look at now: an issue seen for the first time, or a
     // regression. An event moving to a new issue because its artifacts arrived is bookkeeping,
@@ -725,7 +770,7 @@ async fn group(
         // of alert rules: triage stores hypotheses on the issue and notifies nobody.
         argus_server::triage::request_automatic(tx, tenant_id, project_id, assignment.issue_id, trigger, level, config.triage_delay_secs).await?;
     }
-    Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id) })
+    Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id), sampled })
 }
 
 /// Whether the event may open the issue of `fingerprint`: always when the fingerprint already has

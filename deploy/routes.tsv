@@ -72,6 +72,16 @@ private    POST     /api/v1/projects/{project}/monitors
 private    DELETE   /api/v1/projects/{project}/monitors/{slug}
 private    GET      /api/v1/projects/{project}/settings/ingest
 private    PUT      /api/v1/projects/{project}/settings/ingest
+private    GET      /api/v1/projects/{project}/settings/event-budget
+private    PUT      /api/v1/projects/{project}/settings/event-budget
+private    GET      /api/v1/projects/{project}/issues/{issue}/mute
+private    PUT      /api/v1/projects/{project}/issues/{issue}/mute
+private    DELETE   /api/v1/projects/{project}/issues/{issue}/mute
+private    GET      /api/v1/projects/{project}/issues/{issue}/sampling
+private    PUT      /api/v1/projects/{project}/issues/{issue}/sampling
+private    DELETE   /api/v1/projects/{project}/issues/{issue}/sampling
+private    GET      /api/v1/projects/{project}/alert-rules/{rule_id}/delivery
+private    PUT      /api/v1/projects/{project}/alert-rules/{rule_id}/delivery
 private    GET      /api/v1/projects/{project}/stats/ingest-drops
 private    GET      /api/v1/projects/{project}/stats/flood
 private    GET      /api/v1/projects/{project}/priorities
