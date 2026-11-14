@@ -32,7 +32,8 @@ validated, versioned document on the issue. Five rules shape everything else.
   `PUT` replaces the object; unknown fields are refused. Stored settings a binary cannot read mean **disabled** (the
   ingest settings fail open; these fail closed, because the failure mode here is spending money).
 - Deployment: `ARGUS_TRIAGE_ANTHROPIC_API_KEY` (server and worker), optional `ARGUS_TRIAGE_ANTHROPIC_BASE_URL` (https,
-  or http on loopback only), `ARGUS_TRIAGE_PRICES`, `ARGUS_TRIAGE_TIMEOUT_SECS` (default 300, 10..900).
+  or http on loopback only), `ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID` (sent as `anthropic-workspace-id`; required by the
+  provider for a key not scoped to a workspace, ADR 0036), `ARGUS_TRIAGE_PRICES`, `ARGUS_TRIAGE_TIMEOUT_SECS` (default 300, 10..900).
   Without the key, `PUT {"enabled": true}` answers `400 triage_not_configured`. A model without a price answers
   `400 unknown_model_price`. A worker without the key closes a run as `provider_unavailable` — visible, never silent.
 - Triggers are the two moments that already raise alerts (`new_issue`: first event of a new issue, not an event that

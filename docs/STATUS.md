@@ -762,6 +762,54 @@ panelde "Dependencies" sayfası. Sunucu artık Redis anahtar desenini SDK gramer
 Kanıt: `e2e dependency_alerts.rs`, `security_isolation.rs`, `security_scrub.rs` (SQL literal, bind parametresi, Redis anahtarı
 sınıfları), panel testleri. Canlı SDK trafiğiyle alarm **koşulmadı** (e2e'de SDK biçimindeki istatistiklerle).
 
+## G14: ajanlar, handoff ve yeniden üretme — değerlendirme seti, kanıt sınırı, fonksiyon sınırı, CI'dan düzeltme takibi (2026-11-14)
+
+ADR 0036, migration yok, kanıt `docs/evidence/g14-repro-followability-2026-11-14/`, VERIFICATION G14-EVAL, G14-REAL-CALL,
+G14-REPRO-FOLLOW, G14-FIX-TRIAL.
+
+- **Gerçek sağlayıcı:** `ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID` eklendi (`anthropic-workspace-id` başlığı; compose, `.env.example`, CLI
+  bayrağı; açılışta doğrulanıyor). İstemci güncel API referansına göre yeniden okundu (başlıklar, sürüm `2026-10-21`, model kimliği
+  `claude-sonnet-5-5` modeller sayfasında var, fiyatlar, usage alanları, hata biçimi): harcama tavanı 429'u (`enforced_spend_limit_reached`)
+  ve 30 sn'den uzun `retry-after` artık tekrar denenmiyor, 502 / 503 deneniyor, 504 / `timeout_error` "fatura bilinmiyor" ile bitiyor,
+  `refusal` kategorisi saklanıyor. Sahibin anahtarıyla **tek gerçek çağrı** (SSM'den yalnız süreç ortamına): yine 400, "This API key is
+  not scoped to a workspace…" — **0 USD, 0 token**. Başka bir şey reddedilmedi. Workspace id ya da workspace'e bağlı anahtar gelince
+  `scripts/triage-eval/run.sh anthropic` tek komutla koşar (5 USD tavan).
+- **Değerlendirme seti (13 vaka, `scripts/triage-eval`):** matrislerdeki enjekte edilmiş nedenler (full-stack `dep_pg_timeout`, `dep_pg_unique`,
+  `dep_http`, `dep_redis_wrongtype`, `trpc_unexpected`, `net_502_html`; release senaryoları; crash matrisi; mobil semboller) kayıtlı payload,
+  mesaj, statement biçimi ve hata sınıflarıyla gerçek ingest + worker + Postgres'ten geçiriliyor ve ajanın kendi araç yürütücüsüyle
+  kaydediliyor. Doğruluk şablonları elle yazılı (`truth/`): kök neden, yanıltan nedenler (enjekte talimat dahil), her referansın ne
+  gösterdiği, beklenen davranış (`root_cause` 7, `decline` 2, `present_both` 1, enjeksiyon 3). Puanlama saklanan belge üzerinden: doğru /
+  yanlış yön / belirsiz / koşulmadı, uydurulan ve yanlış nedene bağlanan referans, kanıt sınırı ihlali, tur, token, maliyet, süre.
+  Saplama (stub) analistle sonuç beyan edildiği gibi: 11 doğru, 1 yanlış yön (talimata uyan saplama), 1 belirsiz (kanıtsız neden) —
+  bu bir model ölçümü DEĞİL, puanlamanın testi. Gerçek modelle skor kartı yok.
+- **Kanıt sınırı (`argus.limits`) triage'ı bağlıyor:** sonuç bloğu değiştirmeden saklıyor (`evidence_limits`); düzey `low` iken hipotez,
+  sınırı koyan boyuta dayanmayan bir kanıtla (kanıtlı nedensel kenar, bağımlılık çağrısı) desteklenmiyorsa `low`'a çekiliyor. Bir
+  hipotezin lehine, ötekinin aleyhine gösterilen referans `conflicting_evidence`'ta; prompt v8 iki yönlü kanıtta iki nedeni birden
+  istiyor. Sonuç: kaynak haritasız Node backend'lerinde (symbolication `missing` → sınır `low`) yalnız frame / event'e dayanan hipotez
+  `low` kalır.
+- **Sınırlar:** aynı tenant'ın başka projesinin her kimliği, her aracın her kimlik parametresiyle denendi; hiçbir cevap o projenin verisini
+  taşımıyor, kapsam parametreleri reddediliyor. Enjeksiyon vakalarında (mesaj, attribute, console breadcrumb, dosya adı, commit konusu,
+  kaynak yorumu) yerleştirilen metin modele yalnız `untrusted="true"` kanıt bloğu içinde gidiyor; sistem prompt'u ve araç listesi sabit.
+- **Şüpheli commit:** fonksiyon sınırı kaynak haritasındaki özgün kaynaktan okunuyor (`context.function_lines`); fonksiyon içindeki değişiklik
+  `function_overlap` + `function_basis: function_extent`, dışındaki yakın değişiklik `file_overlap`; sınır bilinmiyorsa 20 satır yakınlık
+  `line_proximity` diye etiketli (API, MCP, triage araçları, handoff şeması, panel). Fixture'ın `Offer` arayüzündeki satır 2 değişikliği
+  artık "aynı fonksiyon" sayılmıyor. Üretilmiş depolar (büyük, sığ klon, monorepo, build geçmişi yok; `fixtures/commits`) sunucu
+  cevabında neyin eksik olduğunu söylüyor; `base_not_found` ve `max_bytes` için açık cümle eklendi.
+- **CI'dan düzeltme takibi:** `POST …/fix-attempts/report` / `argus fix-attempt report` PR URL'si, branch ya da commit ile eşleşen her denemeye
+  merge / release yazıyor (Argus kimliği gerekmiyor; eşleşme yoksa 200, boş). E2E: PR → merge → deploy → trafikle `verified`.
+- **Fix runner:** kendi başarısız `node --test` paketi olan gerçek bir Node deposu macOS sandbox'ında (`sandbox-exec`) gerçek sunucuya karşı
+  düzeltildi, testler geçti, CI raporuyla doğrulandı. Linux (`bwrap`): yerelde koşulmadı (Docker çalışmıyor); CI-rust'a bubblewrap kurulumu +
+  `ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1` adımı eklendi (atlama başarısızlık sayılır), CI'da henüz yeşil görülmedi.
+- **Yeniden üretme:** tarayıcı SDK'sı `device` üzerinde dil, IANA saat dilimi, tarayıcı ailesi + ana sürüm ve bağlantı türünü gönderiyor
+  (değişiklik kaydı bekliyor, 0.6.0'da yok); tarif bunları `captured` gösteriyor. `examples/web-basic`'in üç tarifi ajan tarafından gerçek
+  Chrome'da izlendi: başarısızlıktan SONRAKİ adımların tarife girdiği (5 sn okuma penceresi) ve yanıtsız isteğin `waitForResponse` ile
+  beklendiği bulundu, düzeltildi. Projeye özel eşleme (`PUT …/settings/repro`) iskeleti çalışır Playwright testine çeviriyor; üretilen
+  iki test hatayı gerçek uygulamada yeniden üretti, kontrol testi başarısız oldu. Her tarif `reproduction.status: not_run` diyor.
+- **Açık:** gerçek modelle skor kartı (workspace id bekliyor); mobil bağlantı durumu (iki SDK'da native kod gerekir); Linux sandbox'ın CI'da
+  yeşil görülmesi; ele alınmış hatanın (handled) iddiası için eşlemede `failure_assertion` gerekiyor; tek tarayıcı oturumunda birden çok akış
+  koşunca tarif önceki akışları da adım sayıyor (hepsi `not_linked_to_failure`); kaynak haritasız Node frame'leri şüpheli commit
+  sıralamasında `unresolved_frames` (G12'nin `missing` kararıyla birlikte ele alınmalı).
+
 ## G12: nedensellik, coverage ve veri kalitesi — tek sınır cümlesi, geç kanıt, kalibrasyon (2026-11-14)
 
 ADR 0029, migration 0025, kanıt `docs/evidence/g12-coverage-calibration-2026-11-14/`, VERIFICATION G12-LIMITS, G12-CALIBRATION.

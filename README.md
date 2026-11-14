@@ -302,6 +302,7 @@ issue is new or regresses, and stores a checked result on the issue. It needs a 
 
 ```bash
 export ARGUS_TRIAGE_ANTHROPIC_API_KEY=sk-ant-…        # without it, enabling is refused (triage_not_configured)
+export ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID=wrkspc_…   # only for a key not scoped to a workspace (sent as anthropic-workspace-id)
 curl -X PUT "$ARGUS_URL/api/v1/projects/demo/settings/triage" -H "authorization: Bearer $ADMIN_KEY" -H 'content-type: application/json' \
   -d '{"enabled": true, "monthly_budget_usd_cents": 2000, "max_rounds": 3, "min_level": "error",
        "triggers": ["new_issue", "regression"], "model": "claude-sonnet-5-5"}'
@@ -329,8 +330,15 @@ curl -X POST "$ARGUS_URL/api/v1/projects/demo/issues/42/triage" -H "authorizatio
   source context, timeline events, release and impact numbers). No keys, DSNs, webhook URLs or settings. Enabling
   triage makes the model provider a sub-processor of that data.
 * Triage sends no alert and changes no issue state.
+* **Evidence limits bind it.** The issue's limit of conclusions (`argus.limits`) is stored with the result; at level
+  `low` a hypothesis stays above `low` only on evidence that limit does not touch. Evidence cited for one hypothesis and
+  against another is listed as `conflicting_evidence`.
+* **Measured on cases with a known cause:** `scripts/triage-eval/run.sh [stub|anthropic]` runs the production engine
+  over 13 recorded failures from the test matrices (incl. prompt-injection, decline and conflicting-evidence cases) and
+  grades each answer right / wrong direction / vague with its evidence accuracy, tokens, cost and time, under a 5 USD
+  cap ([ADR 0036](docs/adr/0036-agents-evaluation-handoff-and-reproduction.md)).
 
-Not verified against the real provider API in this repository's CI (no key there): see the limits in
+Not verified against the real provider API: no key in CI, and the one real call so far (2026-11-14) was refused for a missing workspace id. See the limits in
 [`docs/adr/0008-triage-agent.md`](docs/adr/0008-triage-agent.md), which also has the threat model and budget semantics.
 
 ## Alerts
