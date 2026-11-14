@@ -285,6 +285,9 @@ fn android_exit_info(payload: &Value) -> Normalized {
     let reason = str_of(payload, "reason").unwrap_or("UNKNOWN").to_string();
     // Either the uncaught-handler record or a shipped tombstone already represents this crash.
     let matched = ["matched_uncaught_event_id", "matched_event_id"].iter().any(|k| payload.get(*k).is_some_and(|v| !v.is_null()));
+    // The module found a plausible but unprovable twin (wire-v1 §5 `match_uncertain`): an
+    // observation as well — a crash is never counted twice on a guess.
+    let matched = matched || payload.get("match_uncertain").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
     // Only exits the OS itself labels as crash/ANR count; kills (low memory, user stop, package
     // update …) are observations. An exit record proven to be the crash our handler already
     // captured is an observation too, so one crash never becomes two occurrences.
@@ -457,6 +460,10 @@ mod tests {
         assert_eq!(cls(json!({"reason": "CRASH", "matched_uncaught_event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f"})), "observation");
         // Exit record whose tombstone is shipped as its own crash event.
         assert_eq!(cls(json!({"reason": "CRASH_NATIVE", "matched_event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f"})), "observation");
+        // Plausibly the captured crash, not provably (the exit came after the strict window, as when
+        // a phone's "app has stopped" dialog keeps the process alive): never a second crash.
+        assert_eq!(cls(json!({"reason": "CRASH", "matched_uncaught_event_id": null, "match_uncertain": "outside_strict_time_window"})), "observation");
+        assert_eq!(cls(json!({"reason": "CRASH", "match_uncertain": ""})), "crash");
     }
 
     #[test]

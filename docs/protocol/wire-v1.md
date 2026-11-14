@@ -513,9 +513,14 @@ are those persisted for the **crashed run**, never those of the run that uploads
   "importance": 100, "pss_kb": 1, "rss_kb": 1, "status": 11,
   "matched_uncaught_event_id": "uuid-or-null", // set when the module proved it is the crash its uncaught handler captured
   "matched_event_id": "uuid-or-null",          // set when another shipped event (e.g. the tombstone) already represents this exit
+  "match_uncertain": "outside_strict_time_window", // optional: a captured crash of the same process fits, but not provably (reason)
   "trace_text": "optional ANR/text trace ≤ 256 KiB"
 }
 ```
+`match_uncertain` (`outside_strict_time_window` · `multiple_candidates` · `candidate_already_matched`): the module found
+an uncaught-handler record of the same pid and process that could be this crash but could not prove it — on a phone the
+"app has stopped" dialog keeps the crashed process alive until it is answered, so the exit record can come long after the
+handler ran. Such a record is an observation, like a matched one: a crash is never counted twice on a guess.
 A native tombstone (API 31+) travels as a separate `android_tombstone_pb` report (`payload_b64`, the raw protobuf from
 `getTraceInputStream()`); its companion exit-info record then carries `matched_event_id` = the tombstone event's id.
 The server classifies exit records: `CRASH`/`CRASH_NATIVE` → crash, `ANR` → anr, everything else and every matched record →

@@ -701,6 +701,11 @@ object ArgusCapture {
       payload["rss_kb"] = exit.rssKb
       payload["status"] = exit.status
       payload["matched_uncaught_event_id"] = matchedUncaught
+      // Plausibly the crash our handler captured, not provably: the server must not count it as a
+      // second crash (the disposition above is bookkeeping and does not travel). Seen on a phone:
+      // the "app has stopped" dialog keeps the crashed process alive until it is answered, so the
+      // OS exit record can come more than STRICT_AFTER_MS after the handler ran.
+      uncertain.firstOrNull { it.startsWith("exit_match_ambiguous:") }?.let { payload["match_uncertain"] = it.substringAfter(':') }
 
       if (exit.reasonCode == ExitInfoPolicy.REASON_ANR) {
         val trace = entry.readTrace(MAX_TRACE_TEXT_BYTES, truncate = true)
