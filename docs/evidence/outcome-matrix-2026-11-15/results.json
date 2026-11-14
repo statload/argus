@@ -1,0 +1,621 @@
+{
+  "run": 1794691624998,
+  "within": "5s",
+  "settle_seconds": 12,
+  "results": [
+    {
+      "scenario": "healthy",
+      "title": "payment captured → order job → order paid: every expectation met",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 58,
+        "last_wait_ms": 5144,
+        "paths": [],
+        "counts": {
+          "duplicates": 0,
+          "expected": 20,
+          "fulfil_ms": {
+            "max": 17,
+            "mean": 5.8
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 20,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 20,
+            "late": 0,
+            "met": 1,
+            "settled": 20,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": null,
+        "argus_worker_cpu_s": 0.06,
+        "wall_s": 5.8
+      }
+    },
+    {
+      "scenario": "never_enqueued",
+      "title": "payment captured, the order job is never enqueued",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 38,
+        "last_wait_ms": 19796,
+        "paths": [
+          {
+            "count": 3,
+            "kind": "never_enqueued_likely"
+          }
+        ],
+        "counts": {
+          "duplicates": 0,
+          "expected": 10,
+          "fulfil_ms": {
+            "max": 19,
+            "mean": 9.428571428571429
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 7,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0.3,
+            "judged": 10,
+            "late": 0,
+            "met": 0.7,
+            "settled": 10,
+            "unknown": 0,
+            "unmet": 0.3,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 3,
+          "wrong": 0
+        },
+        "example": {
+          "check": null,
+          "conflicting_fulfilments": 0,
+          "critical": true,
+          "deadline_at": "2026-11-14T21:27:24.784Z",
+          "duplicates": 0,
+          "environment": "matrix",
+          "expect_event_id": "01a1dbf5-29e8-746e-8c08-43af9ea41370",
+          "expected_at": "2026-11-14T21:27:19.784Z",
+          "first_verdict": "unmet",
+          "fulfil_ms": null,
+          "fulfil_release": null,
+          "fulfil_route": null,
+          "fulfilled_at": null,
+          "issue_id": "01a1dbf5-762a-71ae-825f-f12baa976012",
+          "judged_at": "2026-11-14T21:27:39.270612Z",
+          "key": null,
+          "key_digest": "kngpfiabnidm",
+          "loss": null,
+          "operation_id": null,
+          "path": {
+            "errors": 0,
+            "fulfilling_route": "orders/settle",
+            "fulfilling_route_ran": true,
+            "job_routes": [],
+            "jobs_failed": 0,
+            "jobs_ok": 0,
+            "kind": "never_enqueued_likely",
+            "sentence": "orders/settle processed other jobs meanwhile, none in this chain's trace: the job was most likely never enqueued.",
+            "traced": true
+          },
+          "platform": "node",
+          "release": "shop@1.0.0",
+          "revised_at": null,
+          "session_id": null,
+          "share_of_deadline": null,
+          "subject_id": null,
+          "trace_id": "ea9aeae13ea634b5d25543bdc03d028c",
+          "verdict": "unmet",
+          "within_ms": 5000
+        },
+        "argus_worker_cpu_s": 0.1,
+        "wall_s": 25.6
+      }
+    },
+    {
+      "scenario": "worker_down_then_late",
+      "title": "job enqueued, worker down: unmet, then the worker recovers and the verdict flips to late",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 43,
+        "last_wait_ms": 4861,
+        "paths": [
+          {
+            "count": 4,
+            "kind": "worker_silent"
+          }
+        ],
+        "counts": {
+          "duplicates": 0,
+          "expected": 7,
+          "fulfil_ms": {
+            "max": 25608,
+            "mean": 14638.142857142857
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 4,
+          "met": 3,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 7,
+            "late": 0.5714285714285714,
+            "met": 0.42857142857142855,
+            "settled": 7,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": {
+          "check": {
+            "mismatched": [],
+            "not_compared": [],
+            "state_missing": false,
+            "state_not_allowed": null
+          },
+          "conflicting_fulfilments": 0,
+          "critical": true,
+          "deadline_at": "2026-11-14T21:27:50.720Z",
+          "duplicates": 0,
+          "environment": "matrix",
+          "expect_event_id": "01a1dbf5-8f38-70d6-9cc6-b8ec8b37b425",
+          "expected_at": "2026-11-14T21:27:45.720Z",
+          "first_verdict": "unmet",
+          "fulfil_ms": 25605,
+          "fulfil_release": "shop@1.0.0",
+          "fulfil_route": "orders/settle",
+          "fulfilled_at": "2026-11-14T21:28:11.325Z",
+          "issue_id": "01a1dbf5-f211-7173-b6dc-34773d9a8110",
+          "judged_at": "2026-11-14T21:28:11.019351Z",
+          "key": null,
+          "key_digest": "kgjaogmlmiab",
+          "loss": null,
+          "operation_id": null,
+          "path": {
+            "errors": 0,
+            "fulfilling_route": "orders/settle",
+            "fulfilling_route_ran": false,
+            "job_routes": [],
+            "jobs_failed": 0,
+            "jobs_ok": 0,
+            "kind": "worker_silent",
+            "sentence": "No job of orders/settle ran anywhere since the expectation: the worker is down or its queue is stuck.",
+            "traced": true
+          },
+          "platform": "node",
+          "release": "shop@1.0.0",
+          "revised_at": "2026-11-14T21:28:16.357353Z",
+          "session_id": null,
+          "share_of_deadline": 5.121,
+          "subject_id": null,
+          "trace_id": "ae218274eb807816112725d518de7935",
+          "verdict": "late",
+          "within_ms": 5000
+        },
+        "argus_worker_cpu_s": 0.13,
+        "wall_s": 36.7
+      }
+    },
+    {
+      "scenario": "job_completed_did_nothing",
+      "title": "the job completes without writing the order (no fulfilment)",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 56,
+        "last_wait_ms": 25248,
+        "paths": [
+          {
+            "count": 3,
+            "kind": "completed_without_fulfilment"
+          }
+        ],
+        "counts": {
+          "duplicates": 0,
+          "expected": 7,
+          "fulfil_ms": {
+            "max": 20,
+            "mean": 17.5
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 4,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0.42857142857142855,
+            "judged": 7,
+            "late": 0,
+            "met": 0.5714285714285714,
+            "settled": 7,
+            "unknown": 0,
+            "unmet": 0.42857142857142855,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 3,
+          "wrong": 0
+        },
+        "example": {
+          "check": null,
+          "conflicting_fulfilments": 0,
+          "critical": true,
+          "deadline_at": "2026-11-14T21:28:27.178Z",
+          "duplicates": 0,
+          "environment": "matrix",
+          "expect_event_id": "01a1dbf6-1da2-747a-b244-c6dcab12a8d3",
+          "expected_at": "2026-11-14T21:28:22.178Z",
+          "first_verdict": "unmet",
+          "fulfil_ms": null,
+          "fulfil_release": null,
+          "fulfil_route": null,
+          "fulfilled_at": null,
+          "issue_id": "01a1dbf6-7fb8-74e5-a6f4-74d0edf0937d",
+          "judged_at": "2026-11-14T21:28:47.275594Z",
+          "key": null,
+          "key_digest": "afcdianpobce",
+          "loss": null,
+          "operation_id": null,
+          "path": {
+            "errors": 0,
+            "fulfilling_route": "orders/settle",
+            "fulfilling_route_ran": true,
+            "job_routes": [
+              "orders/settle"
+            ],
+            "jobs_failed": 0,
+            "jobs_ok": 1,
+            "kind": "completed_without_fulfilment",
+            "sentence": "The worker ran and completed (orders/settle), but wrote nothing: no fulfilment of order.paid followed. A job that completes is not the same as a correct result.",
+            "traced": true
+          },
+          "platform": "node",
+          "release": "shop@1.0.0",
+          "revised_at": null,
+          "session_id": null,
+          "share_of_deadline": null,
+          "subject_id": null,
+          "trace_id": "e9d0ec7732b316219c92ab369eaee1f2",
+          "verdict": "unmet",
+          "within_ms": 5000
+        },
+        "argus_worker_cpu_s": 0.13,
+        "wall_s": 31
+      }
+    },
+    {
+      "scenario": "wrong_amount",
+      "title": "the job writes a total that is not the captured amount",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 42,
+        "last_wait_ms": 10242,
+        "paths": [],
+        "counts": {
+          "duplicates": 0,
+          "expected": 7,
+          "fulfil_ms": {
+            "max": 16,
+            "mean": 13.25
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 4,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0.42857142857142855,
+            "judged": 7,
+            "late": 0,
+            "met": 0.5714285714285714,
+            "settled": 7,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0.42857142857142855
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 3
+        },
+        "example": {
+          "check": {
+            "mismatched": [
+              "amount"
+            ],
+            "not_compared": [],
+            "state_missing": false,
+            "state_not_allowed": null
+          },
+          "conflicting_fulfilments": 0,
+          "critical": true,
+          "deadline_at": "2026-11-14T21:28:53.042Z",
+          "duplicates": 0,
+          "environment": "matrix",
+          "expect_event_id": "01a1dbf6-82aa-7230-88b2-e6be8c4baed4",
+          "expected_at": "2026-11-14T21:28:48.042Z",
+          "first_verdict": null,
+          "fulfil_ms": 2,
+          "fulfil_release": "shop@1.0.0",
+          "fulfil_route": "orders/settle",
+          "fulfilled_at": "2026-11-14T21:28:48.044Z",
+          "issue_id": "01a1dbf6-9652-712e-b645-265abcb6f4bb",
+          "judged_at": "2026-11-14T21:28:58.106622Z",
+          "key": null,
+          "key_digest": "jimojcgofcfd",
+          "loss": null,
+          "operation_id": null,
+          "path": null,
+          "platform": "node",
+          "release": "shop@1.0.0",
+          "revised_at": null,
+          "session_id": null,
+          "share_of_deadline": 0.0004,
+          "subject_id": null,
+          "trace_id": "c6f6a21e6b9fe2ef84461d701dfe7628",
+          "verdict": "wrong",
+          "within_ms": 5000
+        },
+        "argus_worker_cpu_s": 0.06,
+        "wall_s": 10.8
+      }
+    },
+    {
+      "scenario": "duplicate_callback",
+      "title": "every payment callback is delivered twice (the provider retries): one verdict each, duplicates counted",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 38,
+        "last_wait_ms": 5121,
+        "paths": [],
+        "counts": {
+          "duplicates": 5,
+          "expected": 5,
+          "fulfil_ms": {
+            "max": 11,
+            "mean": 9.2
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 5,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 5,
+            "late": 0,
+            "met": 1,
+            "settled": 5,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": null,
+        "argus_worker_cpu_s": 0.03,
+        "wall_s": 5.7
+      }
+    },
+    {
+      "scenario": "fulfilment_first",
+      "title": "the fulfilment reaches Argus before its expectation (out of order)",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 27,
+        "last_wait_ms": 5090,
+        "paths": [],
+        "counts": {
+          "duplicates": 0,
+          "expected": 5,
+          "fulfil_ms": {
+            "max": 0,
+            "mean": 0
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 5,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 5,
+            "late": 0,
+            "met": 1,
+            "settled": 5,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": null,
+        "argus_worker_cpu_s": 0.03,
+        "wall_s": 5.7
+      }
+    },
+    {
+      "scenario": "telemetry_lost",
+      "title": "the fulfilling side loses its telemetry (batches refused on the way): unknown, never unmet",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "send_ms": 29,
+        "last_wait_ms": 18236,
+        "paths": [],
+        "counts": {
+          "duplicates": 0,
+          "expected": 7,
+          "fulfil_ms": {
+            "max": 14,
+            "mean": 12.333333333333334
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 3,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 7,
+            "late": 0,
+            "met": 1,
+            "settled": 3,
+            "unknown": 0.5714285714285714,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 4,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": {
+          "check": null,
+          "conflicting_fulfilments": 0,
+          "critical": true,
+          "deadline_at": "2026-11-14T21:29:20.606Z",
+          "duplicates": 0,
+          "environment": "matrix",
+          "expect_event_id": "01a1dbf6-ee56-74d2-a5c2-a3a739b07723",
+          "expected_at": "2026-11-14T21:29:15.606Z",
+          "first_verdict": "unknown",
+          "fulfil_ms": null,
+          "fulfil_release": null,
+          "fulfil_route": null,
+          "fulfilled_at": null,
+          "issue_id": null,
+          "judged_at": "2026-11-14T21:29:33.681228Z",
+          "key": null,
+          "key_digest": "lgaealhpefca",
+          "loss": {
+            "not_assessed": false,
+            "possible": true,
+            "quota_refused": 0,
+            "sdk_dropped": {
+              "bad_request": 9
+            },
+            "sdk_sampled_out": 0,
+            "sentence": "Unknown, not broken: the fulfilling side's SDK dropped 9 event(s) in this window (bad_request); the fulfilment may have been one of them.",
+            "server_sampled": 0
+          },
+          "operation_id": null,
+          "path": null,
+          "platform": "node",
+          "release": "shop@1.0.0",
+          "revised_at": null,
+          "session_id": null,
+          "share_of_deadline": null,
+          "subject_id": null,
+          "trace_id": "a4c3ec88a5c29949a07094190ed4e0c0",
+          "verdict": "unknown",
+          "within_ms": 5000
+        },
+        "argus_worker_cpu_s": 0.12,
+        "wall_s": 24.2,
+        "batches_refused_by_lossy_path": 1
+      }
+    },
+    {
+      "scenario": "burst_1000",
+      "title": "a burst of 1 000 expectations, all met: worker time and storage per expectation",
+      "result": "pass",
+      "failures": [],
+      "cost": {
+        "before": {
+          "at": 1794691774379,
+          "instances": 0,
+          "instances_bytes": 229376,
+          "buckets_bytes": 49152,
+          "signal_events": 0,
+          "signal_payload_bytes": 0,
+          "instance_row_bytes": 0,
+          "job_metrics": {
+            "sweep_outcomes": {
+              "jobs": 12,
+              "run_ms": 141
+            }
+          }
+        },
+        "send_ms": 1200,
+        "last_wait_ms": 2065,
+        "after": {
+          "at": 1794691778222,
+          "instances": 1000,
+          "instances_bytes": 1138688,
+          "buckets_bytes": 81920,
+          "signal_events": 2000,
+          "signal_payload_bytes": 1907604,
+          "instance_row_bytes": 544000,
+          "job_metrics": {
+            "process_event:health": {
+              "jobs": 2001,
+              "run_ms": 5765
+            },
+            "sweep_outcomes": {
+              "jobs": 14,
+              "run_ms": 170
+            }
+          }
+        },
+        "paths": [],
+        "counts": {
+          "duplicates": 0,
+          "expected": 1000,
+          "fulfil_ms": {
+            "max": 231,
+            "mean": 43.698
+          },
+          "fulfilments_waiting_for_expectation": 0,
+          "late": 0,
+          "met": 1000,
+          "overdue_settling": 0,
+          "pending": 0,
+          "rates": {
+            "failure": 0,
+            "judged": 1000,
+            "late": 0,
+            "met": 1,
+            "settled": 1000,
+            "unknown": 0,
+            "unmet": 0,
+            "wrong": 0
+          },
+          "unknown": 0,
+          "unmet": 0,
+          "wrong": 0
+        },
+        "example": null,
+        "argus_worker_cpu_s": 1.52,
+        "wall_s": 4.5
+      }
+    }
+  ]
+}

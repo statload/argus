@@ -1,0 +1,116 @@
+{
+  "$comment": "Outcome expectations scenario matrix (docs/adr/0039): the payment → order → worker chain of examples/node-jobs/outcome-chain.mjs on a real redis-server, real PostgreSQL, real BullMQ and a real local Argus (server + worker of this commit). Each scenario runs in its own Argus project. Steps: `worker` up / down (`via: lossy` routes the worker's SDK through a proxy that refuses every batch carrying a fulfilment, as a broken network path would: the SDK counts the drop and reports it in its health report), `orders` (n callbacks, optional `fault` and `repeat`), `wait` until the expectation's counts reach `verdicts`, then `check` the counts, the unmet paths, duplicates and compared fields read back through the API. Driver: scripts/outcome-matrix/run.mjs.",
+  "version": 1,
+  "within": "5s",
+  "settle_seconds": 12,
+  "scenarios": [
+    {
+      "id": "healthy",
+      "title": "payment captured → order job → order paid: every expectation met",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 20 },
+        { "do": "wait", "verdicts": { "met": 20 } },
+        { "do": "check", "verdicts": { "met": 20, "late": 0, "unmet": 0, "wrong": 0, "unknown": 0 }, "issues": 0 }
+      ]
+    },
+    {
+      "id": "never_enqueued",
+      "title": "payment captured, the order job is never enqueued",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 5 },
+        { "do": "wait", "verdicts": { "met": 5 } },
+        { "do": "orders", "n": 3, "fault": "skip_enqueue" },
+        { "do": "orders", "n": 2 },
+        { "do": "wait", "verdicts": { "met": 7, "unmet": 3 } },
+        { "do": "check", "verdicts": { "met": 7, "unmet": 3, "late": 0, "wrong": 0, "unknown": 0 }, "paths": { "never_enqueued_likely": 3 }, "issues": 1 }
+      ]
+    },
+    {
+      "id": "worker_down_then_late",
+      "title": "job enqueued, worker down: unmet, then the worker recovers and the verdict flips to late",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 3 },
+        { "do": "wait", "verdicts": { "met": 3 } },
+        { "do": "worker", "state": "down" },
+        { "do": "orders", "n": 4 },
+        { "do": "wait", "verdicts": { "met": 3, "unmet": 4 } },
+        { "do": "check", "verdicts": { "met": 3, "unmet": 4 }, "paths": { "worker_silent": 4 }, "issues": 1 },
+        { "do": "worker", "state": "up" },
+        { "do": "wait", "verdicts": { "met": 3, "late": 4, "unmet": 0 } },
+        { "do": "check", "verdicts": { "met": 3, "late": 4, "unmet": 0, "wrong": 0, "unknown": 0 }, "late_after_all": 4 }
+      ]
+    },
+    {
+      "id": "job_completed_did_nothing",
+      "title": "the job completes without writing the order (no fulfilment)",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 4 },
+        { "do": "wait", "verdicts": { "met": 4 } },
+        { "do": "orders", "n": 3, "fault": "noop" },
+        { "do": "wait", "verdicts": { "met": 4, "unmet": 3 } },
+        { "do": "check", "verdicts": { "met": 4, "unmet": 3, "wrong": 0, "unknown": 0 }, "paths": { "completed_without_fulfilment": 3 }, "issues": 1 }
+      ]
+    },
+    {
+      "id": "wrong_amount",
+      "title": "the job writes a total that is not the captured amount",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 4 },
+        { "do": "orders", "n": 3, "fault": "wrong_amount" },
+        { "do": "wait", "verdicts": { "met": 4, "wrong": 3 } },
+        { "do": "check", "verdicts": { "met": 4, "wrong": 3, "unmet": 0, "unknown": 0 }, "mismatched": "amount", "issues": 1 }
+      ]
+    },
+    {
+      "id": "duplicate_callback",
+      "title": "every payment callback is delivered twice (the provider retries): one verdict each, duplicates counted",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 5, "repeat": 2 },
+        { "do": "wait", "verdicts": { "met": 5 } },
+        { "do": "check", "verdicts": { "met": 5, "unmet": 0, "wrong": 0, "unknown": 0 }, "duplicates_at_least": 5, "expected": 5, "issues": 0 }
+      ]
+    },
+    {
+      "id": "fulfilment_first",
+      "title": "the fulfilment reaches Argus before its expectation (out of order)",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 5, "fault": "expect_late" },
+        { "do": "wait", "verdicts": { "met": 5 } },
+        { "do": "check", "verdicts": { "met": 5, "unmet": 0, "wrong": 0, "unknown": 0 }, "issues": 0 }
+      ]
+    },
+    {
+      "id": "telemetry_lost",
+      "title": "the fulfilling side loses its telemetry (batches refused on the way): unknown, never unmet",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "orders", "n": 3 },
+        { "do": "wait", "verdicts": { "met": 3 } },
+        { "do": "worker", "state": "down" },
+        { "do": "worker", "state": "up", "via": "lossy" },
+        { "do": "orders", "n": 4 },
+        { "do": "wait", "verdicts": { "met": 3, "unknown": 4 } },
+        { "do": "check", "verdicts": { "met": 3, "unknown": 4, "unmet": 0, "wrong": 0 }, "issues": 0, "loss_reason": "bad_request" }
+      ]
+    },
+    {
+      "id": "burst_1000",
+      "title": "a burst of 1 000 expectations, all met: worker time and storage per expectation",
+      "steps": [
+        { "do": "worker", "state": "up" },
+        { "do": "measure", "phase": "before" },
+        { "do": "orders", "n": 1000, "concurrency": 50 },
+        { "do": "wait", "verdicts": { "met": 1000 }, "timeout": 600 },
+        { "do": "measure", "phase": "after" },
+        { "do": "check", "verdicts": { "met": 1000, "unmet": 0, "wrong": 0, "unknown": 0 }, "issues": 0 }
+      ]
+    }
+  ]
+}
