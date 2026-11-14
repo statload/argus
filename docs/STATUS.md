@@ -1101,6 +1101,53 @@ uçtan uca koşu (`scripts/fullstack-matrix`) şu kusurları buldu; hepsi öncek
 Rust tarafı (derlenmedi, sahibi koşacak): geç span e2e testi (`late_dependency_evidence.rs`), teşhis düzeltmeleri
 (`UNCOMPILED:` commit'leri), gruplama v2 (`DROPPABLE` commit'i, sahibinin kararı).
 
+## Üretimdeki hatadan çalışan regresyon testine: etkileşimler, üretilen testler, parmak iziyle karara bağlanan koşular (2026-11-15)
+
+ADR 0040, migration 0035, kanıt `docs/evidence/repro-runs-2026-11-15/`, VERIFICATION REPRO-RUNS.
+
+- **Yakalanan (tarayıcı, varsayılan açık):** `ui.click` / `ui.submit` / `ui.input` / `ui.key` uçuş kaydedicisinin yeni `interaction`
+  sınıfında (30 kayıt / 16 KiB), yalnız bir hatayla gönderiliyor. Hedef değer taşımıyor: `tag`, `role`, uygulamanın kendi yazdığı
+  `name` (`data-argus-name`, `aria-label`, alanın `<label>`'ı, buton / sekme / menü öğesi / onay kutusu metni; bağlantı, hücre ve
+  sayfa metni asla; en çok 48 karakter, üç rakamlık dizi yok), `test_id`, `href` (rota biçimi), kısa `selector` (`:nth-of-type` ile).
+  Alan değişikliği yalnız tür ve uzunluk sınıfı (`empty`, `1-8`, `9-32`, `33-256`, `257+`); parola / dosya yalnız tür. Yazılan değer
+  hiç okunmuyor. `[data-argus-ignore]` içi, betikle tetiklenen olaylar ve `contenteditable` kaydedilmiyor; `collect.interactions: false`
+  kapatıyor; rıza yokken / devre dışıyken hiçbir dinleyici kurulmuyor. Sunucu her alanı SDK gramerine göre yeniden denetliyor,
+  uymayan atılıyor. React Native: **yapılmadı** (temiz bir mekanizma yok: React'in fiber ağacını okumak gerekiyor; sahibin kararı).
+- **Maliyet:** `init` + `captureException` paketi 33 083 → 34 397 bayt gzip, `@getargus/browser` tarball 50 651 → 54 367, core
+  162 492 → 162 875; bütçeler ayrı committe gerekçeyle yükseltildi (`docs/releases/sizes.md`). Etkileşim başına 8,9 µs (başsız
+  Chromium, M2), bellek sınıf bütçesiyle sınırlı.
+- **Üretici (`GET …/repro/tests`):** Playwright regresyon testi (hata tekrarladıkça KIRILIR, düzelince geçer), adımlar modülü (tarif
+  tek `JSON.parse` literali içinde VERİ; kaydedilen hiçbir metin kod değil), sabit çalışma zamanı, manifest (adım başına kaydedildi /
+  çıkarıldı / eşlendi / sahnelendi, saklanan değerler, gereken fixture'lar, hedef geçersiz kılma anahtarları, karar kuralı) ve
+  `argus-repro.config.json` örneği (temel URL, rota parametreleri, değerler, hedefler, `storageState`; Argus'a hiç gönderilmez).
+  Uygulama başına seçici sırası ve test-id özniteliği `PUT …/settings/repro` `selectors`. Yanıt almadan düşen istek (reddedilen,
+  çevrimdışı, engellenen chunk) aynı biçimde düşürülüyor (`stage`); 4xx / 5xx taklit edilmiyor.
+- **Koşucu ve karar (`argus repro run`, `POST …/repro/runs`):** test uygulamanın kendi Playwright'ıyla, taze ve sandbox'ı açık Chromium'da
+  koşuyor; uygulamanın Argus SDK'sının gönderdiği olaylar yakalanıp cevaplanıyor (hiçbiri iletilmiyor). Argus gözlenen hatayı bir
+  oluşum gibi grupluyor (ingest doğrulaması + scrub, projenin artifact'larıyla symbolication — worker'la aynı `symbolicate` —, issue'nun
+  gruplama sürümü): **`reproduced` yalnız issue'nun kendi parmak izinde**; arka uç hatasında, izinin paylaşıldığı istemci oturumu
+  tarifin kaynağı, arka ucun koşunun trace'lerindeki kendi raporu karar veriyor. `failed_differently`, `passed`, `blocked`
+  (`selector`, `fixture`, `auth`, `runner`, `symbols`, `path`, `backend_unobserved`). İzlenmeyen yolda "geçti" yok (`blocked: path`).
+  Yalnız `reproduced` her yerde "reproduced" (tarif, handoff, MCP, panel, koşular API'si).
+- **Düzeltmeden sonra:** `--verify-fix` → `fix-verification.reproduction_test` (`passes_on_fixed_build` / `still_reproduces` /
+  `inconclusive`), ek sinyal etiketli; yetki ADR 0030 trafiği. Fix runner testleri ajana veriyor (`ARGUS_REPRO_DIR`).
+- **"Yeniden koş" ve SSRF:** panelde yazar yalnız proje yöneticisinin izin verdiği origin için istek kuyruğa alabilir
+  (`runner.allowed_base_urls`, en çok 20; bekleyen en çok 10; audit'li). Koşuyu projenin koşucusu yapar (`--queued`); Argus sunucusu
+  hiçbir test koşmuyor ve URL'ye hiç bağlanmıyor. Düşmanca kaydedilmiş hedefler (`'); process.exit(1); ('`, U+2028, kaçış denemeleri)
+  e2e'de: ya gramerden düşüyor ya veri olarak literalde kalıyor; üretilen modül `node --check`'ten geçiyor.
+- **Ölçüm (gerçek uygulamalar, gerçek koşular):** `examples/web-basic` (6 akış) + `examples/next-matrix` (10 hücre). Tur 1 (ilk üretici):
+  12/16 yeniden üretildi (2'si sapmış yolda), 1 engellendi (chunk), 2 üretilmedi (arka uç, oturum yok), 1 ölçülmedi (vaka eşleşmesi
+  hatası). Düzeltilenler: `p > button` sekiz butonu birden adlandırıyordu (`:nth-of-type`), reddedilen chunk bekleniyordu
+  (sahneleme), arka uç hatasının oturumu yoktu (trace üzerinden istemci oturumu), sayfa yüklemesinde trace yoktu (koşu ekliyor).
+  Tur 2: **15/16 reproduced**, 1 blocked (server action: tıklama istemci hatası olmadan gönderilmiyor). Kontroller: düzeltilmiş
+  build'de `passed` (düzeltme denetimi `passes_on_fixed_build`), başka hata atan build'de `failed_differently`, düzeltilmiş build'de de
+  duran handled hata `reproduced`.
+- **Sınırlar:** etkileşimler yalnız istemci hatasıyla gidiyor; oturum açma `storageState` ister; veri bağımlı hatalar fixture ister;
+  zamanlama / yarış tesadüfen tekrarlar; üçüncü taraf iframe'ler kaydedilmiyor; native çökmeler ve React Native etkileşimi yok;
+  istemci oturumu olmayan arka uç hataları (iş kuyruğu, cron, BullMQ, salt API) için test **üretilmiyor** — sunucu test katmanı
+  (vitest / jest / node:test + supertest / tRPC çağırıcı, girdi biçimi ve bağımlılık arızası sahnelenmiş) tasarlandı, **kurulmadı**:
+  Node SDK girdi biçimini yakalamıyor. Full-stack backend, tRPC yük uygulaması ve BullMQ matrisi bu yüzden **koşulmadı**.
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 

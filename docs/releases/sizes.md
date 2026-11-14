@@ -67,17 +67,18 @@ ES2020, gzip level 9):
 | | before | after | budget before → after |
 |---|---:|---:|---:|
 | `@getargus/core` tarball | 162 492 | 162 875 (+383) | 162 816 → 164 864 (161 KiB) |
-| `@getargus/browser` tarball | 50 651 | 54 170 (+3 519) | 53 248 → 55 296 (54 KiB) |
-| browser bundle, minified | 96 704 | 99 294 (+2 590) | — |
-| browser bundle, gzip (system zlib) | 33 083 | 34 300 (+1 217) | 33 792 → 35 328 (34.5 KiB) |
+| `@getargus/browser` tarball | 50 651 | 54 367 (+3 716) | 53 248 → 55 296 (54 KiB) |
+| browser bundle, minified | 96 704 | 99 456 (+2 752) | — |
+| browser bundle, gzip (system zlib) | 33 083 | 34 397 (+1 314) | 33 792 → 35 328 (34.5 KiB) |
 
 The browser tarball grows more than the bundle because the collector ships twice (the ESM and the CJS chunk, comments
-kept) plus its declarations. Under the Chromium zlib CI uses the bundle measured 89 bytes larger before (above), so
-about 34 389 bytes: 939 under the new budget. A first version (documentation in the source, a list of five test id
+kept) plus its declarations. "after" includes the selector's `:nth-of-type` (a later commit of the same change, +97 gzip).
+Under the Chromium zlib CI uses the bundle measured 89 bytes larger before (above), so about 34 486 bytes: 842 under the
+new budget. A first version (documentation in the source, a list of five test id
 attributes, longer selectors) measured 34 429 gzip and 54 605 for the tarball; the documentation now lives in wire-v1
 §9.2 and ADR 0040. The reason the budgets move instead of the feature: the click that triggered a failure was the one
 thing no recipe could say (docs/evidence/g14-repro-followability-2026-11-14), and a collector that apps must opt into
-would leave most failures without it. Core is 1 989 bytes under its new tarball budget, browser 1 126.
+would leave most failures without it. Core is 1 989 bytes under its new tarball budget, browser 929.
 
 ## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 

@@ -201,3 +201,22 @@ events. Proof: `crates/e2e/tests/handoff.rs::ci_reports_the_merge_and_the_deploy
 Read "What remains the human's responsibility" in ADR 0010. In short: review every diff; keep CI secrets away from
 `argus/fix-*` branches; run the runner as a user without secrets on disk (the sandbox limits writes and network, not
 reads); do not use `mode = "none"` outside a disposable container.
+
+## Reproduction tests (ADR 0040)
+
+When Argus generated a browser reproduction for the issue, the runner writes it next to the handoff, read-only, and
+names the directory in `ARGUS_REPRO_DIR` (empty when there is none): `argus-repro-<n>.spec.mjs` (a Playwright
+regression test that fails while the failure recurs), the steps module, the runtime, the manifest and a config
+example. An agent may copy the test into the repository; app specifics go in `argus-repro.config.json`.
+
+After the fix is deployed somewhere a browser can reach, the same test is the extra fix check:
+
+```yaml
+      - name: Reproduction test against the preview
+        run: argus repro run "$ISSUE" --verify-fix --fix-attempt "$ATTEMPT" --base-url "$PREVIEW_URL" --project-dir .
+        env: { ARGUS_URL: ..., ARGUS_API_KEY: ${{ secrets.ARGUS_FIX_KEY }}, ARGUS_PROJECT: app }
+```
+
+It exits 0 when the run `passed` on the fixed build, and `fix-verification` then shows `reproduction_test:
+passes_on_fixed_build`. That is a labelled extra signal: the fix is verified by production traffic of the fixed
+release (ADR 0030), not by the test.

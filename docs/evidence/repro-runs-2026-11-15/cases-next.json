@@ -1,0 +1,12 @@
+[
+  { "id": "N1", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#uncaught,wait:4000", "issue": "click handler failed", "cause": "next-matrix uncaught: TypeError in a click handler" },
+  { "id": "N2", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#rejection,wait:4000", "issue": "background refresh rejected", "cause": "next-matrix rejection: unhandled rejection after a click" },
+  { "id": "N3", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#boundary,wait:4000", "issue": "panel render failed", "cause": "next-matrix boundary: client render error caught by error.tsx" },
+  { "id": "N4", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#to-nav-target,wait:4000", "issue": "destination page render failed", "cause": "next-matrix navigation: client navigation, the destination fails" },
+  { "id": "N5", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "start": "/global-boom", "flow": "wait:4000", "issue": "root layout render failed", "cause": "next-matrix global_error: the root layout fails on page load" },
+  { "id": "N6", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "offline:on,#offline,wait:500,offline:off,wait:4000", "issue": "error while the browser was offline", "cause": "next-matrix offline: the error happens while offline" },
+  { "id": "N7", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "start": "/chunk", "flow": "block:/_next/static/chunks/,#load-panel,wait:4000", "issue": "ChunkLoad", "cause": "next-matrix chunk: a lazy chunk's request is refused" },
+  { "id": "N8", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "start": "/hydration", "flow": "wait:4000", "issue": "ydrat", "cause": "next-matrix hydration: server and client render differ" },
+  { "id": "N9", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#to-rsc,wait:4000", "issue": "could not be loaded", "cause": "next-matrix rsc: a server component fails (backend failure)" },
+  { "id": "N10", "project": "next", "base": "http://127.0.0.1:58110", "flush": "", "flow": "#action,wait:4000", "issue": "action", "cause": "next-matrix action: a server action fails (backend failure)" }
+]

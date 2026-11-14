@@ -47,7 +47,7 @@ renamed or re-typed. Readers ignore unknown fields and refuse an unknown `schema
 | `denoising` | `events_read`, what was `dropped` (provably unrelated requests with refs, vitals reports, internal spans, bookkeeping, earlier steps of a long session, `after_the_failure`: what the failing runtime — or another runtime of the same client platform, same device clock — did after the failure) and the `rules` |
 | `unknown[]` | What a reader must not assume: sufficiency, inputs, UI interactions, earlier state, flags (when `environment.feature_flags` is `captured`: only the flags the application does not declare to the SDK), timing |
 | `test_skeleton` | `kind`: `playwright_test` (web, when the project's reproduction map covers every step that needs the app's own code, the failure trigger and its assertion, and names a base URL), `playwright_pseudocode` (web, otherwise; `missing_keys` lists the map entries still needed) or `manual_checklist` (mobile), `notice`, `text` (plain text). Null for a server and when there is no recipe. Each step carries its `key` (`navigate:<route>`, `request:<METHOD> <host><route>`, `action:<event>`, `operation:<name>`, `network_state:network.offline`, …): the map's keys, plus `failure:<exception type>` (or `failure`) and `failure_assertion`. Map: `GET / PUT /api/v1/projects/{project}/settings/repro` (admin) — `{ base_url, actions: { <key>: "<one line of Playwright code>" | "" (happens by itself) }, failure_assertion }`; unhandled errors are asserted from page errors without one (ADR 0036) |
-| `reproduction` | `{ status: "not_run", statement }`, always: Argus distils recipes and writes tests, it never runs them, so nothing it serves says a failure was reproduced — a test that passes against the app is the proof, and only the project runs it |
+| `reproduction` | `{ status, statement, run_id, at, base_url, build, why, blocked, test_sha256, last_reproduced? }` from the runs reported for the issue (ADR 0040, "Runs" below): the newest finished `reproduce` run decides. `not_run` without one. Only `reproduced` — the run's observed failure has the issue's own grouping fingerprint — is a reproduction; every other status' `statement` begins "Not reproduced". Argus never runs a test itself |
 | `untrusted` | `notice` and `fields`: every field built from captured text |
 | `evidence_refs`, `warnings` | As everywhere |
 
@@ -56,7 +56,13 @@ renamed or re-typed. Readers ignore unknown fields and refuse an unknown `schema
 * A `navigate` step is a route change; `lifecycle` an app start, background or foreground; `network_state` a
   `network.*` lifecycle event; `operation` a business operation (`<name>.started`, with its result folded in as
   `outcome` and `detail.error_code`); `action` any other domain event (`track`, breadcrumb); `request` a client
-  request; `error` an earlier error in the same session.
+  request; `interact` a user interaction the browser SDK recorded (wire-v1 §9.2: `detail.interaction` click / input /
+  key / submit, `detail.target` checked field by field against the SDK's grammar — what fails is left out —,
+  `detail.target_key`, and for a field change `detail.input` {kind, length}; key `<interaction>:<target key>`, e.g.
+  `click:testid=offer-send`, `input:role=textbox name=E-mail`); `error` an earlier error in the same session.
+* A backend failure has no session of its own: its recipe is distilled from the client session whose request shares
+  its trace (`source.selected_by: client_session_of_the_failing_trace`, `source.session_platform` names that session's
+  platform).
 * Not steps: session bookkeeping, SDK health reports, vitals reports (`web_vitals`, `app_start`, `screen_vitals`),
   internal spans. They are counted under `denoising.dropped`.
 * Consecutive repeats of one step are one step with `repeat`. A request that succeeds three times or more is a poll:
@@ -107,6 +113,39 @@ Web sessions get Playwright-style pseudocode: an `import` and a `test(...)` wrap
 comment followed by a `// TODO:` line (which `page.goto`, which response to wait for, which UI action to perform).
 Selectors, test data, the base URL and the assertions are TODOs. Mobile sessions get a Markdown-style checklist for a
 person with a device. Neither was executed by Argus and neither is claimed to run.
+
+Since ADR 0040 the web skeleton also writes one Playwright line per `interact` step (test id, else role + name, else
+label, else the recorded selector; every captured string a JSON string literal). The tests a project keeps are the
+generated ones below.
+
+## Generated tests (`GET …/issues/{issue}/repro/tests[?session=]`, ADR 0040)
+
+`data`: `{ manifest, files: [{ path, role, text }], test_sha256, untrusted }`. Roles: `test` (`argus-repro-<n>.spec.mjs`,
+a `@playwright/test` regression test that fails while the failure recurs), `steps` (`argus-repro-<n>.steps.mjs`: the
+recipe as data in one `JSON.parse` literal and one helper call per step), `runtime` (`argus-repro-runtime.mjs`, the same
+for every issue), `manifest` (`argus-repro-<n>.manifest.json`), `config_example` (`argus-repro.config.json.example`:
+`baseUrl`, `routes`, `values`, `targets`, `selectors`, `storageState`, `timeouts`, `faults` — the app's, never sent to
+Argus). `test_sha256` is the digest of the test, steps and runtime files a run reports.
+
+Manifest (`argus.repro_manifest` v1): `status` (`generated` | `not_generated` with `reason`), `layers`, `steps[]` (`n`,
+`key`, `op`, `source`: recorded / inferred / mapped / staged, `why`, `evidence_ref`), `interactions_recorded`,
+`fixtures_needed[]`, `values_withheld[]`, `faults_staged[]`, `targets[]` (with the config key that overrides each),
+`failure` (the matcher: exception type, message pattern, and for a backend failure the request it failed on),
+`assumptions`, `verdict`, `safety`, `untrusted`.
+
+## Runs (`…/issues/{issue}/repro/runs`, ADR 0040)
+
+`POST` (fix or admin key, dashboard writer): `{ result: passed | failed | blocked | error, purpose?: reproduce |
+verify_fix, base_url?, build?: { release, artifact_set_id, commit }, test_sha256?, fix_attempt_id?, request_id?,
+blocked?: { reason, step, detail }, observed?: { errors: [wire-v1 error events], traces: [32-hex trace ids], … },
+steps?, unconfirmed?, ambiguous? }` — what `argus repro run` sends. The server groups every observed error event as an
+occurrence (ingest validation and scrubbing, symbolication with the project's artifacts, the issue's grouping version)
+and, for a backend failure, reads the backend's own reports in `observed.traces`; the stored run has `status`
+(`reproduced` | `failed_differently` | `passed` | `blocked`), `evidence` (`verdict` {why, reason}, `path` {followed,
+unconfirmed, ambiguous}, `observed[]` as fingerprint components and message templates, `expected[]`, `grouping_version`)
+and `outcome`. `GET` lists them with `reproduction`, `fix_check` and the `runner.allowed_base_urls`.
+`POST …/repro/run-requests` (`{ base_url }`, writer) queues a run for an origin in `runner.allowed_base_urls`;
+`GET /projects/{project}/repro/run-requests` (fix key) is the runner's queue. Argus never connects to a base URL.
 
 ## Example (abridged)
 

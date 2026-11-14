@@ -1,0 +1,12 @@
+[
+  { "id": "W1", "base": "http://127.0.0.1:58101", "flow": "throw", "issue": "TypeError", "cause": "uncaught TypeError: priceOf on a listing without price (click Throw)" },
+  { "id": "W2", "base": "http://127.0.0.1:58101", "flow": "reject", "issue": "offer could not be loaded", "cause": "unhandled rejection (click Reject)" },
+  { "id": "W3", "base": "http://127.0.0.1:58101", "flow": "handled", "issue": "SyntaxError", "cause": "handled SyntaxError captured by the app (click Handled error)" },
+  { "id": "W4", "base": "http://127.0.0.1:58101", "flow": "navigate,fetch-404,throw", "issue": "TypeError", "cause": "G14 flow 1: navigate, 404 fetch, uncaught TypeError" },
+  { "id": "W5", "base": "http://127.0.0.1:58101", "flow": "fetch-fail,reject", "issue": "offer could not be loaded", "cause": "G14 flow 3: refused fetch, unhandled rejection" },
+  { "id": "W6", "base": "http://127.0.0.1:58101", "flow": "navigate,navigate,handled", "issue": "SyntaxError", "cause": "G14 flow 2: two navigations, handled error" },
+  { "id": "C1", "base": "http://127.0.0.1:58101", "run_base": "http://127.0.0.1:58102", "flow": "navigate,fetch-404,throw", "issue": "TypeError", "cause": "control: W4's test against the fixed build (priceOf guards a missing price)", "expect": "passed" },
+  { "id": "C2", "base": "http://127.0.0.1:58101", "run_base": "http://127.0.0.1:58103", "flow": "throw", "issue": "TypeError", "cause": "control: W1's test against a build whose Throw raises a RangeError", "expect": "failed_differently" },
+  { "id": "C3", "base": "http://127.0.0.1:58101", "run_base": "http://127.0.0.1:58102", "verify_fix": true, "flow": "throw", "issue": "TypeError", "cause": "fix check: W1's test against the fixed build", "expect": "passed" },
+  { "id": "C4", "base": "http://127.0.0.1:58101", "run_base": "http://127.0.0.1:58102", "flow": "handled", "issue": "SyntaxError", "cause": "control: W3's test against the fixed build (the handled error is still there)", "expect": "reproduced" }
+]
