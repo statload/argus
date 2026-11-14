@@ -94,3 +94,147 @@ export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?:
     stop: () => new Promise<void>((r) => server.close(() => r())),
   };
 }
+
+/* ------------------------------------------------------------------ release proof (ADR 0038) */
+
+export interface FakeArrival {
+  event_id: string;
+  issue_id: string;
+  canary_issue: boolean;
+  platform: string;
+  release: string | null;
+  artifact_set_id: string | null;
+  received_at: string;
+  symbolication_status: string;
+  top_frame: { file: string; line: number; column?: number; function?: string; in_app?: boolean } | null;
+  grouping: string;
+}
+
+export interface ReleaseScenario {
+  readKey?: string;
+  project?: string;
+  /** Polls of GET …/canaries/{id} that still answer `waiting` after the error was delivered. */
+  lagPolls?: number;
+  /** What the server makes of an error carrying the token (per platform); default: a perfect arrival. */
+  arrival?: (platform: string, canary: { release: string }) => Partial<FakeArrival>;
+  /** `GET …/releases/{r}/monitoring` answers, one per read (the last repeats); undefined = 404. */
+  monitoring?: unknown[];
+  /** Token the server issues (default, as crates/domain/src/canary.rs: argus-canary-<32 hex>). */
+  token?: () => string;
+  /** No canary routes (an older server). */
+  noCanaries?: boolean;
+  /** `POST …/artifact-sets/{id}/resolve-check`: sets on the server and their answer per frame. */
+  sets?: Record<string, (frame: { file: string; line: number; column: number }) => { resolved: { file: string; line: number; column?: number; function?: string } | null; reason?: string | null }>;
+  traceId?: string;
+  tracePlatforms?: string[];
+}
+
+/** A stand-in Argus for the release proof: health, projects, the ingest probe, canaries, monitoring, resolve-check. */
+export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
+  const readKey = sc.readKey ?? 'argus_rk_read';
+  const project = sc.project ?? 'shop';
+  const canaries = new Map<string, { id: string; token: string; release: string; platform: string | null; environment: string | null; expires_at: string; delivered: string[]; polls: number }>();
+  const requests: { method: string; url: string; body: string; probe: boolean }[] = [];
+  let monitoringReads = 0;
+  let n = 0;
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString();
+      const url = req.url ?? '';
+      requests.push({ method: req.method ?? '', url, body, probe: req.headers['x-argus-probe'] === '1' });
+      const send = (status: number, json: unknown): void => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(json));
+      };
+      if (url === '/health') return send(200, { status: 'ok' });
+      if (url === '/v1/events' && req.method === 'POST') return send(req.headers.authorization?.startsWith('Bearer argus_pk_') ? 400 : 401, { error: { code: 'invalid_batch', message: 'missing field' } });
+      if (req.headers.authorization !== `Bearer ${readKey}`) return send(401, { error: { code: 'unauthorized', message: 'missing or invalid credential' } });
+      if (url === '/api/v1/projects') return send(200, { data: [{ slug: project }] });
+      const base = `/api/v1/projects/${project}`;
+      if (url === `${base}/canaries` && req.method === 'POST' && !sc.noCanaries) {
+        const b = JSON.parse(body) as { release: string; platform: string | null; environment: string | null };
+        const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+        const token = sc.token ? sc.token() : `argus-canary-${createHash('sha256').update(id).digest('hex').slice(0, 32)}`;
+        const c = { id, token, release: b.release, platform: b.platform, environment: b.environment, expires_at: '2026-11-14T12:15:00Z', delivered: [] as string[], polls: 0 };
+        canaries.set(id, c);
+        return send(201, { schema_version: 1, data: { id, token, release: c.release, platform: c.platform, environment: c.environment, expires_at: c.expires_at } });
+      }
+      const cm = new RegExp(`^${base}/canaries/([^/?]+)$`).exec(url);
+      if (cm && req.method === 'GET' && !sc.noCanaries) {
+        const c = canaries.get(decodeURIComponent(cm[1]!));
+        if (!c) return send(404, { error: { code: 'not_found', message: 'no such canary' } });
+        const ready = c.delivered.length > 0 && c.polls++ >= (sc.lagPolls ?? 0);
+        const arrivals = ready
+          ? c.delivered.map((platform, i) => ({
+              event_id: `ev-${c.id.slice(-4)}-${i}`,
+              issue_id: `is-canary-${platform}`,
+              canary_issue: true,
+              platform,
+              release: c.release,
+              artifact_set_id: 'set-1',
+              received_at: '2026-11-14T12:00:01Z',
+              symbolication_status: 'resolved',
+              top_frame: null,
+              grouping: 'canary',
+              ...(sc.arrival?.(platform, c) ?? {}),
+            }))
+          : [];
+        return send(200, { data: { id: c.id, release: c.release, platform: c.platform, environment: c.environment, expires_at: c.expires_at, state: ready ? 'arrived' : 'waiting', arrivals } });
+      }
+      const mon = new RegExp(`^${base}/releases/([^/?]+)/monitoring(\\?.*)?$`).exec(url);
+      if (mon) {
+        const list = sc.monitoring;
+        if (!list) return send(404, { error: { code: 'not_found', message: 'no such route' } });
+        const answer = list[Math.min(monitoringReads++, list.length - 1)];
+        return send(200, { schema_version: 1, data: answer });
+      }
+      const rc = new RegExp(`^${base}/artifact-sets/([^/]+)/resolve-check$`).exec(url);
+      if (rc && req.method === 'POST') {
+        const set = sc.sets?.[decodeURIComponent(rc[1]!)];
+        if (!set) return send(404, { error: { code: 'not_found', message: 'no such artifact set' } });
+        const frames = (JSON.parse(body) as { frames: { file: string; line: number; column: number }[] }).frames;
+        return send(200, { data: { frames: frames.map((f) => ({ input: f, ...set(f) })) } });
+      }
+      const ev = new RegExp(`^${base}/events/([^/?]+)$`).exec(url);
+      if (ev) return send(200, { data: { raw: sc.traceId ? { trace_id: sc.traceId } : {} } });
+      if (url.startsWith(`${base}/traces/`)) return send(200, { data: {}, coverage: { platforms: sc.tracePlatforms ?? ['web', 'node'] } });
+      send(404, { error: { code: 'not_found', message: 'no such route' } });
+    });
+  });
+  return {
+    requests,
+    canaries,
+    /** What the app's SDK does when it captures the canary error: the server stores and groups it. */
+    deliver(message: string, platform: string): void {
+      for (const c of canaries.values()) if (message.includes(c.token)) c.delivered.push(platform);
+    },
+    monitoringReads: () => monitoringReads,
+    start: () => new Promise<string>((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))),
+    stop: () => new Promise<void>((r) => server.close(() => r())),
+  };
+}
+
+/** The deployed app's check route: 404 unless "ARGUS_VERIFY=1"; else the error, which its SDK sends (unless off). */
+export function fakeVerifyApp(argus: { deliver(message: string, platform: string): void }, opts: { verify?: boolean; sdk?: boolean; nonceLimit?: number } = {}) {
+  const nonces: string[] = [];
+  const server: Server = createServer((req, res) => {
+    const u = new URL(req.url ?? '/', 'http://app');
+    if (u.pathname !== '/api/argus-verify' || opts.verify === false) {
+      res.writeHead(404);
+      return res.end('Not found');
+    }
+    // The same sanitising as the route template.
+    const nonce = (u.searchParams.get('nonce') ?? 'none').replace(/[^A-Za-z0-9-]/g, '').slice(0, opts.nonceLimit ?? 64);
+    nonces.push(nonce);
+    if (opts.sdk !== false) argus.deliver(`Argus verification error (server) ${nonce}`, 'node');
+    res.writeHead(500);
+    res.end('Internal Server Error');
+  });
+  return {
+    nonces,
+    start: () => new Promise<string>((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))),
+    stop: () => new Promise<void>((r) => server.close(() => r())),
+  };
+}

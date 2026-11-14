@@ -1,0 +1,366 @@
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { main } from '../src/cli';
+import { dsnsInBundle, knownFrame, openCheckPage, proveRelease, routeNonceLimit, renderProof, type ReleaseProofReport } from '../src/setup/release-proof';
+import { VERIFY_MARKERS, verifyClient, verifyRoute } from '../src/setup/templates';
+import { fakeReleaseArgus, fakeVerifyApp, type ReleaseScenario } from './fake-server';
+import { cleanup, tree } from './util';
+
+const RELEASE = 'shop@1.4.0';
+const INGEST = 'argus_pk_goodgoodgoodgood';
+const ROUTE = 'app/api/argus-verify/route.ts';
+const CLIENT = 'app/argus-verify/verify-client.tsx';
+
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const s of stops.splice(0)) await s();
+  cleanup();
+});
+
+const lineOf = (text: string, marker: string): number => text.split('\n').findIndex((l) => l.includes(marker)) + 1;
+const ROUTE_LINE = lineOf(verifyRoute(true), VERIFY_MARKERS.server);
+const CLIENT_LINE = lineOf(verifyClient(), VERIFY_MARKERS.browser);
+
+const nextApp = (): string => tree({ 'package.json': '{"name":"shop","dependencies":{"next":"15.5.0"}}', [ROUTE]: verifyRoute(true), [CLIENT]: verifyClient(), 'app/argus-verify/page.tsx': '// page\n' });
+
+const part = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, status, since: status === 'missing' ? '2026-11-14T11:58:00Z' : null, reason: null, fix: null, evidence: {}, ...extra });
+const monitoring = (apps: { platform: string; state: string; summary?: string; parts?: unknown[] }[]) => ({
+  schema: 'argus.release_monitoring',
+  schema_version: 1,
+  release: RELEASE,
+  apps: apps.map((a) => ({ environment: null, since: '2026-11-14T11:58:00Z', live_since: '2026-11-14T11:50:00Z', summary: a.summary ?? `release ${RELEASE} is ${a.state}`, parts: a.parts ?? [], ...a })),
+});
+const PROVEN = (platform = 'node') => monitoring([{ platform, state: 'proven', parts: ['events', 'sdk_health', 'symbols', 'canary'].map((id) => part(id, 'proven')) }]);
+const atMarker = (platform: string) => ({ top_frame: platform === 'web' ? { file: CLIENT, line: CLIENT_LINE, function: 'VerifyClient', in_app: true } : { file: ROUTE, line: ROUTE_LINE, function: 'GET', in_app: true } });
+
+async function setup(sc: ReleaseScenario, app: { verify?: boolean; sdk?: boolean; nonceLimit?: number } = {}) {
+  const argus = fakeReleaseArgus({ arrival: (p) => atMarker(p), monitoring: [PROVEN()], ...sc });
+  const url = await argus.start();
+  stops.push(argus.stop);
+  const web = fakeVerifyApp(argus, app);
+  const appUrl = await web.start();
+  stops.push(web.stop);
+  return { argus, url, appUrl, app: web, dsn: `http://${INGEST}@${new URL(url).host}` };
+}
+
+async function run(args: string[], env: Record<string, string> = { ARGUS_API_KEY: 'argus_rk_read' }, cwd = tree({})): Promise<{ code: number; text: string; report: ReleaseProofReport }> {
+  const json: string[] = [];
+  const code = await main([...args, '--json'], { out: (t) => json.push(t), err: () => {}, env, cwd });
+  const report = JSON.parse(json[0]!) as ReleaseProofReport;
+  return { code, text: renderProof(report), report };
+}
+
+const byId = (r: ReleaseProofReport, id: string) => r.results.find((x) => x.id === id) ?? expect.fail(`no ${id} in ${r.results.map((x) => `${x.id}=${x.status}`).join(', ')}`);
+
+describe('argus-build verify --release: web / node through the deployed app', () => {
+  it('proven: a registered canary goes through the real route, arrives in the canary issue at the marker line; nothing of its own is stored', async () => {
+    const s = await setup({ lagPolls: 2 });
+    const dir = nextApp();
+    const { code, report, text } = await run(['verify', '--release', RELEASE, '--dir', dir, '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '10']);
+    expect(code).toBe(0);
+    expect(report.schema).toBe('argus.release_proof');
+    expect(report.verdict.status).toBe('proven');
+    for (const id of ['dsn', 'read-key', 'ingest-key', 'node:canary', 'node:route', 'node:arrived', 'node:grouping', 'node:release', 'node:symbols', 'monitoring:node']) expect(byId(report, id).status, id).toBe('pass');
+    expect(byId(report, 'node:symbols').detail).toContain(`${ROUTE}:${ROUTE_LINE} GET`);
+    expect(byId(report, 'monitoring:node').detail).toContain('proven');
+    // The token is the nonce the route received, unchanged by its sanitising.
+    const canary = [...s.argus.canaries.values()][0]!;
+    expect(s.app.nonces).toContain(canary.token);
+    expect(canary).toMatchObject({ release: RELEASE, platform: 'node' });
+    expect(report.canaries).toEqual([{ platform: 'node', id: canary.id, expires_at: canary.expires_at }]);
+    // No test event of its own: the only POST /v1/events is the probe that stores nothing.
+    expect(s.argus.requests.filter((r) => r.url === '/v1/events' && r.method === 'POST').every((r) => r.probe)).toBe(true);
+    expect(text).toContain('PROVEN');
+    expect(JSON.stringify(report)).not.toContain(INGEST);
+  });
+
+  it('canary never arrives (the SDK is off in the running app): exit 1, names the missing part and what to do', async () => {
+    const s = await setup({}, { sdk: false });
+    const t0 = Date.now();
+    const { code, report, text } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(code).toBe(1);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    const a = byId(report, 'node:arrived');
+    expect(a.status).toBe('fail');
+    expect(a.detail).toContain('no error carrying the canary token was stored within 1 s');
+    expect(a.cause).toContain('ARGUS_DSN unset');
+    expect(a.fix).toContain('set ARGUS_DSN where the app runs');
+    expect(report.verdict.missing.map((m) => m.id)).toContain('node:arrived');
+    expect(text).toContain('what is missing:');
+    expect(text).toContain('NOT PROVEN');
+  });
+
+  it('the check route answers 404 (ARGUS_VERIFY not set): the route is named, the canary is not waited for', async () => {
+    const s = await setup({}, { verify: false });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '5']);
+    expect(code).toBe(1);
+    expect(byId(report, 'node:route').fix).toContain('ARGUS_VERIFY=1');
+    expect(report.results.find((r) => r.id === 'node:arrived')).toBeUndefined();
+  });
+
+  it('wrong grouping: the error became a normal issue', async () => {
+    const s = await setup({ arrival: (p) => ({ ...atMarker(p), canary_issue: false, grouping: 'fingerprint', issue_id: 'is-real-7' }) });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(code).toBe(1);
+    const g = byId(report, 'node:grouping');
+    expect(g.status).toBe('fail');
+    expect(g.detail).toBe('the error was grouped as "fingerprint" into issue is-real-7');
+    expect(g.cause).toContain('treated like a real error');
+  });
+
+  it('wrong top frame: resolved, but not to the marker line', async () => {
+    const s = await setup({ arrival: () => ({ top_frame: { file: 'app/page.tsx', line: 3 }, symbolication_status: 'resolved' }) });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(code).toBe(1);
+    const f = byId(report, 'node:symbols');
+    expect(f.detail).toBe(`expected ${ROUTE}:${ROUTE_LINE}; top frame app/page.tsx:3`);
+    expect(f.fix).toContain('argus-build verify --event');
+  });
+
+  it('artifacts missing: no source maps for this build', async () => {
+    const s = await setup({ arrival: () => ({ top_frame: { file: '.next/server/app/api/argus-verify/route.js', line: 1 }, symbolication_status: 'missing_artifact' }) });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(code).toBe(1);
+    const f = byId(report, 'node:symbols');
+    expect(f.cause).toBe('no source maps were uploaded for this build, so the error shows minified code');
+    expect(f.fix).toContain('ARGUS_UPLOAD_KEY');
+    // No build identity at all is its own cause.
+    const t = await setup({ arrival: () => ({ top_frame: null, artifact_set_id: null, symbolication_status: 'not_needed' }) });
+    const r2 = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', t.dsn, '--app-url', t.appUrl]);
+    expect(byId(r2.report, 'node:symbols').cause).toContain('no build identity');
+  });
+
+  it('release mismatch: the deployed app is another build', async () => {
+    const s = await setup({ arrival: (p) => ({ ...atMarker(p), release: 'shop@1.3.9' }) });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(code).toBe(1);
+    const r = byId(report, 'node:release');
+    expect(r.detail).toBe(`the app reports release shop@1.3.9, not ${RELEASE}`);
+    expect(r.fix).toContain(`ARGUS_RELEASE=${RELEASE}`);
+  });
+
+  it('monitoring not proven: each missing part is named with the server\'s reason and fix', async () => {
+    const notProven = monitoring([
+      {
+        platform: 'node',
+        state: 'not_proven',
+        summary: 'Release shop@1.4.0 has traffic, but its errors cannot be read.',
+        parts: [part('events', 'proven'), part('symbols', 'missing', { reason: 'no symbols were uploaded for build set-1', fix: 'upload the source maps of this build' }), part('expected_kinds', 'unknown', { reason: 'no previous release to compare with' })],
+      },
+    ]);
+    const s = await setup({ monitoring: [notProven] });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(code).toBe(1);
+    const m = byId(report, 'monitoring:node:symbols');
+    expect(m).toMatchObject({ status: 'fail', detail: 'missing since 2026-11-14T11:58:00Z', cause: 'no symbols were uploaded for build set-1', fix: 'upload the source maps of this build' });
+    expect(byId(report, 'monitoring:node:expected_kinds').status).toBe('skip');
+    expect(report.monitoring?.apps[0]?.state).toBe('not_proven');
+    // --strict: a part nobody could prove yet fails too.
+    const strict = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1', '--strict']);
+    expect(byId(strict.report, 'monitoring:node:expected_kinds').status).toBe('fail');
+  });
+
+  it('monitoring catches up: the probe waits (polls) until the canary part is no longer missing', async () => {
+    const stale = monitoring([{ platform: 'node', state: 'partly', parts: [part('events', 'proven'), part('canary', 'missing', { reason: 'no canary arrived yet' })] }]);
+    const s = await setup({ monitoring: [stale, stale, PROVEN()] });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '10']);
+    expect(code).toBe(0);
+    expect(byId(report, 'monitoring:node').status).toBe('pass');
+    expect(s.argus.monitoringReads()).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no traffic yet is not a failure; an older server without the routes is named', async () => {
+    const s = await setup({ monitoring: [monitoring([{ platform: 'node', state: 'no_traffic', parts: [part('events', 'unknown')] }])] });
+    const ok = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(ok.code).toBe(0);
+    expect(byId(ok.report, 'monitoring:node').status).toBe('skip');
+    const old = await setup({ noCanaries: true, monitoring: undefined });
+    const r = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', old.dsn, '--app-url', old.appUrl]);
+    expect(r.code).toBe(1);
+    expect(byId(r.report, 'node:canary').cause).toContain('too old');
+    expect(byId(r.report, 'monitoring').fix).toContain('upgrade the Argus server');
+  });
+
+  it('an older check route that keeps 40 characters would cut the token: named with the one-line fix, the app is not called', async () => {
+    const s = await setup({}, { nonceLimit: 40 });
+    const dir = nextApp();
+    writeFileSync(`${dir}/${ROUTE}`, verifyRoute(true).replace('.slice(0, 64)', '.slice(0, 40)'));
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', dir, '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(code).toBe(1);
+    const c = byId(report, 'node:canary');
+    expect(c.detail).toBe("the token has 45 characters; the app's check route keeps 40");
+    expect(c.fix).toContain(`in ${ROUTE} change \`.slice(0, 40)\` to \`.slice(0, 64)\``);
+    expect(s.app.nonces).toEqual([]);
+    expect(routeNonceLimit(verifyRoute(false))).toBe(64);
+  });
+
+  it('nothing to trigger: no --app-url, or an app without the check route; no read key', async () => {
+    const s = await setup({});
+    const noUrl = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn]);
+    expect(byId(noUrl.report, 'trigger').fix).toContain('--app-url');
+    const noRoute = await run(['verify', '--release', RELEASE, '--dir', tree({ 'package.json': '{}' }), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(noRoute.code).toBe(1);
+    expect(byId(noRoute.report, 'trigger').fix).toContain('setup --with-verify-route');
+    const noKey = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl], {});
+    expect(noKey.code).toBe(1);
+    expect(byId(noKey.report, 'read-key').fix).toContain('ARGUS_API_KEY');
+  });
+
+  it('web: the check page in a browser; its canary arrives at the client marker and joins the backend trace', async () => {
+    const s = await setup({ monitoring: [monitoring([{ platform: 'node', state: 'proven' }, { platform: 'web', state: 'proven' }])], traceId: 'a'.repeat(32) });
+    const dir = nextApp();
+    const opened: string[] = [];
+    const closed: string[] = [];
+    const report = await proveRelease({
+      ctx: { dsn: s.dsn, url: s.url, readKey: 'argus_rk_read', project: undefined, fetch, timeoutMs: 5000, release: RELEASE },
+      dir,
+      appUrl: s.appUrl,
+      browser: '/fake/chrome',
+      workDir: dir,
+      // What headless Chrome does with the page: it calls the route (a server error carrying the
+      // web token), then throws in the browser.
+      openPage: async (_chrome, appUrl, nonce) => {
+        opened.push(`${appUrl}/argus-verify?nonce=${nonce}`);
+        await fetch(`${appUrl}/api/argus-verify?nonce=${nonce}`);
+        s.argus.deliver(`Argus verification error (browser) ${nonce}`, 'web');
+        return { result: { id: 'browser', title: 'browser check page', status: 'pass', detail: 'page loaded: server answered 500' }, close: () => void closed.push(nonce) };
+      },
+    });
+    expect(report.verdict).toMatchObject({ status: 'proven', missing: [] });
+    expect(report.platforms).toEqual(['node', 'web']);
+    expect(byId(report, 'web:symbols').detail).toContain(`${CLIENT}:${CLIENT_LINE}`);
+    expect(byId(report, 'web:trace').status).toBe('pass');
+    expect(opened).toHaveLength(1);
+    expect(closed).toHaveLength(1); // the page stayed open until the canary arrived, then closed
+    const web = [...s.argus.canaries.values()].find((c) => c.platform === 'web')!;
+    expect(web.delivered.sort()).toEqual(['node', 'web']);
+  });
+
+  it('the check page: a Chrome without a usable sandbox is opened again with --no-sandbox; its reason is named when it still fails', async () => {
+    const dir = tree({});
+    const bin = `${dir}/chrome`;
+    writeFileSync(bin, ['#!/usr/bin/env node', `require('fs').appendFileSync(${JSON.stringify(`${dir}/calls.txt`)}, process.argv.slice(2).join(' ') + '\\n');`, "process.stderr.write('[1:1:FATAL:zygote_host_impl_linux.cc(127)] No usable sandbox!\\n');", 'process.exit(1);', ''].join('\n'));
+    chmodSync(bin, 0o755);
+    const page = await openCheckPage(bin, 'http://127.0.0.1:9', 'argus-canary-0123456789abcdef01234567', dir, 1000);
+    const calls = readFileSync(`${dir}/calls.txt`, 'utf8').trim().split('\n');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toContain('--no-sandbox');
+    expect(page.result).toMatchObject({ status: 'fail', detail: 'Chrome did not start' });
+    expect(page.result.cause).toContain('No usable sandbox');
+  });
+
+  it('web asked for without a browser is named, not skipped', async () => {
+    const s = await setup({});
+    const { code, report } = await run(['verify', '--release', RELEASE, '--platform', 'web', '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(code).toBe(1);
+    expect(byId(report, 'web:trigger').fix).toContain('--browser');
+  });
+});
+
+/* ---------------------------------------------------------------------------------- mobile */
+
+// sources[1] is the app's, names[0] = "boom": line 2 of the bundle, column 1 → app/screen.tsx:3:3.
+const MAP = JSON.stringify({ version: 3, sources: ['node_modules/react-native/index.js', 'app/screen.tsx'], names: ['boom'], mappings: 'AAAA;ACEEA' });
+
+function mobileApp(record: Record<string, unknown> | undefined, bundleText = `var dsn="http://${INGEST}@argus.example:8443";`): string {
+  const dir = tree({ 'package.json': '{"name":"app"}', 'build/main.jsbundle': bundleText, 'build/main.jsbundle.map': MAP });
+  if (record) {
+    const files = [
+      { path: `${dir}/build/main.jsbundle.map`, kind: 'sourcemap', size: MAP.length },
+      { path: `${dir}/build/main.jsbundle`, kind: 'js_bundle', size: bundleText.length },
+      { path: `${dir}/build/App.app.dSYM/Contents/Resources/DWARF/App`, kind: 'dsym', size: 1 },
+    ];
+    const full = { schema_version: 1, platform: 'ios', source: 'xcode', artifact_set_id: 'ios-1.4.0-12-abc', release: RELEASE, created_at: '2026-11-14T11:00:00Z', status: 'uploaded', files, debug_ids: [], ...record };
+    mkdirSync(`${dir}/.argus/builds`, { recursive: true });
+    writeFileSync(`${dir}/.argus/builds/ios.json`, JSON.stringify(full));
+  }
+  return dir;
+}
+
+describe('argus-build verify --release --platform ios|android: the build, without a device', () => {
+  const right = () => ({ resolved: { file: 'app/screen.tsx', line: 3, column: 3, function: 'boom' }, reason: null });
+
+  /** The bundle text gets the fake server's host (the DSN the build should carry) unless it brings its own. */
+  async function mobile(sc: ReleaseScenario, record: Record<string, unknown> | undefined, bundle?: (host: string) => string) {
+    const argus = fakeReleaseArgus({ monitoring: [monitoring([{ platform: 'ios', state: 'no_traffic' }])], ...sc });
+    const url = await argus.start();
+    stops.push(argus.stop);
+    const host = new URL(url).host;
+    const dir = mobileApp(record, bundle ? bundle(host) : `var dsn="http://${INGEST}@${host}";`);
+    const r = await run(['verify', '--release', RELEASE, '--platform', 'ios', '--dir', dir], { ARGUS_API_KEY: 'argus_rk_read', EXPO_PUBLIC_ARGUS_DSN: `http://${INGEST}@${host}` }, dir);
+    return { ...r, argus, host };
+  }
+
+  it('known frame of the build\'s own map; DSN strings in JS text and Hermes bytecode', () => {
+    expect(knownFrame(MAP)).toEqual({ generated: { line: 2, column: 1 }, original: { source: 'app/screen.tsx', line: 3, column: 3, name: 'boom' } });
+    expect(knownFrame('not json')).toBeUndefined();
+    expect(knownFrame(JSON.stringify({ version: 3, sources: ['node_modules/x.js'], names: [], mappings: 'AAAA' }))).toBeUndefined();
+    const hbc = Buffer.concat([Buffer.from([0xc6, 0x1f, 0xbc, 0x03, 0, 0]), Buffer.from(`\u0000http://${INGEST}@argus.example:8443\u0000`, 'latin1')]);
+    expect(dsnsInBundle(hbc)).toEqual([`http://${INGEST}@argus.example:8443`]);
+  });
+
+  it('proven for the build: release, DSN, a known frame resolved through the uploaded symbols; native symbols "not covered"', async () => {
+    // The DSN host differs from the API URL in a split deployment; the expected DSN is what is compared.
+    const argus = fakeReleaseArgus({ monitoring: [monitoring([{ platform: 'ios', state: 'no_traffic' }])], sets: { 'ios-1.4.0-12-abc': right } });
+    const url = await argus.start();
+    stops.push(argus.stop);
+    const host = new URL(url).host;
+    const dir = mobileApp({}, `var dsn="http://${INGEST}@${host}";`);
+    const { code, report } = await run(['verify', '--release', RELEASE, '--platform', 'ios', '--dir', dir], { ARGUS_API_KEY: 'argus_rk_read', EXPO_PUBLIC_ARGUS_DSN: `http://${INGEST}@${host}` }, dir);
+    expect(code).toBe(0);
+    for (const id of ['ios:build', 'ios:release', 'ios:dsn', 'ios:symbols']) expect(byId(report, id).status, id).toBe('pass');
+    expect(byId(report, 'ios:symbols').detail).toBe('main.jsbundle:2:1 → app/screen.tsx:3 boom (artifact set ios-1.4.0-12-abc)');
+    const sent = argus.requests.find((r) => r.url.endsWith('/resolve-check'))!;
+    expect(JSON.parse(sent.body)).toEqual({ frames: [{ kind: 'js', file: 'main.jsbundle', line: 2, column: 1 }] });
+    expect(byId(report, 'ios:native')).toMatchObject({ status: 'skip' });
+    expect(byId(report, 'ios:native').detail).toContain('not covered by this check (dsym uploaded by the build)');
+    expect(byId(report, 'monitoring:ios').status).toBe('skip'); // no traffic yet: not a failure
+    expect(report.canaries).toEqual([]);
+  });
+
+  it('resolve-check mismatch: the server resolves the frame elsewhere', async () => {
+    const { code, report } = await mobile({ sets: { 'ios-1.4.0-12-abc': () => ({ resolved: { file: 'app/other.tsx', line: 40 } }) } }, {});
+    expect(code).toBe(1);
+    const f = byId(report, 'ios:symbols');
+    expect(f.detail).toBe('main.jsbundle:2:1 → expected app/screen.tsx:3; the server resolved app/other.tsx:40');
+    expect(f.cause).toContain('not the ones this build produced');
+  });
+
+  it('resolve-check: nothing resolved (with the server\'s reason), and a set the server does not have', async () => {
+    const none = await mobile({ sets: { 'ios-1.4.0-12-abc': () => ({ resolved: null, reason: 'file_not_in_set' }) } }, {});
+    expect(byId(none.report, 'ios:symbols').cause).toContain('file_not_in_set');
+    const missing = await mobile({ sets: {} }, {});
+    expect(missing.code).toBe(1);
+    expect(byId(missing.report, 'ios:symbols').cause).toBe('artifact set ios-1.4.0-12-abc is not on the server: the symbols of this build were not uploaded');
+    expect(byId(missing.report, 'ios:symbols').fix).toContain('retry-upload --platform ios');
+  });
+
+  it('DSN mismatch, no DSN in the build, release mismatch', async () => {
+    const other = await mobile({ sets: { 'ios-1.4.0-12-abc': right } }, {}, () => `var d="http://argus_pk_otherotherother@argus.other:443";`);
+    expect(other.code).toBe(1);
+    expect(byId(other.report, 'ios:dsn').detail).toBe(`the build sends to http://argus_pk_othe…@argus.other:443, expected http://argus_pk_good…@${other.host}`);
+    expect(JSON.stringify(other.report)).not.toContain('otherotherother');
+    const none = await mobile({ sets: { 'ios-1.4.0-12-abc': right } }, {}, () => 'var d=undefined;');
+    expect(byId(none.report, 'ios:dsn').cause).toContain('the SDK is off');
+    expect(byId(none.report, 'ios:dsn').fix).toContain('EXPO_PUBLIC_ARGUS_DSN');
+    const rel = await mobile({ sets: { 'ios-1.4.0-12-abc': right } }, { release: 'app@1.3.0+11' });
+    expect(byId(rel.report, 'ios:release').detail).toBe(`the build reports release app@1.3.0+11, not ${RELEASE}`);
+  });
+
+  it('no build record; a build whose upload was skipped', async () => {
+    const none = await mobile({}, undefined);
+    expect(none.code).toBe(1);
+    expect(byId(none.report, 'ios:build').cause).toContain('did not run in this directory');
+    const skipped = await mobile({ sets: {} }, { status: 'skipped', reason: 'ARGUS_UPLOAD_KEY is not set in the build environment' });
+    expect(byId(skipped.report, 'ios:upload')).toMatchObject({ status: 'fail', detail: 'the build step recorded "skipped": ARGUS_UPLOAD_KEY is not set in the build environment' });
+  });
+});
+
+describe('argus-build verify without --release is unchanged', () => {
+  it('--platform needs --release', async () => {
+    const err: string[] = [];
+    const code = await main(['verify', '--platform', 'ios', '--dsn', `http://${INGEST}@h`], { out: () => {}, err: (t) => err.push(t), env: {}, cwd: tree({}) });
+    expect(code).toBe(2);
+    expect(err.join('')).toContain('--platform belongs to --release');
+  });
+});

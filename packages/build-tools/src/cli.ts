@@ -30,6 +30,7 @@ import { checkAppError, checkDsn, checkIngest, checkReadKey, checkSymbolication,
 import { applySetup, planSetup, renderPlan, undoSetup, PRESETS, type Preset, type SetupOptions } from './setup/setup';
 import { renderDiscovery } from './setup/report';
 import { renderDoctor, runDoctor, type DoctorOptions } from './setup/doctor';
+import { proofReport, proveRelease, renderProof, type ProofPlatform } from './setup/release-proof';
 import { runUploads, type RunOptions } from './upload';
 import { easBuildHook, easUpdate, gradleHook, retryFromRecord, uploadPolicy, xcodeHook, type HookIo, type UploadPolicy } from './mobile';
 
@@ -60,6 +61,15 @@ export const USAGE = `argus-build <command>
                                             network path (DSN, key, CORS, CSP), the SDK inside the running app and the
                                             server (what arrived, what was refused, the worker): pass / warn / fail /
                                             unknown, each failure with a fix. Read key: $ARGUS_API_KEY. Nothing written.
+  verify --release <r> [--dir <app>] [--dsn <dsn>] [--url <api>] [--project <slug>] [--environment <e>]
+         [--platform web,node | ios | android] [--app-url <url>] [--browser <chrome>] [--set-id <id>]
+         [--sourcemap <map>] [--bundle <bundle>] [--strict] [--timeout <s>] [--json]
+                                            prove that monitoring of this release works (after a deploy / a build):
+                                            the deployed app throws a registered canary error (check route, check page
+                                            in headless Chrome) that must arrive, land in the canary issue and resolve
+                                            to its source line; ios / android: the build's DSN, release and uploaded
+                                            symbols (one known frame resolved by the server); then the server's
+                                            monitoring state of the release. Exit 1 names what is missing.
   verify --event <id> | --issue <id> [--url <api>] [--project <slug>] [--json]
                                             was this (mobile) event symbolicated? per identity looked up (JS map, dSYM
                                             UUID, ELF build id, R8 mapping): found, or why not and what fixes it
@@ -124,7 +134,7 @@ required (fail the build when symbols cannot be uploaded) | off; ARGUS_ARTIFACT_
 ARGUS_NATIVE_LIBS = debug (default) | all | none; ARGUS_EMULATOR_ABIS = skip (default) | include.
 `;
 
-const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-emulator-abis', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
+const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-emulator-abis', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser', 'strict']);
 const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'click', 'expect']);
 
 export interface ParsedArgs {
@@ -399,8 +409,14 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
           out(args.flags.json ? JSON.stringify({ results }, null, 2) : renderChecks(results));
           return results.some((r) => r.status === 'fail') ? 1 : 0;
         }
-        const dsn = s(args.flags.dsn) ?? env.ARGUS_DSN;
-        if (!dsn) throw new Error('a DSN is needed: --dsn or ARGUS_DSN');
+        const release = s(args.flags.release);
+        const platformFlag = s(args.flags.platform);
+        const platforms = platformFlag?.split(',').map((x) => x.trim()).filter(Boolean);
+        for (const x of platforms ?? []) if (!['web', 'node', 'ios', 'android'].includes(x)) throw new Error('--platform must be web, node, ios or android (comma-separated for several)');
+        if (platforms && !release) throw new Error('--platform belongs to --release (prove a release): add --release <r>');
+        const mobileOnly = !!platforms?.length && platforms.every((x) => x === 'ios' || x === 'android');
+        const dsn = s(args.flags.dsn) ?? env.ARGUS_DSN ?? (mobileOnly ? env.EXPO_PUBLIC_ARGUS_DSN : undefined);
+        if (!dsn) throw new Error(`a DSN is needed: --dsn or ARGUS_DSN${mobileOnly ? ' (or EXPO_PUBLIC_ARGUS_DSN)' : ''}`);
         let origin: string;
         try {
           const u = new URL(dsn);
@@ -416,6 +432,31 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
           fetch: globalThis.fetch,
           timeoutMs: Number(s(args.flags.timeout) ?? 60) * 1000,
         };
+        if (release) {
+          // Prove this release: canaries through the app's real build, the mobile build's own
+          // symbols, then the server's monitoring state (src/setup/release-proof.ts, ADR 0038).
+          const environment = s(args.flags.environment);
+          const mobile = { artifactSetId: s(args.flags['set-id']), sourcemap: s(args.flags.sourcemap), bundle: s(args.flags.bundle) };
+          const report = await proveRelease({
+            ctx: { ...ctx, release, ...(environment ? { environment } : {}) },
+            dir,
+            platforms: platforms as ProofPlatform[] | undefined,
+            appUrl: s(args.flags['app-url'])?.replace(/\/+$/, ''),
+            browser: args.flags['no-browser'] ? undefined : s(args.flags.browser),
+            workDir: s(args.flags['work-dir']) ?? tmpdir(),
+            mobile,
+            strict: !!args.flags.strict,
+          });
+          ctx.project = report.project;
+          for (const e of report.project ? (args.multi.expect ?? []) : []) {
+            const m = /^(.*)@([^@:]+)(?::(\d+))?$/.exec(e);
+            if (!m) throw new Error(`--expect must be "<title text>@<file>[:<line>]", got ${e}`);
+            report.results.push(...(await checkAppError(ctx, `expect:${m[1]}`, { title: m[1]!, file: m[2]!, ...(m[3] ? { line: Number(m[3]) } : {}) })));
+          }
+          const final = proofReport(report, report.platforms, report.canaries, report.results, report.monitoring);
+          out(args.flags.json ? JSON.stringify(final, null, 2) : renderProof(final));
+          return final.verdict.status === 'proven' ? 0 : 1;
+        }
         const results: CheckResult[] = [];
         const step = (r: CheckResult | CheckResult[]): boolean => {
           for (const x of ([] as CheckResult[]).concat(r)) results.push(x);
@@ -423,7 +464,7 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
         };
         const nonce = `v${Date.now().toString(36)}`;
         if (step(await checkDsn(ctx)) && step(await checkReadKey(ctx))) {
-          step(await checkIngest(ctx, nonce, s(args.flags.release) ?? env.ARGUS_RELEASE));
+          step(await checkIngest(ctx, nonce, env.ARGUS_RELEASE));
           const appUrl = s(args.flags['app-url'])?.replace(/\/+$/, '');
           const base = ['src/app', 'app'].map((d) => join(dir, d)).find((d) => isDir(join(d, 'api/argus-verify')));
           if (appUrl && base && ctx.project) {

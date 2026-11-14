@@ -96,7 +96,7 @@ export const dynamic = 'force-dynamic';
 
 export function GET(request${ts ? ': Request' : ''}) {
   if (process.env.ARGUS_VERIFY !== '1') return new Response('Not found', { status: 404 });
-  const nonce = (new URL(request.url).searchParams.get('nonce') ?? 'none').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
+  const nonce = (new URL(request.url).searchParams.get('nonce') ?? 'none').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
   throw new Error(\`Argus verification error (server) \${nonce}\`); // ${VERIFY_MARKERS.server}
 }
 `;

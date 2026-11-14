@@ -103,7 +103,7 @@ MAIL_LINE="$(line worker/mail.ts 'smtp relay refused')"
 
 echo "== verify"
 set +e
-$BUILD verify --app-url "http://127.0.0.1:$APP_PORT" --browser "$CHROME" --work-dir "$WORK" --release setup-verify@1 \
+ARGUS_RELEASE=setup-verify@1 $BUILD verify --app-url "http://127.0.0.1:$APP_PORT" --browser "$CHROME" --work-dir "$WORK" \
   --expect "offer ledger rejected@server/offer.ts:$OFFER_LINE" --expect "smtp relay refused@worker/mail.ts:$MAIL_LINE" | tee "$WORK/verify.txt"
 VERIFY=${PIPESTATUS[0]}
 set -e

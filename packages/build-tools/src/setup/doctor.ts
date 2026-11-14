@@ -311,7 +311,7 @@ export function chromeSandboxUnavailable(stderr: string): boolean {
   return /no usable sandbox|setuid sandbox|sandbox_host_linux|credentials\.cc|operation not permitted.*namespace/i.test(stderr);
 }
 
-interface LaunchedChrome {
+export interface LaunchedChrome {
   proc: ReturnType<typeof spawn>;
   target?: { webSocketDebuggerUrl: string };
   stderr: string;
@@ -319,7 +319,7 @@ interface LaunchedChrome {
 }
 
 /** Starts headless Chrome and waits (at most 20 s, or until it exits) for its DevTools page target. */
-async function launchChrome(chrome: string, workDir: string, noSandbox: boolean): Promise<LaunchedChrome> {
+export async function launchChrome(chrome: string, workDir: string, noSandbox: boolean): Promise<LaunchedChrome> {
   const port = 9400 + Math.floor(Math.random() * 400);
   const args = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(workDir, `chrome-doctor-${port}`)}`];
   if (noSandbox) args.push('--no-sandbox');
@@ -346,7 +346,7 @@ async function launchChrome(chrome: string, workDir: string, noSandbox: boolean)
 }
 
 /** Last line Chrome wrote that says something (its stderr is mostly noise). */
-function chromeReason(stderr: string): string {
+export function chromeReason(stderr: string): string {
   const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
   const telling = lines.filter((l) => /error|fatal|sandbox|denied|not found|cannot/i.test(l));
   return (telling[telling.length - 1] ?? lines[lines.length - 1] ?? 'no output').replace(/^\[[^\]]*\]\s*/, '').slice(0, 240);
