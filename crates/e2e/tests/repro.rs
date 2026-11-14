@@ -614,3 +614,42 @@ async fn a_mobile_session_gets_a_checklist_and_another_tenant_gets_nothing() {
     assert_eq!(body["data"]["steps"].as_array().unwrap().len(), 1);
     assert!(body.to_string().contains("OnlyInB") && !body.to_string().contains("ListingDetail") && !body.to_string().contains(&session.to_string()));
 }
+
+/// P4 G14: the reproduction context the browser SDK sends (locale, time zone, browser, connection
+/// on `device`), from a batch the SDK itself produced (fixtures/wire-compat/browser-device-context
+/// .json, written by packages/sdk-browser/test/device.test.ts), reaches the recipe as `captured`
+/// with its value, in JSON and Markdown.
+#[tokio::test]
+async fn the_browser_reproduction_context_reaches_the_recipe() {
+    let h = start().await;
+    let recorded: Value = serde_json::from_slice(&std::fs::read(fixtures().join("wire-compat/browser-device-context.json")).unwrap()).unwrap();
+    let mut batch = recorded["batches"][0].clone();
+    batch["batch_id"] = json!(Uuid::now_v7());
+    batch["sent_at"] = json!(now_iso());
+    batch["defaults"]["session_id"] = json!(Uuid::now_v7());
+    // A real browser also names itself and its connection (happy-dom, which recorded the batch, does not).
+    batch["defaults"]["device"]["browser"] = json!("Firefox");
+    batch["defaults"]["device"]["browser_version"] = json!("133");
+    batch["defaults"]["device"]["connection"] = json!("3g");
+    for e in batch["events"].as_array_mut().unwrap() {
+        e["event_id"] = json!(Uuid::now_v7());
+        e["occurred_at"] = json!(now_iso());
+    }
+    let res = h.http.post(h.url("/v1/events")).bearer_auth(&h.a.ingest_key).json(&batch).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    h.drain().await;
+    let issue = issue_of(&h, "TypeError").await;
+    let envelope = h.get(&format!("/issues/{issue}/repro")).await;
+    let doc = &envelope["data"];
+    assert_valid(doc);
+    let env = &doc["environment"];
+    assert_eq!((env["locale"]["status"].as_str(), env["locale"]["value"].as_str()), (Some("captured"), Some("en-US")), "{env:#}");
+    assert_eq!((env["timezone"]["status"].as_str(), env["timezone"]["value"].as_str()), (Some("captured"), Some("Europe/Istanbul")));
+    assert_eq!((env["browser"]["name"].as_str(), env["browser"]["major_version"].as_str()), (Some("Firefox"), Some("133")));
+    assert_eq!((env["connection"]["status"].as_str(), env["connection"]["value"].as_str()), (Some("captured"), Some("3g")));
+    let unknown = doc["unknown"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+    assert!(!unknown.contains("locale and timezone") && !unknown.contains("The browser and its version"), "{unknown}");
+    let res = h.http.get(h.url(&format!("/api/v1/projects/app/issues/{issue}/repro?format=markdown"))).bearer_auth(&h.a.read_key).send().await.unwrap();
+    let md = res.text().await.unwrap();
+    assert!(md.contains("locale: `en-US`") && md.contains("timezone: `Europe/Istanbul`") && md.contains("connection: `3g`"), "{md}");
+}

@@ -68,6 +68,7 @@
         },
         "locale": { "$ref": "#/$defs/slot" },
         "timezone": { "$ref": "#/$defs/slot" },
+        "connection": { "$ref": "#/$defs/slot" },
         "feature_flags": {
           "type": "object",
           "required": ["status", "flags"],
@@ -261,7 +262,8 @@
     "slot": {
       "type": "object",
       "required": ["status"],
-      "properties": { "status": { "enum": ["captured", "not_captured", "not_applicable"] }, "note": { "type": "string" } }
+      "properties": { "status": { "enum": ["captured", "not_captured", "not_applicable"] }, "note": { "type": "string" }, "value": { "type": ["string", "null"] },
+                      "name": { "type": ["string", "null"] }, "major_version": { "type": ["string", "null"] } }
     },
     "step": {
       "type": "object",

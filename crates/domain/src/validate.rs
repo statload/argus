@@ -317,6 +317,26 @@ fn recorder_count(v: Option<&Value>) -> Option<u64> {
 /// flags. It is rebuilt from exactly the fields the protocol names, so nothing else — free text
 /// in particular — can ride along unscrubbed. Class names are a grammar, not a closed list: a
 /// newer SDK may record a class this server does not know yet.
+/// The reproduction context keys of `device` (wire-v1 §3, "Reproduction context"): each is kept
+/// only as a short token of its own grammar, so a recipe can quote it; anything else under these
+/// names is dropped (the rest of `device` is free-form and scrubbed like attributes).
+pub const DEVICE_CONTEXT: &[(&str, usize)] = &[("locale", 35), ("timezone", 64), ("browser", 40), ("browser_version", 20), ("connection", 20)];
+
+fn bound_device_context(device: &mut Map<String, Value>) {
+    for (key, max) in DEVICE_CONTEXT {
+        let keep = match device.get(*key) {
+            None => continue,
+            Some(Value::String(s)) => {
+                !s.is_empty() && s.len() <= *max && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./+ ".contains(&b)) && !s.starts_with([' ', '/'])
+            }
+            Some(_) => false,
+        };
+        if !keep {
+            device.remove(*key);
+        }
+    }
+}
+
 fn sanitize_recorder(recorder: &mut Map<String, Value>, stats: &mut ScrubStats) {
     let mut out = Map::new();
     if let Some(ms) = recorder_count(recorder.get("window_ms")) {
@@ -431,7 +451,12 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
     }
     for key in ["device", "app"] {
         match obj.get_mut(key) {
-            Some(Value::Object(m)) => scrub::scrub_attributes_with(m, if key == "app" { scrub::APP_IDENTIFIERS } else { &[] }, &mut stats),
+            Some(Value::Object(m)) => {
+                scrub::scrub_attributes_with(m, if key == "app" { scrub::APP_IDENTIFIERS } else { &[] }, &mut stats);
+                if key == "device" {
+                    bound_device_context(m);
+                }
+            }
             Some(Value::Null) | None => {}
             Some(_) => return Err(reject(eid, "invalid_schema", format!("{key} must be an object"))),
         }
@@ -877,5 +902,22 @@ mod tests {
     fn depth_scan() {
         assert!(json_depth_ok(br#"{"a":[{"b":"[[[[{{{"}]}"#, 3));
         assert!(!json_depth_ok(b"[[[[1]]]]", 3));
+    }
+
+    #[test]
+    fn device_reproduction_context_is_kept_only_as_short_tokens() {
+        let mut raw = base();
+        raw["device"] = json!({ "model": "Pixel", "locale": "tr-TR", "timezone": "America/Argentina/Buenos_Aires", "browser": "Chrome", "browser_version": "131",
+                                "connection": "4g" });
+        let p = prepare_event(raw, None, now()).unwrap();
+        assert_eq!(
+            p.payload["device"],
+            json!({ "model": "Pixel", "locale": "tr-TR", "timezone": "America/Argentina/Buenos_Aires", "browser": "Chrome", "browser_version": "131", "connection": "4g" })
+        );
+        let mut raw = base();
+        raw["device"] = json!({ "model": "Pixel", "locale": "x".repeat(36), "timezone": "<script>", "browser": { "name": "Chrome" }, "browser_version": 131,
+                                "connection": "" });
+        let p = prepare_event(raw, None, now()).unwrap();
+        assert_eq!(p.payload["device"], json!({ "model": "Pixel" }), "anything else under these names is dropped, the event is kept");
     }
 }

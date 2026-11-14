@@ -20,6 +20,7 @@ import {
   type Unsubscribe,
 } from '@getargus/core';
 import { installErrorCollectors } from './collectors/errors';
+import { deviceContext } from './device';
 import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
 import { installWebVitalsCollector, webVitalsSupported, type WebVitalsOptions } from './collectors/web-vitals';
@@ -44,6 +45,12 @@ export interface BrowserOptions extends ArgusOptions {
     lifecycle?: boolean;
     /** `network.offline` / `network.online` state marks in the flight recorder. Default true. */
     connectivity?: boolean;
+    /**
+     * Reproduction context on every event's `device`: the language tag, the time zone, the
+     * browser family with its major version and the effective connection type. Default true;
+     * what the app passes in `device` wins.
+     */
+    deviceContext?: boolean;
   };
   /**
    * Carry the newest flight recorder entries over a full page load of the same tab and session
@@ -146,6 +153,8 @@ export function init(options: BrowserOptions): ArgusClient {
   let opts: ArgusOptions;
   try {
     opts = { platform: 'web', sdk: { name: SDK_NAME, version: SDK_VERSION }, ...options };
+    // Read-only lookups of navigator / Intl: nothing is stored, nothing is installed.
+    if (options.collect?.deviceContext !== false) opts.device = { ...deviceContext(win.navigator), ...options.device };
     let scope = 'default';
     if (!opts.transport) {
       let base = options.endpoint;

@@ -161,13 +161,20 @@ pub(crate) fn render(doc: &Value) -> String {
         plain(&env["build"]["artifact_set_status"]),
         code(&env["build"]["git_sha"])
     );
+    // A captured slot shows its value, the others their status.
+    let slot = |v: &Value| match (v["status"].as_str(), v["value"].is_string(), v["name"].is_string()) {
+        (Some("captured"), true, _) => code(&v["value"]),
+        (Some("captured"), _, true) => format!("{} {}", code(&v["name"]), plain(&v["major_version"])).trim_end().to_string(),
+        _ => plain(&v["status"]),
+    };
     let _ = writeln!(
         o,
-        "- Feature flags: {} · locale: {} · timezone: {} · browser: {}",
+        "- Feature flags: {} · locale: {} · timezone: {} · browser: {} · connection: {}",
         plain(&env["feature_flags"]["status"]),
-        plain(&env["locale"]["status"]),
-        plain(&env["timezone"]["status"]),
-        plain(&env["browser"]["status"])
+        slot(&env["locale"]),
+        slot(&env["timezone"]),
+        slot(&env["browser"]),
+        slot(&env["connection"])
     );
     for f in env["feature_flags"]["flags"].as_array().into_iter().flatten() {
         let _ = writeln!(o, "  - flag {} = {}", code(&f["flag"]), code(&f["variant"]));

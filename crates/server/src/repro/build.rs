@@ -126,6 +126,11 @@ fn feature_flags_captured(i: &Inputs<'_>) -> bool {
     feature_flags(&i.failure.unwrap_or(&Value::Null)["flags"])["status"] == "captured"
 }
 
+fn locale_and_zone_captured(i: &Inputs<'_>) -> bool {
+    let d = &i.failure.unwrap_or(&Value::Null)["device"];
+    d["locale"].is_string() && d["timezone"].is_string()
+}
+
 fn environment(i: &Inputs<'_>, d: &Distilled) -> Value {
     let f = i.failure.unwrap_or(&Value::Null);
     let platform = f["platform"].as_str();
@@ -140,13 +145,33 @@ fn environment(i: &Inputs<'_>, d: &Distilled) -> Value {
         "environment": captured(&f["environment"], 100),
         "os": { "name": captured(&device["os"], 60), "version": captured(&device["os_version"], 60) },
         "device_class": { "model": captured(&device["model"], 80), "arch": captured(&device["arch"], 30), "api_level": device["api_level"].as_u64() },
-        "browser": if platform == Some("web") { not_captured("The browser SDK sends no browser name or version.") } else { json!({ "status": "not_applicable" }) },
+        "browser": match (platform, device["browser"].as_str()) {
+            (Some("web"), Some(_)) => json!({ "status": "captured", "name": captured(&device["browser"], 40), "major_version": captured(&device["browser_version"], 20),
+                                              "note": "The browser family and major version the SDK read when it started; use the same family and major version when reproducing." }),
+            (Some("web"), None) => not_captured("The failing event carries no browser: the browser SDK before reproduction context (or with collect.deviceContext off) does not send it."),
+            _ => json!({ "status": "not_applicable" }),
+        },
         "app": { "version": captured(&app["version"], 60), "build": captured(&app["build"], 60), "runtime_version": captured(&app["runtime_version"], 60),
                  "update_id": captured(&app["update_id"], 80), "is_embedded": app["is_embedded"].as_bool(), "dist": captured(&f["dist"], 60) },
         "build": { "artifact_set_id": captured(&f["artifact_set_id"], 128), "artifact_set_status": artifact["status"], "git_sha": captured(&artifact["git_sha"], 64),
                    "note": "`release` is human context; `artifact_set_id` is the identity of the exact build, and `git_sha` the commit it was built from when the build reported one." },
-        "locale": not_captured("The SDKs do not capture a locale."),
-        "timezone": not_captured("The SDKs do not capture a timezone; event times are UTC."),
+        "locale": match device["locale"].as_str() {
+            Some(_) => json!({ "status": "captured", "value": captured(&device["locale"], 35), "note": "The runtime's language tag; set the same browser / OS language when reproducing (formatting of numbers, dates and text depends on it)." }),
+            None => not_captured("The failing event carries no locale (the browser SDK sends one since reproduction context; the mobile and Node SDKs do not)."),
+        },
+        "timezone": match device["timezone"].as_str() {
+            Some(_) => json!({ "status": "captured", "value": captured(&device["timezone"], 64), "note": "The runtime's IANA time zone; event times are UTC, the code ran in this zone (date boundaries, DST)." }),
+            None => not_captured("The failing event carries no time zone (the browser SDK sends one since reproduction context); event times are UTC."),
+        },
+        "connection": match device["connection"].as_str() {
+            Some(_) => json!({ "status": "captured", "value": captured(&device["connection"], 20),
+                               "note": "The effective connection type the browser reported when the SDK started, not at the moment of the failure; network_changes has the offline / online marks." }),
+            None => not_captured(if platform == Some("ios") || platform == Some("android") {
+                "Mobile connectivity (Wi-Fi / cellular / offline) is not captured by the mobile SDKs; network_changes holds the marks the app set itself."
+            } else {
+                "No connection type was reported."
+            }),
+        },
         "feature_flags": feature_flags(&f["flags"]),
         "network_changes": if d.network_changes.is_empty() {
             json!({ "status": "not_captured", "changes": [], "note": "No network state change is recorded before the failure: none happened, or the SDK does not mark them (the browser SDK records `network.offline` / `network.online` state marks and sends them with an error)." })
@@ -405,14 +430,17 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
         "State from before the session: stored data, caches, account and server-side state.".into(),
         // The flag line follows the slot: once the event carried evaluations, saying "not captured"
         // would contradict `environment.feature_flags`; what stays unknown is what the app never declared.
-        if feature_flags_captured(i) {
-            "Feature flags the application does not declare to the SDK (server-side assignment, flags read after the failure), locale and timezone: not captured.".into()
-        } else {
-            "Feature flags, experiment variants, locale and timezone: not captured.".into()
+        match (feature_flags_captured(i), locale_and_zone_captured(i)) {
+            (true, true) => "Feature flags the application does not declare to the SDK (server-side assignment, flags read after the failure): not captured.".into(),
+            (true, false) => {
+                "Feature flags the application does not declare to the SDK (server-side assignment, flags read after the failure), locale and timezone: not captured.".into()
+            }
+            (false, true) => "Feature flags and experiment variants: not captured.".into(),
+            (false, false) => "Feature flags, experiment variants, locale and timezone: not captured.".into(),
         },
         "Timing between steps, and anything that depends on a race: client clocks are not compared with the server's.".into(),
     ];
-    if platform == Some("web") {
+    if platform == Some("web") && i.failure.is_none_or(|f| f["device"]["browser"].as_str().is_none()) {
         unknown.push("The browser and its version: not captured.".into());
     }
     if d.dropped.provably_unrelated > 0 {

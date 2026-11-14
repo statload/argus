@@ -56,6 +56,9 @@ Call `init` before the framework boots so the global listeners are in place.
   `recorder: { console: true }` also records `console.error` / `console.warn` — off by default.
 * **Feature flags** — `setFlags`, `setFlag`, `watchFlags`, `openFeatureHook`: reported with errors and once per
   session.
+* **Reproduction context** — `device.locale`, `timezone`, `browser` + major `browser_version`, `connection`
+  (effective type at start) on every event, for the reproduction recipe; your own `device` wins,
+  `collect: { deviceContext: false }` turns it off.
 
 Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
 IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s

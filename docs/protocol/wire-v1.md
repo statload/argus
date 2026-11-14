@@ -69,7 +69,14 @@ Unknown fields are ignored (forward compatibility). Missing optional fields are 
   "outcome": "error",              // ok | error | cancelled | timeout  (domain/network/span)
   "error_code": "OFFER_LIMIT",     // ≤ 100 chars
 
-  "device": { "os": "iOS", "os_version": "19.1", "model": "iPhone17,1", "arch": "arm64", "api_level": 35 },
+  "device": { "os": "iOS", "os_version": "19.1", "model": "iPhone17,1", "arch": "arm64", "api_level": 35,
+              // Reproduction context (optional; the browser SDK sends them, collect.deviceContext: false turns them off):
+              "locale": "tr-TR",              // BCP 47 tag, ≤ 35 chars
+              "timezone": "Europe/Istanbul",  // IANA zone, ≤ 64 chars
+              "browser": "Chrome", "browser_version": "131",  // family ≤ 40, MAJOR version only ≤ 20
+              "connection": "4g" },           // effective connection type when the SDK started, ≤ 20
+              // These five are kept only as short tokens ([A-Za-z0-9 -_./+], not starting with space or /);
+              // anything else under these names is dropped by the server (crates/domain/src/validate.rs DEVICE_CONTEXT).
   "app":    { "version": "1.2.0", "build": "34", "runtime_version": "1.2.0", "update_id": "uuid", "is_embedded": false },
 
   "fingerprint": ["teklif-odeme-degismez", "tutar"], // error|crash: application-chosen grouping key, ≤ 8 parts × 128 chars.

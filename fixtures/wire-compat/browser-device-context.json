@@ -1,0 +1,155 @@
+{
+  "sdk": "@getargus/browser",
+  "version": "main",
+  "captured": "packages/sdk-browser/test/device.test.ts (happy-dom)",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1daf2-01fc-72fc-940f-fdc7e00bd608",
+      "sent_at": "2026-11-14T16:44:15.740Z",
+      "sdk": {
+        "name": "argus-browser",
+        "version": "0.6.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1daf2-016d-7041-9268-c07b188e9f12",
+          "kind": "session",
+          "occurred_at": "2026-11-14T16:44:15.596Z",
+          "monotonic_ms": 6,
+          "sequence": 1,
+          "name": "session.start",
+          "level": "info"
+        },
+        {
+          "event_id": "01a1daf2-016e-7452-bfe1-ff92f728fdf7",
+          "kind": "navigation",
+          "occurred_at": "2026-11-14T16:44:15.596Z",
+          "monotonic_ms": 7,
+          "sequence": 2,
+          "name": "navigation",
+          "level": "info",
+          "attributes": {
+            "to": "/",
+            "initial": true
+          }
+        },
+        {
+          "event_id": "01a1daf2-0171-7118-b455-d52e03846387",
+          "kind": "lifecycle",
+          "occurred_at": "2026-11-14T16:44:15.601Z",
+          "monotonic_ms": 10,
+          "sequence": 3,
+          "name": "app.cold_start",
+          "level": "info"
+        },
+        {
+          "event_id": "01a1daf2-01ee-7699-8cf1-81f228a29370",
+          "kind": "error",
+          "occurred_at": "2026-11-14T16:44:15.716Z",
+          "monotonic_ms": 135,
+          "sequence": 4,
+          "level": "error",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "explicit",
+            "capture_id": "01a1daf2-01e4-7138-99aa-8a7de810bc4c",
+            "values": [
+              {
+                "type": "TypeError",
+                "message": "Cannot read properties of undefined (reading 'percent')",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "file": "/Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/packages/sdk-browser/test/device.test.ts",
+                      "line": 40,
+                      "column": 22,
+                      "in_app": true
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 155,
+                      "column": 11,
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 752,
+                      "column": 26,
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1897,
+                      "column": 20,
+                      "in_app": false
+                    },
+                    {
+                      "function": "new Promise",
+                      "in_app": false
+                    },
+                    {
+                      "function": "runWithTimeout",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1863,
+                      "column": 10,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runTest",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1574,
+                      "column": 12,
+                      "in_app": false
+                    },
+                    {
+                      "function": "processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runSuite",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1729,
+                      "column": 8,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runSuite",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1729,
+                      "column": 8,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "TypeError: Cannot read properties of undefined (reading 'percent')\n    at /Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/packages/sdk-browser/test/device.test.ts:40:22\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-aef96363b60544aca/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)"
+                }
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 0,
+            "scope": "process",
+            "classes": {}
+          }
+        }
+      ],
+      "defaults": {
+        "release": "shop@3.1.0",
+        "environment": "production",
+        "platform": "web",
+        "runtime_id": "01a1daf2-0168-7719-9fc7-33a94c79f563",
+        "session_id": "01a1daf2-016d-7040-96cf-bece550ee459",
+        "device": {
+          "locale": "en-US",
+          "timezone": "Europe/Istanbul",
+          "model": "kiosk-7"
+        }
+      }
+    }
+  ]
+}

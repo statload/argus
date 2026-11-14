@@ -90,6 +90,15 @@ export interface DeviceInfo {
   model?: string;
   arch?: string;
   api_level?: number;
+  /** Reproduction context (wire-v1 §3): BCP 47 language tag of the runtime, e.g. `tr-TR`. */
+  locale?: string;
+  /** IANA time zone of the runtime, e.g. `Europe/Istanbul`. */
+  timezone?: string;
+  /** Browser family (`Chrome`, `Firefox`, `Safari`, `Edge`, …) and its major version. */
+  browser?: string;
+  browser_version?: string;
+  /** Effective connection type when the SDK started (`4g`, `3g`, `2g`, `slow-2g`), where the runtime reports one. */
+  connection?: string;
 }
 
 export interface AppInfo {
