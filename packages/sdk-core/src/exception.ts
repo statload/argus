@@ -83,16 +83,30 @@ function isErrorLike(v: unknown): v is { name?: unknown; message?: unknown; stac
   }
 }
 
+interface Link {
+  error: object | undefined;
+  type: string;
+  message: string;
+  stack: string | undefined;
+}
+
+const replaceAll = (s: string, from: string, to: string): string => s.split(from).join(to);
+
 /**
  * Error → `exception.values[]`: values[0] is the thrown value, then the `cause` chain
  * (bounded, cycle-safe). Non-Error throwables are normalised and never throw.
+ *
+ * Rewritten messages hold along the whole chain: the chain is rewritten from its innermost
+ * cause outwards, and a wrapper whose message (or raw stack) repeats a cause's original message —
+ * tRPC's `TRPCError` copies its cause's message and stack — gets the cause's rewritten text in
+ * its place before its own rewriters run.
  */
 export function normalizeException(thrown: unknown, opts: StackParseOptions = {}): ExceptionValue[] {
-  const values: ExceptionValue[] = [];
+  const links: Link[] = [];
   const seen = new Set<unknown>();
   let current: unknown = thrown;
   let first = true;
-  while (values.length < LIMITS.MAX_CAUSE_CHAIN) {
+  while (links.length < LIMITS.MAX_CAUSE_CHAIN) {
     if (!first && (current === undefined || current === null)) break;
     // `new Error('HTTP 500', { cause: response })` names the request the error came from
     // (request-link.ts); the response is not a second exception.
@@ -102,34 +116,55 @@ export function normalizeException(thrown: unknown, opts: StackParseOptions = {}
       seen.add(current);
     }
     if (isErrorLike(current)) {
-      let message = '';
-      let stackStr: string | undefined;
+      const link: Link = { error: current, type: typeName(current), message: '', stack: undefined };
       let cause: unknown;
       try {
-        message = typeof current.message === 'string' ? current.message : String(current.message ?? '');
-        stackStr = typeof current.stack === 'string' ? current.stack : undefined;
+        link.message = typeof current.message === 'string' ? current.message : String(current.message ?? '');
+        link.stack = typeof current.stack === 'string' ? current.stack : undefined;
         cause = current.cause;
-        const out = rewritten(current, message);
-        if (out !== message) {
-          // The raw stack repeats the message in its first line.
-          if (stackStr) stackStr = stackStr.split(message).join(out);
-          message = out;
-        }
       } catch {
         /* hostile getters */
       }
-      const value: ExceptionValue = { type: typeName(current), message };
-      const stack = parseStack(stackStr, opts);
-      if (stack) value.stack = stack;
-      values.push(value);
+      links.push(link);
       current = cause;
     } else {
-      values.push(describeNonError(current));
+      const d = describeNonError(current);
+      links.push({ error: typeof current === 'object' && current !== null ? current : undefined, type: d.type, message: d.message, stack: undefined });
       current = undefined;
     }
     first = false;
   }
-  return values;
+  // Innermost first: [original, rewritten] of every cause already done.
+  const done: [string, string][] = [];
+  for (let i = links.length - 1; i >= 0; i--) {
+    const link = links[i]!;
+    const original = link.message;
+    let message = original;
+    let stack = link.stack;
+    for (const [from, to] of done) {
+      if (message.includes(from)) message = replaceAll(message, from, to);
+      if (stack?.includes(from)) stack = replaceAll(stack, from, to);
+    }
+    if (link.error) {
+      try {
+        const out = rewritten(link.error, message);
+        // The raw stack repeats the message in its first line.
+        if (out !== message && message && stack) stack = replaceAll(stack, message, out);
+        message = out;
+      } catch {
+        /* hostile getters */
+      }
+    }
+    if (message !== original && original) done.push([original, message]);
+    link.message = message;
+    link.stack = stack;
+  }
+  return links.map((link) => {
+    const value: ExceptionValue = { type: link.type, message: link.message };
+    const stack = parseStack(link.stack, opts);
+    if (stack) value.stack = stack;
+    return value;
+  });
 }
 
 /* --------------------------------------------------------- capture dedup */

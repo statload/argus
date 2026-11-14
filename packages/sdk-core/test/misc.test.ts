@@ -155,4 +155,29 @@ describe('addMessageRewriter', () => {
     offBroken();
     expect(normalizeException(new Error('kept value-3'))[0]!.message).toBe('kept value-3');
   });
+
+  it('a wrapper that copies a rewritten cause message (and its stack) carries the rewritten text, not the original', async () => {
+    const { addMessageRewriter, normalizeException } = await import('../src/index');
+    // Only the inner error is recognisable (like a DrizzleQueryError with its `query` field).
+    const off = addMessageRewriter((err, message) => ((err as { secret?: boolean }).secret ? message.replace(/value-\d+/g, '?') : undefined));
+    try {
+      const cause = Object.assign(new Error('failed with value-7 and value-8'), { secret: true });
+      // tRPC's getTRPCErrorFromUnknown: message = cause.message, stack = cause.stack.
+      const copy = new Error(cause.message, { cause });
+      copy.name = 'TRPCError';
+      copy.stack = cause.stack;
+      // A second wrapper that quotes it inside its own text, and a plain thrown object.
+      const quoting = new Error(`request failed: ${cause.message} (retrying)`, { cause: copy });
+      const values = normalizeException({ message: `outer: ${cause.message}`, cause: quoting, name: 'X' });
+      expect(values.map((v) => v.message)).toEqual([
+        'outer: failed with ? and ?',
+        'request failed: failed with ? and ? (retrying)',
+        'failed with ? and ?',
+        'failed with ? and ?',
+      ]);
+      expect(JSON.stringify(values)).not.toMatch(/value-\d/);
+    } finally {
+      off();
+    }
+  });
 });
