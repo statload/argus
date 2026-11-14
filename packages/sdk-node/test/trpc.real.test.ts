@@ -555,8 +555,10 @@ describe('tRPC transport paths', () => {
     await fetch(`${base}/api/trpc/ok.echo?input=${encodeURIComponent(JSON.stringify({ tag: 'x', delay: 0 }))}`, { headers: { 'x-user': 'ctx-breaks' } });
     const ev = (await events()) as Ev[];
     const se = serverErrors(ev);
-    expect(se.map((e) => e.name)).toEqual(['trpc.does.notExist', 'trpc.unknown', 'trpc.ok.echo']);
-    expect(se[0]).toMatchObject({ subject_id: 'u-pre', level: 'warning', error_code: 'NOT_FOUND' });
+    expect(se.map((e) => e.name)).toEqual(['trpc.unknown', 'trpc.unknown', 'trpc.ok.echo']);
+    expect(se[0]).toMatchObject({ subject_id: 'u-pre', level: 'warning', error_code: 'NOT_FOUND', fingerprint: ['trpc', 'unknown_procedure'] });
+    expect(attrs(se[0]!)).toMatchObject({ requested_path: 'does.notExist', procedure_type: 'unknown' });
+    expect(attrs(se[0]!).procedure_path).toBeUndefined();
     expect(attrs(se[1]!).procedure_path).toBeUndefined();
     expect(se[2]).toMatchObject({ level: 'error', error_code: 'INTERNAL_SERVER_ERROR' });
     expect(se[2]!.subject_id).toBeUndefined(); // no context, no user
@@ -564,6 +566,104 @@ describe('tRPC transport paths', () => {
     expect(JSON.stringify(ev)).not.toContain('jane.doe');
     // Each sits in its own request span.
     for (const e of se) expect(ev.find((s) => s.kind === 'span' && s.span_id === e.span_id)?.name).toBe('GET /api/trpc/[trpc]');
+  });
+
+  it('unknown procedure: one issue per app whatever path was asked (valid-looking, a token, an e-mail, very long, in a batch with real calls); the path only as a bounded, normalised attribute', async () => {
+    const { events } = current;
+    const token = 'cRk4Tq9-Lm2xZ7vB_Np3sW8aYf6Hd1Jg';
+    const asked = [
+      'yok.boyle.bir.sey',
+      'admin.users.deleteAll',
+      `reset.${token}.confirm`,
+      encodeURIComponent('jane.doe@example.com'),
+      `${'probe.'.repeat(60)}end`,
+      encodeURIComponent('../../etc/passwd'),
+    ];
+    for (const p of asked) expect((await fetch(`${base}/api/trpc/${p}`, { headers: { 'x-user': 'u-probe' } })).status).toBe(404);
+    // A batch: a real query, an unknown one, a real failing one.
+    const batch = await fetch(`${base}/api/trpc/ok.echo,nope.gone,secret.read?batch=1&input=${encodeURIComponent(JSON.stringify({ 0: { tag: 'b0', delay: 0 }, 2: { tag: 'b2', delay: 0 } }))}`, { headers: { 'x-user': 'u-probe' } });
+    expect(batch.status).toBe(207);
+    const ev = (await events()) as Ev[];
+    const se = serverErrors(ev);
+    const unknown = se.filter((e) => e.name === 'trpc.unknown');
+    expect(unknown).toHaveLength(asked.length + 1);
+    for (const e of unknown) {
+      expect(e).toMatchObject({ level: 'warning', error_code: 'NOT_FOUND', subject_id: 'u-probe', fingerprint: ['trpc', 'unknown_procedure'], exception: { handled: true } });
+      expect(e.exception!.values!.map((v) => [v.type, v.message])).toEqual([['TRPCError', 'unknown procedure']]);
+      expect(JSON.stringify(e.exception)).not.toContain('No procedure found');
+      expect(attrs(e)).toMatchObject({ procedure_type: 'unknown', trpc_code: 'NOT_FOUND', expected: true });
+      expect(attrs(e).procedure_path).toBeUndefined();
+      expect(String(attrs(e).requested_path).length).toBeLessThanOrEqual(128);
+    }
+    expect(unknown.map((e) => attrs(e).requested_path)).toEqual([
+      'yok.boyle.bir.sey',
+      'admin.users.deleteAll',
+      'reset.:token.confirm',
+      'jane.:id.com',
+      `${'probe.'.repeat(21)}p…`,
+      '../../etc/passwd',
+      'nope.gone',
+    ]);
+    const json = JSON.stringify(ev);
+    for (const leak of [token, 'jane.doe', 'doe@example']) expect(json).not.toContain(leak);
+    // The batch's real calls are reported as themselves, in their own spans.
+    const forbidden = se.filter((e) => e.name === 'trpc.secret.read');
+    expect(forbidden).toHaveLength(1);
+    expect(attrs(forbidden[0]!)).toMatchObject({ procedure_path: 'secret.read', batch_index: 2 });
+    expect(spansNamed(ev, 'trpc.ok.echo')).toHaveLength(1);
+  });
+
+  it('unknown procedure: expected by default, classify decides, expectedPerMinute counts it', async () => {
+    const { events } = current;
+    const seen: unknown[] = [];
+    const options: TrpcOptions<Ctx> = {
+      expectedPerMinute: 2,
+      classify: (_, call) => (seen.push(call), undefined),
+    };
+    const handler = (p: string) =>
+      fetchRequestHandler({ endpoint: '/api/trpc', req: new Request(`${base}/api/trpc/${p}`), router: appRouter, createContext: () => ({ userId: 'u-lim', role: 'user', sessionToken: SESSION_TOKEN }), onError: createTrpcOnError(options) });
+    for (let i = 0; i < 5; i++) expect((await handler(`scan.p${i}`)).status).toBe(404);
+    const se = serverErrors((await events()) as Ev[]);
+    expect(se).toHaveLength(2);
+    expect(current.client.health.dropped.throttled).toBe(3);
+    expect(seen[0]).toEqual({ path: undefined, type: 'unknown', code: 'NOT_FOUND' });
+  });
+
+  it('other answers before a procedure that quote the client: content type, URL encoding, JSON input, a non-standard method', async () => {
+    const { events } = current;
+    const req = (path: string, init: RequestInit = {}) =>
+      trpcHandler(new Request(`${base}/api/trpc/${path}`, { ...init, headers: { 'x-user': 'u-quote', ...(init.headers as Record<string, string> | undefined) } }));
+    expect((await req('ledger.post', { method: 'POST', headers: { 'content-type': 'text/x-zq-evil; boundary=secret-zq' }, body: 'x' })).status).toBe(415);
+    expect((await req('%E0%A4%A-secret-zq')).status).toBe(400);
+    expect((await req(`ok.echo?input=${encodeURIComponent('bad-secret-zq')}`)).status).toBe(400);
+    expect((await req('ledger.post', { method: 'FOOZQ', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(405);
+    expect((await req('ledger.post')).status).toBe(405); // GET to a mutation: the method is a standard one, kept
+    const ev = (await events()) as Ev[];
+    const se = serverErrors(ev);
+    expect(se.map((e) => [e.error_code, e.exception!.values!.map((v) => v.message)])).toEqual([
+      ['UNSUPPORTED_MEDIA_TYPE', ['Unsupported content-type']],
+      ['BAD_REQUEST', ['Invalid URL-encoding in path', 'URI malformed']],
+      ['BAD_REQUEST', ['Invalid JSON input', 'Invalid JSON input']],
+      ['METHOD_NOT_SUPPORTED', ['Unsupported non-standard request to mutation procedure at path "ledger.post"']],
+      ['METHOD_NOT_SUPPORTED', ['Unsupported GET-request to mutation procedure at path "ledger.post"']],
+    ]);
+    expect(attrs(se[0]!).content_type).toBe('text/x-zq-evil');
+    expect(attrs(se[2]!).procedure_path).toBe('ok.echo'); // reported by the middleware, in its call's span
+    expect(JSON.stringify(ev)).not.toMatch(/secret-zq|FOOZQ/);
+  });
+
+  it('client side: the TRPCClientError of an unknown path keeps the path the app code asked for (the app’s own bug, a bounded set)', async () => {
+    const { events } = current;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a path the router does not have
+    const api = createTRPCClient<typeof appRouter>({ links: [httpLink({ url: `${base}/api/trpc`, headers: { 'x-user': 'u-typo' } })] }) as any;
+    const err = await api.profile.updat.mutate({ tag: 'typo' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TRPCClientError);
+    captureException(err, { attributes: { side: 'client' } });
+    const ev = (await events()) as Ev[];
+    const ce = clientErrors(ev)[0]!;
+    expect(ce.exception!.values![0]!.message).toBe('profile.updat NOT_FOUND');
+    expect(ce.fingerprint).toEqual(['trpc', 'profile.updat', 'NOT_FOUND']);
+    expect(serverErrors(ev)[0]).toMatchObject({ name: 'trpc.unknown', fingerprint: ['trpc', 'unknown_procedure'] });
   });
 
   it('no double records: the app captures before tRPC sees it, and the app’s own onError captures again', async () => {

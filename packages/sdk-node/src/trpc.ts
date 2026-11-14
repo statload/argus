@@ -19,11 +19,19 @@
  * validation-errors.ts) and grouped per procedure: one issue for `profile.update`'s invalid
  * input, whatever was submitted.
  *
+ * What tRPC answers before any procedure runs quotes what the client sent: the path of an unknown
+ * procedure (`No procedure found on path "…"`), a content type, a path that is not valid URL
+ * encoding, a JSON parse error quoting the input. On the event (never on the error the app and
+ * the client see) those messages become the same text for every request: one issue for an unknown
+ * procedure per app (`TRPCError: unknown procedure`, fingerprint `['trpc', 'unknown_procedure']`)
+ * whatever was asked, the requested path kept only as the bounded, normalised `requested_path`.
+ *
  * Subscriptions (SSE or WebSocket) are not instrumented: no span, and no lifecycle is claimed. An
  * error tRPC reports for one through `onError` is captured like any other (docs/adr/0025).
  */
-import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions } from '@getargus/core';
+import { addMessageRewriter, captureException, causeChain, getCaptureId, getClient, type CaptureOptions } from '@getargus/core';
 import { getContext, runWithContext, type ArgusContext } from './context';
+import { routeOf } from './route';
 import { startSpan } from './spans';
 import { installValidationMessageRewriter, isValidationError } from './validation-errors';
 
@@ -140,6 +148,74 @@ function procedurePath(path: unknown): string | undefined {
   return typeof path === 'string' && path.length <= 200 && PROCEDURE_PATH.test(path) ? path : undefined;
 }
 
+/**
+ * The path a client asked for that no procedure has, as the `requested_path` attribute: per `.`
+ * segment ids → `:id` and opaque tokens → `:token` (`routeOf`: a path can carry a token), at most
+ * 128 characters; the scrubber runs over it as over every attribute.
+ */
+function requestedPath(path: unknown): string | undefined {
+  if (typeof path !== 'string' || path === '') return undefined;
+  const p = path.slice(0, 1024).split('.').map(routeOf).join('.');
+  return p.length > 128 ? `${p.slice(0, 127)}…` : p;
+}
+
+/** tRPC's message for a path no procedure has (11: `No procedure found on path "x"`, 10: `No "query"-procedure on path "x"`). */
+const RE_NO_PROCEDURE = /^No (?:"\w+"-)?procedure (?:found )?on path "/;
+/** The message (and so the title) of an unknown procedure's event. */
+const UNKNOWN_PROCEDURE_MESSAGE = 'unknown procedure';
+const STANDARD_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+/** The message an event carries instead of the error's own, for errors whose message quotes the client. */
+const replaced = new WeakMap<object, string>();
+let rewriter: (() => void) | undefined;
+
+function installRewriters(): void {
+  rewriter ??= addMessageRewriter((error) => replaced.get(error));
+  installValidationMessageRewriter();
+}
+
+function messageOf(error: unknown): string {
+  try {
+    const m = (error as { message?: unknown } | null)?.message;
+    return typeof m === 'string' ? m : '';
+  } catch {
+    return '';
+  }
+}
+
+/** A path tRPC's resolver found no procedure for (such an error reaches `onError` only). */
+function isUnknownProcedure(error: TrpcErrorLike, type: string | undefined): boolean {
+  return codeOf(error) === 'NOT_FOUND' && (type === 'unknown' || RE_NO_PROCEDURE.test(messageOf(error)));
+}
+
+/**
+ * Gives the errors of a report whose message tRPC built from what the client sent the text the
+ * event carries instead. Returns what is worth keeping of it as attributes.
+ */
+function replaceClientText(error: TrpcErrorLike, code: string | undefined, unknownProcedure: boolean): Record<string, unknown> | undefined {
+  const message = messageOf(error);
+  if (unknownProcedure) {
+    replaced.set(error, UNKNOWN_PROCEDURE_MESSAGE);
+  } else if (code === 'UNSUPPORTED_MEDIA_TYPE' && message.startsWith('Unsupported content-type "')) {
+    replaced.set(error, 'Unsupported content-type');
+    const type = /^Unsupported content-type "([\w!#$&^.+-]{1,64}\/[\w!#$&^.+-]{1,64})(?:;|$)/.exec(message)?.[1];
+    return type ? { content_type: type.toLowerCase() } : undefined;
+  } else if (code === 'BAD_REQUEST' && message.startsWith('Invalid URL-encoding in path "')) {
+    replaced.set(error, 'Invalid URL-encoding in path');
+  } else if (code === 'METHOD_NOT_SUPPORTED') {
+    // The procedure exists (the path is a router's name); the method is the client's token.
+    const method = /^Unsupported (\S{1,32}?)-request to \w{1,16} procedure at path "/.exec(message)?.[1];
+    if (method && !STANDARD_METHODS.includes(method)) replaced.set(error, message.replace(`Unsupported ${method}-request`, 'Unsupported non-standard request'));
+  } else if (code === 'BAD_REQUEST' || code === 'PARSE_ERROR') {
+    // Input that is not JSON: V8 quotes a piece of it (`Unexpected token 'b', "bad" is not valid JSON`).
+    // tRPC's wrapper copies the message and gets the replacement with it (normalizeException).
+    for (const link of causeChain(error)) {
+      if (link !== null && typeof link === 'object' && (link as { name?: unknown }).name === 'SyntaxError') replaced.set(link, 'Invalid JSON input');
+    }
+  }
+  return undefined;
+}
+
 function classOf(error: TrpcErrorLike, call: TrpcCall, options: TrpcOptions): TrpcErrorClass {
   if (options.classify) {
     try {
@@ -209,7 +285,14 @@ function overLimit(code: string | undefined, options: TrpcOptions): boolean {
  * `onError`, Next's hook, the application's own `captureException`) shares the first report's
  * capture id: one thrown error is one event. Returns the class it was given.
  */
-function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string, unknown>, options: TrpcOptions, onSpan?: (extra: Record<string, unknown>) => void): TrpcErrorClass {
+function report(
+  error: TrpcErrorLike,
+  call: TrpcCall,
+  attributes: Record<string, unknown>,
+  options: TrpcOptions,
+  onSpan?: (extra: Record<string, unknown>) => void,
+  unknownProcedure = false,
+): TrpcErrorClass {
   const cls = classOf(error, call, options);
   const extra = options.attributes ? extraAttributes({ path: call.path, type: call.type, error, classification: cls }, options) : undefined;
   if (extra) onSpan?.(extra);
@@ -221,16 +304,19 @@ function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string,
     getClient()?.health.drop('throttled');
     return cls;
   }
+  const fromRequest = replaceClientText(error, call.code, unknownProcedure);
   const opts: CaptureOptions = {
     mechanism: 'trpc',
     handled: expected,
     level: expected ? 'warning' : 'error',
-    attributes: { ...attributes, ...extra, procedure_path: call.path, procedure_type: call.type, trpc_code: call.code, expected },
+    attributes: { ...attributes, ...fromRequest, ...extra, procedure_path: call.path, procedure_type: call.type, trpc_code: call.code, expected },
     name: `trpc.${call.path ?? 'unknown'}`,
   };
   if (call.code) opts.errorCode = call.code;
   // One issue per procedure for its invalid input, whatever was submitted (the message lists the fields).
   if (isValidationError(error)) opts.fingerprint = ['trpc', call.path ?? 'unknown', 'invalid_input'];
+  // One issue for every path no procedure has, whatever the client asked for.
+  if (unknownProcedure) opts.fingerprint = ['trpc', 'unknown_procedure'];
   captureException(error, opts);
   return cls;
 }
@@ -240,17 +326,21 @@ function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string,
  * batching tRPC calls it once per failing call. Pass the same options as to the middleware.
  */
 export function createTrpcOnError<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}): (args: TrpcOnErrorArgs<Ctx>) => void {
-  installValidationMessageRewriter();
+  installRewriters();
   return (args) => {
     try {
       if (!getClient()?.enabled || !args?.error) return;
-      const path = procedurePath(args.path);
       const type = typeof args.type === 'string' ? args.type.slice(0, 32) : undefined;
+      // A path no procedure has is the client's text, whatever it looks like: never a procedure name.
+      const unknown = isUnknownProcedure(args.error, type);
+      const path = unknown ? undefined : procedurePath(args.path);
       const call: TrpcCall = { path, type, code: codeOf(args.error) };
       const attributes = callAttributes(path, type, undefined, options);
+      if (unknown) attributes.requested_path = requestedPath(args.path);
       const subject = subjectOf(args.ctx, options);
-      if (subject) runWithContext({ subject_id: subject }, () => report(args.error, call, attributes, options));
-      else report(args.error, call, attributes, options);
+      const run = (): TrpcErrorClass => report(args.error, call, attributes, options, undefined, unknown);
+      if (subject) runWithContext({ subject_id: subject }, run);
+      else run();
     } catch {
       /* never break error handling */
     }
@@ -279,7 +369,7 @@ export interface TrpcMiddlewareOptions<Ctx, R> {
  * unchanged.
  */
 export function createTrpcMiddleware<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}) {
-  installValidationMessageRewriter();
+  installRewriters();
   return async function argusTrpcMiddleware<R>(opts: TrpcMiddlewareOptions<Ctx, R>): Promise<R> {
     // A subscription returns its stream at once; a span here would claim a lifecycle it does not see.
     if (!getClient()?.enabled || opts.type === 'subscription') return opts.next();
