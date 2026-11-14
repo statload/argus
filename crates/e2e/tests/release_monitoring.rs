@@ -606,3 +606,181 @@ async fn a_build_pipeline_proves_its_release_with_the_upload_key_alone() {
         assert_eq!(pipeline(&h, key, post.clone(), "/canaries", Some(json!({ "release": R }))).await.0, 404);
     }
 }
+
+#[tokio::test]
+async fn an_expected_kind_the_previous_release_sent_is_missing_only_after_the_two_stage_gate() {
+    // The previous release of the same app sent navigation events (15 of 75, a share of 0.2); this
+    // one sends none. 20 events predict 4: a candidate, not missing. 30 more predict 6 on data
+    // counted after that look (≥ 5) while all 50 predict only 10 (< 14, the "at once" rule): the
+    // gate, not one look, makes it missing (docs/adr/0038 §2, ADR 0030 §4).
+    let h = start().await;
+    const PREV: &str = "web@1.0.0";
+    let sessions = |n: usize| (0..n).map(|_| ev("session", "session.start", json!({}))).collect::<Vec<_>>();
+    let mut prev = sessions(60);
+    prev.extend((0..15).map(|_| ev("navigation", "navigation", json!({}))));
+    h.ingest(prev, web(PREV, None)).await;
+    let first = check(&h, PREV).await;
+    assert_eq!(says(app(&first, "web"), "expected_kinds").0, "not_applicable", "the first release has nothing to compare with");
+
+    h.ingest(sessions(20), web(R, None)).await;
+    let a = check(&h, R).await;
+    let p = part(app(&a, "web"), "expected_kinds").clone();
+    assert_eq!(p["status"], "unknown", "{p:#}");
+    assert_eq!(p["reason"], "Still collecting enough events to compare with the previous release.");
+    assert_eq!(p["evidence"]["checking"][0]["kind"], "navigation", "{p:#}");
+    assert_eq!(p["evidence"]["previous_release"], PREV);
+    let candidate_since = p["since"].clone();
+
+    h.ingest(sessions(30), web(R, None)).await;
+    let a = check(&h, R).await;
+    let a = app(&a, "web");
+    let p = part(a, "expected_kinds");
+    assert_eq!(p["status"], "missing", "{p:#}");
+    assert_eq!(
+        p["reason"], "This release sent no `navigation` events, while release `web@1.0.0` of the same app sent 15 of 75 (20 %).",
+        "the plain reason: {p:#}"
+    );
+    assert!(p["fix"].as_str().unwrap().contains("init option or integration may have been removed"), "{p:#}");
+    assert_eq!(p["evidence"]["missing"][0]["expected_now"], 10.0, "below the at-once bound of 14: only the gate confirms it");
+    assert!(p["since"].is_string() && p["since"] != candidate_since, "since = the evaluation at which it became missing: {p:#}");
+    // Not critical: the release is partly proven, and nothing alarms.
+    assert_eq!(a["state"], "partly", "{a:#}");
+    assert!(a["summary"].as_str().unwrap().contains("the usual kinds of events arrive"), "{a:#}");
+    assert!(a["alerted_at"].is_null(), "{a:#}");
+    // Confirmed stays confirmed, with its `since`, however often the check runs.
+    let again = check(&h, R).await;
+    assert_eq!(part(app(&again, "web"), "expected_kinds")["status"], "missing");
+    assert_eq!(part(app(&again, "web"), "expected_kinds")["since"], p["since"]);
+}
+
+#[tokio::test]
+async fn a_browser_or_app_error_whose_trace_holds_a_backend_event_proves_the_trace_link() {
+    let h = start().await;
+    let (web_trace, ios_trace) = (format!("{:032x}", 0xabc1), format!("{:032x}", 0xabc2));
+    // The backend's spans of both requests (the server continued the client's trace).
+    let span = |trace: &str, n: u64| {
+        json!({ "event_id": Uuid::now_v7(), "kind": "span", "name": "POST /api/offers", "occurred_at": now_iso(), "trace_id": trace,
+                "span_id": format!("{:016x}", 0x100 + n), "parent_span_id": format!("{:016x}", 7), "duration_ms": 40,
+                "span": { "kind": "server", "status": "error" } })
+    };
+    h.ingest(vec![span(&web_trace, 1), span(&ios_trace, 2)], json!({ "platform": "node", "release": "api@1.0.0", "environment": "production" })).await;
+    let in_trace = |trace: &str| json!({ "trace_id": trace, "span_id": format!("{:016x}", 5) });
+    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", in_trace(&web_trace))], web(R, Some(SET))).await;
+    const IOS: &str = "ios@2.0.0";
+    h.ingest(
+        vec![healthy(), js_error("Offer exceeds the limit", in_trace(&ios_trace))],
+        json!({ "release": IOS, "environment": "production", "platform": "ios" }),
+    )
+    .await;
+
+    let a = check(&h, R).await;
+    let p = part(app(&a, "web"), "trace_link");
+    assert_eq!(p["status"], "proven", "{p:#}");
+    assert!(p["reason"].is_null() && p["fix"].is_null(), "{p:#}");
+    assert!(p["evidence"]["summary"].as_str().unwrap().contains("joined a server trace"), "{p:#}");
+    assert!(p["since"].is_string());
+    let i = check(&h, IOS).await;
+    let p = part(app(&i, "ios"), "trace_link");
+    assert_eq!(p["status"], "proven", "the mobile app's error joined the backend trace too: {p:#}");
+    // The backend starts its own traces: the part does not apply to it.
+    let api = check(&h, "api@1.0.0").await;
+    assert_eq!(says(app(&api, "node"), "trace_link").0, "not_applicable");
+}
+
+/// Inserts a stored check of `release` × (production, `platform`) of `t`: live for `live_days`,
+/// last evaluated `evaluated_days` ago.
+async fn stored_check(h: &Harness, t: &argus_e2e::Tenant, platform: &str, release: &str, live_days: i32, evaluated_days: i32) {
+    let mut tx = h.db.tenant_tx(t.tenant_id).await.unwrap();
+    sqlx::query(
+        "INSERT INTO release_monitoring (tenant_id, project_id, environment, platform, release, state, since, live_since, summary, kind_counts, evaluated_at)
+         VALUES ($1, $2, 'production', $3, $4, 'proven', now(), now() - make_interval(days => $5), 'old', '{\"session\": 90}',
+                 now() - make_interval(days => $6))",
+    )
+    .bind(t.tenant_id)
+    .bind(t.project_id)
+    .bind(platform)
+    .bind(release)
+    .bind(live_days)
+    .bind(evaluated_days)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn count_in(h: &Harness, t: &argus_e2e::Tenant, q: &str) -> i64 {
+    let mut tx = h.db.tenant_tx(t.tenant_id).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(q.to_string())).fetch_one(&mut *tx).await.unwrap().get::<i64, _>(0)
+}
+
+#[tokio::test]
+async fn retention_removes_old_canaries_checks_and_queue_rows_keeps_recent_ones_and_each_apps_baseline() {
+    use argus_storage_postgres::monitoring::{self as store, AppKey, Removed};
+    let h = start().await;
+    let retention = argus_storage_postgres::maintenance::Retention::default();
+    // An old canary that arrived, and a recent one.
+    let (old, token) = canary(&h, R, Some("web")).await;
+    h.ingest(vec![js_error(&format!("Argus verification error (web) {token}"), json!({}))], web(R, Some(SET))).await;
+    let apps = check(&h, R).await;
+    assert!(apps.iter().any(|a| a["platform"] == "web"), "evaluated now: {apps:#?}");
+    let (recent, _) = canary(&h, R, Some("web")).await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM canary_arrivals").await, 1);
+    // Expired 31 days ago: past the error retention (30 days), when its error event goes too.
+    sql(&h, &format!("UPDATE canaries SET expires_at = now() - interval '31 days' WHERE id = '{old}'")).await;
+    // Stored checks: the web app's two old releases (R is its newest and current); the ios app's
+    // releases are all old, and its newest is the next release's baseline for the expected kinds.
+    stored_check(&h, &h.a, "web", "web@0.1.0", 60, 20).await;
+    stored_check(&h, &h.a, "web", "web@0.2.0", 40, 15).await;
+    stored_check(&h, &h.a, "ios", "ios@0.9.0", 60, 30).await;
+    stored_check(&h, &h.a, "ios", "ios@1.0.0", 40, 20).await;
+    // Evaluated within the timeline retention (14 days): kept although not the newest.
+    stored_check(&h, &h.a, "web", "web@0.3.0", 30, 13).await;
+    sql(&h, "UPDATE monitoring_runs SET ran_at = now() - interval '20 days', queued_at = NULL").await;
+
+    // Another tenant with the same kind of old rows: untouched by tenant A's retention.
+    let b = Harness::make_tenant(&h.db, "tenant-b", "other").await;
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/other/canaries"))
+        .bearer_auth(&b.read_key)
+        .json(&json!({ "release": R, "platform": "web", "ttl_seconds": 900 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 201);
+    stored_check(&h, &b, "web", "web@0.1.0", 60, 20).await;
+    stored_check(&h, &b, "web", "web@0.2.0", 40, 15).await;
+    {
+        let mut tx = h.db.tenant_tx(b.tenant_id).await.unwrap();
+        sqlx::query("UPDATE canaries SET expires_at = now() - interval '31 days'").execute(&mut *tx).await.unwrap();
+        sqlx::query("UPDATE monitoring_runs SET ran_at = now() - interval '20 days', queued_at = NULL").execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(count_in(&h, &b, "SELECT count(*) FROM monitoring_runs").await, 1, "the canary registration queued B's evaluation");
+
+    let r = h.db.retention_tenant(h.a.tenant_id, retention, chrono::Utc::now()).await.unwrap();
+    assert_eq!(r.monitoring, Removed { canaries: 1, canary_arrivals: 1, checks: 3, runs: 1 }, "{r:?}");
+    assert_eq!(h.get_as(&h.a.read_key, &format!("/api/v1/projects/app/canaries/{old}")).await.0, 404);
+    assert_eq!(h.get(&format!("/canaries/{recent}")).await["data"]["state"], "waiting");
+    assert_eq!(scalar(&h, "SELECT count(*) FROM canary_arrivals").await, 0);
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let mut left: Vec<String> = sqlx::query_scalar("SELECT platform || ':' || release FROM release_monitoring").fetch_all(&mut *tx).await.unwrap();
+    left.sort();
+    assert_eq!(left, ["ios:ios@1.0.0".to_string(), "web:web@0.3.0".into(), format!("web:{R}")]);
+    // The baseline that stayed still serves the next release of its app.
+    let next = AppKey { environment: "production".into(), platform: "ios".into(), release: "ios@1.1.0".into() };
+    let prev = store::previous_profile(&mut tx, h.a.project_id, &next, chrono::Utc::now()).await.unwrap();
+    assert_eq!(prev.map(|(r, _)| r).as_deref(), Some("ios@1.0.0"));
+    tx.commit().await.unwrap();
+    assert_eq!(scalar(&h, "SELECT count(*) FROM monitoring_runs").await, 0);
+    // Tenant B's rows are all still there; its own retention removes them.
+    assert_eq!(count_in(&h, &b, "SELECT count(*) FROM canaries").await, 1);
+    assert_eq!(count_in(&h, &b, "SELECT count(*) FROM release_monitoring").await, 2);
+    assert_eq!(count_in(&h, &b, "SELECT count(*) FROM monitoring_runs").await, 1);
+    let rb = h.db.retention_tenant(b.tenant_id, retention, chrono::Utc::now()).await.unwrap();
+    assert_eq!(rb.monitoring, Removed { canaries: 1, canary_arrivals: 0, checks: 1, runs: 1 }, "{rb:?}");
+    // A second run finds nothing more; the next evaluation queues the project again.
+    assert_eq!(h.db.retention_tenant(h.a.tenant_id, retention, chrono::Utc::now()).await.unwrap().monitoring.total(), 0);
+    check(&h, R).await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM monitoring_runs").await, 1);
+}
