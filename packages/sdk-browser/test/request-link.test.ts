@@ -175,6 +175,9 @@ describe('an error is linked to the request it came from', () => {
       ['TRPCClientError', 'Failed to fetch', ids(offlineReq)],
     ]);
     expect(new Set(requests.map((r) => r.span_id)).size).toBe(3);
+    // …and each names its call of the batch: the procedure path the server keeps on the call's span.
+    // A network failure has no answer, so no call to name.
+    expect(errors.map((e) => e.attributes?.procedure_path)).toEqual(['offer.submit', 'offer.quote', 'offer.forbidden', undefined]);
     // Same origin: the ids on the error are the ones the server received in `traceparent`.
     expect(submitReq!.attributes!.trace_propagated).toBeUndefined();
   });

@@ -108,6 +108,29 @@ export function requestOf(thrown: unknown, hint?: unknown): RequestIdentity | un
   return undefined;
 }
 
+const PROCEDURE_PATH = /^[A-Za-z0-9_$-]+(?:\.[A-Za-z0-9_$-]+){0,15}$/;
+
+/**
+ * Which call of a request the error is about, when one request carries several: the procedure
+ * path of a tRPC client error (`data.path` of the error shape the server sent for that call of
+ * an HTTP batch). The server keeps the same path on the call's span, which is how it tells the
+ * calls of one batch apart (docs/adr/0024). `undefined` for anything else.
+ */
+export function requestCallOf(thrown: unknown): string | undefined {
+  const seen = new Set<object>();
+  let current = thrown;
+  while (isObject(current) && seen.size < LIMITS.MAX_CAUSE_CHAIN && !seen.has(current)) {
+    seen.add(current);
+    const data = read(current, 'data');
+    if (isObject(read(current, 'shape')) && isObject(data)) {
+      const path = read(data, 'path');
+      return typeof path === 'string' && path.length <= 200 && PROCEDURE_PATH.test(path) ? path : undefined;
+    }
+    current = read(current, 'cause');
+  }
+  return undefined;
+}
+
 /**
  * Explicit form for code that turns a response into its own error:
  *
