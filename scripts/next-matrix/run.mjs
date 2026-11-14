@@ -315,9 +315,15 @@ const DRIVES = {
     if (cell.body && !body.includes(cell.body)) problems.push(`the response does not contain ${JSON.stringify(cell.body)}`);
     return { problems };
   },
-  async edge_capabilities(cell) {
-    // A second Edge failure: its flush carries the health report the first error queued.
-    return DRIVES.http({ path: cell.path, status: 500 });
+  async edge_capabilities(cell, ctx) {
+    // A second Edge failure: its flush carries the health report the first error queued. Read at
+    // once: the API lists the latest 20 reporting runtimes, and the browser cells bring dozens.
+    const o = await DRIVES.http({ path: cell.path, status: 500 });
+    o.health = await until(async () => {
+      const r = await ctx.api('/health/sdk?hours=1');
+      return JSON.stringify(r.data ?? r).includes(cell.expect.health_sdk) ? r : undefined;
+    }, 30_000, 1000);
+    return o;
   },
   async browser_click(cell, ctx) {
     const page = await ctx.newPage(cell);
@@ -883,11 +889,7 @@ async function main() {
           where = `click→frame ${fr(o.off)} / ${fr(o.on)} ms, navigation median ${median(o.off.navs)} / ${median(o.on.navs)} ms (off / on), bfcache ${!!o.off.persisted}/${!!o.on.persisted}`;
         }
         if (cell.drive === 'edge_capabilities') {
-          const h = await until(async () => {
-            const r = await api('/health/sdk?minutes=60');
-            const rows = JSON.stringify(r.data ?? r);
-            return rows.includes(exp.health_sdk) ? r : undefined;
-          }, 30_000, 1000);
+          const h = o.health;
           const text = JSON.stringify(h ?? {});
           if (!h) problems.push(`no sdk.health from ${exp.health_sdk}`);
           for (const [k, v] of Object.entries(exp.capabilities)) if (!text.includes(`"${k}":${JSON.stringify(v)}`)) problems.push(`capability ${k}=${JSON.stringify(v)} not reported`);
