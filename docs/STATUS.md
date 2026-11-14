@@ -111,6 +111,65 @@ Paket boyutu: tarayıcı `init` + `captureException` paketi esbuild 0.27.7 ile k
 kapalıyken cihaz logundan `ARGUS_DIAGNOSTICS` satırıyla doctor — test dublörleriyle kanıtlı, cihazda koşmadı; ilk hatayla giden sağlık
 raporunun trafik etkisi.
 
+## G6: çökme yakalama matrisi — senaryo × yapılandırma, gerçek Release build'lerde (2026-11-14)
+
+Kanıt: `docs/evidence/g6-crash-matrix-2026-11-14/` (VERIFICATION anahtarı G6-MATRIX), ADR 0021. Tanım tek dosyada:
+`scripts/crash-matrix/matrix.json` — 29 senaryo, 9 yapılandırma (depolama SQLite / MMKV, Rust core kapalı / açık
+(JS boşaltması ya da JS öncesi native kuyruk), `beforeSend` var / yok / crash'i düşüren, izin verildi / esirgendi),
+platform başına 81 hücre; ağ (çevrimiçi, çevrimdışı, ACK kaybı, gönderim sırasında öldürme, aralıklı hata) senaryo
+adımı. `scripts/crash-matrix/run.py` uygulamayı sürer, kendi proxy'sini çalıştırır, Argus'u (API + Postgres) okur,
+JSON + tablo yazar; `scripts/{ios,android}-crash-matrix.sh` giriş noktası, eski iki denetleyici kaldırıldı.
+Desteklenmeyen hücre `not_supported: <neden>` der ve yine koşulur: bir şey crash gibi görünürse hücre kalır.
+
+Ortam: `examples/rn-expo` (Expo SDK 57 / RN 0.86.3, Hermes, react-native-mmkv 4.3.2), Release; semboller build'in
+kendisinden (ADR 0020). iOS 26.4 simülatör (kendi cihazı `argus-g6-sim`, iPhone 17 Pro); Android 14 / API 34
+emülatör (AVD CBM34'ün salt-okunur kopyası). Yerel sunucu (Postgres 18). Makine yükü yüksekti (yük ortalaması 40–55).
+
+| Platform / build | Sonuç (son koşu) | Not |
+|---|---|---|
+| iOS, core kapalı | 39 geçti, 3 `not_supported`, 2 `covered_by` (hepsi yeşil) | İlk koşu (eski kod): 36 geçti, 3 kaldı (`op_logout` → SDK hatası; `kill_during_send` ×2 → test düzeneği) |
+| iOS, core açık | 33 geçti, 2 `covered_by`, 1 `not_applicable`; `core-native/prejs` tam koşuda kaldı, tek başına geçti | Kalan: arma adımı 45 sn sürdü, çökme hiç kurulmadı (düzenek; artık "harness" diye ayrı raporlanıyor). Önceki koşular: `op_logout` (düzenek, tek başına geçti), `prejs` belirsiz bağlam ve `ack_loss` fazladan gönderim → SDK hataları, düzeltildi |
+| Android, core kapalı | 44/44 (`full_disk` ikinci koşuda) | Google `retrace` ile 20 satır birebir; ANR → `anr` + OS thread dump metni; SIGKILL → `observation` (SIGNALED), issue değil; OOM → `OutOfMemoryError` crash; tombstone + kendi `.so` (`crashlab.cpp:9`) |
+| Android, core açık | 36 geçti, 1 `not_applicable` | `core-native`: native kod raporu JS'ten önce kuyruğa aldı (`moved_reports` 2: uncaught kaydı + çıkış kaydı) |
+| Fiziksel iPhone, fiziksel Android | koşulmadı | Bağlı telefon sahibinin; dokunulmadı. Tek komut: `scripts/crash-matrix-device.sh android <seri>` |
+
+**Matrisin bulduğu ve düzeltilen hatalar.**
+
+| Bulgu | Nerede görüldü | Düzeltme |
+|---|---|---|
+| Kritik operasyonun `persisted` sözünden hemen sonraki çökmede operasyonun kendi başlangıç olayı kayboluyordu (kuyruk yazımı bitmemişti) | `op_logout`, iOS SQLite (MMKV'de yazım eşzamanlı olduğundan görülmedi) | `persisted` artık kuyruk yazımını da bekliyor; test |
+| ACK'tan sonra fazladan gönderim: aynı id'li kopya istek uçuştayken yeniden kuyruğa girince ACK eskisini siliyor, yenisi bir kez daha gidiyordu | `ack_loss`, iOS Rust core | Teslimat, ACK'lı kayıtları silmeden önce bekleyen yazımları bekliyor; test (düzeltmesiz kalıyor) |
+| Başlangıçta (JS öncesi) çöken koşu, bağlam dosyası henüz yazılmadığı için `uncertain: true` işaretleniyordu — kaybedilecek bağlam yoktu | `prejs`, iOS Rust core (yarış) | Revizyon görmemiş, kendi koşusunu bilen rapor kesin sayılıyor (iOS + Android) |
+| Fatal JS hatasının native sarmalayıcısı, JS olayı ondan **sonra** gelirse ikinci issue kalıyordu (elle yeniden işleme gerekiyordu) | kod okuması; e2e testi elle reprocess çağırıyordu | JS fatal olayı işlenince aynı koşunun sarmalayıcıları yeniden kuyruğa (idempotent); e2e testi artık reprocess'siz |
+| İzin (consent) kavramı yoktu; Rust core yolunda raporlar JS'ten önce kuyruğa girebiliyordu | kapsam | `init({ consent })` / `setConsent`; native karar kalıcı + koşu başına, **eşzamanlı** kaydediliyor; rapor şimdi ya da koşu bittiğinde izin yoksa cihazda silinip gönderilmiyor (drain ve core yolu) |
+| Uygulamanın kendi `scrub` seçenekleri Rust core'un JS öncesi yolunda uygulanmıyordu | kod okuması | Özel `scrub` olan uygulama raporları JS yolundan geçiriyor |
+| Okunamayan KSCrash raporu sonsuza dek "bekliyor" kalıyordu | `corrupt_reports` tasarlanırken; hücre geçiyor (cihazda 0 rapor) | Silinip sayılıyor (`unreadable_report_deleted`) |
+
+Düzenek hataları (ürün değil): `kill_during_send` önceki toplu gönderimi tutuyordu (artık yalnız crash yüklemesini
+tutuyor); `adb root` `adb reverse` eşlemelerini siliyor (önce root); ANR diyaloğu (emülatörde diyaloglar gizli: sistem
+uygulamayı kendisi `REASON_ANR` ile kapatıyor); SQLite "disk dolu" hatası eski dosyanın boş sayfalarına düşüyordu
+(ayrı veritabanı); yavaş başlatma yüzünden kurulmayan JS öncesi çökme (artık "harness" diye işaretleniyor).
+
+**Depolama ve core farkları (bulgu, hata değil).** Kuyruk dosyası üzerine yazılınca bekleyen hata: SQLite'ta kurtuldu
+(iOS + Android, WAL), MMKV iOS'ta kayboldu, Android'de kurtuldu, Rust core'da kayboldu — her durumda uygulama
+çalışmaya ve yeni olayları teslim etmeye devam etti. Disk dolu: SQLite ve MMKV ikisi de `memory_fallback`'e düştü,
+teslimat sürdü. Rust core açıkken flight recorder deposu varsa (varsayılan) raporlar JS'ten geçiyor; native JS öncesi
+kuyruk yalnız kanca, özel `scrub` ve recorder deposu yokken (`core-native`). Bozuk rapor: iOS'ta veri yok (silinir),
+Android'de OS çıkış kaydı stack'siz crash olur (`stack_unavailable` nedenini söyler).
+
+**Anormal çıkış sınıflandırması** (ADR 0021 §4; olaylarda `exit_kind`, `evidence`, `stack_unavailable`): Android
+`ApplicationExitInfo` (API 30+) CRASH / CRASH_NATIVE / ANR / LOW_MEMORY / SIGNALED / USER_REQUESTED / EXIT_SELF /
+PACKAGE_UPDATED'i söyler — crash yalnız OS crash dediğinde ve yakalanmış ikizi yoksa; kullanıcı durdurması, kendi çıkışı,
+güncelleme raporlanmıyor. iOS bir sonraki açılışa hiçbir çıkış nedeni vermez: jetsam / watchdog / zorla kapatma
+kaydedilmiyor ve matris bunu "desteklenmiyor" diye söylüyor. Sezgisel (heuristic) kayıt üretilmiyor; sonraki sağlam
+adım MetricKit (`MXCrashDiagnostic` watchdog'u içerir) — cihaz ister.
+
+**JS hiç başlamazsa native gönderim:** tasarım ADR 0021 §5 (kurulmadı).
+
+Kalan: fiziksel iPhone ve farklı üreticiden Android'ler (hücreler "koşulmadı"); iOS OOM / watchdog / SIGKILL kanıtı
+cihaz ister; Rust core kuyruk dosyası için disk dolu enjeksiyonu yok; native kayıt deposunun (KSCrash / uncaught)
+disk dolu davranışı koşulmadı; Swift / Kotlin birim testleri hâlâ CI'da değil.
+
 ## G7: mobil semboller build'in kendisinden, artifact teşhis raporu, doğruluk fixture'ları (2026-11-14)
 
 Kanıt: `docs/evidence/g7-mobile-symbols-2026-11-14/` (VERIFICATION anahtarı G7-SYMBOLS), ADR 0020. Yerel sunucu (Postgres 18),

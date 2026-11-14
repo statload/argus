@@ -1,0 +1,266 @@
+{
+ "platform": "ios",
+ "device": {
+  "class": "ios-simulator",
+  "model": "argus-g6-sim",
+  "os": "iOS-26-4",
+  "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+ },
+ "build": "core_on",
+ "matrix_version": 1,
+ "started": "20261114-053747",
+ "cells": [
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "corrupt_reports",
+   "title": "the stored native crash report is overwritten before the next launch reads it",
+   "result": "passed",
+   "captured": false,
+   "reason": "the report on disk is destroyed: nothing to send (iOS); Android falls back to the OS exit record",
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T02:38:20.855794+00:00",
+    "2026-11-14T02:39:00.544238+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-native",
+   "scenario": "corrupt_reports",
+   "title": "the stored native crash report is overwritten before the next launch reads it",
+   "result": "not_applicable",
+   "detail": "not_applicable: native code moves the report into the queue at its own start, before the corruption hook of the next launch can run (it would then corrupt nothing)"
+  }
+ ],
+ "proxy_log": [
+  {
+   "t": 1794623891.805633,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-6317-73c1-b0bc-a04b1a8dfc8b",
+    "01a1d7eb-6317-73c2-b919-642669746552",
+    "01a1d7eb-6336-70f5-a990-42f88d3531ba",
+    "01a1d7eb-6337-7275-8fb3-804b4af4a2f6",
+    "01a1d7eb-633b-7621-b348-0ff84980b56d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-6317-73c1-b0bc-a04b1a8dfc8b": "accepted",
+    "01a1d7eb-6317-73c2-b919-642669746552": "accepted",
+    "01a1d7eb-6336-70f5-a990-42f88d3531ba": "accepted",
+    "01a1d7eb-6337-7275-8fb3-804b4af4a2f6": "accepted",
+    "01a1d7eb-633b-7621-b348-0ff84980b56d": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623891.8867059,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-69a2-77e5-a766-e6e140c29281"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-69a2-77e5-a766-e6e140c29281": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623914.879817,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-9d11-7362-9249-d6364a9f18c1",
+    "01a1d7eb-9d11-7363-83a0-64466bd63b27",
+    "01a1d7eb-9d1a-746f-b3f6-09cb54511613",
+    "01a1d7eb-9d1a-7470-9fca-41846fc81332",
+    "01a1d7eb-9d1e-752a-9ae5-cde01e4a6283",
+    "01a1d7eb-c361-7705-8ae7-ab3cd94e692f"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-9d11-7362-9249-d6364a9f18c1": "accepted",
+    "01a1d7eb-9d11-7363-83a0-64466bd63b27": "accepted",
+    "01a1d7eb-9d1a-746f-b3f6-09cb54511613": "accepted",
+    "01a1d7eb-9d1a-7470-9fca-41846fc81332": "accepted",
+    "01a1d7eb-9d1e-752a-9ae5-cde01e4a6283": "accepted",
+    "01a1d7eb-c361-7705-8ae7-ab3cd94e692f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623914.966802,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-c361-7706-b238-9c659b3b7e7e",
+    "01a1d7eb-c390-71e8-9772-5e3c72dbad45",
+    "01a1d7eb-c391-71d1-8ca0-896a1e5f178c",
+    "01a1d7eb-c394-70f1-b01e-727d3663fc6d"
+   ],
+   "kinds": [
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-c361-7706-b238-9c659b3b7e7e": "accepted",
+    "01a1d7eb-c390-71e8-9772-5e3c72dbad45": "accepted",
+    "01a1d7eb-c391-71d1-8ca0-896a1e5f178c": "accepted",
+    "01a1d7eb-c394-70f1-b01e-727d3663fc6d": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623916.460287,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-c99d-7586-8edf-fcc243952a34"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-c99d-7586-8edf-fcc243952a34": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623930.1251252,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-f8c5-7711-be7e-98d06c384a56",
+    "01a1d7eb-f8c5-7712-a027-dddc133e2c82",
+    "01a1d7eb-f8ee-7799-a4c1-fe8b129efb78",
+    "01a1d7eb-f8ee-779a-a38a-1d62624cd712",
+    "01a1d7eb-f8f2-749b-af28-4183351026f0",
+    "01a1d7eb-f90b-74dc-89a2-35e49e409b4e"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-f8c5-7711-be7e-98d06c384a56": "accepted",
+    "01a1d7eb-f8c5-7712-a027-dddc133e2c82": "accepted",
+    "01a1d7eb-f8ee-7799-a4c1-fe8b129efb78": "accepted",
+    "01a1d7eb-f8ee-779a-a38a-1d62624cd712": "accepted",
+    "01a1d7eb-f8f2-749b-af28-4183351026f0": "accepted",
+    "01a1d7eb-f90b-74dc-89a2-35e49e409b4e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623930.161961,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7eb-ff25-743e-bcbe-0eec8757dc44"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7eb-ff25-743e-bcbe-0eec8757dc44": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623947.373373,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7ec-3c45-747c-b275-4492c913a319",
+    "01a1d7ec-3c45-747d-8c48-c18257a795f6",
+    "01a1d7ec-3c60-7046-80f4-667d435dceda",
+    "01a1d7ec-3c61-767c-8933-9694f85b83ef",
+    "01a1d7ec-3c67-73cf-b641-d4e4745d717b"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7ec-3c45-747c-b275-4492c913a319": "accepted",
+    "01a1d7ec-3c45-747d-8c48-c18257a795f6": "accepted",
+    "01a1d7ec-3c60-7046-80f4-667d435dceda": "accepted",
+    "01a1d7ec-3c61-767c-8933-9694f85b83ef": "accepted",
+    "01a1d7ec-3c67-73cf-b641-d4e4745d717b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794623947.3877802,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d7ec-4275-7582-b032-b9c625165119"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d7ec-4275-7582-b032-b9c625165119": "accepted"
+   },
+   "http": 200
+  }
+ ]
+}

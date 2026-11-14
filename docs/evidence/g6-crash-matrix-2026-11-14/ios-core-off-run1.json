@@ -1,0 +1,5505 @@
+{
+ "platform": "ios",
+ "device": {
+  "class": "ios-simulator",
+  "model": "argus-g6-sim",
+  "os": "iOS-26-4",
+  "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+ },
+ "build": "core_off",
+ "matrix_version": 1,
+ "started": "20261114-023511",
+ "cells": [
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "handled",
+   "title": "handled JS exception (captureException)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d744-29c1-7500-993a-42df81023f61",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "41ab2b23-6f59-4279-ac01-d64629ecb645",
+    "session_id": "01a1d744-296a-7467-b515-a6caa2997fb2",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:93 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:35:28.080048+00:00",
+    "2026-11-13T23:35:43.326426+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "rejection",
+   "title": "unhandled promise rejection",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d744-6dd3-7253-8d76-f8196e6bd4b7",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "5fe66e19-90cd-41f9-9094-169b52bf04ab",
+    "session_id": "01a1d744-65ad-722b-b542-bd3d665e9eac",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:86 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:35:43.561928+00:00",
+    "2026-11-13T23:35:58.863436+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "render",
+   "title": "render error caught by ArgusErrorBoundary",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d744-a586-7527-a115-a48676325ff1",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "b82b3809-1162-4aeb-9429-d04992c4da56",
+    "session_id": "01a1d744-a2e4-7008-9a42-b6112736b288",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:32 Bomb",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:35:59.032375+00:00",
+    "2026-11-13T23:36:14.230455+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d744-de86-7074-95b6-716423c26e0c",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "5b1f2d38-088a-4862-a0dd-cd617bcf20c7",
+    "session_id": "01a1d744-de43-7546-84bc-8f2585b2f5dd",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:82 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:36:14.463963+00:00",
+    "2026-11-13T23:36:37.808288+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "171d0879-2823-50d5-a2fb-dbce5e5a43d8",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "91cd4764-66a9-4961-893b-e257ca166e33",
+    "session_id": "01a1d745-391e-7171-82c1-a12ca7605151",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:36:37.979182+00:00",
+    "2026-11-13T23:37:02.917929+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "passed",
+   "captured": true,
+   "event_id": "2b426edd-eefa-5047-9aae-286893e99295",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "c646da1c-f9c9-4e85-93ed-eff675f497cc",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:37:03.492820+00:00",
+    "2026-11-13T23:37:36.366260+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "op_logout",
+   "title": "crash inside a critical operation of user-1; the reporting launch logs out and identifies user-2",
+   "result": "failed",
+   "captured": true,
+   "event_id": "1240bb47-fdc6-54a8-aa76-46488782c5b3",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "bf7aa4cc-98e8-4933-b6a7-ce44b6ce26ea",
+    "session_id": "01a1d746-2051-71a6-a853-71018ebf2fc0",
+    "subject_id": "user-1",
+    "operation_id": "01a1d746-2087-75ea-81f8-fe6f4d729f25",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [
+    "the operation's own events are not linked"
+   ],
+   "window": [
+    "2026-11-13T23:37:36.699186+00:00",
+    "2026-11-13T23:38:13.927910+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "logout_crash",
+   "title": "crash right after logout (identify user-1, reset, crash); the next launch identifies user-3",
+   "result": "passed",
+   "captured": true,
+   "event_id": "a0dcd6b5-2315-59df-ab6e-a6c3c0b73188",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "d8d2b2c7-a39b-41b8-85db-3b67b1378248",
+    "session_id": "01a1d746-b695-73f5-983a-04cafbddc596",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:38:14.252948+00:00",
+    "2026-11-13T23:38:51.898738+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "native_pii",
+   "title": "native crash whose message carries an e-mail address and a card number",
+   "result": "passed",
+   "captured": true,
+   "event_id": "15f30626-db15-58ab-ae66-4c1b1ad9c026",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "ca8b8fe3-9f34-4266-8bd8-5c2eac659d61",
+    "session_id": "01a1d747-4758-74f2-8f72-604531852c76",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:38:52.125304+00:00",
+    "2026-11-13T23:39:17.170595+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "offline_relaunch",
+   "title": "native crash offline, three offline relaunches, then online: one record",
+   "result": "passed",
+   "captured": true,
+   "event_id": "f372501f-c668-5296-ab4d-d305e55a4267",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "88e09281-7b7a-426d-bf0c-f42a332ba3ce",
+    "session_id": "01a1d747-a921-768d-8faf-ecc3cd63b24e",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:39:17.349418+00:00",
+    "2026-11-13T23:40:24.926511+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "ack_loss",
+   "title": "server commits, the response is lost (twice), then delivered: one record, nothing re-sent after the ACK",
+   "result": "passed",
+   "captured": true,
+   "event_id": "16217286-7d8b-5eae-9c6d-413bed71f314",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "6b29e630-e2aa-4560-9f9a-0e77e00d94dc",
+    "session_id": "01a1d748-b496-72cc-a657-6bd83fd700b7",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "committed_response_dropped:accepted",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "delivered:duplicate"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:40:25.831931+00:00",
+    "2026-11-13T23:42:58.344679+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "kill_during_send",
+   "title": "the app is killed while its upload is in flight (server committed, response held)",
+   "result": "failed",
+   "captured": true,
+   "event_id": "9f371a23-b8ba-563b-8d82-d297ed5dbea6",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "fc46145c-45d4-49a2-bb14-4baff4710e1d",
+    "session_id": "01a1d74b-094e-7533-b49a-3332acdc0899",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [
+    "no re-send after the kill"
+   ],
+   "window": [
+    "2026-11-13T23:42:58.770119+00:00",
+    "2026-11-13T23:44:01.929866+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "flaky",
+   "title": "every second upload fails (connection reset before the server sees it)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "0729a4f8-5859-58a0-b832-421bc9526c33",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "141b247a-7f6c-45ec-b7a6-b6507e1cfd2a",
+    "session_id": "01a1d74c-3a34-73d6-abe9-bcf4e8d29687",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:44:02.363913+00:00",
+    "2026-11-13T23:45:14.100169+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "corrupt_queue",
+   "title": "the JS queue file is overwritten while an error waits in it (offline); the next launches must recover",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d74d-913e-7006-8064-9773ba790b72",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "750c8c4b-b986-4b5a-87f7-db43c87e04f7",
+    "session_id": "01a1d74d-893c-70f5-a570-7bc1aa689f3f",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "notes": [
+    "JSON Parse error: recovered (it was in the overwritten file)"
+   ],
+   "window": [
+    "2026-11-13T23:45:14.435830+00:00",
+    "2026-11-13T23:45:59.689995+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "corrupt_reports",
+   "title": "the stored native crash report is overwritten before the next launch reads it",
+   "result": "passed",
+   "captured": false,
+   "reason": "the report on disk is destroyed: nothing to send (iOS); Android falls back to the OS exit record",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:45:59.862618+00:00",
+    "2026-11-13T23:46:37.838909+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "full_disk",
+   "title": "the JS queue cannot write (SQLITE_FULL / MMKV set throws): degrade to memory, keep delivering",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d74e-6143-7711-b6ea-eddf7f20634c",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "4695833c-0a89-4e00-b4b2-f0407dbd923f",
+    "session_id": "01a1d74e-6110-73b9-ae88-bbb662d10c53",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:46:38.162115+00:00",
+    "2026-11-13T23:47:17.050261+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "consent_withdraw_crash",
+   "title": "the user withdraws consent at run time, then the app crashes; next launch has consent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run ended while consent was withheld",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:47:17.184508+00:00",
+    "2026-11-13T23:47:41.332995+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "exit_clean",
+   "title": "the app ends itself normally (exit(0))",
+   "result": "passed",
+   "captured": false,
+   "reason": "a normal process exit is not a crash",
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:47:41.625039+00:00",
+    "2026-11-13T23:48:04.883285+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "force_stop",
+   "title": "force-stop / swipe-away / terminate of a healthy app",
+   "result": "passed",
+   "captured": false,
+   "reason": "a user or tool ending the process is not a crash",
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:48:05.037030+00:00",
+    "2026-11-13T23:48:31.496304+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "sigkill",
+   "title": "SIGKILL from outside (kill -9), the app was healthy",
+   "result": "not_supported",
+   "captured": false,
+   "reason": "not_supported: SIGKILL cannot be observed in process and iOS gives no exit reason to the next launch",
+   "observed": [],
+   "failures": [],
+   "detail": "not_supported: SIGKILL cannot be observed in process and iOS gives no exit reason to the next launch",
+   "window": [
+    "2026-11-13T23:48:31.672307+00:00",
+    "2026-11-13T23:49:00.285329+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "upgrade_kill",
+   "title": "the app is replaced by an install of the same build while it runs",
+   "result": "passed",
+   "captured": false,
+   "reason": "an upgrade kill is not a crash",
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:49:00.451317+00:00",
+    "2026-11-13T23:49:38.312946+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "oom",
+   "title": "Java heap exhausted (java.lang.OutOfMemoryError on the main thread)",
+   "result": "not_supported",
+   "detail": "iOS ends an app over its memory limit with SIGKILL (jetsam); no in-process handler runs and no per-run exit reason exists. Argus records nothing and says so; the simulator does not enforce the limit at all",
+   "executed": false
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "anr",
+   "title": "main thread blocked 30 s while input arrives; the ANR dialog is answered with 'Close app'",
+   "result": "not_supported",
+   "captured": false,
+   "reason": "not_supported: a watchdog termination (0x8badf00d) is a SIGKILL without an in-process report; the simulator does not enforce the watchdog. Argus records nothing",
+   "observed": [],
+   "failures": [],
+   "detail": "not_supported: a watchdog termination (0x8badf00d) is a SIGKILL without an in-process report; the simulator does not enforce the watchdog. Argus records nothing",
+   "window": [
+    "2026-11-13T23:49:38.597340+00:00",
+    "2026-11-13T23:50:31.912766+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "signal",
+   "title": "SIGSEGV raised against the own process (OS tombstone)",
+   "result": "covered_by",
+   "detail": "covered_by: native (EXC_BAD_ACCESS is the signal path on iOS)"
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "native_lib",
+   "title": "null dereference inside the app's own libcrashlab.so",
+   "result": "covered_by",
+   "detail": "covered_by: native (the app's own code is in the main binary on iOS)"
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "handled",
+   "title": "handled JS exception (captureException)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d752-302a-75cb-af15-2d678b2f1ac6",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "1e507834-388e-4207-9379-3075fc373dce",
+    "session_id": "01a1d752-3007-70dc-a865-e4cf2eede66e",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:93 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:50:47.598195+00:00",
+    "2026-11-13T23:51:02.441697+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d752-6abf-752f-92e8-91644ee403f0",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "18813042-40fa-4abe-b0c2-8337ac044a61",
+    "session_id": "01a1d752-6a73-756b-9540-b75a01e88160",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:82 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:51:02.593776+00:00",
+    "2026-11-13T23:51:25.282946+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "e43abf72-825e-5e36-bdd8-8cabb568ba0b",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "611f7207-2edc-4c24-8bf7-00ef294caac7",
+    "session_id": "01a1d752-c2cd-7622-9e4e-4a0a0f7e3ea2",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:51:25.420470+00:00",
+    "2026-11-13T23:51:49.704752+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "passed",
+   "captured": true,
+   "event_id": "3669cb84-0e24-5b51-8c29-f63a23cd1fc8",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "283060ab-8154-4a55-86b7-479a54b4762e",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:51:49.982513+00:00",
+    "2026-11-13T23:52:21.777995+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "op_logout",
+   "title": "crash inside a critical operation of user-1; the reporting launch logs out and identifies user-2",
+   "result": "passed",
+   "captured": true,
+   "event_id": "8c324a22-94f5-59c4-94d3-1a73a6dfa4e8",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "c8b303f9-973d-45bb-9732-c1bae507bd90",
+    "session_id": "01a1d753-9f6c-75de-ac03-efef8290b05d",
+    "subject_id": "user-1",
+    "operation_id": "01a1d753-9f94-7341-ba66-d4e1e732e3d5",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:52:21.930730+00:00",
+    "2026-11-13T23:52:57.708441+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "offline_relaunch",
+   "title": "native crash offline, three offline relaunches, then online: one record",
+   "result": "passed",
+   "captured": true,
+   "event_id": "1607d649-368f-5810-addd-c0b5289211dc",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "47363af8-94a9-4db7-88c2-2432492ec83c",
+    "session_id": "01a1d754-2b5d-7154-aaa9-27ece8fb0ba9",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:52:57.877005+00:00",
+    "2026-11-13T23:54:02.772656+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "ack_loss",
+   "title": "server commits, the response is lost (twice), then delivered: one record, nothing re-sent after the ACK",
+   "result": "passed",
+   "captured": true,
+   "event_id": "9cb09360-2424-561f-85c3-10c4a5838907",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "2588f56d-f4db-4847-9cfc-3727efbd40f1",
+    "session_id": "01a1d755-2a1d-77c3-8b60-e11904c64ce9",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "committed_response_dropped:accepted",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "delivered:duplicate"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:54:03.081658+00:00",
+    "2026-11-13T23:55:21.647019+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "kill_during_send",
+   "title": "the app is killed while its upload is in flight (server committed, response held)",
+   "result": "failed",
+   "captured": true,
+   "event_id": "ca8ba557-df25-5077-8fc7-b26b1506739f",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "fc2adee4-2ea8-490f-96d9-f641a4551695",
+    "session_id": "01a1d756-5e16-768b-8e88-f74ef9ab8f77",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [
+    "no re-send after the kill"
+   ],
+   "window": [
+    "2026-11-13T23:55:21.961332+00:00",
+    "2026-11-13T23:56:08.162318+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "corrupt_queue",
+   "title": "the JS queue file is overwritten while an error waits in it (offline); the next launches must recover",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d757-8a51-7031-8070-329f6600b01e",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "61966035-d2b0-4d6f-b64e-7426d3c1ae6d",
+    "session_id": "01a1d757-8259-7327-8167-63e4d771d252",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "notes": [
+    "JSON Parse error: lost (it was in the overwritten file)"
+   ],
+   "window": [
+    "2026-11-13T23:56:08.437221+00:00",
+    "2026-11-13T23:56:53.409921+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "mmkv-hook",
+   "scenario": "full_disk",
+   "title": "the JS queue cannot write (SQLITE_FULL / MMKV set throws): degrade to memory, keep delivering",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d757-c416-772d-8a8e-941194e95a3a",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "b02ae906-1e18-4537-bb03-1b6afe06f8c8",
+    "session_id": "01a1d757-c3f7-74cd-8f0b-57030039846b",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:56:53.546643+00:00",
+    "2026-11-13T23:57:32.193427+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-nohook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "08f91885-eb71-56fb-86e9-2f2c15b19da0",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "1ca56cc3-d33d-419c-b7a5-a398fbfd501f",
+    "session_id": "01a1d758-967a-76ae-8f70-f84631fdd00c",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:57:47.178600+00:00",
+    "2026-11-13T23:58:11.440056+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-nohook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "passed",
+   "captured": true,
+   "event_id": "7bfb88c6-d942-58c7-bc9b-b8daf7976782",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "f4e5d0fb-57e5-468f-b576-3fe441de654b",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:58:11.683798+00:00",
+    "2026-11-13T23:58:43.224787+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-nohook",
+   "scenario": "native_pii",
+   "title": "native crash whose message carries an e-mail address and a card number",
+   "result": "passed",
+   "captured": true,
+   "event_id": "024aa1e2-499d-5495-8cf3-18dbcaa197bf",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "50ac3a21-eff9-4c74-bc22-bb86318fb083",
+    "session_id": "01a1d759-7142-707a-badb-7b5b73a8353e",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:58:43.379680+00:00",
+    "2026-11-13T23:59:07.422829+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-nohook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d759-cf61-726f-9acf-9d1404532fa0",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "9c7d5835-317b-4fd6-a3da-dd64d694a029",
+    "session_id": "01a1d759-cf40-72c2-9951-2ec526346096",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:82 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:59:07.534142+00:00",
+    "2026-11-13T23:59:29.632960+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hookdrop",
+   "scenario": "handled",
+   "title": "handled JS exception (captureException)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d75a-6010-7077-bb99-a7c3094f9b89",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "bd6fd850-b051-4750-a922-063f2827d664",
+    "session_id": "01a1d75a-5feb-70e6-abcf-c9412d9f297e",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d742455a73edb4137633d8df314a",
+    "update_id": "442cff9f-ec69-4db9-a40c-e05baa5a8380"
+   },
+   "frame": "App.tsx:93 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:59:44.229867+00:00",
+    "2026-11-13T23:59:59.056376+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hookdrop",
+   "scenario": "native_dropped_by_hook",
+   "title": "native crash; the app's beforeSend returns null for crash events",
+   "result": "passed",
+   "captured": false,
+   "reason": "the app's beforeSend dropped it: terminal, deleted on the device",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-13T23:59:59.200877+00:00",
+    "2026-11-14T00:00:23.368135+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-withheld",
+   "scenario": "consent_withheld",
+   "title": "consent withheld: a JS error and a native crash, relaunch",
+   "result": "passed",
+   "captured": false,
+   "reason": "consent withheld: dropped (JS) and deleted on the device (native)",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:00:38.137081+00:00",
+    "2026-11-14T00:01:10.682983+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-withheld",
+   "scenario": "consent_regranted",
+   "title": "consent withheld during a crash, granted on the next launch: the report is still never sent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run ended while consent was withheld",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:01:10.993055+00:00",
+    "2026-11-14T00:01:45.576475+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-withheld",
+   "scenario": "consent_prejs",
+   "title": "consent withheld; the next launch dies before JavaScript; the launch after grants consent: that crash is never sent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run that crashed had consent withheld (recorded synchronously at native start)",
+   "local_after": {
+    "reports": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:01:45.885146+00:00",
+    "2026-11-14T00:02:16.357818+00:00"
+   ]
+  }
+ ],
+ "proxy_log": [
+  {
+   "t": 1794612918.802934,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d743-f3de-7668-98b0-d2102b3aea1a",
+    "01a1d743-f3de-7669-8e6f-012c91473a1a",
+    "01a1d743-f3f5-75fd-9058-a2fb1c3392fb",
+    "01a1d743-f3f5-75fe-81d4-9e36c095b396",
+    "01a1d743-f3fa-757e-943e-322d807494f6"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d743-f3de-7668-98b0-d2102b3aea1a": "accepted",
+    "01a1d743-f3de-7669-8e6f-012c91473a1a": "accepted",
+    "01a1d743-f3f5-75fd-9058-a2fb1c3392fb": "accepted",
+    "01a1d743-f3f5-75fe-81d4-9e36c095b396": "accepted",
+    "01a1d743-f3fa-757e-943e-322d807494f6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612932.535861,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d744-296a-7468-8d2a-8548b29249a1",
+    "01a1d744-296a-7469-8f65-1abdfa2d4e9d",
+    "01a1d744-296b-76d2-90a5-448c57825b75",
+    "01a1d744-296b-76d3-b550-5a73aea11acf",
+    "01a1d744-296f-72cd-aa7a-0f3984e398fd",
+    "01a1d744-29c1-7500-993a-42df81023f61"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d744-296a-7468-8d2a-8548b29249a1": "accepted",
+    "01a1d744-296a-7469-8f65-1abdfa2d4e9d": "accepted",
+    "01a1d744-296b-76d2-90a5-448c57825b75": "accepted",
+    "01a1d744-296b-76d3-b550-5a73aea11acf": "accepted",
+    "01a1d744-296f-72cd-aa7a-0f3984e398fd": "accepted",
+    "01a1d744-29c1-7500-993a-42df81023f61": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612947.962933,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d744-65ad-722c-b59f-116856dca923",
+    "01a1d744-65ad-722d-b500-b12afafcc152",
+    "01a1d744-65b2-75a9-bbf5-5e038291a83f",
+    "01a1d744-65b2-75aa-addd-60bc0d63080c",
+    "01a1d744-65b5-7265-84fd-3f567ee784ae"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d744-65ad-722c-b59f-116856dca923": "accepted",
+    "01a1d744-65ad-722d-b500-b12afafcc152": "accepted",
+    "01a1d744-65b2-75a9-bbf5-5e038291a83f": "accepted",
+    "01a1d744-65b2-75aa-addd-60bc0d63080c": "accepted",
+    "01a1d744-65b5-7265-84fd-3f567ee784ae": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612951.429873,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d744-6dd3-7253-8d76-f8196e6bd4b7"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d744-6dd3-7253-8d76-f8196e6bd4b7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612964.19763,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d744-a2e4-7009-869a-22f874fcabd7",
+    "01a1d744-a2e4-700a-bdf5-a7da8cbc2038",
+    "01a1d744-a2e5-70aa-b999-50d5288e4eff",
+    "01a1d744-a2e8-72de-9bae-f196109a0099",
+    "01a1d744-a2e9-7682-8499-c02be36389d6",
+    "01a1d744-a586-7527-a115-a48676325ff1"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d744-a2e4-7009-869a-22f874fcabd7": "accepted",
+    "01a1d744-a2e4-700a-bdf5-a7da8cbc2038": "accepted",
+    "01a1d744-a2e5-70aa-b999-50d5288e4eff": "accepted",
+    "01a1d744-a2e8-72de-9bae-f196109a0099": "accepted",
+    "01a1d744-a2e9-7682-8499-c02be36389d6": "accepted",
+    "01a1d744-a586-7527-a115-a48676325ff1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612985.306011,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d744-de43-7547-96a0-afe051874c11",
+    "01a1d744-de43-7548-a828-a52d215b167b",
+    "01a1d744-de44-7604-9767-b0fdae61174a",
+    "01a1d744-de47-76f5-9ec9-dc2231c7ba82",
+    "01a1d744-de4a-72c3-b2c7-91815f06eacc",
+    "01a1d744-de86-7074-95b6-716423c26e0c",
+    "01a1d744-fdb7-750b-8136-ee3f02d1ca53",
+    "01a1d744-fdb7-750c-a4e7-edf3fa9de119",
+    "01a1d744-fdb7-750d-8ffa-dfa477f399a8",
+    "01a1d744-fdbb-7494-b2d5-0deb9b16b456",
+    "01a1d744-fdbf-7200-9334-5c31fa534d96"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d744-de43-7547-96a0-afe051874c11": "accepted",
+    "01a1d744-de43-7548-a828-a52d215b167b": "accepted",
+    "01a1d744-de44-7604-9767-b0fdae61174a": "accepted",
+    "01a1d744-de47-76f5-9ec9-dc2231c7ba82": "accepted",
+    "01a1d744-de4a-72c3-b2c7-91815f06eacc": "accepted",
+    "01a1d744-de86-7074-95b6-716423c26e0c": "accepted",
+    "01a1d744-fdb7-750b-8136-ee3f02d1ca53": "accepted",
+    "01a1d744-fdb7-750c-a4e7-edf3fa9de119": "accepted",
+    "01a1d744-fdb7-750d-8ffa-dfa477f399a8": "accepted",
+    "01a1d744-fdbb-7494-b2d5-0deb9b16b456": "accepted",
+    "01a1d744-fdbf-7200-9334-5c31fa534d96": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794612985.882665,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "a2dfbce8-23f8-5d21-9839-7a6a0d5be4e2"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "a2dfbce8-23f8-5d21-9839-7a6a0d5be4e2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613009.294507,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d745-391e-7172-8931-7ec7fd8a95f1",
+    "01a1d745-391e-7173-b713-46f117f11183",
+    "01a1d745-392d-725e-91e9-2f51e88860a8",
+    "01a1d745-392d-725f-b8de-28f9796b9607",
+    "01a1d745-3931-70ad-a1a3-2d9d9879f9c5",
+    "01a1d745-5b64-766a-bfb9-9afbf6d95508",
+    "01a1d745-5b64-766b-bfd1-4d98bbb9024f",
+    "01a1d745-5b75-747c-a53c-41636d3077d0",
+    "01a1d745-5b75-747d-8c20-80972be34c55",
+    "01a1d745-5b79-7303-ba8b-04a1299fd5cb"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d745-391e-7172-8931-7ec7fd8a95f1": "accepted",
+    "01a1d745-391e-7173-b713-46f117f11183": "accepted",
+    "01a1d745-392d-725e-91e9-2f51e88860a8": "accepted",
+    "01a1d745-392d-725f-b8de-28f9796b9607": "accepted",
+    "01a1d745-3931-70ad-a1a3-2d9d9879f9c5": "accepted",
+    "01a1d745-5b64-766a-bfb9-9afbf6d95508": "accepted",
+    "01a1d745-5b64-766b-bfd1-4d98bbb9024f": "accepted",
+    "01a1d745-5b75-747c-a53c-41636d3077d0": "accepted",
+    "01a1d745-5b75-747d-8c20-80972be34c55": "accepted",
+    "01a1d745-5b79-7303-ba8b-04a1299fd5cb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613009.348347,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "171d0879-2823-50d5-a2fb-dbce5e5a43d8"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "171d0879-2823-50d5-a2fb-dbce5e5a43d8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613028.3349178,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d745-9fb7-71d1-bb6b-e1b67985c945",
+    "01a1d745-9fb7-71d2-baad-b59def624baf",
+    "01a1d745-9fd8-727c-b7df-09850be93e60",
+    "01a1d745-9fd9-7610-8a90-c9afcde08dff",
+    "01a1d745-9fde-73e9-be17-709d3b1aeb6f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d745-9fb7-71d1-bb6b-e1b67985c945": "accepted",
+    "01a1d745-9fb7-71d2-baad-b59def624baf": "accepted",
+    "01a1d745-9fd8-727c-b7df-09850be93e60": "accepted",
+    "01a1d745-9fd9-7610-8a90-c9afcde08dff": "accepted",
+    "01a1d745-9fde-73e9-be17-709d3b1aeb6f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613043.669324,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d745-e005-7155-bb4c-6cfc0e28c439",
+    "01a1d745-e005-7156-912c-bcb27a45a22e",
+    "01a1d745-e01e-7001-90f6-22777afcd267",
+    "01a1d745-e01f-75c3-a804-ca7939a471a9",
+    "01a1d745-e023-7736-b2d0-650651ae69f2",
+    "2b426edd-eefa-5047-9aae-286893e99295"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d745-e005-7155-bb4c-6cfc0e28c439": "accepted",
+    "01a1d745-e005-7156-912c-bcb27a45a22e": "accepted",
+    "01a1d745-e01e-7001-90f6-22777afcd267": "accepted",
+    "01a1d745-e01f-75c3-a804-ca7939a471a9": "accepted",
+    "01a1d745-e023-7736-b2d0-650651ae69f2": "accepted",
+    "2b426edd-eefa-5047-9aae-286893e99295": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613070.709065,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d746-2051-71a7-8284-2d6fc23cae9a",
+    "01a1d746-2051-71a8-b2c1-5fa30561dcd4",
+    "01a1d746-2069-74cf-879a-7bb1d421ad85",
+    "01a1d746-2069-74d0-8874-5048d4ccb893",
+    "01a1d746-206c-73a6-9cf3-11a406b15702",
+    "01a1d746-4b34-7373-83b1-bfac281c0af1",
+    "01a1d746-4b34-7374-9eb3-42d196596141",
+    "01a1d746-4b4e-77a1-983b-0856ae743687",
+    "01a1d746-4b4e-77a2-9017-5ad86fe6b9bc",
+    "01a1d746-4b52-76c7-85f1-004688c2279c"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d746-2051-71a7-8284-2d6fc23cae9a": "accepted",
+    "01a1d746-2051-71a8-b2c1-5fa30561dcd4": "accepted",
+    "01a1d746-2069-74cf-879a-7bb1d421ad85": "accepted",
+    "01a1d746-2069-74d0-8874-5048d4ccb893": "accepted",
+    "01a1d746-206c-73a6-9cf3-11a406b15702": "accepted",
+    "01a1d746-4b34-7373-83b1-bfac281c0af1": "accepted",
+    "01a1d746-4b34-7374-9eb3-42d196596141": "accepted",
+    "01a1d746-4b4e-77a1-983b-0856ae743687": "accepted",
+    "01a1d746-4b4e-77a2-9017-5ad86fe6b9bc": "accepted",
+    "01a1d746-4b52-76c7-85f1-004688c2279c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613070.800142,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "1240bb47-fdc6-54a8-aa76-46488782c5b3"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "1240bb47-fdc6-54a8-aa76-46488782c5b3": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613070.9012532,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d746-4bce-710b-8f83-ce6a066dbe38"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d746-4bce-710b-8f83-ce6a066dbe38": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613085.3085492,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d746-7e47-70e8-90b2-1efc76bb1ed7",
+    "01a1d746-7e47-70e9-b4f1-17b278ab9be3",
+    "01a1d746-7e5a-754a-8290-0cb06f0fbf38",
+    "01a1d746-7e5b-7679-85fb-12efcdef12d1",
+    "01a1d746-7e60-723e-b52a-c499cbe02c53"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d746-7e47-70e8-90b2-1efc76bb1ed7": "accepted",
+    "01a1d746-7e47-70e9-b4f1-17b278ab9be3": "accepted",
+    "01a1d746-7e5a-754a-8290-0cb06f0fbf38": "accepted",
+    "01a1d746-7e5b-7679-85fb-12efcdef12d1": "accepted",
+    "01a1d746-7e60-723e-b52a-c499cbe02c53": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613108.480936,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d746-b5ff-762c-bcdd-276344355ba4",
+    "01a1d746-b5ff-762d-8648-3043173908d5",
+    "01a1d746-b623-73d7-83a8-e012508ee05d",
+    "01a1d746-b624-7006-8145-e141f85d38e8",
+    "01a1d746-b629-70f9-96f7-f7a8f88fb991",
+    "01a1d746-b695-73f6-bd65-d8b3c7cac24c",
+    "01a1d746-dec9-76f7-8c9f-ea8226b4a377",
+    "01a1d746-deca-77ce-8438-dcd2fecf0eb4",
+    "01a1d746-dee3-77ee-881c-a4dac4cff4e7",
+    "01a1d746-dee3-77ef-9cd7-c4b745809074",
+    "01a1d746-dee6-7709-b321-dded8b7a91ea"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d746-b5ff-762c-bcdd-276344355ba4": "accepted",
+    "01a1d746-b5ff-762d-8648-3043173908d5": "accepted",
+    "01a1d746-b623-73d7-83a8-e012508ee05d": "accepted",
+    "01a1d746-b624-7006-8145-e141f85d38e8": "accepted",
+    "01a1d746-b629-70f9-96f7-f7a8f88fb991": "accepted",
+    "01a1d746-b695-73f6-bd65-d8b3c7cac24c": "accepted",
+    "01a1d746-dec9-76f7-8c9f-ea8226b4a377": "accepted",
+    "01a1d746-deca-77ce-8438-dcd2fecf0eb4": "accepted",
+    "01a1d746-dee3-77ee-881c-a4dac4cff4e7": "accepted",
+    "01a1d746-dee3-77ef-9cd7-c4b745809074": "accepted",
+    "01a1d746-dee6-7709-b321-dded8b7a91ea": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613108.572694,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "a0dcd6b5-2315-59df-ab6e-a6c3c0b73188"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "a0dcd6b5-2315-59df-ab6e-a6c3c0b73188": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613123.122699,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-120b-75a4-8f04-bfd8dc7d8c27",
+    "01a1d747-120b-75a5-9785-d3816573627b",
+    "01a1d747-1220-72ce-874b-8a3c7709d39b",
+    "01a1d747-1221-713c-ac63-4abcab0f11fb",
+    "01a1d747-1223-719b-bf3a-b74531dd4709"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d747-120b-75a4-8f04-bfd8dc7d8c27": "accepted",
+    "01a1d747-120b-75a5-9785-d3816573627b": "accepted",
+    "01a1d747-1220-72ce-874b-8a3c7709d39b": "accepted",
+    "01a1d747-1221-713c-ac63-4abcab0f11fb": "accepted",
+    "01a1d747-1223-719b-bf3a-b74531dd4709": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613143.789419,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-4758-74f3-842b-33cd6772d808",
+    "01a1d747-4759-77ff-8228-d8a5960db590",
+    "01a1d747-4772-7563-83a7-fa0947431579",
+    "01a1d747-4773-7338-8d8a-e27650073439",
+    "01a1d747-4778-75d0-9bc2-0eb6b5449e14",
+    "01a1d747-68ba-7309-a3a5-9e76d5c77738",
+    "01a1d747-68ba-730a-8476-cccd8f4904de",
+    "01a1d747-68cc-735a-a2ee-682cf32d061f",
+    "01a1d747-68cd-71ac-a756-9b946d6f810f",
+    "01a1d747-68d1-727a-a0e2-c0878e87f856"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d747-4758-74f3-842b-33cd6772d808": "accepted",
+    "01a1d747-4759-77ff-8228-d8a5960db590": "accepted",
+    "01a1d747-4772-7563-83a7-fa0947431579": "accepted",
+    "01a1d747-4773-7338-8d8a-e27650073439": "accepted",
+    "01a1d747-4778-75d0-9bc2-0eb6b5449e14": "accepted",
+    "01a1d747-68ba-7309-a3a5-9e76d5c77738": "accepted",
+    "01a1d747-68ba-730a-8476-cccd8f4904de": "accepted",
+    "01a1d747-68cc-735a-a2ee-682cf32d061f": "accepted",
+    "01a1d747-68cd-71ac-a756-9b946d6f810f": "accepted",
+    "01a1d747-68d1-727a-a0e2-c0878e87f856": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613143.926388,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "15f30626-db15-58ab-ae66-4c1b1ad9c026"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "15f30626-db15-58ab-ae66-4c1b1ad9c026": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613169.1246688,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613170.047296,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613170.563175,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613173.159814,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613175.630495,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613178.681777,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613179.3300219,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613180.216297,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613180.5632231,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613183.6813922,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613188.453879,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57",
+    "01a1d748-1734-7171-a196-6935705dbf1a",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613188.796614,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57",
+    "01a1d748-1734-7171-a196-6935705dbf1a",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613190.3195982,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57",
+    "01a1d748-1734-7171-a196-6935705dbf1a",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613191.3480608,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57",
+    "01a1d748-1734-7171-a196-6935705dbf1a",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613198.264578,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c",
+    "01a1d747-a936-7166-b062-b043bb86635d",
+    "01a1d747-a936-7167-99a5-f5272a924755",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6",
+    "01a1d747-cbed-75eb-a502-c7ded815c860",
+    "f372501f-c668-5296-ab4d-d305e55a4267",
+    "01a1d747-f10c-72df-a21c-405856a83dc5",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad",
+    "01a1d747-f11b-729e-bc28-4222db2f751b",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57",
+    "01a1d748-1734-7171-a196-6935705dbf1a",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07",
+    "01a1d748-3d81-7244-977e-2665247df706",
+    "01a1d748-3d82-7752-a907-f9f43a14ecb4",
+    "01a1d748-3d86-708b-9b64-38be62d9f1ea",
+    "01a1d748-3d87-7038-b0fe-96fb635f3747",
+    "01a1d748-3d8a-777c-bc08-25913e13b871"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d747-a921-768e-87e2-9d0cbc5f2b24": "accepted",
+    "01a1d747-a921-768f-b76b-aa5b347b9f3c": "accepted",
+    "01a1d747-a936-7166-b062-b043bb86635d": "accepted",
+    "01a1d747-a936-7167-99a5-f5272a924755": "accepted",
+    "01a1d747-a93b-71cc-a109-418e23eacbbc": "accepted",
+    "01a1d747-cbba-703a-ab59-b6af3a83e87d": "accepted",
+    "01a1d747-cbba-703b-b9b3-f736aac8e9dd": "accepted",
+    "01a1d747-cbbb-70be-bd8e-b7ce87662d12": "accepted",
+    "01a1d747-cbc0-7630-9e9c-8139111390d6": "accepted",
+    "01a1d747-cbed-75eb-a502-c7ded815c860": "accepted",
+    "f372501f-c668-5296-ab4d-d305e55a4267": "accepted",
+    "01a1d747-f10c-72df-a21c-405856a83dc5": "accepted",
+    "01a1d747-f10c-72e0-b0e3-a85fc79103ad": "accepted",
+    "01a1d747-f11b-729e-bc28-4222db2f751b": "accepted",
+    "01a1d747-f11c-73ee-948e-c53a554fa2b1": "accepted",
+    "01a1d747-f11f-7210-93ed-1e1ee4710da6": "accepted",
+    "01a1d748-1734-7170-9b91-9ef8495a2a57": "accepted",
+    "01a1d748-1734-7171-a196-6935705dbf1a": "accepted",
+    "01a1d748-174a-7201-818b-fa7b8bf4008e": "accepted",
+    "01a1d748-174a-7202-93bc-8db3ec0dba63": "accepted",
+    "01a1d748-174c-76f4-993a-3c3dfa9e3a07": "accepted",
+    "01a1d748-3d81-7244-977e-2665247df706": "accepted",
+    "01a1d748-3d82-7752-a907-f9f43a14ecb4": "accepted",
+    "01a1d748-3d86-708b-9b64-38be62d9f1ea": "accepted",
+    "01a1d748-3d87-7038-b0fe-96fb635f3747": "accepted",
+    "01a1d748-3d8a-777c-bc08-25913e13b871": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613215.806279,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-7bfe-775a-8747-746d45aef586",
+    "01a1d748-7bfe-775b-9b6d-92bc799d416c",
+    "01a1d748-7c12-77f3-bad5-9e5b55b1b183",
+    "01a1d748-7c13-77bb-a6e5-56b24418816b",
+    "01a1d748-7c15-778f-8f95-8224d636518f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d748-7bfe-775a-8747-746d45aef586": "accepted",
+    "01a1d748-7bfe-775b-9b6d-92bc799d416c": "accepted",
+    "01a1d748-7c12-77f3-bad5-9e5b55b1b183": "accepted",
+    "01a1d748-7c13-77bb-a6e5-56b24418816b": "accepted",
+    "01a1d748-7c15-778f-8f95-8224d636518f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613238.8972201,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "accepted",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "accepted",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "accepted",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "accepted",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "accepted",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "accepted",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "accepted",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "accepted",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "accepted",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613239.4665658,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613241.0148668,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613241.416203,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613245.038433,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613328.4687061,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "accepted",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "accepted",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "accepted",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613328.680251,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613329.1965818,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613332.484848,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613336.7198222,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613342.5436218,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613346.071311,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d748-b496-72cd-bb52-01799659359f",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8",
+    "01a1d748-b496-72cf-993b-9e25db56b233",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44",
+    "01a1d748-dc44-73d3-af20-ba0b915645de",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258",
+    "01a1d748-dc49-74da-aa30-8851444f10f9",
+    "16217286-7d8b-5eae-9c6d-413bed71f314",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0",
+    "01a1d74a-3a00-72e2-8554-93a168663b71",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65",
+    "01a1d74a-3a06-71f8-9040-d919b839e239",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859",
+    "01a1d74a-7eee-733c-97b2-c024bcf32f90",
+    "01a1d74a-7eee-733d-b0da-ed92d9517554",
+    "01a1d74a-7f01-75e6-b37a-6d774835b06c",
+    "01a1d74a-7f01-75e7-a8ce-bef42d611375",
+    "01a1d74a-7f03-7765-a028-5b7e98f5ae34"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d748-b496-72cd-bb52-01799659359f": "duplicate",
+    "01a1d748-b496-72ce-a17a-c04f501ba5f8": "duplicate",
+    "01a1d748-b496-72cf-993b-9e25db56b233": "duplicate",
+    "01a1d748-b49a-71ad-bd77-5324246cef5d": "duplicate",
+    "01a1d748-b4e3-7231-a33d-4ef1f27c5f86": "duplicate",
+    "01a1d748-dc34-7608-8b4f-8ab0aa6e5e92": "duplicate",
+    "01a1d748-dc34-7609-b1bc-2512cc9cde44": "duplicate",
+    "01a1d748-dc44-73d3-af20-ba0b915645de": "duplicate",
+    "01a1d748-dc45-7246-bfda-03ccb82a7258": "duplicate",
+    "01a1d748-dc49-74da-aa30-8851444f10f9": "duplicate",
+    "16217286-7d8b-5eae-9c6d-413bed71f314": "duplicate",
+    "01a1d74a-3a00-72e1-8fe5-096af2ad76a0": "duplicate",
+    "01a1d74a-3a00-72e2-8554-93a168663b71": "duplicate",
+    "01a1d74a-3a00-72e3-b9d6-cc29747d6b65": "duplicate",
+    "01a1d74a-3a06-71f8-9040-d919b839e239": "duplicate",
+    "01a1d74a-3a6b-7542-8f87-8cb5ff460859": "duplicate",
+    "01a1d74a-7eee-733c-97b2-c024bcf32f90": "accepted",
+    "01a1d74a-7eee-733d-b0da-ed92d9517554": "accepted",
+    "01a1d74a-7f01-75e6-b37a-6d774835b06c": "accepted",
+    "01a1d74a-7f01-75e7-a8ce-bef42d611375": "accepted",
+    "01a1d74a-7f03-7765-a028-5b7e98f5ae34": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613365.474232,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74a-c4ba-7145-acda-718f60449152",
+    "01a1d74a-c4bb-74e4-9981-a8615a4379e8",
+    "01a1d74a-c4ce-726d-b996-d636c4146e6b",
+    "01a1d74a-c4ce-726e-a843-ade178426307",
+    "01a1d74a-c4d2-7498-a5d3-106d69d33872"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74a-c4ba-7145-acda-718f60449152": "accepted",
+    "01a1d74a-c4bb-74e4-9981-a8615a4379e8": "accepted",
+    "01a1d74a-c4ce-726d-b996-d636c4146e6b": "accepted",
+    "01a1d74a-c4ce-726e-a843-ade178426307": "accepted",
+    "01a1d74a-c4d2-7498-a5d3-106d69d33872": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613390.608924,
+   "mode": "hold",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74b-094e-7534-94d3-3592fa2de00c",
+    "01a1d74b-094f-7711-8960-012bd8f948e1",
+    "01a1d74b-0966-7209-a811-f782019106b4",
+    "01a1d74b-0966-720a-b417-45880181e29a",
+    "01a1d74b-0968-7152-9d42-ec04105658bc",
+    "01a1d74b-2cde-77de-82e1-1f548e53c870",
+    "01a1d74b-2cde-77df-9bf4-70ed0f6f5383",
+    "01a1d74b-2cde-77e0-a6ad-7c8dbb3f7b92",
+    "01a1d74b-2ce6-7487-9a5f-5ab7cef6d033"
+   ],
+   "outcome": "committed_response_held",
+   "statuses": {
+    "01a1d74b-094e-7534-94d3-3592fa2de00c": "accepted",
+    "01a1d74b-094f-7711-8960-012bd8f948e1": "accepted",
+    "01a1d74b-0966-7209-a811-f782019106b4": "accepted",
+    "01a1d74b-0966-720a-b417-45880181e29a": "accepted",
+    "01a1d74b-0968-7152-9d42-ec04105658bc": "accepted",
+    "01a1d74b-2cde-77de-82e1-1f548e53c870": "accepted",
+    "01a1d74b-2cde-77df-9bf4-70ed0f6f5383": "accepted",
+    "01a1d74b-2cde-77e0-a6ad-7c8dbb3f7b92": "accepted",
+    "01a1d74b-2ce6-7487-9a5f-5ab7cef6d033": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613414.038389,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74b-094e-7534-94d3-3592fa2de00c",
+    "01a1d74b-094f-7711-8960-012bd8f948e1",
+    "01a1d74b-0966-7209-a811-f782019106b4",
+    "01a1d74b-0966-720a-b417-45880181e29a",
+    "01a1d74b-0968-7152-9d42-ec04105658bc",
+    "01a1d74b-2cde-77de-82e1-1f548e53c870",
+    "01a1d74b-2cde-77df-9bf4-70ed0f6f5383",
+    "01a1d74b-2cde-77e0-a6ad-7c8dbb3f7b92",
+    "01a1d74b-2ce6-7487-9a5f-5ab7cef6d033",
+    "01a1d74b-30cc-712b-bd63-5125a59a11d2",
+    "9f371a23-b8ba-563b-8d82-d297ed5dbea6",
+    "01a1d74b-884f-733b-87b5-12e47a0e970d",
+    "01a1d74b-884f-733c-aaa3-f424202c4a4a",
+    "01a1d74b-886d-75c1-bcee-3a0d852f7cd5",
+    "01a1d74b-886e-72d7-953a-6c2012bf2c0e",
+    "01a1d74b-8872-71e5-8ce5-963c143b0cde"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74b-094e-7534-94d3-3592fa2de00c": "duplicate",
+    "01a1d74b-094f-7711-8960-012bd8f948e1": "duplicate",
+    "01a1d74b-0966-7209-a811-f782019106b4": "duplicate",
+    "01a1d74b-0966-720a-b417-45880181e29a": "duplicate",
+    "01a1d74b-0968-7152-9d42-ec04105658bc": "duplicate",
+    "01a1d74b-2cde-77de-82e1-1f548e53c870": "duplicate",
+    "01a1d74b-2cde-77df-9bf4-70ed0f6f5383": "duplicate",
+    "01a1d74b-2cde-77e0-a6ad-7c8dbb3f7b92": "duplicate",
+    "01a1d74b-2ce6-7487-9a5f-5ab7cef6d033": "duplicate",
+    "01a1d74b-30cc-712b-bd63-5125a59a11d2": "accepted",
+    "9f371a23-b8ba-563b-8d82-d297ed5dbea6": "accepted",
+    "01a1d74b-884f-733b-87b5-12e47a0e970d": "accepted",
+    "01a1d74b-884f-733c-aaa3-f424202c4a4a": "accepted",
+    "01a1d74b-886d-75c1-bcee-3a0d852f7cd5": "accepted",
+    "01a1d74b-886e-72d7-953a-6c2012bf2c0e": "accepted",
+    "01a1d74b-8872-71e5-8ce5-963c143b0cde": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613431.243669,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74b-c55b-74d2-94e1-27beaf8d93a1",
+    "01a1d74b-c55b-74d3-a01f-1d1654d01984",
+    "01a1d74b-c571-7474-a2b5-82706e0a2f04",
+    "01a1d74b-c571-7475-8097-826f2d812f7b",
+    "01a1d74b-c577-7767-b0b4-71812ec70193"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74b-c55b-74d2-94e1-27beaf8d93a1": "accepted",
+    "01a1d74b-c55b-74d3-a01f-1d1654d01984": "accepted",
+    "01a1d74b-c571-7474-a2b5-82706e0a2f04": "accepted",
+    "01a1d74b-c571-7475-8097-826f2d812f7b": "accepted",
+    "01a1d74b-c577-7767-b0b4-71812ec70193": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613447.012118,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-031b-771c-bd09-308e67f1673b",
+    "01a1d74c-031b-771d-945c-a28314d03116",
+    "01a1d74c-0320-7274-8bb4-95915f31b7f2",
+    "01a1d74c-0320-7275-89d6-e57d945edd5b",
+    "01a1d74c-0326-7718-a041-27de5f8eeb70",
+    "01a1d74c-0370-71e9-b461-5e3dfc711afd"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613447.116858,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-031b-771c-bd09-308e67f1673b",
+    "01a1d74c-031b-771d-945c-a28314d03116",
+    "01a1d74c-0320-7274-8bb4-95915f31b7f2",
+    "01a1d74c-0320-7275-89d6-e57d945edd5b",
+    "01a1d74c-0326-7718-a041-27de5f8eeb70",
+    "01a1d74c-0370-71e9-b461-5e3dfc711afd"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74c-031b-771c-bd09-308e67f1673b": "accepted",
+    "01a1d74c-031b-771d-945c-a28314d03116": "accepted",
+    "01a1d74c-0320-7274-8bb4-95915f31b7f2": "accepted",
+    "01a1d74c-0320-7275-89d6-e57d945edd5b": "accepted",
+    "01a1d74c-0326-7718-a041-27de5f8eeb70": "accepted",
+    "01a1d74c-0370-71e9-b461-5e3dfc711afd": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613468.470739,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-3a34-73d7-a346-7f7e7aff6f95",
+    "01a1d74c-3a34-73d8-b1dc-047309e946c1",
+    "01a1d74c-3a4e-75f3-9c2c-c68463ad4988",
+    "01a1d74c-3a4e-75f4-a4cc-afa496605d7b",
+    "01a1d74c-3a54-7602-adc0-1fa5dffde37e",
+    "01a1d74c-5cd6-70bc-942c-37b21cc84842",
+    "01a1d74c-5cd7-77f7-83e7-b49071f10715",
+    "01a1d74c-5cff-773c-b722-1125c5178e4f",
+    "01a1d74c-5d00-755c-9cc4-308c2c3c8784",
+    "01a1d74c-5d06-73e8-a8f9-ab26db819423"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613469.490718,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-3a34-73d7-a346-7f7e7aff6f95",
+    "01a1d74c-3a34-73d8-b1dc-047309e946c1",
+    "01a1d74c-3a4e-75f3-9c2c-c68463ad4988",
+    "01a1d74c-3a4e-75f4-a4cc-afa496605d7b",
+    "01a1d74c-3a54-7602-adc0-1fa5dffde37e",
+    "01a1d74c-5cd6-70bc-942c-37b21cc84842",
+    "01a1d74c-5cd7-77f7-83e7-b49071f10715",
+    "01a1d74c-5cff-773c-b722-1125c5178e4f",
+    "01a1d74c-5d00-755c-9cc4-308c2c3c8784",
+    "01a1d74c-5d06-73e8-a8f9-ab26db819423",
+    "0729a4f8-5859-58a0-b832-421bc9526c33"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74c-3a34-73d7-a346-7f7e7aff6f95": "accepted",
+    "01a1d74c-3a34-73d8-b1dc-047309e946c1": "accepted",
+    "01a1d74c-3a4e-75f3-9c2c-c68463ad4988": "accepted",
+    "01a1d74c-3a4e-75f4-a4cc-afa496605d7b": "accepted",
+    "01a1d74c-3a54-7602-adc0-1fa5dffde37e": "accepted",
+    "01a1d74c-5cd6-70bc-942c-37b21cc84842": "accepted",
+    "01a1d74c-5cd7-77f7-83e7-b49071f10715": "accepted",
+    "01a1d74c-5cff-773c-b722-1125c5178e4f": "accepted",
+    "01a1d74c-5d00-755c-9cc4-308c2c3c8784": "accepted",
+    "01a1d74c-5d06-73e8-a8f9-ab26db819423": "accepted",
+    "0729a4f8-5859-58a0-b832-421bc9526c33": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613485.474328,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-9982-74f1-a811-c8b50e8260a3",
+    "01a1d74c-9982-74f2-ab73-9bf8d283f636",
+    "01a1d74c-9998-70ae-accc-5bfe57be5b67",
+    "01a1d74c-9998-70af-b62b-9378a5067667",
+    "01a1d74c-999b-71dc-af54-7f270130c652"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613486.265034,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-9982-74f1-a811-c8b50e8260a3",
+    "01a1d74c-9982-74f2-ab73-9bf8d283f636",
+    "01a1d74c-9998-70ae-accc-5bfe57be5b67",
+    "01a1d74c-9998-70af-b62b-9378a5067667",
+    "01a1d74c-999b-71dc-af54-7f270130c652"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74c-9982-74f1-a811-c8b50e8260a3": "accepted",
+    "01a1d74c-9982-74f2-ab73-9bf8d283f636": "accepted",
+    "01a1d74c-9998-70ae-accc-5bfe57be5b67": "accepted",
+    "01a1d74c-9998-70af-b62b-9378a5067667": "accepted",
+    "01a1d74c-999b-71dc-af54-7f270130c652": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613501.329855,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74c-d75a-7437-87d1-1694017a26b6",
+    "01a1d74c-d75a-7438-881e-d3c3518f6d97",
+    "01a1d74c-d777-776c-bdd8-a73aa363caa9",
+    "01a1d74c-d777-776d-a68c-ac6b7e3ae188",
+    "01a1d74c-d77a-7360-98ff-cfcf1dd15dc9"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74c-d75a-7437-87d1-1694017a26b6": "accepted",
+    "01a1d74c-d75a-7438-881e-d3c3518f6d97": "accepted",
+    "01a1d74c-d777-776c-bdd8-a73aa363caa9": "accepted",
+    "01a1d74c-d777-776d-a68c-ac6b7e3ae188": "accepted",
+    "01a1d74c-d77a-7360-98ff-cfcf1dd15dc9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613518.492218,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613519.080627,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613519.948231,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613521.735826,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613526.257736,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb",
+    "01a1d74d-3ecb-77d9-af6c-b940726684da",
+    "01a1d74d-3ecb-77da-b14c-843440545143",
+    "01a1d74d-3edc-70c6-bb90-92906cba576e",
+    "01a1d74d-3edc-70c7-82fc-11931ffb68a8",
+    "01a1d74d-3ede-7643-ab9f-a72428dbedbd"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613533.752115,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217",
+    "01a1d74d-1a88-7486-b052-76182bf224b3",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb",
+    "01a1d74d-3ecb-77d9-af6c-b940726684da",
+    "01a1d74d-3ecb-77da-b14c-843440545143",
+    "01a1d74d-3edc-70c6-bb90-92906cba576e",
+    "01a1d74d-3edc-70c7-82fc-11931ffb68a8",
+    "01a1d74d-3ede-7643-ab9f-a72428dbedbd",
+    "01a1d74d-5bfe-72e7-9d2c-f972e781577c",
+    "01a1d74d-5bfe-72e8-8cda-564a9ba0fbd9",
+    "01a1d74d-5c0f-7274-941f-81d4bdc0fce2",
+    "01a1d74d-5c0f-7275-a108-b15060056281",
+    "01a1d74d-5c13-7675-af77-34033e4a7f5a"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74d-1a6c-779a-8a91-9dece3af5501": "accepted",
+    "01a1d74d-1a6c-779b-b186-8156a7e5da6d": "accepted",
+    "01a1d74d-1a87-774e-a8a9-3f6abca79217": "accepted",
+    "01a1d74d-1a88-7486-b052-76182bf224b3": "accepted",
+    "01a1d74d-1a8c-71a9-b27d-7ddd7a583b86": "accepted",
+    "01a1d74d-1aa7-70fd-846d-2db759f851bb": "accepted",
+    "01a1d74d-3ecb-77d9-af6c-b940726684da": "accepted",
+    "01a1d74d-3ecb-77da-b14c-843440545143": "accepted",
+    "01a1d74d-3edc-70c6-bb90-92906cba576e": "accepted",
+    "01a1d74d-3edc-70c7-82fc-11931ffb68a8": "accepted",
+    "01a1d74d-3ede-7643-ab9f-a72428dbedbd": "accepted",
+    "01a1d74d-5bfe-72e7-9d2c-f972e781577c": "accepted",
+    "01a1d74d-5bfe-72e8-8cda-564a9ba0fbd9": "accepted",
+    "01a1d74d-5c0f-7274-941f-81d4bdc0fce2": "accepted",
+    "01a1d74d-5c0f-7275-a108-b15060056281": "accepted",
+    "01a1d74d-5c13-7675-af77-34033e4a7f5a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613546.8562539,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-893c-70f6-904e-e585ee3b5ec0",
+    "01a1d74d-893c-70f7-8d21-32a4707fe41d",
+    "01a1d74d-894c-7195-9e17-e0688f140ecc",
+    "01a1d74d-894d-727b-be11-0bf2429d14f4",
+    "01a1d74d-8952-724a-9115-1c3e79d3eb8e"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74d-893c-70f6-904e-e585ee3b5ec0": "accepted",
+    "01a1d74d-893c-70f7-8d21-32a4707fe41d": "accepted",
+    "01a1d74d-894c-7195-9e17-e0688f140ecc": "accepted",
+    "01a1d74d-894d-727b-be11-0bf2429d14f4": "accepted",
+    "01a1d74d-8952-724a-9115-1c3e79d3eb8e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613550.312934,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-913e-7006-8064-9773ba790b72"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74d-913e-7006-8064-9773ba790b72": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613571.848354,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74d-cbbb-7427-b1cf-35bd77fb259e",
+    "01a1d74d-cbbb-7428-a103-145c04765d77",
+    "01a1d74d-cbcc-70a1-83c6-7f9891b74298",
+    "01a1d74d-cbcc-70a2-a9c1-d7d022d90389",
+    "01a1d74d-cbd0-72e7-badd-621519120a81",
+    "01a1d74d-f0d7-76b0-bad5-06490a919d7a",
+    "01a1d74d-f0d7-76b1-bd20-97c2e26575aa",
+    "01a1d74d-f0e6-7594-a3b0-510f18795d43",
+    "01a1d74d-f0e6-7595-b84e-128ba0d91658",
+    "01a1d74d-f0eb-75cd-84a4-c56f2fdb6612"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74d-cbbb-7427-b1cf-35bd77fb259e": "accepted",
+    "01a1d74d-cbbb-7428-a103-145c04765d77": "accepted",
+    "01a1d74d-cbcc-70a1-83c6-7f9891b74298": "accepted",
+    "01a1d74d-cbcc-70a2-a9c1-d7d022d90389": "accepted",
+    "01a1d74d-cbd0-72e7-badd-621519120a81": "accepted",
+    "01a1d74d-f0d7-76b0-bad5-06490a919d7a": "accepted",
+    "01a1d74d-f0d7-76b1-bd20-97c2e26575aa": "accepted",
+    "01a1d74d-f0e6-7594-a3b0-510f18795d43": "accepted",
+    "01a1d74d-f0e6-7595-b84e-128ba0d91658": "accepted",
+    "01a1d74d-f0eb-75cd-84a4-c56f2fdb6612": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613587.112851,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74e-2679-752e-8e0a-ac4c072efb40",
+    "01a1d74e-2679-752f-a6ab-08e11f892f4a",
+    "01a1d74e-2689-72e0-b573-0d2bb86e5794",
+    "01a1d74e-268a-7224-8681-93e2196b3da2",
+    "01a1d74e-268f-732f-9650-1b998facb740",
+    "01a1d74e-26ab-7319-bf25-0054b8bd301b"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74e-2679-752e-8e0a-ac4c072efb40": "accepted",
+    "01a1d74e-2679-752f-a6ab-08e11f892f4a": "accepted",
+    "01a1d74e-2689-72e0-b573-0d2bb86e5794": "accepted",
+    "01a1d74e-268a-7224-8681-93e2196b3da2": "accepted",
+    "01a1d74e-268f-732f-9650-1b998facb740": "accepted",
+    "01a1d74e-26ab-7319-bf25-0054b8bd301b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613602.112618,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74e-6110-73ba-b1ea-2dde66ddfa25",
+    "01a1d74e-6110-73bb-b26a-e917f01e562b",
+    "01a1d74e-6122-744f-886a-547e505caf5d",
+    "01a1d74e-6122-7450-9133-9f5a8bc288a6",
+    "01a1d74e-6127-77ee-a363-23f4cbb34eb8",
+    "01a1d74e-6143-7711-b6ea-eddf7f20634c"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74e-6110-73ba-b1ea-2dde66ddfa25": "accepted",
+    "01a1d74e-6110-73bb-b26a-e917f01e562b": "accepted",
+    "01a1d74e-6122-744f-886a-547e505caf5d": "accepted",
+    "01a1d74e-6122-7450-9133-9f5a8bc288a6": "accepted",
+    "01a1d74e-6127-77ee-a363-23f4cbb34eb8": "accepted",
+    "01a1d74e-6143-7711-b6ea-eddf7f20634c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613622.871618,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74e-95e7-74d7-bf7d-159640413bce",
+    "01a1d74e-95e8-7699-bd92-ca08b1dae22c",
+    "01a1d74e-95f8-74a0-bd67-3539c05e9289",
+    "01a1d74e-95f8-74a1-b316-0fd3d61a7594",
+    "01a1d74e-95fc-7051-814c-7cc6dd4df742",
+    "01a1d74e-b821-72ae-b8d8-2a2f6a5e8752",
+    "01a1d74e-b821-72af-bdb3-ecfec6a590a0",
+    "01a1d74e-b837-7636-8c2c-0357b547926b",
+    "01a1d74e-b838-72ee-80b1-a526ed2d77eb",
+    "01a1d74e-b83c-76e0-bda4-48d0d3c16f2c"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74e-95e7-74d7-bf7d-159640413bce": "accepted",
+    "01a1d74e-95e8-7699-bd92-ca08b1dae22c": "accepted",
+    "01a1d74e-95f8-74a0-bd67-3539c05e9289": "accepted",
+    "01a1d74e-95f8-74a1-b316-0fd3d61a7594": "accepted",
+    "01a1d74e-95fc-7051-814c-7cc6dd4df742": "accepted",
+    "01a1d74e-b821-72ae-b8d8-2a2f6a5e8752": "accepted",
+    "01a1d74e-b821-72af-bdb3-ecfec6a590a0": "accepted",
+    "01a1d74e-b837-7636-8c2c-0357b547926b": "accepted",
+    "01a1d74e-b838-72ee-80b1-a526ed2d77eb": "accepted",
+    "01a1d74e-b83c-76e0-bda4-48d0d3c16f2c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613622.925071,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "c097e740-9267-5478-a622-0e0c4b7f2173"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "c097e740-9267-5478-a622-0e0c4b7f2173": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613650.5141141,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74f-1e12-7441-b794-81a7e015255e",
+    "01a1d74f-1e12-7442-8079-305ed4c8c974",
+    "01a1d74f-1e21-7712-ae40-c8498f0f6f1e",
+    "01a1d74f-1e21-7713-90dc-0842bf4a730f",
+    "01a1d74f-1e26-70e4-9f29-e78a48a04db1"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74f-1e12-7441-b794-81a7e015255e": "accepted",
+    "01a1d74f-1e12-7442-8079-305ed4c8c974": "accepted",
+    "01a1d74f-1e21-7712-ae40-c8498f0f6f1e": "accepted",
+    "01a1d74f-1e21-7713-90dc-0842bf4a730f": "accepted",
+    "01a1d74f-1e26-70e4-9f29-e78a48a04db1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613664.2063,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74f-5989-76f3-b69f-021c3ecc9148",
+    "01a1d74f-5989-76f4-8093-4c325facabae",
+    "01a1d74f-59a0-72b6-a739-a0314e2ffffe",
+    "01a1d74f-59a1-75ab-b161-89061f13f1bc",
+    "01a1d74f-59a3-7712-986a-2123aecdfd2f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74f-5989-76f3-b69f-021c3ecc9148": "accepted",
+    "01a1d74f-5989-76f4-8093-4c325facabae": "accepted",
+    "01a1d74f-59a0-72b6-a739-a0314e2ffffe": "accepted",
+    "01a1d74f-59a1-75ab-b161-89061f13f1bc": "accepted",
+    "01a1d74f-59a3-7712-986a-2123aecdfd2f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613674.0550458,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74f-7a1f-72cc-888a-383112642e55",
+    "01a1d74f-7a1f-72cd-b60f-405e40b8064a",
+    "01a1d74f-7a34-772d-8571-2caa9f54dd20",
+    "01a1d74f-7a34-772e-86f2-3509f6807662",
+    "01a1d74f-7a36-70cb-b087-ecb99b48f6a1"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74f-7a1f-72cc-888a-383112642e55": "accepted",
+    "01a1d74f-7a1f-72cd-b60f-405e40b8064a": "accepted",
+    "01a1d74f-7a34-772d-8571-2caa9f54dd20": "accepted",
+    "01a1d74f-7a34-772e-86f2-3509f6807662": "accepted",
+    "01a1d74f-7a36-70cb-b087-ecb99b48f6a1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613689.093705,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74f-b4e6-726f-b75b-cd7ff7d771bb",
+    "01a1d74f-b4e6-7270-94df-6dce8e98595f",
+    "01a1d74f-b4f8-7712-991e-df0243c022e5",
+    "01a1d74f-b4f8-7713-a7bb-960ac71eb03b",
+    "01a1d74f-b4fd-7574-82d9-3ddf6cac22d5"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74f-b4e6-726f-b75b-cd7ff7d771bb": "accepted",
+    "01a1d74f-b4e6-7270-94df-6dce8e98595f": "accepted",
+    "01a1d74f-b4f8-7712-991e-df0243c022e5": "accepted",
+    "01a1d74f-b4f8-7713-a7bb-960ac71eb03b": "accepted",
+    "01a1d74f-b4fd-7574-82d9-3ddf6cac22d5": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613700.636362,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d74f-e1e8-777b-b304-e077e42c99c5",
+    "01a1d74f-e1e8-777c-b4bf-5e52d1b6c68b",
+    "01a1d74f-e1f8-74b5-8729-a89b1e6318dc",
+    "01a1d74f-e1f8-74b6-9efd-3bc0540d608c",
+    "01a1d74f-e1fd-7395-8889-dad4c3608291"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d74f-e1e8-777b-b304-e077e42c99c5": "accepted",
+    "01a1d74f-e1e8-777c-b4bf-5e52d1b6c68b": "accepted",
+    "01a1d74f-e1f8-74b5-8729-a89b1e6318dc": "accepted",
+    "01a1d74f-e1f8-74b6-9efd-3bc0540d608c": "accepted",
+    "01a1d74f-e1fd-7395-8889-dad4c3608291": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613715.5370681,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d750-1c2c-7365-8dd4-5c7e37020628",
+    "01a1d750-1c2d-7181-b9a7-d9b52ec505e7",
+    "01a1d750-1c3b-7286-8e2f-d0f83dfb197d",
+    "01a1d750-1c3b-7287-8ab6-9d2e0b582884",
+    "01a1d750-1c40-715d-b404-601e7d5fa0ac"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d750-1c2c-7365-8dd4-5c7e37020628": "accepted",
+    "01a1d750-1c2d-7181-b9a7-d9b52ec505e7": "accepted",
+    "01a1d750-1c3b-7286-8e2f-d0f83dfb197d": "accepted",
+    "01a1d750-1c3b-7287-8ab6-9d2e0b582884": "accepted",
+    "01a1d750-1c40-715d-b404-601e7d5fa0ac": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613727.509522,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d750-4ada-7706-8ae8-f2acf3a70752",
+    "01a1d750-4adb-7657-ae89-8b0337fad374",
+    "01a1d750-4aef-7513-baf8-78c6ca1d599f",
+    "01a1d750-4aef-7514-8921-f12ebc766fe6",
+    "01a1d750-4af4-7695-b314-d7f0e7fc30c4"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d750-4ada-7706-8ae8-f2acf3a70752": "accepted",
+    "01a1d750-4adb-7657-ae89-8b0337fad374": "accepted",
+    "01a1d750-4aef-7513-baf8-78c6ca1d599f": "accepted",
+    "01a1d750-4aef-7514-8921-f12ebc766fe6": "accepted",
+    "01a1d750-4af4-7695-b314-d7f0e7fc30c4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613744.511877,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d750-8d4b-777e-b35c-ac06b349be65",
+    "01a1d750-8d4b-777f-a1fa-aa4379ec2cdc",
+    "01a1d750-8d5d-7076-be83-69a1bb01c025",
+    "01a1d750-8d5d-7077-800b-0cc014bd7f58",
+    "01a1d750-8d62-7086-9b6a-846c9148d60e"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d750-8d4b-777e-b35c-ac06b349be65": "accepted",
+    "01a1d750-8d4b-777f-a1fa-aa4379ec2cdc": "accepted",
+    "01a1d750-8d5d-7076-be83-69a1bb01c025": "accepted",
+    "01a1d750-8d5d-7077-800b-0cc014bd7f58": "accepted",
+    "01a1d750-8d62-7086-9b6a-846c9148d60e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613765.525991,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d750-df6f-7097-85a7-4c9bcb6887c0",
+    "01a1d750-df6f-7098-a163-049df91f9c65",
+    "01a1d750-df82-7572-8e6d-9b1308467801",
+    "01a1d750-df83-71b1-8cda-e63cc4e3f84e",
+    "01a1d750-df87-7649-ba1d-9b5f4d1ca0d9"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d750-df6f-7097-85a7-4c9bcb6887c0": "accepted",
+    "01a1d750-df6f-7098-a163-049df91f9c65": "accepted",
+    "01a1d750-df82-7572-8e6d-9b1308467801": "accepted",
+    "01a1d750-df83-71b1-8cda-e63cc4e3f84e": "accepted",
+    "01a1d750-df87-7649-ba1d-9b5f4d1ca0d9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613786.043954,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d751-2206-7645-b274-135002defd3a",
+    "01a1d751-2206-7646-81d5-6b19b318e8d4",
+    "01a1d751-221b-77c1-a242-8fb880520de6",
+    "01a1d751-221b-77c2-8c05-f6195b538611",
+    "01a1d751-221e-74c5-8698-ea1c20e14d20"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d751-2206-7645-b274-135002defd3a": "accepted",
+    "01a1d751-2206-7646-81d5-6b19b318e8d4": "accepted",
+    "01a1d751-221b-77c1-a242-8fb880520de6": "accepted",
+    "01a1d751-221b-77c2-8c05-f6195b538611": "accepted",
+    "01a1d751-221e-74c5-8698-ea1c20e14d20": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613817.1436548,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d751-a911-741f-a38b-4e4d61142a3e",
+    "01a1d751-a911-7420-b534-175afb3f5e0b",
+    "01a1d751-a926-7773-a593-9d70a8f64801",
+    "01a1d751-a927-70ef-834c-e1c9b7b4b071",
+    "01a1d751-a929-759b-aadb-b3a34fbde6a9"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d751-a911-741f-a38b-4e4d61142a3e": "accepted",
+    "01a1d751-a911-7420-b534-175afb3f5e0b": "accepted",
+    "01a1d751-a926-7773-a593-9d70a8f64801": "accepted",
+    "01a1d751-a927-70ef-834c-e1c9b7b4b071": "accepted",
+    "01a1d751-a929-759b-aadb-b3a34fbde6a9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613838.318066,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d751-fbbb-73b8-964b-5cae7d33dc38",
+    "01a1d751-fbbb-73b9-9533-c059dabf76c6",
+    "01a1d751-fbd6-721f-9906-4088f99f3e48",
+    "01a1d751-fbd7-77eb-bd47-6434448e3021",
+    "01a1d751-fbdb-72b0-a501-a9bc3a1558db"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d751-fbbb-73b8-964b-5cae7d33dc38": "accepted",
+    "01a1d751-fbbb-73b9-9533-c059dabf76c6": "accepted",
+    "01a1d751-fbd6-721f-9906-4088f99f3e48": "accepted",
+    "01a1d751-fbd7-77eb-bd47-6434448e3021": "accepted",
+    "01a1d751-fbdb-72b0-a501-a9bc3a1558db": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613851.677264,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d752-3007-70dd-9d99-820c07c5e654",
+    "01a1d752-3007-70de-b92f-d8380d6d4d41",
+    "01a1d752-3019-7472-9745-793a25df586b",
+    "01a1d752-301a-74be-9636-2283210f5859",
+    "01a1d752-301e-72a4-9893-6967ec06fe32",
+    "01a1d752-302a-75cb-af15-2d678b2f1ac6"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d752-3007-70dd-9d99-820c07c5e654": "accepted",
+    "01a1d752-3007-70de-b92f-d8380d6d4d41": "accepted",
+    "01a1d752-3019-7472-9745-793a25df586b": "accepted",
+    "01a1d752-301a-74be-9636-2283210f5859": "accepted",
+    "01a1d752-301e-72a4-9893-6967ec06fe32": "accepted",
+    "01a1d752-302a-75cb-af15-2d678b2f1ac6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613873.421024,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d752-6a73-756c-87fa-44f986f2638d",
+    "01a1d752-6a73-756d-b06b-d7f5a2fcd6c9",
+    "01a1d752-6a73-756e-92cf-dc0141b42cc3",
+    "01a1d752-6a77-7482-a50b-bba0f1f422da",
+    "01a1d752-6a79-7307-b64d-12f5eed8a2bc",
+    "01a1d752-6abf-752f-92e8-91644ee403f0"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d752-6a73-756c-87fa-44f986f2638d": "accepted",
+    "01a1d752-6a73-756d-b06b-d7f5a2fcd6c9": "accepted",
+    "01a1d752-6a73-756e-92cf-dc0141b42cc3": "accepted",
+    "01a1d752-6a77-7482-a50b-bba0f1f422da": "accepted",
+    "01a1d752-6a79-7307-b64d-12f5eed8a2bc": "accepted",
+    "01a1d752-6abf-752f-92e8-91644ee403f0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613873.4702232,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d752-8b2d-72db-bdec-07d0d2ec7d5c",
+    "01a1d752-8b2d-72dc-ad97-00ba6db26f5c",
+    "01a1d752-8b2d-72dd-bb83-004e97a1eb70",
+    "01a1d752-8b2e-76d3-af54-07887986c1c5",
+    "01a1d752-8b33-775a-8ac5-da85b7be65fb"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d752-8b2d-72db-bdec-07d0d2ec7d5c": "accepted",
+    "01a1d752-8b2d-72dc-ad97-00ba6db26f5c": "accepted",
+    "01a1d752-8b2d-72dd-bb83-004e97a1eb70": "accepted",
+    "01a1d752-8b2e-76d3-af54-07887986c1c5": "accepted",
+    "01a1d752-8b33-775a-8ac5-da85b7be65fb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613873.66391,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "730d5fd1-543b-5597-9ef2-595f978f394c"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "730d5fd1-543b-5597-9ef2-595f978f394c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613896.340118,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d752-c2cd-7623-82e8-e898c44e6d31",
+    "01a1d752-c2cd-7624-a867-ed937ff81835",
+    "01a1d752-c2dc-76d6-b835-e0b34b93af3d",
+    "01a1d752-c2dc-76d7-be12-37b5d2f1836b",
+    "01a1d752-c2e0-7151-9046-8452ed7c27ed"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d752-c2cd-7623-82e8-e898c44e6d31": "accepted",
+    "01a1d752-c2cd-7624-a867-ed937ff81835": "accepted",
+    "01a1d752-c2dc-76d6-b835-e0b34b93af3d": "accepted",
+    "01a1d752-c2dc-76d7-be12-37b5d2f1836b": "accepted",
+    "01a1d752-c2e0-7151-9046-8452ed7c27ed": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613896.371853,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d752-e491-7107-9aac-fc2e24c5fcda",
+    "01a1d752-e491-7108-bf33-a3bc7779e6ce",
+    "01a1d752-e4ac-702c-a3a5-d13fa0dfc134",
+    "01a1d752-e4ac-702d-ac11-5018f9794c12",
+    "01a1d752-e4b0-727f-a5f8-716dc58c84b0"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d752-e491-7107-9aac-fc2e24c5fcda": "accepted",
+    "01a1d752-e491-7108-bf33-a3bc7779e6ce": "accepted",
+    "01a1d752-e4ac-702c-a3a5-d13fa0dfc134": "accepted",
+    "01a1d752-e4ac-702d-ac11-5018f9794c12": "accepted",
+    "01a1d752-e4b0-727f-a5f8-716dc58c84b0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613896.4427588,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "e43abf72-825e-5e36-bdd8-8cabb568ba0b"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "e43abf72-825e-5e36-bdd8-8cabb568ba0b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613913.9287412,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-232b-7465-a949-5787c2b59fec",
+    "01a1d753-232b-7466-8c74-5822e45d7a7c",
+    "01a1d753-233c-7359-82d6-0b91714347cd",
+    "01a1d753-233c-735a-bf12-4532a56bbe51",
+    "01a1d753-2341-732f-9213-4b2f07c864b8"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-232b-7465-a949-5787c2b59fec": "accepted",
+    "01a1d753-232b-7466-8c74-5822e45d7a7c": "accepted",
+    "01a1d753-233c-7359-82d6-0b91714347cd": "accepted",
+    "01a1d753-233c-735a-bf12-4532a56bbe51": "accepted",
+    "01a1d753-2341-732f-9213-4b2f07c864b8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613928.538045,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-61e1-7351-9ea0-4589da6929e7",
+    "01a1d753-61e1-7352-96c5-16de494ba5f5",
+    "01a1d753-61f1-72ab-904f-780d765eb158",
+    "01a1d753-61f2-730b-b182-4dc7007a3095",
+    "01a1d753-61f6-71c9-9e90-587f758c70b7",
+    "3669cb84-0e24-5b51-8c29-f63a23cd1fc8"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-61e1-7351-9ea0-4589da6929e7": "accepted",
+    "01a1d753-61e1-7352-96c5-16de494ba5f5": "accepted",
+    "01a1d753-61f1-72ab-904f-780d765eb158": "accepted",
+    "01a1d753-61f2-730b-b182-4dc7007a3095": "accepted",
+    "01a1d753-61f6-71c9-9e90-587f758c70b7": "accepted",
+    "3669cb84-0e24-5b51-8c29-f63a23cd1fc8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613954.770668,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-9f6c-75df-b59c-f16857946318",
+    "01a1d753-9f6c-75e0-a4e8-414e0c04d913",
+    "01a1d753-9f7c-7073-8b25-9dec14224ae1",
+    "01a1d753-9f7c-7074-9fef-ec231fe09f30",
+    "01a1d753-9f80-76ac-9042-ca9f4c416e42",
+    "01a1d753-9f94-7342-bee5-03916a3d92df"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-9f6c-75df-b59c-f16857946318": "accepted",
+    "01a1d753-9f6c-75e0-a4e8-414e0c04d913": "accepted",
+    "01a1d753-9f7c-7073-8b25-9dec14224ae1": "accepted",
+    "01a1d753-9f7c-7074-9fef-ec231fe09f30": "accepted",
+    "01a1d753-9f80-76ac-9042-ca9f4c416e42": "accepted",
+    "01a1d753-9f94-7342-bee5-03916a3d92df": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613954.806135,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-c8c8-76ff-80bb-51edfdcfcc8f",
+    "01a1d753-c8c8-7700-a667-b5fb9ee41506",
+    "01a1d753-c8dc-75c9-ade9-a98b66e280bc",
+    "01a1d753-c8dd-7043-9728-7b3d6bfbd2cc",
+    "01a1d753-c8e2-7089-8de8-820680e9e273"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-c8c8-76ff-80bb-51edfdcfcc8f": "accepted",
+    "01a1d753-c8c8-7700-a667-b5fb9ee41506": "accepted",
+    "01a1d753-c8dc-75c9-ade9-a98b66e280bc": "accepted",
+    "01a1d753-c8dd-7043-9728-7b3d6bfbd2cc": "accepted",
+    "01a1d753-c8e2-7089-8de8-820680e9e273": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613954.883123,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "8c324a22-94f5-59c4-94d3-1a73a6dfa4e8"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "8c324a22-94f5-59c4-94d3-1a73a6dfa4e8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613954.90959,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-c94c-72e3-9eb0-036b0057a2fb"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-c94c-72e3-9eb0-036b0057a2fb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613968.7990541,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d753-f984-7797-95f7-d4a155422827",
+    "01a1d753-f984-7798-904c-17643b3456e2",
+    "01a1d753-f993-71e4-9323-7f116eb65a37",
+    "01a1d753-f993-71e5-b2f4-6dae111fd375",
+    "01a1d753-f997-77f6-bdca-a32ed2bff3a9"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d753-f984-7797-95f7-d4a155422827": "accepted",
+    "01a1d753-f984-7798-904c-17643b3456e2": "accepted",
+    "01a1d753-f993-71e4-9323-7f116eb65a37": "accepted",
+    "01a1d753-f993-71e5-b2f4-6dae111fd375": "accepted",
+    "01a1d753-f997-77f6-bdca-a32ed2bff3a9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794613988.444372,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613989.357334,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613989.503071,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613992.4824572,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613994.807877,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613997.880932,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613998.819702,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794613999.186122,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614003.106712,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614007.286609,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614007.6034381,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614008.253282,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614008.486712,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614011.707041,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614013.3540852,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614016.773692,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e",
+    "01a1d754-2b5d-7156-93be-092be21e722b",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc",
+    "01a1d754-4c6b-7210-9356-cd67cb485701",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a",
+    "1607d649-368f-5810-addd-c0b5289211dc",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05",
+    "01a1d754-714a-7634-9605-ba35d0450b42",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0",
+    "01a1d754-9607-700d-824c-41faaaab25f8",
+    "01a1d754-9608-7594-894a-19af39c9155e",
+    "01a1d754-960b-7726-88a8-752a99d5c185"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d754-2b5d-7155-89b7-c2e61dee346e": "accepted",
+    "01a1d754-2b5d-7156-93be-092be21e722b": "accepted",
+    "01a1d754-2b6a-7039-81f8-6fae116b3f76": "accepted",
+    "01a1d754-2b6a-703a-824d-83bc4f1e13dc": "accepted",
+    "01a1d754-2b6e-73d4-95ed-af679384f36c": "accepted",
+    "01a1d754-4c5a-77e4-a8cf-47186418f7d5": "accepted",
+    "01a1d754-4c5a-77e5-9d2a-7e1b872e40fc": "accepted",
+    "01a1d754-4c6b-7210-9356-cd67cb485701": "accepted",
+    "01a1d754-4c6b-7211-b557-8d87f309cc09": "accepted",
+    "01a1d754-4c6e-7524-9992-c9ce24d8272a": "accepted",
+    "1607d649-368f-5810-addd-c0b5289211dc": "accepted",
+    "01a1d754-7136-75c3-8b3a-7c410f8a3f33": "accepted",
+    "01a1d754-7136-75c4-8a37-f74f9a13156b": "accepted",
+    "01a1d754-7147-73bb-a24c-6b4d03c6a181": "accepted",
+    "01a1d754-7147-73bc-8497-0b8650cd6e05": "accepted",
+    "01a1d754-714a-7634-9605-ba35d0450b42": "accepted",
+    "01a1d754-95f4-7035-89f7-638d9e023d8a": "accepted",
+    "01a1d754-95f4-7036-bcf5-958b0b80ebe0": "accepted",
+    "01a1d754-9607-700d-824c-41faaaab25f8": "accepted",
+    "01a1d754-9608-7594-894a-19af39c9155e": "accepted",
+    "01a1d754-960b-7726-88a8-752a99d5c185": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614016.8187468,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-bb02-7414-ac27-a548041e5e74",
+    "01a1d754-bb02-7415-8cf2-c53365034514",
+    "01a1d754-bb10-71d0-b331-555307f96627",
+    "01a1d754-bb11-73e9-bc5d-68a5a3829107",
+    "01a1d754-bb15-73c1-819d-0691b13d7927"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d754-bb02-7414-ac27-a548041e5e74": "accepted",
+    "01a1d754-bb02-7415-8cf2-c53365034514": "accepted",
+    "01a1d754-bb10-71d0-b331-555307f96627": "accepted",
+    "01a1d754-bb11-73e9-bc5d-68a5a3829107": "accepted",
+    "01a1d754-bb15-73c1-819d-0691b13d7927": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614033.928608,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d754-f7fb-7608-8331-ba560d96b01f",
+    "01a1d754-f7fb-7609-976e-ff10384c58b3",
+    "01a1d754-f808-74bf-bed5-49c6743ea84e",
+    "01a1d754-f809-75a7-97a6-40a44d637dcf",
+    "01a1d754-f80c-7684-8807-2346c48dc237"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d754-f7fb-7608-8331-ba560d96b01f": "accepted",
+    "01a1d754-f7fb-7609-976e-ff10384c58b3": "accepted",
+    "01a1d754-f808-74bf-bed5-49c6743ea84e": "accepted",
+    "01a1d754-f809-75a7-97a6-40a44d637dcf": "accepted",
+    "01a1d754-f80c-7684-8807-2346c48dc237": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614054.716367,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "accepted",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "accepted",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "accepted",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "accepted",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614055.7075222,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "accepted",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "accepted",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "accepted",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "accepted",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "accepted",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614056.4504828,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614057.3394308,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614058.5053172,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614072.1792839,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614072.368703,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "accepted",
+    "01a1d755-9370-71b0-be59-ce926850c660": "accepted",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "accepted",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "accepted",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614074.386763,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "duplicate",
+    "01a1d755-9370-71b0-be59-ce926850c660": "duplicate",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "duplicate",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "duplicate",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614075.937078,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "duplicate",
+    "01a1d755-9370-71b0-be59-ce926850c660": "duplicate",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "duplicate",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "duplicate",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614081.356333,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "duplicate",
+    "01a1d755-9370-71b0-be59-ce926850c660": "duplicate",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "duplicate",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "duplicate",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614085.441886,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "duplicate",
+    "01a1d755-9370-71b0-be59-ce926850c660": "duplicate",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "duplicate",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "duplicate",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614089.666919,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-2a1e-7163-8491-c875da2e411f",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef",
+    "01a1d755-4f38-7650-b68a-57597a0c8090",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a",
+    "9cb09360-2424-561f-85c3-10c4a5838907",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9",
+    "01a1d755-9370-71b0-be59-ce926850c660",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd",
+    "01a1d755-9382-742d-9104-c596f546d2fd"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d755-2a1e-7163-8491-c875da2e411f": "duplicate",
+    "01a1d755-2a1e-7164-a884-9ebabeb8a59b": "duplicate",
+    "01a1d755-2a2b-73b0-9d01-2d072d27c7de": "duplicate",
+    "01a1d755-2a2c-7788-af0a-f1c87de0515a": "duplicate",
+    "01a1d755-2a30-700f-a549-e80bfc26cdef": "duplicate",
+    "01a1d755-4f38-7650-b68a-57597a0c8090": "duplicate",
+    "01a1d755-4f39-7773-b727-ffb1e171e5fd": "duplicate",
+    "01a1d755-4f47-7559-bdd7-94dc5cb0d8be": "duplicate",
+    "01a1d755-4f47-755a-bf19-e3f60a13a241": "duplicate",
+    "01a1d755-4f4f-77ce-85e0-4250a706309a": "duplicate",
+    "9cb09360-2424-561f-85c3-10c4a5838907": "duplicate",
+    "01a1d755-9370-71af-be5e-6ac6b90c47e9": "duplicate",
+    "01a1d755-9370-71b0-be59-ce926850c660": "duplicate",
+    "01a1d755-937e-7763-9bf8-d538f3ee00fe": "duplicate",
+    "01a1d755-937f-73f4-918e-f7b495b2e5fd": "duplicate",
+    "01a1d755-9382-742d-9104-c596f546d2fd": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614089.695254,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d755-d7be-74a9-8739-b317f2a42887",
+    "01a1d755-d7be-74aa-a6fa-ef8caa62bb88",
+    "01a1d755-d7cb-72b9-9d7b-541a88558cfb",
+    "01a1d755-d7cb-72ba-aa43-30abbb9f181d",
+    "01a1d755-d7cf-75f2-b98a-2c657b627611"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d755-d7be-74a9-8739-b317f2a42887": "accepted",
+    "01a1d755-d7be-74aa-a6fa-ef8caa62bb88": "accepted",
+    "01a1d755-d7cb-72b9-9d7b-541a88558cfb": "accepted",
+    "01a1d755-d7cb-72ba-aa43-30abbb9f181d": "accepted",
+    "01a1d755-d7cf-75f2-b98a-2c657b627611": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614108.681368,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d756-1bff-7583-a4e9-51737a156934",
+    "01a1d756-1c00-7213-af37-5e3e48fc173a",
+    "01a1d756-1c0d-701f-9697-4d33bd78cabc",
+    "01a1d756-1c0d-7020-b9b2-37b5dbaae9e4",
+    "01a1d756-1c11-739d-a09a-275798dc4f02"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d756-1bff-7583-a4e9-51737a156934": "accepted",
+    "01a1d756-1c00-7213-af37-5e3e48fc173a": "accepted",
+    "01a1d756-1c0d-701f-9697-4d33bd78cabc": "accepted",
+    "01a1d756-1c0d-7020-b9b2-37b5dbaae9e4": "accepted",
+    "01a1d756-1c11-739d-a09a-275798dc4f02": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614132.4975529,
+   "mode": "hold",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d756-5e16-768c-a943-dc9fa04a5ba2",
+    "01a1d756-5e16-768d-97f8-8f7530aa6c08",
+    "01a1d756-5e23-77d9-8e10-ce9382cf9dbe",
+    "01a1d756-5e23-77da-a533-a6b86f1f723e",
+    "01a1d756-5e27-724d-a92d-369962f0ecce"
+   ],
+   "outcome": "committed_response_held",
+   "statuses": {
+    "01a1d756-5e16-768c-a943-dc9fa04a5ba2": "accepted",
+    "01a1d756-5e16-768d-97f8-8f7530aa6c08": "accepted",
+    "01a1d756-5e23-77d9-8e10-ce9382cf9dbe": "accepted",
+    "01a1d756-5e23-77da-a533-a6b86f1f723e": "accepted",
+    "01a1d756-5e27-724d-a92d-369962f0ecce": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614140.167853,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d756-5e16-768c-a943-dc9fa04a5ba2",
+    "01a1d756-5e16-768d-97f8-8f7530aa6c08",
+    "01a1d756-5e23-77d9-8e10-ce9382cf9dbe",
+    "01a1d756-5e23-77da-a533-a6b86f1f723e",
+    "01a1d756-5e27-724d-a92d-369962f0ecce",
+    "01a1d756-7f0f-70b4-96ac-60e3870e3f3c",
+    "01a1d756-7f0f-70b5-81eb-761fad4c1f01",
+    "01a1d756-7f1d-713c-872b-7b72f4d1bd7d",
+    "01a1d756-7f1d-713d-b6dc-642ec137bd82",
+    "01a1d756-7f21-74ef-981a-3f6a73e56fd9",
+    "ca8ba557-df25-5077-8fc7-b26b1506739f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d756-5e16-768c-a943-dc9fa04a5ba2": "duplicate",
+    "01a1d756-5e16-768d-97f8-8f7530aa6c08": "duplicate",
+    "01a1d756-5e23-77d9-8e10-ce9382cf9dbe": "duplicate",
+    "01a1d756-5e23-77da-a533-a6b86f1f723e": "duplicate",
+    "01a1d756-5e27-724d-a92d-369962f0ecce": "duplicate",
+    "01a1d756-7f0f-70b4-96ac-60e3870e3f3c": "accepted",
+    "01a1d756-7f0f-70b5-81eb-761fad4c1f01": "accepted",
+    "01a1d756-7f1d-713c-872b-7b72f4d1bd7d": "accepted",
+    "01a1d756-7f1d-713d-b6dc-642ec137bd82": "accepted",
+    "01a1d756-7f21-74ef-981a-3f6a73e56fd9": "accepted",
+    "ca8ba557-df25-5077-8fc7-b26b1506739f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614140.2031958,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d756-9d05-70d4-a180-914e4904bfab",
+    "01a1d756-9d05-70d5-8cb9-786309d08b38",
+    "01a1d756-9d13-74db-88c8-145ae31dc121",
+    "01a1d756-9d13-74dc-912c-c02a621dd50a",
+    "01a1d756-9d18-7707-ad9f-12869c62e834"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d756-9d05-70d4-a180-914e4904bfab": "accepted",
+    "01a1d756-9d05-70d5-8cb9-786309d08b38": "accepted",
+    "01a1d756-9d13-74db-88c8-145ae31dc121": "accepted",
+    "01a1d756-9d13-74dc-912c-c02a621dd50a": "accepted",
+    "01a1d756-9d18-7707-ad9f-12869c62e834": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614157.312554,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d756-d9e9-73a7-acc8-274c79d46efc",
+    "01a1d756-d9e9-73a8-92ad-6d18cf8cdd51",
+    "01a1d756-d9f8-7573-862f-19cff2698fbe",
+    "01a1d756-d9f8-7574-9045-67fe1369abce",
+    "01a1d756-d9fc-77cb-ad6d-54dcead4262e"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d756-d9e9-73a7-acc8-274c79d46efc": "accepted",
+    "01a1d756-d9e9-73a8-92ad-6d18cf8cdd51": "accepted",
+    "01a1d756-d9f8-7573-862f-19cff2698fbe": "accepted",
+    "01a1d756-d9f8-7574-9045-67fe1369abce": "accepted",
+    "01a1d756-d9fc-77cb-ad6d-54dcead4262e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614172.098741,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-13ae-7316-845f-b3631c5e42d7",
+    "01a1d757-13ae-7317-b5e4-937090f3eaf6",
+    "01a1d757-13bc-7151-95f7-976340b92abe",
+    "01a1d757-13bc-7152-b8c1-033039b90ea5",
+    "01a1d757-13c0-7228-9ad3-308898dac34e",
+    "01a1d757-13cf-7103-b3c8-6b9e1716e11d"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614173.018601,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-13ae-7316-845f-b3631c5e42d7",
+    "01a1d757-13ae-7317-b5e4-937090f3eaf6",
+    "01a1d757-13bc-7151-95f7-976340b92abe",
+    "01a1d757-13bc-7152-b8c1-033039b90ea5",
+    "01a1d757-13c0-7228-9ad3-308898dac34e",
+    "01a1d757-13cf-7103-b3c8-6b9e1716e11d"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614174.701165,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-13ae-7316-845f-b3631c5e42d7",
+    "01a1d757-13ae-7317-b5e4-937090f3eaf6",
+    "01a1d757-13bc-7151-95f7-976340b92abe",
+    "01a1d757-13bc-7152-b8c1-033039b90ea5",
+    "01a1d757-13c0-7228-9ad3-308898dac34e",
+    "01a1d757-13cf-7103-b3c8-6b9e1716e11d"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614177.019176,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-13ae-7316-845f-b3631c5e42d7",
+    "01a1d757-13ae-7317-b5e4-937090f3eaf6",
+    "01a1d757-13bc-7151-95f7-976340b92abe",
+    "01a1d757-13bc-7152-b8c1-033039b90ea5",
+    "01a1d757-13c0-7228-9ad3-308898dac34e",
+    "01a1d757-13cf-7103-b3c8-6b9e1716e11d"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614180.0886881,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-13ae-7316-845f-b3631c5e42d7",
+    "01a1d757-13ae-7317-b5e4-937090f3eaf6",
+    "01a1d757-13bc-7151-95f7-976340b92abe",
+    "01a1d757-13bc-7152-b8c1-033039b90ea5",
+    "01a1d757-13c0-7228-9ad3-308898dac34e",
+    "01a1d757-13cf-7103-b3c8-6b9e1716e11d"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794614188.964969,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-5593-74ff-bbc2-03ccc614cc06",
+    "01a1d757-5593-7500-8fb5-f7d3393de2f8",
+    "01a1d757-55a0-71e3-9fe5-acd793edbb03",
+    "01a1d757-55a0-71e4-a0a5-5ca6d11dd66c",
+    "01a1d757-55a3-7662-99fc-1ec4995f7834"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-5593-74ff-bbc2-03ccc614cc06": "accepted",
+    "01a1d757-5593-7500-8fb5-f7d3393de2f8": "accepted",
+    "01a1d757-55a0-71e3-9fe5-acd793edbb03": "accepted",
+    "01a1d757-55a0-71e4-a0a5-5ca6d11dd66c": "accepted",
+    "01a1d757-55a3-7662-99fc-1ec4995f7834": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614200.421591,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-8259-7328-8f42-cd0561c21988",
+    "01a1d757-8259-7329-a5a2-a125fbbbfa5a",
+    "01a1d757-8266-736f-bd86-f6435b3a54ec",
+    "01a1d757-8266-7370-85d4-2a1c9bb88b77",
+    "01a1d757-826a-77d1-9a12-ff16aeaf3af6"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-8259-7328-8f42-cd0561c21988": "accepted",
+    "01a1d757-8259-7329-a5a2-a125fbbbfa5a": "accepted",
+    "01a1d757-8266-736f-bd86-f6435b3a54ec": "accepted",
+    "01a1d757-8266-7370-85d4-2a1c9bb88b77": "accepted",
+    "01a1d757-826a-77d1-9a12-ff16aeaf3af6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614203.885765,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-8a51-7031-8070-329f6600b01e"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-8a51-7031-8070-329f6600b01e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614217.2344189,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-c416-772d-8a8e-941194e95a3a"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-c416-772d-8a8e-941194e95a3a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614229.107601,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-c3f7-74ce-98d1-bf58cc084db8",
+    "01a1d757-c3f7-74cf-8579-24f3b29c1438",
+    "01a1d757-c405-7332-8818-0c6221d644a1",
+    "01a1d757-c405-7333-915f-d9e4adfe22b6",
+    "01a1d757-c408-73dd-bd44-a1afce0aa88f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-c3f7-74ce-98d1-bf58cc084db8": "accepted",
+    "01a1d757-c3f7-74cf-8579-24f3b29c1438": "accepted",
+    "01a1d757-c405-7332-8818-0c6221d644a1": "accepted",
+    "01a1d757-c405-7333-915f-d9e4adfe22b6": "accepted",
+    "01a1d757-c408-73dd-bd44-a1afce0aa88f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614229.129605,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d757-f871-72d0-a912-10a1f75ccf58",
+    "01a1d757-f871-72d1-a6f6-4bdbc19e54be",
+    "01a1d757-f883-734f-856c-fa20a00a3829",
+    "01a1d757-f883-7350-948a-01243862f7ad",
+    "01a1d757-f886-716b-927d-d1042f4b19ba"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d757-f871-72d0-a912-10a1f75ccf58": "accepted",
+    "01a1d757-f871-72d1-a6f6-4bdbc19e54be": "accepted",
+    "01a1d757-f883-734f-856c-fa20a00a3829": "accepted",
+    "01a1d757-f883-7350-948a-01243862f7ad": "accepted",
+    "01a1d757-f886-716b-927d-d1042f4b19ba": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614237.8510542,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "5f11745c-04d5-548a-af2c-f28161bbd3cd"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "5f11745c-04d5-548a-af2c-f28161bbd3cd": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614257.6980321,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d758-61fe-7682-aabb-8633f6109e09",
+    "01a1d758-61fe-7683-8827-18aa37d3df8c",
+    "01a1d758-6213-77b7-81a7-d93a6d1b0891",
+    "01a1d758-6214-75ab-b2c9-c7c20bf63eb4",
+    "01a1d758-6218-74ea-85b5-f25b674c2a4b"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d758-61fe-7682-aabb-8633f6109e09": "accepted",
+    "01a1d758-61fe-7683-8827-18aa37d3df8c": "accepted",
+    "01a1d758-6213-77b7-81a7-d93a6d1b0891": "accepted",
+    "01a1d758-6214-75ab-b2c9-c7c20bf63eb4": "accepted",
+    "01a1d758-6218-74ea-85b5-f25b674c2a4b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614278.072116,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d758-967a-76af-a242-d8ea4686312a",
+    "01a1d758-967a-76b0-b3c2-737d20999b5c",
+    "01a1d758-968f-73d2-948a-ecca6f8f9edb",
+    "01a1d758-968f-73d3-b646-8101ae7f6394",
+    "01a1d758-9691-720f-9f6c-f974470267aa",
+    "01a1d758-b786-7685-a916-1f61c5605f24",
+    "01a1d758-b787-7708-a662-ef0ba253074f",
+    "01a1d758-b798-736f-854e-bef0615c9d15",
+    "01a1d758-b799-7660-bbcd-216ee1f51f44",
+    "01a1d758-b79b-77fb-ba4f-0bf8dd704b0a"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d758-967a-76af-a242-d8ea4686312a": "accepted",
+    "01a1d758-967a-76b0-b3c2-737d20999b5c": "accepted",
+    "01a1d758-968f-73d2-948a-ecca6f8f9edb": "accepted",
+    "01a1d758-968f-73d3-b646-8101ae7f6394": "accepted",
+    "01a1d758-9691-720f-9f6c-f974470267aa": "accepted",
+    "01a1d758-b786-7685-a916-1f61c5605f24": "accepted",
+    "01a1d758-b787-7708-a662-ef0ba253074f": "accepted",
+    "01a1d758-b798-736f-854e-bef0615c9d15": "accepted",
+    "01a1d758-b799-7660-bbcd-216ee1f51f44": "accepted",
+    "01a1d758-b79b-77fb-ba4f-0bf8dd704b0a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614279.658325,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "08f91885-eb71-56fb-86e9-2f2c15b19da0"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "08f91885-eb71-56fb-86e9-2f2c15b19da0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614295.379887,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d758-f549-774c-88a3-5dfd7f749f76",
+    "01a1d758-f549-774d-bad6-8e1d7bb33142",
+    "01a1d758-f559-733f-8b1f-f97eaeff6b19",
+    "01a1d758-f559-7340-bf0c-e5f081320cd6",
+    "01a1d758-f55b-7322-a182-de9241faa837"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d758-f549-774c-88a3-5dfd7f749f76": "accepted",
+    "01a1d758-f549-774d-bad6-8e1d7bb33142": "accepted",
+    "01a1d758-f559-733f-8b1f-f97eaeff6b19": "accepted",
+    "01a1d758-f559-7340-bf0c-e5f081320cd6": "accepted",
+    "01a1d758-f55b-7322-a182-de9241faa837": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614309.854082,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d759-338f-74e1-b41f-be79a766500f",
+    "01a1d759-338f-74e2-b6c0-0e471acc1318",
+    "01a1d759-33a0-7793-acae-c663e43ba070",
+    "01a1d759-33a0-7794-a03b-ff10588ec2e2",
+    "01a1d759-33a2-7756-aed7-b278febbec1a",
+    "7bfb88c6-d942-58c7-bc9b-b8daf7976782"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d759-338f-74e1-b41f-be79a766500f": "accepted",
+    "01a1d759-338f-74e2-b6c0-0e471acc1318": "accepted",
+    "01a1d759-33a0-7793-acae-c663e43ba070": "accepted",
+    "01a1d759-33a0-7794-a03b-ff10588ec2e2": "accepted",
+    "01a1d759-33a2-7756-aed7-b278febbec1a": "accepted",
+    "7bfb88c6-d942-58c7-bc9b-b8daf7976782": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614333.942435,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d759-7142-707b-afca-f61d89f95bee",
+    "01a1d759-7142-707c-b30a-8b977b64c1a1",
+    "01a1d759-7153-7662-8440-776fabf42658",
+    "01a1d759-7153-7663-a3b5-99ecf682590c",
+    "01a1d759-7155-733c-a932-2b906723243e",
+    "01a1d759-91d6-7507-8ac0-03f882d55c60",
+    "01a1d759-91d6-7508-add7-d40b08771b27",
+    "01a1d759-91e6-77cb-a89b-0f53213a2daa",
+    "01a1d759-91e6-77cc-80e4-dd3e2fbd9f81",
+    "01a1d759-91e8-7107-a8bb-e002d4b0789a"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d759-7142-707b-afca-f61d89f95bee": "accepted",
+    "01a1d759-7142-707c-b30a-8b977b64c1a1": "accepted",
+    "01a1d759-7153-7662-8440-776fabf42658": "accepted",
+    "01a1d759-7153-7663-a3b5-99ecf682590c": "accepted",
+    "01a1d759-7155-733c-a932-2b906723243e": "accepted",
+    "01a1d759-91d6-7507-8ac0-03f882d55c60": "accepted",
+    "01a1d759-91d6-7508-add7-d40b08771b27": "accepted",
+    "01a1d759-91e6-77cb-a89b-0f53213a2daa": "accepted",
+    "01a1d759-91e6-77cc-80e4-dd3e2fbd9f81": "accepted",
+    "01a1d759-91e8-7107-a8bb-e002d4b0789a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614335.5086222,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "024aa1e2-499d-5495-8cf3-18dbcaa197bf"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "024aa1e2-499d-5495-8cf3-18dbcaa197bf": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614357.135597,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d759-cf40-72c3-9314-d07b9a10600f",
+    "01a1d759-cf40-72c4-b633-3e6deda95ab0",
+    "01a1d759-cf4c-70bd-a216-c8330fba52a1",
+    "01a1d759-cf4d-70c1-a4a1-489a46568dae",
+    "01a1d759-cf50-7008-b4f3-b6626e03ae1c",
+    "01a1d759-cf61-726f-9acf-9d1404532fa0",
+    "01a1d759-ec6f-7249-8292-d728c5eb2bbb",
+    "01a1d759-ec6f-724a-98e8-bc9f0cf761cb",
+    "01a1d759-ec7f-700e-acb5-0a3f36aad58c",
+    "01a1d759-ec7f-700f-b4bc-68b6e4fe258e",
+    "01a1d759-ec81-7469-bee2-8573fc942d22"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d759-cf40-72c3-9314-d07b9a10600f": "accepted",
+    "01a1d759-cf40-72c4-b633-3e6deda95ab0": "accepted",
+    "01a1d759-cf4c-70bd-a216-c8330fba52a1": "accepted",
+    "01a1d759-cf4d-70c1-a4a1-489a46568dae": "accepted",
+    "01a1d759-cf50-7008-b4f3-b6626e03ae1c": "accepted",
+    "01a1d759-cf61-726f-9acf-9d1404532fa0": "accepted",
+    "01a1d759-ec6f-7249-8292-d728c5eb2bbb": "accepted",
+    "01a1d759-ec6f-724a-98e8-bc9f0cf761cb": "accepted",
+    "01a1d759-ec7f-700e-acb5-0a3f36aad58c": "accepted",
+    "01a1d759-ec7f-700f-b4bc-68b6e4fe258e": "accepted",
+    "01a1d759-ec81-7469-bee2-8573fc942d22": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614357.1979132,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "376ea80d-f6d9-582e-ad2a-6c24b5abb466"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "376ea80d-f6d9-582e-ad2a-6c24b5abb466": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614374.6372192,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75a-2ad4-741a-905c-6798f6dd90b3",
+    "01a1d75a-2ad5-747f-9a4e-16b1b2371c58",
+    "01a1d75a-2ae5-712a-baf2-deda132d5427",
+    "01a1d75a-2ae5-712b-af1e-8c8d9948b2ac",
+    "01a1d75a-2ae9-70a4-bacd-c93f15dae053"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75a-2ad4-741a-905c-6798f6dd90b3": "accepted",
+    "01a1d75a-2ad5-747f-9a4e-16b1b2371c58": "accepted",
+    "01a1d75a-2ae5-712a-baf2-deda132d5427": "accepted",
+    "01a1d75a-2ae5-712b-af1e-8c8d9948b2ac": "accepted",
+    "01a1d75a-2ae9-70a4-bacd-c93f15dae053": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614388.2252421,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75a-5fec-7689-ba73-714c0c93fe50",
+    "01a1d75a-5fec-768a-a9ff-3af2fe2ddc0b",
+    "01a1d75a-6001-7184-a58f-b75847e9f812",
+    "01a1d75a-6001-7185-847c-d7510ab79b6f",
+    "01a1d75a-6003-77aa-be5b-c70639c53767",
+    "01a1d75a-6010-7077-bb99-a7c3094f9b89"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75a-5fec-7689-ba73-714c0c93fe50": "accepted",
+    "01a1d75a-5fec-768a-a9ff-3af2fe2ddc0b": "accepted",
+    "01a1d75a-6001-7184-a58f-b75847e9f812": "accepted",
+    "01a1d75a-6001-7185-847c-d7510ab79b6f": "accepted",
+    "01a1d75a-6003-77aa-be5b-c70639c53767": "accepted",
+    "01a1d75a-6010-7077-bb99-a7c3094f9b89": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614409.826932,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75a-99fd-77cc-80d9-64a41fdf9264",
+    "01a1d75a-99fd-77cd-a620-8704b91fc427",
+    "01a1d75a-9a0e-75a6-8598-3b764dd2a8d6",
+    "01a1d75a-9a0e-75a7-ae25-be1b6678380d",
+    "01a1d75a-9a13-72f4-9480-8e22f4bdf2b4",
+    "01a1d75a-ba41-77c6-abd4-eb5430f91557",
+    "01a1d75a-ba41-77c7-b1ef-2af4551a7916",
+    "01a1d75a-ba51-762e-bdee-d10ee07b9176",
+    "01a1d75a-ba52-745c-8593-f61cda840d7b",
+    "01a1d75a-ba54-71cf-84a1-3e27425215f2"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75a-99fd-77cc-80d9-64a41fdf9264": "accepted",
+    "01a1d75a-99fd-77cd-a620-8704b91fc427": "accepted",
+    "01a1d75a-9a0e-75a6-8598-3b764dd2a8d6": "accepted",
+    "01a1d75a-9a0e-75a7-ae25-be1b6678380d": "accepted",
+    "01a1d75a-9a13-72f4-9480-8e22f4bdf2b4": "accepted",
+    "01a1d75a-ba41-77c6-abd4-eb5430f91557": "accepted",
+    "01a1d75a-ba41-77c7-b1ef-2af4551a7916": "accepted",
+    "01a1d75a-ba51-762e-bdee-d10ee07b9176": "accepted",
+    "01a1d75a-ba52-745c-8593-f61cda840d7b": "accepted",
+    "01a1d75a-ba54-71cf-84a1-3e27425215f2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614483.2662709,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75b-d2ef-7118-a7d9-b593a31a5b8a",
+    "01a1d75b-d2ef-7119-acdd-c91eb69f4f9e",
+    "01a1d75b-d2ff-75ec-8230-3161006e5a9f",
+    "01a1d75b-d2ff-75ed-84e5-2cba9017423b",
+    "01a1d75b-d303-7422-8ef4-6e63c4b52635"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75b-d2ef-7118-a7d9-b593a31a5b8a": "accepted",
+    "01a1d75b-d2ef-7119-acdd-c91eb69f4f9e": "accepted",
+    "01a1d75b-d2ff-75ec-8230-3161006e5a9f": "accepted",
+    "01a1d75b-d2ff-75ed-84e5-2cba9017423b": "accepted",
+    "01a1d75b-d303-7422-8ef4-6e63c4b52635": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614494.58674,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75b-ff6d-7357-86ea-0342213eba1f",
+    "01a1d75b-ff6d-7358-93f7-99e72a7bef18",
+    "01a1d75b-ff7a-756e-b9fc-1a16f90a6339",
+    "01a1d75b-ff7a-756f-873d-5ca08548d086",
+    "01a1d75b-ff7e-70f0-83a9-c9b71681c05c",
+    "01a1d75b-ff89-74cf-b8d7-0209a5b5422f"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75b-ff6d-7357-86ea-0342213eba1f": "accepted",
+    "01a1d75b-ff6d-7358-93f7-99e72a7bef18": "accepted",
+    "01a1d75b-ff7a-756e-b9fc-1a16f90a6339": "accepted",
+    "01a1d75b-ff7a-756f-873d-5ca08548d086": "accepted",
+    "01a1d75b-ff7e-70f0-83a9-c9b71681c05c": "accepted",
+    "01a1d75b-ff89-74cf-b8d7-0209a5b5422f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614525.572031,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d75c-785c-713d-8e0a-e33e5f75ee57",
+    "01a1d75c-785c-713e-b334-641911f43c60",
+    "01a1d75c-786e-7161-93c5-d3ee4805eec9",
+    "01a1d75c-786e-7162-a487-9251d32d1c2e",
+    "01a1d75c-7870-7003-aaa4-58f4bf859282"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d75c-785c-713d-8e0a-e33e5f75ee57": "accepted",
+    "01a1d75c-785c-713e-b334-641911f43c60": "accepted",
+    "01a1d75c-786e-7161-93c5-d3ee4805eec9": "accepted",
+    "01a1d75c-786e-7162-a487-9251d32d1c2e": "accepted",
+    "01a1d75c-7870-7003-aaa4-58f4bf859282": "accepted"
+   },
+   "http": 200
+  }
+ ]
+}

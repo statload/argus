@@ -1,0 +1,4579 @@
+{
+ "platform": "ios",
+ "device": {
+  "class": "ios-simulator",
+  "model": "argus-g6-sim",
+  "os": "iOS-26-4",
+  "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+ },
+ "build": "core_on",
+ "matrix_version": 1,
+ "started": "20261114-030847",
+ "cells": [
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "handled",
+   "title": "handled JS exception (captureException)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d762-ee16-7218-b827-c474cc84b00d",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "d7d258f8-bcae-4581-90cf-76d016bb6942",
+    "session_id": "01a1d762-edcc-7558-88e2-f504ce45e251",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "frame": "App.tsx:93 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:09:04.238938+00:00",
+    "2026-11-14T00:09:19.877958+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "rejection",
+   "title": "unhandled promise rejection",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d763-38ad-7120-b276-47debc1642b1",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "dc7134a2-d7dd-4102-b747-724115e6c4b1",
+    "session_id": "01a1d763-2f3b-70e4-94cb-24a0fbeb6a14",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "frame": "App.tsx:86 runScenario",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:09:20.422222+00:00",
+    "2026-11-14T00:09:36.314935+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "render",
+   "title": "render error caught by ArgusErrorBoundary",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d763-70eb-7470-84ec-183af20d2ee3",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "021130f3-e61e-44bc-b77d-3ebd16b62cbe",
+    "session_id": "01a1d763-6fb0-77aa-9296-5c25238b07ce",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "frame": "App.tsx:32 Bomb",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:09:36.835502+00:00",
+    "2026-11-14T00:09:53.495648+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d763-af8e-7246-baa2-28c9cafd28d6",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "1013cd9a-7029-4a9e-9354-f2077ed2629d",
+    "session_id": "01a1d763-ae9d-75b0-b05a-b1588122b8a0",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "frame": "App.tsx:82 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:09:53.691139+00:00",
+    "2026-11-14T00:10:17.472547+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "165a9ee6-4490-5fcc-ad2b-26eab6b53005",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "bc31cbaf-315e-47e1-9e89-d3bc1c88c7d7",
+    "session_id": "01a1d764-0ca5-711e-8a2d-cd2441d8fe7a",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:10:17.685044+00:00",
+    "2026-11-14T00:10:43.836280+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "passed",
+   "captured": true,
+   "event_id": "523ed332-0029-5ff9-88e5-ff930738efbd",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "5f05ca64-ab93-4a44-813c-9afb87d193cd",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:10:44.685391+00:00",
+    "2026-11-14T00:11:17.376848+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "op_logout",
+   "title": "crash inside a critical operation of user-1; the reporting launch logs out and identifies user-2",
+   "result": "failed",
+   "captured": true,
+   "observed": [],
+   "failures": [
+    "expected 1 occurrence(s) of crash, found 0; observed []"
+   ],
+   "window": [
+    "2026-11-14T00:11:17.618603+00:00",
+    "2026-11-14T00:13:20.324587+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "logout_crash",
+   "title": "crash right after logout (identify user-1, reset, crash); the next launch identifies user-3",
+   "result": "passed",
+   "captured": true,
+   "event_id": "b9adee11-7bcb-5987-a0f7-d052f409f9e6",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "60eb2231-a356-4c49-868a-ad559ef52367",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:13:20.552756+00:00",
+    "2026-11-14T00:13:58.076165+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "native_pii",
+   "title": "native crash whose message carries an e-mail address and a card number",
+   "result": "passed",
+   "captured": true,
+   "event_id": "a79e19ac-cf06-5e7f-8147-430d4cd22219",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "f55f08c6-50a1-48b4-a414-21681f422e3b",
+    "session_id": "01a1d767-69e6-76c4-b2ad-d74b2e2579cf",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:13:58.267061+00:00",
+    "2026-11-14T00:14:23.425898+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "offline_relaunch",
+   "title": "native crash offline, three offline relaunches, then online: one record",
+   "result": "passed",
+   "captured": true,
+   "event_id": "96da37a6-281c-5908-bc6f-700675292753",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "65fb5c3d-5c69-4057-9bfb-55e0e88923c0",
+    "session_id": "01a1d767-ce5a-745f-a8ac-b4e6d133bd25",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "reset_before_upstream:-",
+    "delivered:accepted",
+    "delivered:duplicate"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:14:23.805410+00:00",
+    "2026-11-14T00:15:31.300527+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "ack_loss",
+   "title": "server commits, the response is lost (twice), then delivered: one record, nothing re-sent after the ACK",
+   "result": "passed",
+   "captured": true,
+   "event_id": "4440706c-9154-588c-a4bf-1108be1e0853",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "e2451d64-712c-484c-a1a5-a676399c6308",
+    "session_id": "01a1d768-d947-71f4-a8bb-76787a6e9864",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "uploads": [
+    "committed_response_dropped:accepted",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "committed_response_dropped:duplicate",
+    "delivered:duplicate"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:15:32.241681+00:00",
+    "2026-11-14T00:16:53.635433+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "kill_during_send",
+   "title": "the app is killed while its upload is in flight (server committed, response held)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "52dce109-c08d-56f5-b51b-f12562b02470",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "bde0fb25-35f0-448a-8465-9045bfed6853",
+    "session_id": "01a1d76a-1b27-72ff-a9d8-481de1ad91b0",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "uploads": [
+    "committed_response_held:accepted",
+    "delivered:duplicate"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:16:54.329800+00:00",
+    "2026-11-14T00:17:49.084336+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "flaky",
+   "title": "every second upload fails (connection reset before the server sees it)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "2cc71df7-6c76-5ae7-b89a-b11d3467bcc4",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "c9528c95-38a6-4f84-a11e-af0a88ca87d5",
+    "session_id": "01a1d76b-2790-75e9-97fa-d8f5c4f3f214",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:17:49.805475+00:00",
+    "2026-11-14T00:19:01.507905+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "corrupt_queue",
+   "title": "the JS queue file is overwritten while an error waits in it (offline); the next launches must recover",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d76c-88e5-761c-bbe7-9f82d9ffa51e",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "c92447f0-0699-44fe-9d38-f0afe39206e6",
+    "session_id": "01a1d76c-7ee1-75a9-a71b-7ab97f5f8390",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "notes": [
+    "JSON Parse error: lost (it was in the overwritten file)"
+   ],
+   "window": [
+    "2026-11-14T00:19:02.100230+00:00",
+    "2026-11-14T00:19:49.053067+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "corrupt_reports",
+   "title": "the stored native crash report is overwritten before the next launch reads it",
+   "result": "not_applicable",
+   "detail": "not_applicable: with the Rust core and no hook the report is moved into the queue at native start, before the corruption hook of the next launch can run (it would then corrupt nothing)"
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "consent_withdraw_crash",
+   "title": "the user withdraws consent at run time, then the app crashes; next launch has consent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run ended while consent was withheld",
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:19:49.258655+00:00",
+    "2026-11-14T00:20:14.281594+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "exit_clean",
+   "title": "the app ends itself normally (exit(0))",
+   "result": "passed",
+   "captured": false,
+   "reason": "a normal process exit is not a crash",
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:20:15.191002+00:00",
+    "2026-11-14T00:20:40.110116+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "force_stop",
+   "title": "force-stop / swipe-away / terminate of a healthy app",
+   "result": "passed",
+   "captured": false,
+   "reason": "a user or tool ending the process is not a crash",
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:20:40.338058+00:00",
+    "2026-11-14T00:21:08.268628+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "signal",
+   "title": "SIGSEGV raised against the own process (OS tombstone)",
+   "result": "covered_by",
+   "detail": "covered_by: native (EXC_BAD_ACCESS is the signal path on iOS)"
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "native_lib",
+   "title": "null dereference inside the app's own libcrashlab.so",
+   "result": "covered_by",
+   "detail": "covered_by: native (the app's own code is in the main binary on iOS)"
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-hook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "54a61d00-ee7c-573c-bdd2-dd464966195a",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "3e68469c-b694-45b0-a47c-6defcd853c56",
+    "session_id": "01a1d76e-3b07-74ce-81b0-d9dea14ce2d8",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:21:25.070619+00:00",
+    "2026-11-14T00:21:50.219323+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-hook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "failed",
+   "captured": true,
+   "event_id": "1e0515f5-3b80-5460-b082-4c448ea8a4ac",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "dbcb11c7-c552-413f-a2b7-d1a01c4fb004",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "frame": "CrashLabModule.swift:15 specialized static CrashLab.crashNow",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [
+    "crash_context {'collector_report_id': 'E32BF48C-2C9D-46AF-B38E-65E7170CB8E1', 'context_revision': 0, 'identity_epoch': 0, 'installation_id': '2b8ccebc-5263-4e8f-a0cc-9a6997b9f704', 'uncertain': True}"
+   ],
+   "window": [
+    "2026-11-14T00:21:51.120489+00:00",
+    "2026-11-14T00:22:31.179947+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-hook",
+   "scenario": "native_pii",
+   "title": "native crash whose message carries an e-mail address and a card number",
+   "result": "passed",
+   "captured": true,
+   "event_id": "e6955648-b8ab-596f-9db1-6af5fe11744c",
+   "classification": "crash",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "86c8b028-a736-4f9f-9a41-726c3fe898d3",
+    "session_id": "01a1d76f-3e53-77b4-b93b-aa7f52369cd7",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:22:31.401847+00:00",
+    "2026-11-14T00:22:56.214561+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-hook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d76f-a139-75a8-ac72-55d60d642637",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "1c7f1c0f-08b3-41fe-9196-fb33794e6708",
+    "session_id": "01a1d76f-a0f6-74a6-8149-36d86abedd2f",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "ios-1.0.0-1-01a1d7626c977b0f8986865db52496ef",
+    "update_id": "07abf45f-691e-46f7-ad50-e4d1fabf153a"
+   },
+   "frame": "App.tsx:82 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:22:56.466808+00:00",
+    "2026-11-14T00:23:20.073393+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-withheld",
+   "scenario": "consent_withheld",
+   "title": "consent withheld: a JS error and a native crash, relaunch",
+   "result": "passed",
+   "captured": false,
+   "reason": "consent withheld: dropped (JS) and deleted on the device (native)",
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:23:36.546923+00:00",
+    "2026-11-14T00:24:10.954717+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-withheld",
+   "scenario": "consent_regranted",
+   "title": "consent withheld during a crash, granted on the next launch: the report is still never sent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run ended while consent was withheld",
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:24:11.698433+00:00",
+    "2026-11-14T00:24:47.808373+00:00"
+   ]
+  },
+  {
+   "platform": "ios",
+   "device": {
+    "class": "ios-simulator",
+    "model": "argus-g6-sim",
+    "os": "iOS-26-4",
+    "udid": "52BCCCA1-5653-4914-9F6A-5DFF62B11C58"
+   },
+   "build": "core_on",
+   "configuration": "core-withheld",
+   "scenario": "consent_prejs",
+   "title": "consent withheld; the next launch dies before JavaScript; the launch after grants consent: that crash is never sent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run that crashed had consent withheld (recorded synchronously at native start)",
+   "local_after": {
+    "reports": 0,
+    "core_crash_records": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T00:24:48.208166+00:00",
+    "2026-11-14T00:25:19.847725+00:00"
+   ]
+  }
+ ],
+ "proxy_log": [
+  {
+   "t": 1794614937.004444,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d762-bd3c-704a-aac9-e432abf0b2fd",
+    "01a1d762-bd3c-704b-a228-c358b081a577",
+    "01a1d762-bd3c-704c-9bc9-7c42bce4c012",
+    "01a1d762-bd45-72b6-ac01-cea4f90e8820",
+    "01a1d762-beea-72ed-8a6c-d147e869281a"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d762-bd3c-704a-aac9-e432abf0b2fd": "accepted",
+    "01a1d762-bd3c-704b-a228-c358b081a577": "accepted",
+    "01a1d762-bd3c-704c-9bc9-7c42bce4c012": "accepted",
+    "01a1d762-bd45-72b6-ac01-cea4f90e8820": "accepted",
+    "01a1d762-beea-72ed-8a6c-d147e869281a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614937.270426,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d762-c5db-70a0-b57f-8b4c633294c1"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d762-c5db-70a0-b57f-8b4c633294c1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614948.900728,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d762-edcc-7559-b0b6-a74b38bc680f",
+    "01a1d762-edcc-755a-a141-a3a0d1a2a4a4",
+    "01a1d762-eddf-7274-b646-cd69f8b511b1",
+    "01a1d762-ede0-7261-8d69-816ff44349c5",
+    "01a1d762-ede4-7500-b463-6e33ddeafff8",
+    "01a1d762-ee16-7218-b827-c474cc84b00d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d762-edcc-7559-b0b6-a74b38bc680f": "accepted",
+    "01a1d762-edcc-755a-a141-a3a0d1a2a4a4": "accepted",
+    "01a1d762-eddf-7274-b646-cd69f8b511b1": "accepted",
+    "01a1d762-ede0-7261-8d69-816ff44349c5": "accepted",
+    "01a1d762-ede4-7500-b463-6e33ddeafff8": "accepted",
+    "01a1d762-ee16-7218-b827-c474cc84b00d": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614949.09352,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d762-f4de-72ed-9c11-b3d9ed7357dc"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d762-f4de-72ed-9c11-b3d9ed7357dc": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614966.080842,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-2f3b-70e5-84bb-1347635d9061",
+    "01a1d763-2f3c-7706-9abb-8af4db79ed99",
+    "01a1d763-2f3c-7707-906e-f13c0ea7be8c",
+    "01a1d763-2f42-7798-b288-089e40180db6",
+    "01a1d763-2f5b-7227-88ca-ed4bdf4825c3"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-2f3b-70e5-84bb-1347635d9061": "accepted",
+    "01a1d763-2f3c-7706-9abb-8af4db79ed99": "accepted",
+    "01a1d763-2f3c-7707-906e-f13c0ea7be8c": "accepted",
+    "01a1d763-2f42-7798-b288-089e40180db6": "accepted",
+    "01a1d763-2f5b-7227-88ca-ed4bdf4825c3": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614966.201393,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-37b0-7780-bd3f-4ca3ec0facf1"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-37b0-7780-bd3f-4ca3ec0facf1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614969.2812328,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-38ad-7120-b276-47debc1642b1"
+   ],
+   "kinds": [
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-38ad-7120-b276-47debc1642b1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614982.3924859,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-6fb0-77ab-aa57-cabdffd2f369",
+    "01a1d763-6fb0-77ac-a004-15480db8bf63",
+    "01a1d763-6fcb-703c-b870-4fa34223a2a1",
+    "01a1d763-6fcb-703d-a9c7-d4ebf653cabe",
+    "01a1d763-6fcf-730a-b7ad-74d74085a8b7",
+    "01a1d763-70eb-7470-84ec-183af20d2ee3"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-6fb0-77ab-aa57-cabdffd2f369": "accepted",
+    "01a1d763-6fb0-77ac-a004-15480db8bf63": "accepted",
+    "01a1d763-6fcb-703c-b870-4fa34223a2a1": "accepted",
+    "01a1d763-6fcb-703d-a9c7-d4ebf653cabe": "accepted",
+    "01a1d763-6fcf-730a-b7ad-74d74085a8b7": "accepted",
+    "01a1d763-70eb-7470-84ec-183af20d2ee3": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794614982.8545659,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-7879-71be-be9b-3127c0c33ecf"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-7879-71be-be9b-3127c0c33ecf": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615005.672082,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-ae9d-75b1-8481-d178a18df5d5",
+    "01a1d763-ae9d-75b2-a2d7-afede24d15d1",
+    "01a1d763-aeb7-77c9-9cea-5544121d87c3",
+    "01a1d763-aeb7-77ca-a138-b2d70b32c896",
+    "01a1d763-aebb-7218-8075-15ead3449000",
+    "01a1d763-af8e-7246-baa2-28c9cafd28d6",
+    "01a1d763-cffa-76ac-9f4b-75ab928ac8d4",
+    "01a1d763-cffa-76ad-81ba-877a442720f9",
+    "01a1d763-cffa-76ae-9d03-8c41c87081c6",
+    "01a1d763-d001-71c7-8f41-9739fa8dd3d8",
+    "01a1d763-d0a9-75cb-a9fe-a9c77c730baa"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-ae9d-75b1-8481-d178a18df5d5": "accepted",
+    "01a1d763-ae9d-75b2-a2d7-afede24d15d1": "accepted",
+    "01a1d763-aeb7-77c9-9cea-5544121d87c3": "accepted",
+    "01a1d763-aeb7-77ca-a138-b2d70b32c896": "accepted",
+    "01a1d763-aebb-7218-8075-15ead3449000": "accepted",
+    "01a1d763-af8e-7246-baa2-28c9cafd28d6": "accepted",
+    "01a1d763-cffa-76ac-9f4b-75ab928ac8d4": "accepted",
+    "01a1d763-cffa-76ad-81ba-877a442720f9": "accepted",
+    "01a1d763-cffa-76ae-9d03-8c41c87081c6": "accepted",
+    "01a1d763-d001-71c7-8f41-9739fa8dd3d8": "accepted",
+    "01a1d763-d0a9-75cb-a9fe-a9c77c730baa": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615005.7992902,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "88b215c1-7846-56bb-af7e-287ad1c60f48"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "88b215c1-7846-56bb-af7e-287ad1c60f48": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615007.530983,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d763-d919-71e6-8f76-364771c5c89b"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d763-d919-71e6-8f76-364771c5c89b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615032.545012,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-0ca5-711f-9ad5-9a1f72ee6a8f",
+    "01a1d764-0ca6-778c-ac15-3d234a7588a4",
+    "01a1d764-0cb9-7165-93c3-367479f0ee3f",
+    "01a1d764-0cba-70fa-b782-823b179a5950",
+    "01a1d764-0cbe-75e5-8ee9-6efa40c97315",
+    "01a1d764-3484-70a1-995f-df9a049a64f0",
+    "01a1d764-3484-70a2-bbcd-07ebe538f4d9",
+    "01a1d764-3485-771c-bcfd-93dc892f1f84",
+    "01a1d764-348b-777c-876e-49606390adec",
+    "01a1d764-36f5-7640-8607-4e742d2725c5"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-0ca5-711f-9ad5-9a1f72ee6a8f": "accepted",
+    "01a1d764-0ca6-778c-ac15-3d234a7588a4": "accepted",
+    "01a1d764-0cb9-7165-93c3-367479f0ee3f": "accepted",
+    "01a1d764-0cba-70fa-b782-823b179a5950": "accepted",
+    "01a1d764-0cbe-75e5-8ee9-6efa40c97315": "accepted",
+    "01a1d764-3484-70a1-995f-df9a049a64f0": "accepted",
+    "01a1d764-3484-70a2-bbcd-07ebe538f4d9": "accepted",
+    "01a1d764-3485-771c-bcfd-93dc892f1f84": "accepted",
+    "01a1d764-348b-777c-876e-49606390adec": "accepted",
+    "01a1d764-36f5-7640-8607-4e742d2725c5": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615032.76276,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "165a9ee6-4490-5fcc-ad2b-26eab6b53005"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "165a9ee6-4490-5fcc-ad2b-26eab6b53005": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615034.416971,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-4227-72f2-8e6b-91da6c8f91e1"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-4227-72f2-8e6b-91da6c8f91e1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615049.3211389,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-75d7-727d-b2d6-56a9298aa2c1",
+    "01a1d764-75d7-727e-bb25-757daa8ab4a4",
+    "01a1d764-75ec-7364-8af4-24f1fdff0918",
+    "01a1d764-75ed-7424-90fd-54a63128e4fe",
+    "01a1d764-75f0-753e-b884-6bc27cacf466"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-75d7-727d-b2d6-56a9298aa2c1": "accepted",
+    "01a1d764-75d7-727e-bb25-757daa8ab4a4": "accepted",
+    "01a1d764-75ec-7364-8af4-24f1fdff0918": "accepted",
+    "01a1d764-75ed-7424-90fd-54a63128e4fe": "accepted",
+    "01a1d764-75f0-753e-b884-6bc27cacf466": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615049.4006531,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-7cb1-704d-9ab9-8d3ea32cde06"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-7cb1-704d-9ab9-8d3ea32cde06": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615065.505271,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-b51b-7054-bd32-023bbf379639",
+    "01a1d764-b51b-7055-abc5-351d8fae7fe4",
+    "01a1d764-b51c-7741-aba9-85655a705022",
+    "01a1d764-b51f-7067-90b1-f6dbb6dcb747",
+    "01a1d764-b522-7000-9b37-7fa8de8f10b1",
+    "523ed332-0029-5ff9-88e5-ff930738efbd"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-b51b-7054-bd32-023bbf379639": "accepted",
+    "01a1d764-b51b-7055-abc5-351d8fae7fe4": "accepted",
+    "01a1d764-b51c-7741-aba9-85655a705022": "accepted",
+    "01a1d764-b51f-7067-90b1-f6dbb6dcb747": "accepted",
+    "01a1d764-b522-7000-9b37-7fa8de8f10b1": "accepted",
+    "523ed332-0029-5ff9-88e5-ff930738efbd": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615067.853686,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d764-c4ca-7660-b210-7f925fd1a73a"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d764-c4ca-7660-b210-7f925fd1a73a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615179.403358,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d766-7026-7764-8f37-a417671ddf66",
+    "01a1d766-7026-7765-89aa-7dbdffa5c899",
+    "01a1d766-7026-7766-8168-2845fc17bd12",
+    "01a1d766-702d-71e4-b0dd-5d3a14b4ad30",
+    "01a1d766-724b-75e2-a7b2-0c064890766e",
+    "01a1d766-7267-75e9-948a-b9cea06edc70"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d766-7026-7764-8f37-a417671ddf66": "accepted",
+    "01a1d766-7026-7765-89aa-7dbdffa5c899": "accepted",
+    "01a1d766-7026-7766-8168-2845fc17bd12": "accepted",
+    "01a1d766-702d-71e4-b0dd-5d3a14b4ad30": "accepted",
+    "01a1d766-724b-75e2-a7b2-0c064890766e": "accepted",
+    "01a1d766-7267-75e9-948a-b9cea06edc70": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615179.5972521,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d766-7941-712f-a809-aa3d64b89bbb"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d766-7941-712f-a809-aa3d64b89bbb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615192.507284,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d766-a428-7520-a4d1-afc2502377c7",
+    "01a1d766-a428-7521-8dc6-56301ca05abf",
+    "01a1d766-a428-7522-88f8-452a36701a3a",
+    "01a1d766-a42e-7246-b26f-abb65a802e64",
+    "01a1d766-a477-77ed-8124-d2b530a969ae"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d766-a428-7520-a4d1-afc2502377c7": "accepted",
+    "01a1d766-a428-7521-8dc6-56301ca05abf": "accepted",
+    "01a1d766-a428-7522-88f8-452a36701a3a": "accepted",
+    "01a1d766-a42e-7246-b26f-abb65a802e64": "accepted",
+    "01a1d766-a477-77ed-8124-d2b530a969ae": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615192.691832,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d766-ac6d-71c1-aceb-39d73210ad0c"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d766-ac6d-71c1-aceb-39d73210ad0c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615214.191892,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d766-d619-73fc-9f36-eba48b3877aa",
+    "01a1d766-d619-73fd-8f7d-67e16e35b3e6",
+    "01a1d766-d619-73fe-a507-2c9f16a08bdd",
+    "01a1d766-d61d-76e6-b6de-f38deccab4af",
+    "01a1d766-d61e-7656-944b-769ea909d00e",
+    "01a1d767-0054-737a-85d7-2001abe2bbd2"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d766-d619-73fc-9f36-eba48b3877aa": "accepted",
+    "01a1d766-d619-73fd-8f7d-67e16e35b3e6": "accepted",
+    "01a1d766-d619-73fe-a507-2c9f16a08bdd": "accepted",
+    "01a1d766-d61d-76e6-b6de-f38deccab4af": "accepted",
+    "01a1d766-d61e-7656-944b-769ea909d00e": "accepted",
+    "01a1d767-0054-737a-85d7-2001abe2bbd2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615214.7272089,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-0054-737b-897a-2eacbf65bfdb",
+    "01a1d767-0074-72ab-b4bf-cce5ec99283e"
+   ],
+   "kinds": [
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-0054-737b-897a-2eacbf65bfdb": "accepted",
+    "01a1d767-0074-72ab-b4bf-cce5ec99283e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615214.8093739,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-0074-72ac-9a23-ee18abb5ced6",
+    "01a1d767-0077-71be-8ae9-1c21858acc4e",
+    "b9adee11-7bcb-5987-a0f7-d052f409f9e6"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-0074-72ac-9a23-ee18abb5ced6": "accepted",
+    "01a1d767-0077-71be-8ae9-1c21858acc4e": "accepted",
+    "b9adee11-7bcb-5987-a0f7-d052f409f9e6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615216.5009742,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-0963-76de-b22d-6f7aed85f2a0"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-0963-76de-b22d-6f7aed85f2a0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615228.89227,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-3394-76cf-85e4-e617d3dd0ea7",
+    "01a1d767-3394-76d0-8e2b-f6a4baad9d2a",
+    "01a1d767-339b-76ec-adeb-989c1d14b46f",
+    "01a1d767-339c-77ed-a3ef-0435ed84360a",
+    "01a1d767-33a1-7563-9363-0c70b9ddd8d1"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-3394-76cf-85e4-e617d3dd0ea7": "accepted",
+    "01a1d767-3394-76d0-8e2b-f6a4baad9d2a": "accepted",
+    "01a1d767-339b-76ec-adeb-989c1d14b46f": "accepted",
+    "01a1d767-339c-77ed-a3ef-0435ed84360a": "accepted",
+    "01a1d767-33a1-7563-9363-0c70b9ddd8d1": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615229.369051,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-3bb5-70b9-85da-4b08dfc59a25"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-3bb5-70b9-85da-4b08dfc59a25": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615251.845488,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-69e6-76c5-8b79-e42ef857afb7",
+    "01a1d767-69e6-76c6-aacb-d90f9749a1c5",
+    "01a1d767-69e6-76c7-a5aa-894897b837bb",
+    "01a1d767-69ea-700f-9fea-b9ac5c37679b",
+    "01a1d767-6a02-7416-bcaf-80c15120adcb",
+    "01a1d767-8cec-7725-be43-24087a6b2227",
+    "01a1d767-8cec-7726-833b-b43651280a95",
+    "01a1d767-8cec-7727-bbeb-9df374ae9231",
+    "01a1d767-8cf2-760f-88a5-b07b0d60a3d8",
+    "01a1d767-9104-77d2-99f9-b10623d1312a"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-69e6-76c5-8b79-e42ef857afb7": "accepted",
+    "01a1d767-69e6-76c6-aacb-d90f9749a1c5": "accepted",
+    "01a1d767-69e6-76c7-a5aa-894897b837bb": "accepted",
+    "01a1d767-69ea-700f-9fea-b9ac5c37679b": "accepted",
+    "01a1d767-6a02-7416-bcaf-80c15120adcb": "accepted",
+    "01a1d767-8cec-7725-be43-24087a6b2227": "accepted",
+    "01a1d767-8cec-7726-833b-b43651280a95": "accepted",
+    "01a1d767-8cec-7727-bbeb-9df374ae9231": "accepted",
+    "01a1d767-8cf2-760f-88a5-b07b0d60a3d8": "accepted",
+    "01a1d767-9104-77d2-99f9-b10623d1312a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615252.030315,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "a79e19ac-cf06-5e7f-8147-430d4cd22219"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "a79e19ac-cf06-5e7f-8147-430d4cd22219": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615253.705778,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-9ac1-7124-9985-b5920e8b08ae"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-9ac1-7124-9985-b5920e8b08ae": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615275.854432,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615276.7096472,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615277.887549,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615279.673866,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615286.88461,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615287.568133,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615289.5554361,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615292.054092,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615296.452928,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612",
+    "01a1d768-3db0-7720-acab-2df9206feeb0",
+    "01a1d768-3db0-7721-8b15-e4073aab945c",
+    "01a1d768-3db1-72ef-962c-e96747927871",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615296.5917199,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612",
+    "01a1d768-3db0-7720-acab-2df9206feeb0",
+    "01a1d768-3db0-7721-8b15-e4073aab945c",
+    "01a1d768-3db1-72ef-962c-e96747927871",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615298.628381,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612",
+    "01a1d768-3db0-7720-acab-2df9206feeb0",
+    "01a1d768-3db0-7721-8b15-e4073aab945c",
+    "01a1d768-3db1-72ef-962c-e96747927871",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2",
+    "01a1d768-482e-7681-a9fb-c7fcea4fa9de"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615302.258218,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612",
+    "01a1d768-3db0-7720-acab-2df9206feeb0",
+    "01a1d768-3db0-7721-8b15-e4073aab945c",
+    "01a1d768-3db1-72ef-962c-e96747927871",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2",
+    "01a1d768-482e-7681-a9fb-c7fcea4fa9de"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615305.0757551,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e",
+    "01a1d767-f150-777c-b55c-d95806a65942",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b",
+    "01a1d767-f153-7380-8bda-143d92e92ca8",
+    "96da37a6-281c-5908-bc6f-700675292753",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7",
+    "01a1d768-17f8-750f-8e4d-2280666452ab",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5",
+    "01a1d768-181c-755c-94e5-f9042d3a892d",
+    "01a1d768-24fb-744d-a4d3-218e32da2612",
+    "01a1d768-3db0-7720-acab-2df9206feeb0",
+    "01a1d768-3db0-7721-8b15-e4073aab945c",
+    "01a1d768-3db1-72ef-962c-e96747927871",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2",
+    "01a1d768-482e-7681-a9fb-c7fcea4fa9de",
+    "01a1d768-6350-758f-ab71-4b57806f3dce"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "domain",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d767-ce5a-7460-97a3-c9eec5fcb6c8": "accepted",
+    "01a1d767-ce5a-7461-83dc-44b0258ab5e1": "accepted",
+    "01a1d767-ce76-7681-ab30-b8cdc46accf1": "accepted",
+    "01a1d767-ce76-7682-ae5c-2b85ab093721": "accepted",
+    "01a1d767-ce79-75ac-b302-3a9a9c48e5f1": "accepted",
+    "01a1d767-f12f-77d1-9ed9-a251ca3fcd40": "accepted",
+    "01a1d767-f12f-77d2-ac42-2d641d62e14e": "accepted",
+    "01a1d767-f150-777c-b55c-d95806a65942": "accepted",
+    "01a1d767-f150-777d-ba6b-de953f5fd68b": "accepted",
+    "01a1d767-f153-7380-8bda-143d92e92ca8": "accepted",
+    "96da37a6-281c-5908-bc6f-700675292753": "accepted",
+    "01a1d767-f7f0-739c-9d1d-96d17e105410": "accepted",
+    "01a1d768-17f8-750e-891e-ac54a6e6afb7": "accepted",
+    "01a1d768-17f8-750f-8e4d-2280666452ab": "accepted",
+    "01a1d768-17f9-74ae-b744-4ce373802bb5": "accepted",
+    "01a1d768-17fe-735b-bdd0-391f9204d8a5": "accepted",
+    "01a1d768-181c-755c-94e5-f9042d3a892d": "accepted",
+    "01a1d768-24fb-744d-a4d3-218e32da2612": "accepted",
+    "01a1d768-3db0-7720-acab-2df9206feeb0": "accepted",
+    "01a1d768-3db0-7721-8b15-e4073aab945c": "accepted",
+    "01a1d768-3db1-72ef-962c-e96747927871": "accepted",
+    "01a1d768-3db7-72c9-8487-4ea71098a68f": "accepted",
+    "01a1d768-3e45-772f-86f2-818bb61dd9d2": "accepted",
+    "01a1d768-482e-7681-a9fb-c7fcea4fa9de": "accepted",
+    "01a1d768-6350-758f-ab71-4b57806f3dce": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615305.395295,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-6350-7590-8435-789a1b85ec71",
+    "01a1d768-636c-770a-b80f-9e69a59c05cc"
+   ],
+   "kinds": [
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-6350-7590-8435-789a1b85ec71": "accepted",
+    "01a1d768-636c-770a-b80f-9e69a59c05cc": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615305.411942,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-636c-770b-b73e-8883eba13984"
+   ],
+   "kinds": [
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-636c-770b-b73e-8883eba13984": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615305.426599,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-636e-7226-8606-59268b164d51",
+    "96da37a6-281c-5908-bc6f-700675292753"
+   ],
+   "kinds": [
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-636e-7226-8606-59268b164d51": "accepted",
+    "96da37a6-281c-5908-bc6f-700675292753": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615307.093994,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-6b43-7351-9456-2cc9e41cfc2d"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-6b43-7351-9456-2cc9e41cfc2d": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615322.714902,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-a1b9-730a-9d84-7d084e0a85af",
+    "01a1d768-a1b9-730b-8c4a-65f51450caab",
+    "01a1d768-a1ce-75d0-8e3a-a86c8dca7f45",
+    "01a1d768-a1ce-75d1-95c4-a4c4552f6fde",
+    "01a1d768-a1d2-7016-aba8-3a3f2659a8a4"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-a1b9-730a-9d84-7d084e0a85af": "accepted",
+    "01a1d768-a1b9-730b-8c4a-65f51450caab": "accepted",
+    "01a1d768-a1ce-75d0-8e3a-a86c8dca7f45": "accepted",
+    "01a1d768-a1ce-75d1-95c4-a4c4552f6fde": "accepted",
+    "01a1d768-a1d2-7016-aba8-3a3f2659a8a4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615322.9019089,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-a90c-7266-9811-9b46ec50c315"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-a90c-7266-9811-9b46ec50c315": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615345.794834,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "accepted",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "accepted",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "accepted",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "accepted",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "accepted",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "accepted",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "accepted",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "accepted",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "accepted",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615345.9626791,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615347.323476,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615351.238354,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615357.1076522,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615359.1726599,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615362.875687,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615363.8160472,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "duplicate",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c": "accepted",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15": "accepted",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5": "accepted",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615364.87726,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "duplicate",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c": "duplicate",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15": "duplicate",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5": "duplicate",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a": "duplicate",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615366.803756,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "duplicate",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c": "duplicate",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15": "duplicate",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5": "duplicate",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a": "duplicate",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615367.4743621,
+   "mode": "drop_acks",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "domain"
+   ],
+   "outcome": "committed_response_dropped",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "duplicate",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c": "duplicate",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15": "duplicate",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5": "duplicate",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a": "duplicate",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141": "duplicate"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615380.971021,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c",
+    "01a1d768-d947-71f6-9462-c071e2efe523",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8",
+    "4440706c-9154-588c-a4bf-1108be1e0853",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141",
+    "01a1d769-8bb6-77e5-8386-e04c7cbac65f"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash",
+    "domain",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "domain",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d768-d947-71f5-a3af-0e8a1a3c187c": "duplicate",
+    "01a1d768-d947-71f6-9462-c071e2efe523": "duplicate",
+    "01a1d768-d959-73f6-ac8d-7ec93befc9e8": "duplicate",
+    "01a1d768-d959-73f7-b969-d6f51d4fa181": "duplicate",
+    "01a1d768-d95c-74d0-a9b3-b8e5a34b1ff5": "duplicate",
+    "01a1d768-ff3a-70bb-87c4-21387622bd49": "duplicate",
+    "01a1d768-ff3a-70bc-aafd-9a9c213c02e1": "duplicate",
+    "01a1d768-ff3b-709d-9e43-a4629d273dc1": "duplicate",
+    "01a1d768-ff3f-73b5-b9fa-ffd90a9f9e53": "duplicate",
+    "01a1d769-0142-7011-b3ff-ce5e22f1f7a8": "duplicate",
+    "4440706c-9154-588c-a4bf-1108be1e0853": "duplicate",
+    "01a1d769-0974-724e-8eb4-a02c9b8c1bdb": "duplicate",
+    "01a1d769-450b-7674-87cc-4c0441fd6a85": "duplicate",
+    "01a1d769-450b-7675-9c7a-abfe4dc7ed7c": "duplicate",
+    "01a1d769-452f-736c-b9cd-5463e3eb4f15": "duplicate",
+    "01a1d769-4530-72ab-af11-e5d27e2e07c5": "duplicate",
+    "01a1d769-4532-773e-ac8d-c1123de15f0a": "duplicate",
+    "01a1d769-4bf2-7011-9e80-6d2f3ef34141": "duplicate",
+    "01a1d769-8bb6-77e5-8386-e04c7cbac65f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615381.0657222,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d769-8bb7-7377-a2a9-2a463534f1c4",
+    "01a1d769-8bd9-7500-bfdc-836d7332c8ac"
+   ],
+   "kinds": [
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d769-8bb7-7377-a2a9-2a463534f1c4": "accepted",
+    "01a1d769-8bd9-7500-bfdc-836d7332c8ac": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615381.1110542,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d769-8bda-73db-9d4d-b9f3e827833e",
+    "01a1d769-8bdc-71d1-8957-8b0325121475"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d769-8bda-73db-9d4d-b9f3e827833e": "accepted",
+    "01a1d769-8bdc-71d1-8957-8b0325121475": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615382.6843321,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d769-9299-76a5-96c0-88a403287f79"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d769-9299-76a5-96c0-88a403287f79": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615401.630579,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d769-d3fa-74f0-8d4b-49fb70a1b22b",
+    "01a1d769-d3fb-74be-9f63-56693ada7638",
+    "01a1d769-d3fb-74bf-ae60-1c069fdccf4f",
+    "01a1d769-d404-759d-96a4-91622c923996",
+    "01a1d769-d5cd-7115-80d9-cea248ce416a"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d769-d3fa-74f0-8d4b-49fb70a1b22b": "accepted",
+    "01a1d769-d3fb-74be-9f63-56693ada7638": "accepted",
+    "01a1d769-d3fb-74bf-ae60-1c069fdccf4f": "accepted",
+    "01a1d769-d404-759d-96a4-91622c923996": "accepted",
+    "01a1d769-d5cd-7115-80d9-cea248ce416a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615401.7058141,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d769-dce4-77a5-878c-0f72b82e3aac"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d769-dce4-77a5-878c-0f72b82e3aac": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615426.465579,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-1b27-7300-8aa1-bca4fd2aff12",
+    "01a1d76a-1b27-7301-b5f5-46edbea4df08",
+    "01a1d76a-1b44-7629-9ae8-2e0bc04b4325",
+    "01a1d76a-1b45-726a-ab92-c68b33834d49",
+    "01a1d76a-1b48-7425-897e-1894e60fbbdf",
+    "01a1d76a-3d77-7513-a419-c9331bd58761"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-1b27-7300-8aa1-bca4fd2aff12": "accepted",
+    "01a1d76a-1b27-7301-b5f5-46edbea4df08": "accepted",
+    "01a1d76a-1b44-7629-9ae8-2e0bc04b4325": "accepted",
+    "01a1d76a-1b45-726a-ab92-c68b33834d49": "accepted",
+    "01a1d76a-1b48-7425-897e-1894e60fbbdf": "accepted",
+    "01a1d76a-3d77-7513-a419-c9331bd58761": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615426.561409,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-3d77-7514-b8d2-644dfc0a6e28",
+    "01a1d76a-3d9b-766c-b19c-bcdf66ed822b"
+   ],
+   "kinds": [
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-3d77-7514-b8d2-644dfc0a6e28": "accepted",
+    "01a1d76a-3d9b-766c-b19c-bcdf66ed822b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615426.628574,
+   "mode": "hold",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-3d9b-766d-8869-44b25901f8d1",
+    "01a1d76a-3d9e-722d-991f-460ba1f62202",
+    "52dce109-c08d-56f5-b51b-f12562b02470"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "committed_response_held",
+   "statuses": {
+    "01a1d76a-3d9b-766d-8869-44b25901f8d1": "accepted",
+    "01a1d76a-3d9e-722d-991f-460ba1f62202": "accepted",
+    "52dce109-c08d-56f5-b51b-f12562b02470": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615440.4641721,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-3d9b-766d-8869-44b25901f8d1",
+    "01a1d76a-3d9e-722d-991f-460ba1f62202",
+    "52dce109-c08d-56f5-b51b-f12562b02470",
+    "01a1d76a-57d7-721f-8346-a669a584da8e",
+    "01a1d76a-743d-7723-8c62-12e6daabceff"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation",
+    "crash",
+    "domain",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-3d9b-766d-8869-44b25901f8d1": "duplicate",
+    "01a1d76a-3d9e-722d-991f-460ba1f62202": "duplicate",
+    "52dce109-c08d-56f5-b51b-f12562b02470": "duplicate",
+    "01a1d76a-57d7-721f-8346-a669a584da8e": "accepted",
+    "01a1d76a-743d-7723-8c62-12e6daabceff": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615440.5946612,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-743d-7724-873e-beccfa9ece91"
+   ],
+   "kinds": [
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-743d-7724-873e-beccfa9ece91": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615440.655936,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-745b-74eb-80d8-6b733a22478e",
+    "01a1d76a-745b-74ec-8176-523360e05050",
+    "01a1d76a-745e-7427-a27b-fb7201d2f35a"
+   ],
+   "kinds": [
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-745b-74eb-80d8-6b733a22478e": "accepted",
+    "01a1d76a-745b-74ec-8176-523360e05050": "accepted",
+    "01a1d76a-745e-7427-a27b-fb7201d2f35a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615442.191518,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-7b01-70cf-861d-e6480b6470a4"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-7b01-70cf-861d-e6480b6470a4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615458.5932958,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-b4d4-7799-b6b9-742e14aa90d1",
+    "01a1d76a-b4d4-779a-a664-21ee73853225",
+    "01a1d76a-b4f6-7241-b106-ae42329bbc46",
+    "01a1d76a-b4f6-7242-a607-956bb4ed7f63",
+    "01a1d76a-b4fd-74d0-9532-f7e09e0c2cc4"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-b4d4-7799-b6b9-742e14aa90d1": "accepted",
+    "01a1d76a-b4d4-779a-a664-21ee73853225": "accepted",
+    "01a1d76a-b4f6-7241-b106-ae42329bbc46": "accepted",
+    "01a1d76a-b4f6-7242-a607-956bb4ed7f63": "accepted",
+    "01a1d76a-b4fd-74d0-9532-f7e09e0c2cc4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615458.64524,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-bb50-7528-8554-cd9d0755e9ff"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-bb50-7528-8554-cd9d0755e9ff": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615474.142255,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-f1a5-732b-80fd-5b7f3cf263c1",
+    "01a1d76a-f1a5-732c-b3aa-f0f1c55b46d5",
+    "01a1d76a-f1bf-738b-bbf4-b2e56a3afe1c",
+    "01a1d76a-f1bf-738c-9a44-d008270e0aa7",
+    "01a1d76a-f1c2-76fe-927b-8dbe71e5c1ec",
+    "01a1d76a-f1de-7592-bb26-23f23f38d13d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615474.256351,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76a-f1a5-732b-80fd-5b7f3cf263c1",
+    "01a1d76a-f1a5-732c-b3aa-f0f1c55b46d5",
+    "01a1d76a-f1bf-738b-bbf4-b2e56a3afe1c",
+    "01a1d76a-f1bf-738c-9a44-d008270e0aa7",
+    "01a1d76a-f1c2-76fe-927b-8dbe71e5c1ec",
+    "01a1d76a-f1de-7592-bb26-23f23f38d13d",
+    "01a1d76a-f800-7333-a4ca-3aa47e1896b6"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76a-f1a5-732b-80fd-5b7f3cf263c1": "accepted",
+    "01a1d76a-f1a5-732c-b3aa-f0f1c55b46d5": "accepted",
+    "01a1d76a-f1bf-738b-bbf4-b2e56a3afe1c": "accepted",
+    "01a1d76a-f1bf-738c-9a44-d008270e0aa7": "accepted",
+    "01a1d76a-f1c2-76fe-927b-8dbe71e5c1ec": "accepted",
+    "01a1d76a-f1de-7592-bb26-23f23f38d13d": "accepted",
+    "01a1d76a-f800-7333-a4ca-3aa47e1896b6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615495.581737,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-2790-75ea-a41b-e1c20616ad3a",
+    "01a1d76b-2790-75eb-81e2-a9ef04a7840f",
+    "01a1d76b-27ac-7359-859b-10aaf93925e6",
+    "01a1d76b-27ac-735a-85f2-06f885170cf0",
+    "01a1d76b-27af-71d2-8a64-c05634b16fca",
+    "01a1d76b-4b6d-71ec-9de1-869aba433fbb"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615495.8223832,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-2790-75ea-a41b-e1c20616ad3a",
+    "01a1d76b-2790-75eb-81e2-a9ef04a7840f",
+    "01a1d76b-27ac-7359-859b-10aaf93925e6",
+    "01a1d76b-27ac-735a-85f2-06f885170cf0",
+    "01a1d76b-27af-71d2-8a64-c05634b16fca",
+    "01a1d76b-4b6d-71ec-9de1-869aba433fbb",
+    "01a1d76b-4b6e-725b-8e3e-499c595e1c1a",
+    "01a1d76b-4b95-76ac-8a24-39265894ce3c",
+    "01a1d76b-4b95-76ad-81a1-ac736e1a642e",
+    "01a1d76b-4b99-76cf-8bbb-ba35ae6c8507",
+    "2cc71df7-6c76-5ae7-b89a-b11d3467bcc4"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76b-2790-75ea-a41b-e1c20616ad3a": "accepted",
+    "01a1d76b-2790-75eb-81e2-a9ef04a7840f": "accepted",
+    "01a1d76b-27ac-7359-859b-10aaf93925e6": "accepted",
+    "01a1d76b-27ac-735a-85f2-06f885170cf0": "accepted",
+    "01a1d76b-27af-71d2-8a64-c05634b16fca": "accepted",
+    "01a1d76b-4b6d-71ec-9de1-869aba433fbb": "accepted",
+    "01a1d76b-4b6e-725b-8e3e-499c595e1c1a": "accepted",
+    "01a1d76b-4b95-76ac-8a24-39265894ce3c": "accepted",
+    "01a1d76b-4b95-76ad-81a1-ac736e1a642e": "accepted",
+    "01a1d76b-4b99-76cf-8bbb-ba35ae6c8507": "accepted",
+    "2cc71df7-6c76-5ae7-b89a-b11d3467bcc4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615497.33727,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-526f-7705-a8d2-bf9c77dc1b3a"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615497.838007,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-526f-7705-a8d2-bf9c77dc1b3a"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76b-526f-7705-a8d2-bf9c77dc1b3a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615512.816502,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-887f-705a-a314-b0de9ea7764e",
+    "01a1d76b-887f-705b-84c9-5e66d9b3afa5",
+    "01a1d76b-8897-714c-a180-e6895524160f",
+    "01a1d76b-8897-714d-b19c-7264415110c0",
+    "01a1d76b-889a-70bb-a822-d738a1209db1"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615513.670329,
+   "mode": "flaky",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-887f-705a-a314-b0de9ea7764e",
+    "01a1d76b-887f-705b-84c9-5e66d9b3afa5",
+    "01a1d76b-8897-714c-a180-e6895524160f",
+    "01a1d76b-8897-714d-b19c-7264415110c0",
+    "01a1d76b-889a-70bb-a822-d738a1209db1",
+    "01a1d76b-8efc-766c-8fec-9c0193936a35"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76b-887f-705a-a314-b0de9ea7764e": "accepted",
+    "01a1d76b-887f-705b-84c9-5e66d9b3afa5": "accepted",
+    "01a1d76b-8897-714c-a180-e6895524160f": "accepted",
+    "01a1d76b-8897-714d-b19c-7264415110c0": "accepted",
+    "01a1d76b-889a-70bb-a822-d738a1209db1": "accepted",
+    "01a1d76b-8efc-766c-8fec-9c0193936a35": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615528.691527,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-c64f-732b-9837-7f8adf05e7ae",
+    "01a1d76b-c64f-732c-a1be-f5235eba4db8",
+    "01a1d76b-c654-7040-9e33-01f370c0bc90",
+    "01a1d76b-c654-7041-be80-3126a68c3944",
+    "01a1d76b-c657-745e-b7c1-433758a1a9e4"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76b-c64f-732b-9837-7f8adf05e7ae": "accepted",
+    "01a1d76b-c64f-732c-a1be-f5235eba4db8": "accepted",
+    "01a1d76b-c654-7040-9e33-01f370c0bc90": "accepted",
+    "01a1d76b-c654-7041-be80-3126a68c3944": "accepted",
+    "01a1d76b-c657-745e-b7c1-433758a1a9e4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615529.0228019,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76b-cdab-7450-aac0-b31d4503b7b7"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76b-cdab-7450-aac0-b31d4503b7b7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615546.935348,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-0cb8-7695-9920-205d82a718a6",
+    "01a1d76c-0cb8-7696-a49f-33ac04ac1c2a",
+    "01a1d76c-0ccf-74aa-aa42-c5c3d83b0679",
+    "01a1d76c-0ccf-74ab-974b-00df98882abc",
+    "01a1d76c-0cd2-7504-b388-c3349e6494a3",
+    "01a1d76c-0e14-73c1-b80b-956da1b72296"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615547.2512279,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-0cb8-7695-9920-205d82a718a6",
+    "01a1d76c-0cb8-7696-a49f-33ac04ac1c2a",
+    "01a1d76c-0ccf-74aa-aa42-c5c3d83b0679",
+    "01a1d76c-0ccf-74ab-974b-00df98882abc",
+    "01a1d76c-0cd2-7504-b388-c3349e6494a3",
+    "01a1d76c-0e14-73c1-b80b-956da1b72296",
+    "01a1d76c-1454-77e1-8169-1173abdf0c0c"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615549.107765,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-0cb8-7695-9920-205d82a718a6",
+    "01a1d76c-0cb8-7696-a49f-33ac04ac1c2a",
+    "01a1d76c-0ccf-74aa-aa42-c5c3d83b0679",
+    "01a1d76c-0ccf-74ab-974b-00df98882abc",
+    "01a1d76c-0cd2-7504-b388-c3349e6494a3",
+    "01a1d76c-0e14-73c1-b80b-956da1b72296",
+    "01a1d76c-1454-77e1-8169-1173abdf0c0c"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "domain"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615554.8161879,
+   "mode": "offline",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-0cb8-7695-9920-205d82a718a6",
+    "01a1d76c-0cb8-7696-a49f-33ac04ac1c2a",
+    "01a1d76c-0ccf-74aa-aa42-c5c3d83b0679",
+    "01a1d76c-0ccf-74ab-974b-00df98882abc",
+    "01a1d76c-0cd2-7504-b388-c3349e6494a3",
+    "01a1d76c-0e14-73c1-b80b-956da1b72296",
+    "01a1d76c-1454-77e1-8169-1173abdf0c0c",
+    "01a1d76c-32e2-73d2-8a40-6ce5dbbf38b6"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "domain",
+    "session"
+   ],
+   "outcome": "reset_before_upstream",
+   "statuses": {}
+  },
+  {
+   "t": 1794615564.218252,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-5124-723c-872b-a72fe79d73e4",
+    "01a1d76c-5124-723d-a423-249fe5ddacc8",
+    "01a1d76c-5125-7360-b60b-e3cd8989676b",
+    "01a1d76c-5125-7361-b3e3-13cd35b11a90",
+    "01a1d76c-5129-7192-bcbc-debb2e52e0c9"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-5124-723c-872b-a72fe79d73e4": "accepted",
+    "01a1d76c-5124-723d-a423-249fe5ddacc8": "accepted",
+    "01a1d76c-5125-7360-b60b-e3cd8989676b": "accepted",
+    "01a1d76c-5125-7361-b3e3-13cd35b11a90": "accepted",
+    "01a1d76c-5129-7192-bcbc-debb2e52e0c9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615564.248728,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-57d2-7464-94ac-6b7f5c49ebb0"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-57d2-7464-94ac-6b7f5c49ebb0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615576.321185,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-7ee1-75aa-9286-4b7396046f6c",
+    "01a1d76c-7ee1-75ab-84f9-2cf1154ba324",
+    "01a1d76c-7ee1-75ac-9a50-38c01adc4002",
+    "01a1d76c-7ee9-718f-aebc-967eedc8b38c",
+    "01a1d76c-7fa7-77b2-8a95-269563126049"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-7ee1-75aa-9286-4b7396046f6c": "accepted",
+    "01a1d76c-7ee1-75ab-84f9-2cf1154ba324": "accepted",
+    "01a1d76c-7ee1-75ac-9a50-38c01adc4002": "accepted",
+    "01a1d76c-7ee9-718f-aebc-967eedc8b38c": "accepted",
+    "01a1d76c-7fa7-77b2-8a95-269563126049": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615576.352988,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-871d-73b9-b44e-0ea0d1886080"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-871d-73b9-b44e-0ea0d1886080": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615579.493817,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-88e5-761c-bbe7-9f82d9ffa51e"
+   ],
+   "kinds": [
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-88e5-761c-bbe7-9f82d9ffa51e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615603.885376,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-eb0a-7631-94a8-f05bdbbfe8b5",
+    "01a1d76c-eb0a-7632-9524-1e0b65bcefb7",
+    "01a1d76c-eb11-705b-b32e-0fa19286f122",
+    "01a1d76c-eb11-705c-845c-5048ac8855cf",
+    "01a1d76c-eb14-77a8-9fe8-b76c66b6771f"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-eb0a-7631-94a8-f05bdbbfe8b5": "accepted",
+    "01a1d76c-eb0a-7632-9524-1e0b65bcefb7": "accepted",
+    "01a1d76c-eb11-705b-b32e-0fa19286f122": "accepted",
+    "01a1d76c-eb11-705c-845c-5048ac8855cf": "accepted",
+    "01a1d76c-eb14-77a8-9fe8-b76c66b6771f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615604.291622,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76c-f43c-706f-9a74-06011c50c6cb"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76c-f43c-706f-9a74-06011c50c6cb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615618.4599922,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-2b08-73da-a806-fba8a48ef16a",
+    "01a1d76d-2b08-73db-a69a-a0af3dbddd82",
+    "01a1d76d-2b22-71df-90ff-f0848c061c4f",
+    "01a1d76d-2b23-77a6-9130-d0730618b089",
+    "01a1d76d-2b27-7372-9709-d411ff7be2ce"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-2b08-73da-a806-fba8a48ef16a": "accepted",
+    "01a1d76d-2b08-73db-a69a-a0af3dbddd82": "accepted",
+    "01a1d76d-2b22-71df-90ff-f0848c061c4f": "accepted",
+    "01a1d76d-2b23-77a6-9130-d0730618b089": "accepted",
+    "01a1d76d-2b27-7372-9709-d411ff7be2ce": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615629.105314,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-4eef-7688-93b8-df5bf4d25eda",
+    "01a1d76d-4eef-7689-8695-10f5fd1352c7",
+    "01a1d76d-4ef5-734a-8a3b-ff7596f127dd",
+    "01a1d76d-4ef5-734b-9062-4ce736306713",
+    "01a1d76d-4ef9-75f5-b27b-5221afda942f"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-4eef-7688-93b8-df5bf4d25eda": "accepted",
+    "01a1d76d-4eef-7689-8695-10f5fd1352c7": "accepted",
+    "01a1d76d-4ef5-734a-8a3b-ff7596f127dd": "accepted",
+    "01a1d76d-4ef5-734b-9062-4ce736306713": "accepted",
+    "01a1d76d-4ef9-75f5-b27b-5221afda942f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615629.605812,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-5714-715b-b5b4-8830c763fc88"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-5714-715b-b5b4-8830c763fc88": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615644.847473,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-8bec-745b-8ced-d2b0f799f390",
+    "01a1d76d-8bec-745c-bb90-b3a721cb04fd",
+    "01a1d76d-8bff-7549-9df6-d3a1ae60396d",
+    "01a1d76d-8bff-754a-a087-6efbf6bcc9f5",
+    "01a1d76d-8c02-7270-89a8-f9579606b986"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-8bec-745b-8ced-d2b0f799f390": "accepted",
+    "01a1d76d-8bec-745c-bb90-b3a721cb04fd": "accepted",
+    "01a1d76d-8bff-7549-9df6-d3a1ae60396d": "accepted",
+    "01a1d76d-8bff-754a-a087-6efbf6bcc9f5": "accepted",
+    "01a1d76d-8c02-7270-89a8-f9579606b986": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615644.959986,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-9317-7357-ae65-47c3f742a112"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-9317-7357-ae65-47c3f742a112": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615657.680217,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-be4c-7774-9f7d-674e373a6139",
+    "01a1d76d-be4c-7775-adb2-40ee9f87cc4f",
+    "01a1d76d-be64-732e-a598-17e6ddb38871",
+    "01a1d76d-be64-732f-95d8-a4404a4b1687",
+    "01a1d76d-be67-7104-b59f-291be1bcdbd3"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-be4c-7774-9f7d-674e373a6139": "accepted",
+    "01a1d76d-be4c-7775-adb2-40ee9f87cc4f": "accepted",
+    "01a1d76d-be64-732e-a598-17e6ddb38871": "accepted",
+    "01a1d76d-be64-732f-95d8-a4404a4b1687": "accepted",
+    "01a1d76d-be67-7104-b59f-291be1bcdbd3": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615657.845593,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76d-c56c-7059-8e2f-2974e76b8daf"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76d-c56c-7059-8e2f-2974e76b8daf": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615675.8921,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-04fe-77d5-ba89-25d0c09099e5",
+    "01a1d76e-04ff-73aa-b80c-ac6073333764",
+    "01a1d76e-04ff-73ab-826f-fd5005541f5c",
+    "01a1d76e-0504-778e-9353-6acdea61a643",
+    "01a1d76e-0522-740c-8860-0f970305fc2f"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-04fe-77d5-ba89-25d0c09099e5": "accepted",
+    "01a1d76e-04ff-73aa-b80c-ac6073333764": "accepted",
+    "01a1d76e-04ff-73ab-826f-fd5005541f5c": "accepted",
+    "01a1d76e-0504-778e-9353-6acdea61a643": "accepted",
+    "01a1d76e-0522-740c-8860-0f970305fc2f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615675.9440918,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-0c21-72aa-9136-f0e7b2360b25"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-0c21-72aa-9136-f0e7b2360b25": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615696.690156,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-3b07-74cf-a965-f8fd04b0f5d8",
+    "01a1d76e-3b07-74d0-b9f8-aaf056b46442",
+    "01a1d76e-3b07-74d1-9b0b-146b196714c0",
+    "01a1d76e-3b0d-7526-a15d-76c6916be3bb",
+    "01a1d76e-3b97-7666-9d8e-445ade66b6a0",
+    "01a1d76e-5d0a-73a2-b872-71c51b852436"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-3b07-74cf-a965-f8fd04b0f5d8": "accepted",
+    "01a1d76e-3b07-74d0-b9f8-aaf056b46442": "accepted",
+    "01a1d76e-3b07-74d1-9b0b-146b196714c0": "accepted",
+    "01a1d76e-3b0d-7526-a15d-76c6916be3bb": "accepted",
+    "01a1d76e-3b97-7666-9d8e-445ade66b6a0": "accepted",
+    "01a1d76e-5d0a-73a2-b872-71c51b852436": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615697.1272142,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-5d0a-73a3-a630-87c548d946f4"
+   ],
+   "kinds": [
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-5d0a-73a3-a630-87c548d946f4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615697.232979,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-5d2a-7318-9c41-2d0118c22148",
+    "01a1d76e-5d2a-7319-afda-ef4700cf6a88"
+   ],
+   "kinds": [
+    "domain",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-5d2a-7318-9c41-2d0118c22148": "accepted",
+    "01a1d76e-5d2a-7319-afda-ef4700cf6a88": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615697.263238,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-5d2d-7675-9d8d-5a800f9dcbbe",
+    "54a61d00-ee7c-573c-bdd2-dd464966195a"
+   ],
+   "kinds": [
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-5d2d-7675-9d8d-5a800f9dcbbe": "accepted",
+    "54a61d00-ee7c-573c-bdd2-dd464966195a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615698.803941,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-6567-75f0-a7ee-7b3ab47a775a"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-6567-75f0-a7ee-7b3ab47a775a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615716.070407,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-a262-735c-a877-e8ab4aa60a3d",
+    "01a1d76e-a262-735d-9736-d2cb315bd5ad",
+    "01a1d76e-a262-735e-841b-b0cec356c806",
+    "01a1d76e-a265-74cb-ac90-0478af09b9cf",
+    "01a1d76e-a266-7550-adf1-783f5567ccfd"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-a262-735c-a877-e8ab4aa60a3d": "accepted",
+    "01a1d76e-a262-735d-9736-d2cb315bd5ad": "accepted",
+    "01a1d76e-a262-735e-841b-b0cec356c806": "accepted",
+    "01a1d76e-a265-74cb-ac90-0478af09b9cf": "accepted",
+    "01a1d76e-a266-7550-adf1-783f5567ccfd": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615716.216162,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-a96f-7636-80b9-45d9a3e45473"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-a96f-7636-80b9-45d9a3e45473": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615737.970311,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76e-fd52-75aa-b1c0-b996b0d24f86",
+    "01a1d76e-fd52-75ab-ab61-ea5282d64c19",
+    "01a1d76e-fd52-75ac-a34d-6a987114c86c",
+    "01a1d76e-fd56-72b9-8f21-729d12add2e6",
+    "01a1d76e-fd5c-757e-bf2f-040a814ae348",
+    "1e0515f5-3b80-5460-b082-4c448ea8a4ac"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76e-fd52-75aa-b1c0-b996b0d24f86": "accepted",
+    "01a1d76e-fd52-75ab-ab61-ea5282d64c19": "accepted",
+    "01a1d76e-fd52-75ac-a34d-6a987114c86c": "accepted",
+    "01a1d76e-fd56-72b9-8f21-729d12add2e6": "accepted",
+    "01a1d76e-fd5c-757e-bf2f-040a814ae348": "accepted",
+    "1e0515f5-3b80-5460-b082-4c448ea8a4ac": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615739.4729989,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-043a-746f-a47a-e0925e0ef696"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-043a-746f-a47a-e0925e0ef696": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615763.110312,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-3e53-77b5-8b9c-4b00fcf9de1d",
+    "01a1d76f-3e53-77b6-b825-5a760439f5ea",
+    "01a1d76f-3e6f-74e8-bd17-9571298d4d69",
+    "01a1d76f-3e6f-74e9-955b-31d5931cc68b",
+    "01a1d76f-3e72-757e-9a76-0ed8a565411e",
+    "01a1d76f-606c-7119-b88b-c477068e9cdc"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-3e53-77b5-8b9c-4b00fcf9de1d": "accepted",
+    "01a1d76f-3e53-77b6-b825-5a760439f5ea": "accepted",
+    "01a1d76f-3e6f-74e8-bd17-9571298d4d69": "accepted",
+    "01a1d76f-3e6f-74e9-955b-31d5931cc68b": "accepted",
+    "01a1d76f-3e72-757e-9a76-0ed8a565411e": "accepted",
+    "01a1d76f-606c-7119-b88b-c477068e9cdc": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615763.330752,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-606c-711a-bf3c-fc7bc1050f8d",
+    "01a1d76f-606d-718f-8e02-0866ba7edeb6"
+   ],
+   "kinds": [
+    "domain",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-606c-711a-bf3c-fc7bc1050f8d": "accepted",
+    "01a1d76f-606d-718f-8e02-0866ba7edeb6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615763.3650692,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-6072-71c5-bbef-2a1d8c931d99"
+   ],
+   "kinds": [
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-6072-71c5-bbef-2a1d8c931d99": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615763.384018,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-6077-70bd-bfaa-c5dd01b72fa5",
+    "e6955648-b8ab-596f-9db1-6af5fe11744c"
+   ],
+   "kinds": [
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-6077-70bd-bfaa-c5dd01b72fa5": "accepted",
+    "e6955648-b8ab-596f-9db1-6af5fe11744c": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615764.982514,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-67d3-762c-ab25-504951758f70"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-67d3-762c-ab25-504951758f70": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615789.542763,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-a0f6-74a7-a5da-54679d8724da",
+    "01a1d76f-a0f6-74a8-973d-2866d2439797",
+    "01a1d76f-a112-7380-852b-1dfc9718d458",
+    "01a1d76f-a113-74af-97d1-eea2edda0f55",
+    "01a1d76f-a116-77bc-8441-984741c97b82",
+    "01a1d76f-a139-75a8-ac72-55d60d642637",
+    "01a1d76f-c259-75c5-aecf-d9182117334e",
+    "01a1d76f-c259-75c6-8a7a-704f8771cf3d",
+    "01a1d76f-c259-75c7-a93f-f6173fd1d17a",
+    "01a1d76f-c262-75bf-8499-4fc23c9e107f",
+    "01a1d76f-c4fd-7194-a049-a6ab429084ef"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-a0f6-74a7-a5da-54679d8724da": "accepted",
+    "01a1d76f-a0f6-74a8-973d-2866d2439797": "accepted",
+    "01a1d76f-a112-7380-852b-1dfc9718d458": "accepted",
+    "01a1d76f-a113-74af-97d1-eea2edda0f55": "accepted",
+    "01a1d76f-a116-77bc-8441-984741c97b82": "accepted",
+    "01a1d76f-a139-75a8-ac72-55d60d642637": "accepted",
+    "01a1d76f-c259-75c5-aecf-d9182117334e": "accepted",
+    "01a1d76f-c259-75c6-8a7a-704f8771cf3d": "accepted",
+    "01a1d76f-c259-75c7-a93f-f6173fd1d17a": "accepted",
+    "01a1d76f-c262-75bf-8499-4fc23c9e107f": "accepted",
+    "01a1d76f-c4fd-7194-a049-a6ab429084ef": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615789.651952,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "b617577d-4f2e-592f-bdc5-ec3b63686a05"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "b617577d-4f2e-592f-bdc5-ec3b63686a05": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615791.158153,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d76f-ce24-769c-91c3-b4bf19c2eb09"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d76f-ce24-769c-91c3-b4bf19c2eb09": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615865.255282,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d770-e965-746d-916f-1ae1fe19123d",
+    "01a1d770-e965-746e-a922-9fda17bd5ffc",
+    "01a1d770-e97e-7347-9187-39ceb4953a61",
+    "01a1d770-e97e-7348-964a-c5d73f090e49",
+    "01a1d770-e983-733b-a5f5-1db223c42629"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d770-e965-746d-916f-1ae1fe19123d": "accepted",
+    "01a1d770-e965-746e-a922-9fda17bd5ffc": "accepted",
+    "01a1d770-e97e-7347-9187-39ceb4953a61": "accepted",
+    "01a1d770-e97e-7348-964a-c5d73f090e49": "accepted",
+    "01a1d770-e983-733b-a5f5-1db223c42629": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615865.2977989,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d770-efc9-720c-bf2d-14e155aef2f4"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d770-efc9-720c-bf2d-14e155aef2f4": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615877.3128371,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d771-188c-77ca-8f4f-4d1fbab0cff9",
+    "01a1d771-188c-77cb-9d1c-4406918acff6",
+    "01a1d771-18aa-709d-ac6d-c7dc9ee80730",
+    "01a1d771-18aa-709e-a851-a5d593827548",
+    "01a1d771-18ae-73cc-acca-7bcfa411059b",
+    "01a1d771-18c2-72c9-8885-cbe0132dcdea"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d771-188c-77ca-8f4f-4d1fbab0cff9": "accepted",
+    "01a1d771-188c-77cb-9d1c-4406918acff6": "accepted",
+    "01a1d771-18aa-709d-ac6d-c7dc9ee80730": "accepted",
+    "01a1d771-18aa-709e-a851-a5d593827548": "accepted",
+    "01a1d771-18ae-73cc-acca-7bcfa411059b": "accepted",
+    "01a1d771-18c2-72c9-8885-cbe0132dcdea": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615877.353615,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d771-1ee0-7045-b2bd-86aa7fcff2bf"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d771-1ee0-7045-b2bd-86aa7fcff2bf": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615909.1937401,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d771-9502-7247-9489-27b0ef2179b0",
+    "01a1d771-9502-7248-b0ff-3e8f602d1e21",
+    "01a1d771-951b-7698-99e9-9b1ef70ff228",
+    "01a1d771-951c-7565-b327-c8d826682cd8",
+    "01a1d771-9520-762a-b3d4-b25ac096e973"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d771-9502-7247-9489-27b0ef2179b0": "accepted",
+    "01a1d771-9502-7248-b0ff-3e8f602d1e21": "accepted",
+    "01a1d771-951b-7698-99e9-9b1ef70ff228": "accepted",
+    "01a1d771-951c-7565-b327-c8d826682cd8": "accepted",
+    "01a1d771-9520-762a-b3d4-b25ac096e973": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794615909.221392,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d771-9b5e-7543-b46d-98087c214487"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d771-9b5e-7543-b46d-98087c214487": "accepted"
+   },
+   "http": 200
+  }
+ ]
+}
