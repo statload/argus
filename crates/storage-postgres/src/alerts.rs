@@ -417,6 +417,60 @@ async fn recovery_inner(
     enqueue_deliveries(tx, tenant_id, project_id, &rows).await
 }
 
+/// `alert_deliveries.trigger` of a test message asked for from the dashboard: no issue behind it.
+pub const TRIGGER_TEST: &str = "test";
+
+/// What [`queue_test_delivery`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TestDelivery {
+    Queued(Uuid),
+    /// A test message of this rule was queued in the current minute already (one per rule and minute).
+    TooSoon,
+    /// The rule is disabled: the worker would drop the delivery, so none is made.
+    Disabled,
+    Missing,
+}
+
+/// Queues a test message for one rule: an ordinary delivery (same worker path, signing, retries and
+/// history) whose payload names the rule and the project only — no issue, nothing captured from an
+/// application. At most one per rule and wall-clock minute (the dedup key), so a held-down button
+/// cannot flood the target.
+pub async fn queue_test_delivery(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, rule_id: Uuid) -> Result<TestDelivery> {
+    let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM alert_rules WHERE project_id = $1 AND id = $2")
+        .bind(project_id)
+        .bind(rule_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    match enabled {
+        None => return Ok(TestDelivery::Missing),
+        Some(false) => return Ok(TestDelivery::Disabled),
+        Some(true) => {}
+    }
+    let rows = sqlx::query(
+        "INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
+         SELECT gen_random_uuid(), $1, $2, r.id, NULL, $4, r.id::text || ':test:' || floor(extract(epoch FROM now()) / 60)::bigint,
+                jsonb_build_object('type', 'argus.alert', 'version', 1, 'trigger', $4::text, 'test', true,
+                                   'rule', jsonb_build_object('id', r.id, 'name', r.name),
+                                   'project', jsonb_build_object('id', p.id, 'slug', p.slug),
+                                   'issue', NULL, 'environment', NULL,
+                                   'text', 'Test message in ' || p.slug || ': alert rule ' || r.name || ' can reach this channel. No issue is affected.')
+         FROM alert_rules r JOIN projects p ON p.id = r.project_id
+         WHERE r.project_id = $2 AND r.id = $3
+         ON CONFLICT (project_id, dedup_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(rule_id)
+    .bind(TRIGGER_TEST)
+    .fetch_all(&mut **tx)
+    .await?;
+    let Some(row) = rows.first() else { return Ok(TestDelivery::TooSoon) };
+    let id: Uuid = row.get(0);
+    enqueue_deliveries(tx, tenant_id, project_id, &rows).await?;
+    Ok(TestDelivery::Queued(id))
+}
+
 async fn enqueue_deliveries(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, rows: &[sqlx::postgres::PgRow]) -> Result<usize> {
     for row in rows {
         let id: Uuid = row.get(0);

@@ -4,6 +4,8 @@
 //! `POST /api/v1/projects/{p}/jobs/{id}/rerun` — queue one again with a fresh attempt budget.
 //! `GET  /api/v1/projects/{p}/jobs/metrics[?minutes=]` — wait, run time and outcomes of this
 //! project's jobs per lane and kind (docs/adr/0027).
+//! `GET  /api/v1/projects/{p}/alarms[?minutes=]` — the checks of `argus alarms` that are about this
+//! project alone: its lanes' lag, failures, lost leases, dead letters and symbolication (G15).
 //!
 //! Admin keys or sessions only. The operator's view across projects is `argus jobs` (CLI) and
 //! `/metrics` (internal network only): how busy the installation is, or any other tenant, is
@@ -29,6 +31,7 @@ pub fn router() -> Router<SharedState> {
     Router::new()
         .route("/projects/{project}/jobs/dead", get(list_dead))
         .route("/projects/{project}/jobs/metrics", get(metrics))
+        .route("/projects/{project}/alarms", get(alarms))
         .route("/projects/{project}/jobs/{id}/rerun", post(rerun))
 }
 
@@ -55,6 +58,38 @@ async fn metrics(State(state): State<SharedState>, Path(project): Path<String>, 
     });
     env.warnings.push(
         "wait = from when a job was due to when a worker claimed it; run = claimed to finished. Counts written every 10 s by each worker: the newest seconds may be missing, and a worker killed hard loses its last 10 s of counts (never a job)."
+            .into(),
+    );
+    Ok(env.into_json())
+}
+
+#[derive(Deserialize, Default)]
+struct AlarmParams {
+    minutes: Option<i64>,
+}
+
+/// The project's share of `argus alarms` (ADR 0027 §3): the same rules (`ops::evaluate`) over this
+/// project's jobs, job metrics and errors. The disk, the backup, the worker container and every
+/// other project stay with the operator (`argus alarms`, the host's alarm check): how busy or how
+/// full the installation is is not part of a project's answer.
+async fn alarms(State(state): State<SharedState>, Path(project): Path<String>, Query(p): Query<AlarmParams>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    use argus_storage_postgres::ops::{AlarmThresholds, Level, evaluate};
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let minutes = p.minutes.unwrap_or(15).clamp(1, 24 * 60);
+    let thresholds = AlarmThresholds { window_secs: minutes * 60, ..Default::default() };
+    let inputs = state.db.project_alarm_inputs(access.project.tenant_id, access.project.id, thresholds.window_secs).await?;
+    // `disk` is the installation's; evaluate() always reports it, so it is left out here.
+    let alarms: Vec<_> = evaluate(&inputs, None, &thresholds).into_iter().filter(|a| a.check != "disk").collect();
+    let worst = alarms.iter().map(|a| a.level).max().unwrap_or(Level::Ok);
+    let mut env = Envelope::new(json!({ "at": inputs.at, "status": worst, "window_minutes": minutes, "alarms": alarms }));
+    env.coverage = json!({
+        "minutes": minutes,
+        "scope": "this project's jobs, job metrics and errors",
+        "not_included": ["disk", "backup", "worker container", "other projects and tenants"],
+        "operator": "`argus alarms` and the host's alarm check (deploy/install.sh) evaluate the installation",
+    });
+    env.warnings.push(
+        "These are the checks of `argus alarms` that concern this project only. The disk, the backups and the worker process are checked by the server's operator on the host; a quiet page here does not mean the installation is healthy."
             .into(),
     );
     Ok(env.into_json())

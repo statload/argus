@@ -145,6 +145,7 @@ caddy and postgres containers keep default capabilities.
 | PATCH | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | DELETE | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/alert-rules/{rule_id}/deliveries` | read / admin / fix key, dashboard session | probe matrix |
+| POST | `/api/v1/projects/{project}/alert-rules/{rule_id}/test` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/monitors` | read / admin / fix key, dashboard session | probe matrix |
 | POST | `/api/v1/projects/{project}/monitors` | admin key, dashboard writer + CSRF | probe matrix |
 | DELETE | `/api/v1/projects/{project}/monitors/{slug}` | admin key, dashboard writer + CSRF | probe matrix |
@@ -157,6 +158,7 @@ caddy and postgres containers keep default capabilities.
 | POST | `/api/v1/projects/{project}/issues/{issue}/triage` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/jobs/dead` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/jobs/metrics` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/alarms` | admin key, dashboard writer + CSRF | probe matrix |
 | POST | `/api/v1/projects/{project}/jobs/{id}/rerun` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/releases/{release}/regressions` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/impact` | read / admin / fix key, dashboard session | probe matrix |

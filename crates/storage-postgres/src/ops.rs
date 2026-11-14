@@ -331,6 +331,26 @@ impl Db {
         let since = at - chrono::TimeDelta::seconds(window_secs);
         let mut symbolication = Vec::new();
         for tenant in self.list_tenant_ids().await? {
+            symbolication.extend(self.project_symbolication(tenant, None, since).await?);
+        }
+        Ok(AlarmInputs { at, lanes, metrics, symbolication })
+    }
+
+    /// [`Self::alarm_inputs`] of ONE project: its own jobs per lane, its job metrics and its errors
+    /// only (G15, the dashboard's operator page). Nothing of other projects or of the installation.
+    pub async fn project_alarm_inputs(&self, tenant_id: Uuid, project_id: Uuid, window_secs: i64) -> Result<AlarmInputs> {
+        let at = Utc::now();
+        let lanes = self.lane_stats_of(Some((tenant_id, project_id))).await?;
+        let metrics = self.job_metrics(MetricsScope::Project { tenant_id, project_id }, window_secs).await?;
+        let since = at - chrono::TimeDelta::seconds(window_secs);
+        let symbolication = self.project_symbolication(tenant_id, Some(project_id), since).await?;
+        Ok(AlarmInputs { at, lanes, metrics, symbolication })
+    }
+
+    /// Symbolication outcomes per project of one tenant (`project`: only that one).
+    async fn project_symbolication(&self, tenant: Uuid, project: Option<Uuid>, since: DateTime<Utc>) -> Result<Vec<ProjectSymbolication>> {
+        let mut symbolication = Vec::new();
+        {
             let mut tx = self.tenant_tx(tenant).await?;
             let rows = sqlx::query(
                 r#"
@@ -350,11 +370,12 @@ impl Db {
                   SELECT a.project_id, count(*) AS rejected FROM artifacts a JOIN artifact_sets s ON s.id = a.set_id
                   WHERE a.state = 'invalid' AND s.created_at >= $1 GROUP BY a.project_id
                 ) a ON a.project_id = p.id
-                WHERE e.errors IS NOT NULL OR a.rejected IS NOT NULL
+                WHERE (e.errors IS NOT NULL OR a.rejected IS NOT NULL) AND ($2::uuid IS NULL OR p.id = $2)
                 ORDER BY p.slug
                 "#,
             )
             .bind(since)
+            .bind(project)
             .fetch_all(&mut *tx)
             .await?;
             tx.commit().await?;
@@ -371,7 +392,7 @@ impl Db {
                 });
             }
         }
-        Ok(AlarmInputs { at, lanes, metrics, symbolication })
+        Ok(symbolication)
     }
 }
 

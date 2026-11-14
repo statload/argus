@@ -380,6 +380,11 @@ impl Db {
 
     /// Queue depth per lane (all five, zeros included).
     pub async fn lane_stats(&self) -> Result<Vec<LaneStats>> {
+        self.lane_stats_of(None).await
+    }
+
+    /// [`Self::lane_stats`] of one project's jobs only (`(tenant, project)`), or of the installation.
+    pub async fn lane_stats_of(&self, project: Option<(Uuid, Uuid)>) -> Result<Vec<LaneStats>> {
         let rows = sqlx::query(
             r#"
             SELECT argus_job_lane(kind, payload) AS lane,
@@ -388,9 +393,11 @@ impl Db {
                    count(*) FILTER (WHERE state = 'running') AS running,
                    count(*) FILTER (WHERE state = 'dead') AS dead,
                    extract(epoch FROM now() - min(run_at) FILTER (WHERE state = 'queued' AND run_at <= now()))::float8 AS oldest
-            FROM jobs GROUP BY 1
+            FROM jobs WHERE ($1::uuid IS NULL OR (tenant_id = $1 AND project_id = $2)) GROUP BY 1
             "#,
         )
+        .bind(project.map(|p| p.0))
+        .bind(project.map(|p| p.1))
         .fetch_all(self.pool())
         .await?;
         Ok(Lane::ALL

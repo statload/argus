@@ -105,6 +105,8 @@ pub(crate) struct Summary {
     label: &'static str,
     /// A monitor's incident ended (`recovered: true` in the payload).
     recovered: bool,
+    /// A test message asked for from the dashboard (`trigger: "test"`): no issue behind it.
+    test: bool,
     project: String,
     short_id: i64,
     title: String,
@@ -131,9 +133,26 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     let project = text(&p["project"]["slug"]).unwrap_or_default();
     let short_id = p["issue"]["short_id"].as_i64().unwrap_or(0);
     let recovered = p["recovered"].as_bool().unwrap_or(false);
-    // Project slugs are `[a-z0-9-]`, so the path needs no escaping.
-    let url =
-        public_url.map(|b| b.trim_end_matches('/')).filter(|b| !b.is_empty() && !project.is_empty()).map(|b| format!("{b}/p/{project}/issues/{short_id}"));
+    let test = p["trigger"].as_str() == Some("test");
+    // Project slugs are `[a-z0-9-]`, so the path needs no escaping. A test message links to the rules.
+    let page = if test { "alerts".to_string() } else { format!("issues/{short_id}") };
+    let url = public_url.map(|b| b.trim_end_matches('/')).filter(|b| !b.is_empty() && !project.is_empty()).map(|b| format!("{b}/p/{project}/{page}"));
+    if test {
+        let rule = text(&p["rule"]["name"]).unwrap_or_default();
+        return Summary {
+            label: "Test message",
+            recovered: false,
+            test: true,
+            project,
+            short_id: 0,
+            title: clean_title(&format!("Alert rule \"{rule}\" can reach this channel. No issue is affected.")),
+            level: "info".into(),
+            count: 0,
+            release: None,
+            environment: None,
+            url,
+        };
+    }
     Summary {
         label: match p["trigger"].as_str() {
             Some("regression") => "Regression",
@@ -145,6 +164,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             _ => "New issue",
         },
         recovered,
+        test: false,
         project,
         short_id,
         title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
@@ -156,6 +176,13 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     }
 }
 
+impl Summary {
+    /// `#12 TypeError: …`; a test message has no issue number.
+    fn heading(&self) -> String {
+        if self.test { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
+    }
+}
+
 /// Slack treats `&`, `<` and `>` as control characters in every text field.
 fn slack_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -163,12 +190,16 @@ fn slack_escape(s: &str) -> String {
 
 /// Compact Block Kit message. `text` is the notification/fallback line Slack requires.
 pub(crate) fn slack_message(s: &Summary) -> Value {
-    let title = slack_escape(&s.title);
+    let title = slack_escape(&s.heading());
     let headline = match &s.url {
-        Some(url) => format!("*<{url}|#{} {title}>*", s.short_id),
-        None => format!("*#{} {title}*", s.short_id),
+        Some(url) => format!("*<{url}|{title}>*"),
+        None => format!("*{title}*"),
     };
-    let mut facts = vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })];
+    let mut facts = if s.test {
+        vec!["sent from the dashboard to check the channel".to_string()]
+    } else {
+        vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })]
+    };
     if s.recovered {
         facts.insert(
             0,
@@ -183,7 +214,7 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
         facts.push(format!("env `{}`", slack_escape(&e.replace('`', "'"))));
     }
     serde_json::json!({
-        "text": format!("{} in {}: #{} {}", s.label, slack_escape(&s.project), s.short_id, title),
+        "text": format!("{} in {}: {}", s.label, slack_escape(&s.project), title),
         "blocks": [
             { "type": "section", "text": { "type": "mrkdwn", "text": format!("{} in *{}*\n{}", s.label, slack_escape(&s.project), headline) } },
             { "type": "context", "elements": [ { "type": "mrkdwn", "text": facts.join("  ·  ") } ] }
@@ -193,8 +224,15 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
 
 /// Plain-text mail: `(subject, body)`.
 pub(crate) fn email_message(s: &Summary) -> (String, String) {
-    let subject: String = format!("[Argus] {} in {}: #{} {}", s.label, s.project, s.short_id, s.title).chars().take(200).collect();
-    let mut body = format!("{} in project {}\n\n#{} {}\n\n", s.label, s.project, s.short_id, s.title);
+    let subject: String = format!("[Argus] {} in {}: {}", s.label, s.project, s.heading()).chars().take(200).collect();
+    let mut body = format!("{} in project {}\n\n{}\n\n", s.label, s.project, s.heading());
+    if s.test {
+        if let Some(url) = &s.url {
+            body.push_str(&format!("{url}\n\n"));
+        }
+        body.push_str("Sent by an Argus alert rule on request, to check that messages arrive.\n");
+        return (subject, body);
+    }
     if s.recovered {
         body.push_str(if s.label.starts_with("Dependency") {
             "The dependency is back below the rule's thresholds; the incident above is resolved.\n\n"
@@ -393,6 +431,22 @@ mod tests {
         let m = slack_message(&summarize(&p, None));
         assert_eq!(m["blocks"][0]["text"]["text"], "Regression in *shop*\n*#12 boom*");
         assert_eq!(m["blocks"][1]["elements"][0]["text"], "level `fatal`  ·  1 event");
+    }
+
+    #[test]
+    fn a_test_message_names_the_rule_links_the_rules_page_and_claims_no_issue() {
+        let p = serde_json::json!({ "type": "argus.alert", "version": 1, "trigger": "test", "test": true,
+            "rule": { "id": "r", "name": "Team <hook>" }, "project": { "id": "p", "slug": "shop" }, "issue": null, "environment": null });
+        let m = slack_message(&summarize(&p, Some("https://argus.example.com")));
+        assert_eq!(m["text"], "Test message in shop: Alert rule \"Team &lt;hook&gt;\" can reach this channel. No issue is affected.");
+        assert_eq!(
+            m["blocks"][0]["text"]["text"],
+            "Test message in *shop*\n*<https://argus.example.com/p/shop/alerts|Alert rule \"Team &lt;hook&gt;\" can reach this channel. No issue is affected.>*"
+        );
+        assert_eq!(m["blocks"][1]["elements"][0]["text"], "sent from the dashboard to check the channel");
+        let (subject, body) = email_message(&summarize(&p, Some("https://argus.example.com")));
+        assert_eq!(subject, "[Argus] Test message in shop: Alert rule \"Team <hook>\" can reach this channel. No issue is affected.");
+        assert!(body.contains("https://argus.example.com/p/shop/alerts") && !body.contains('#') && !body.contains("Events:"), "{body}");
     }
 
     #[test]

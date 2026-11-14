@@ -8,7 +8,7 @@ use argus_storage_postgres::maintenance;
 use argus_storage_postgres::query::{self as q, IssueFilter};
 use argus_storage_postgres::{alerts, artifacts, jobs, monitors, quota as quota_store, regressions};
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Duration, Utc};
@@ -51,6 +51,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/alert-rules", get(list_alert_rules).post(create_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}", axum::routing::patch(patch_alert_rule).delete(delete_alert_rule))
         .route("/projects/{project}/alert-rules/{rule_id}/deliveries", get(alert_deliveries))
+        .route("/projects/{project}/alert-rules/{rule_id}/test", post(test_alert_rule))
         .route("/projects/{project}/monitors", get(list_monitors).post(upsert_monitor))
         .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
         .route("/projects/{project}/settings/ingest", get(get_ingest_settings).put(put_ingest_settings))
@@ -1423,6 +1424,37 @@ async fn patch_alert_rule(
         env.warnings.push("Cooldown windows are counted from the epoch in units of cooldown_secs: an incident already announced can be announced once more in the new window.".into());
     }
     env.data = data;
+    Ok(env.into_json())
+}
+
+/// Queues a test message through the rule's channel (G15): the same worker path as a real alert, so
+/// the outcome lands in the rule's deliveries. One per rule and minute.
+async fn test_alert_rule(State(state): State<SharedState>, Path((project, rule_id)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let rule_id = parse_uuid(&rule_id, "alert rule")?;
+    let tenant = access.project.tenant_id;
+    let mut tx = state.db.tenant_tx(tenant).await?;
+    let delivery = match alerts::queue_test_delivery(&mut tx, tenant, access.project.id, rule_id).await? {
+        alerts::TestDelivery::Queued(id) => id,
+        alerts::TestDelivery::Missing => return Err(ApiError::not_found("alert rule")),
+        alerts::TestDelivery::Disabled => {
+            return Err(ApiError::new(StatusCode::CONFLICT, "rule_disabled", "the rule is disabled; enable it to send a test message"));
+        }
+        alerts::TestDelivery::TooSoon => {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "test_too_soon",
+                "a test message of this rule was queued less than a minute ago; its outcome is in the deliveries",
+            ));
+        }
+    };
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    state.db.audit(tenant, Some(access.project.id), &access.actor, "alert_rule.test", Some(&rule_id.to_string()), json!({ "delivery_id": delivery })).await?;
+    let mut env = Envelope::new(json!({ "delivery_id": delivery, "state": "pending" }));
+    env.warnings.push(
+        "The test message is queued like an alert and sent by the worker within seconds; its result (sent, retrying, gave up, with the target's answer) appears in this rule's deliveries."
+            .into(),
+    );
     Ok(env.into_json())
 }
 
