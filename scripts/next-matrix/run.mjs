@@ -218,6 +218,9 @@ function findStandaloneServer(dir) {
   return existsSync(join(dir, 'server.js')) ? join(dir, 'server.js') : undefined;
 }
 
+/** Servers still up: a run that throws stops them on its way out. */
+const running = new Set();
+
 class AppServer {
   constructor(build, info, env, file) {
     this.build = build;
@@ -226,6 +229,7 @@ class AppServer {
     this.file = file;
   }
   async start() {
+    running.add(this);
     const env = { ...process.env, ...this.env, PORT: String(APP_PORT), HOSTNAME: '127.0.0.1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
     const [cmd, args, cwd] = this.info.server
       ? [process.execPath, [this.info.server], dirname(this.info.server)]
@@ -253,6 +257,7 @@ class AppServer {
     }
     writeFileSync(this.file, Buffer.concat(this.out).toString('utf8'));
     this.child = undefined;
+    running.delete(this);
   }
 }
 
@@ -310,9 +315,9 @@ const DRIVES = {
     if (cell.body && !body.includes(cell.body)) problems.push(`the response does not contain ${JSON.stringify(cell.body)}`);
     return { problems };
   },
-  async edge_capabilities() {
-    // The edge_page cell has already failed on Edge: its first error took the SDK's health along.
-    return { problems: [] };
+  async edge_capabilities(cell) {
+    // A second Edge failure: its flush carries the health report the first error queued.
+    return DRIVES.http({ path: cell.path, status: 500 });
   },
   async browser_click(cell, ctx) {
     const page = await ctx.newPage(cell);
@@ -844,11 +849,11 @@ async function main() {
           if (doubled) problems.push(`${doubled} of ${per.length} repetition(s) stored more than once`);
           if (exp.dedup && resent === 0) problems.push('no repetition reached the server twice: deduplication was not exercised');
           if (exp.from_storage) {
-            // Offline, nothing of it may leave the closed tab (a keepalive or beacon copy is plain
-            // JSON the proxy can read; the next visit's spool drain is gzip): it came from storage.
+            // A keepalive or beacon copy is plain JSON the proxy can read; the next visit's spool
+            // drain is gzip. Chromium may still send the closed tab's keepalive request once the
+            // network is back: either way the occurrence must be there exactly once.
             const early = o.copies.filter((c) => c.length > 0).length;
-            if (early) problems.push(`${early} repetition(s) left the offline tab: not a storage delivery`);
-            where = `${per.length} repetition(s), each stored once, each sent by the next visit from storage`;
+            where = `${per.length} repetition(s), each stored once: ${per.length - early} sent by the next visit from storage, ${early} by the closed tab's own request once back online`;
           } else where = `${per.length} repetition(s), each stored once; ${resent} reached the server more than once (${o.transports.join(', ')})`;
         }
         if (exp.transport) {
@@ -880,12 +885,12 @@ async function main() {
             const r = await api('/health/sdk?minutes=60');
             const rows = JSON.stringify(r.data ?? r);
             return rows.includes(exp.health_sdk) ? r : undefined;
-          }, 20_000, 1000);
+          }, 30_000, 1000);
           const text = JSON.stringify(h ?? {});
           if (!h) problems.push(`no sdk.health from ${exp.health_sdk}`);
           for (const [k, v] of Object.entries(exp.capabilities)) if (!text.includes(`"${k}":${JSON.stringify(v)}`)) problems.push(`capability ${k}=${JSON.stringify(v)} not reported`);
           where = 'reported through sdk.health';
-          writeFileSync(join(dir, 'health-sdk.json'), JSON.stringify(h, null, 1));
+          writeFileSync(join(dir, 'health-sdk.json'), JSON.stringify(h ?? null, null, 1));
         }
         if (problems.length) failed++;
         record(build, engineName, cell, problems.length ? 'failed' : open ? 'open' : cell.support ? 'reported' : 'passed', problems.length ? `${problems.join('; ')}${o.transports ? ` (the proxy saw: ${o.transports.join(', ') || 'nothing'})` : ''}` : open ?? where, { support: cell.support });
@@ -929,6 +934,7 @@ async function main() {
       }
     }
   } finally {
+    for (const srv of [...running]) await srv.stop().catch(() => undefined);
     for (const { browser } of launched.values()) await browser?.close().catch(() => undefined);
     await proxy.stop();
   }

@@ -54,7 +54,7 @@
       "expect": { "site": "edge_route", "platform": "node", "mechanism": "next_request", "attributes": { "route_type": "route" } } },
     { "id": "edge_capabilities", "scope": "server", "title": "Edge runtime: missing capabilities are reported, not silent", "drive": "edge_capabilities", "path": "/edge-rsc",
       "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery",
-      "expect": { "health_sdk": "argus-node-edge", "capabilities": { "uncaught_exception": false, "unhandled_rejection": "not_covered", "durable_spool": false, "fatal_delivery": "none" } } },
+      "expect": { "site": "edge_page", "platform": "node", "mechanism": "next_request", "attributes": { "runtime": "edge" }, "health_sdk": "argus-node-edge", "capabilities": { "uncaught_exception": false, "unhandled_rejection": "not_covered", "durable_spool": false, "fatal_delivery": "none" } } },
     { "id": "action", "scope": "server", "title": "Server action", "drive": "browser_click", "path": "/", "click": "#action", "wait_text": "action:failed",
       "expect": { "site": "action", "platform": "node", "mechanism": "next_request", "attributes": { "route_type": "action" }, "digest": true } },
 
