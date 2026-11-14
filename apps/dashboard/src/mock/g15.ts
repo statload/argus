@@ -131,12 +131,13 @@ export function g15Routes(h: G15Helpers): Route[] {
       const refused = h.refuseWrite(hasCsrf);
       if (refused) return refused;
       const b = (body ?? {}) as Record<string, Json>;
-      const unknown = Object.keys(b).find((k) => !['max_events_per_minute', 'max_errors_per_minute', 'max_per_kind_per_minute', 'sample_rates'].includes(k));
+      const unknown = Object.keys(b).find((k) => !['max_events_per_minute', 'max_errors_per_minute', 'max_per_kind_per_minute', 'sample_rates', 'flood', 'artifact_storage'].includes(k));
       if (unknown) return h.fail(400, 'invalid_settings', `unknown field ${unknown}`);
       g15State.ingest = b;
       return answer('settings_ingest', (e) => { (e.data as Record<string, Json>).settings = b; });
     }],
     ['GET', /^\/stats\/ingest-drops$/, () => answer('ingest_drops')],
+    ['GET', /^\/stats\/flood$/, () => answer('stats_flood')],
     ['GET', /^\/diagnose$/, () => answer('diagnose')],
     ['GET', /^\/alarms$/, adminRead('alarms')],
     ['GET', /^\/jobs\/metrics$/, adminRead('job_metrics')],

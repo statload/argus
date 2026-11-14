@@ -54,6 +54,7 @@ def main():
     take("fix_verifications", "fix-verifications")
     take("settings_ingest", "settings/ingest")
     take("ingest_drops", "stats/ingest-drops?hours=24")
+    take("stats_flood", "stats/flood?hours=24")
     take("diagnose", "diagnose")
     take("alarms", "alarms")
     take("job_metrics", "jobs/metrics?minutes=60")

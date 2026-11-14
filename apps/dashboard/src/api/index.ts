@@ -38,7 +38,7 @@ import type {
   WebVitalsRoute,
 } from './types';
 import type {
-  AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, FlowTimeout, Impact, IngestDrops, IngestSettings,
+  AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, FlowTimeout, Impact, IngestDrops, IngestSettings, FloodStats,
   IngestSettingsValue, IssueCoverage, IssueDependencies, IssueFlags, JobMetrics, ProjectAlarms, ReleaseCommits, ReleaseFlowImpact, ReleaseRegressions,
   SuspectCommits, SymbolicationReport, TriageState,
 } from './investigation';
@@ -169,6 +169,7 @@ export const api = {
   ingestSettings: (project: string, o: Opt = {}) => envelope<IngestSettings>('GET', `${p(project)}/settings/ingest`, o),
   putIngestSettings: (project: string, body: IngestSettingsValue) => envelope<IngestSettings>('PUT', `${p(project)}/settings/ingest`, { body }),
   ingestDrops: (project: string, hours = 24, o: Opt = {}) => envelope<IngestDrops>('GET', `${p(project)}/stats/ingest-drops`, { query: { hours }, ...o }),
+  floodStats: (project: string, hours = 24, o: Opt = {}) => envelope<FloodStats>('GET', `${p(project)}/stats/flood`, { query: { hours }, ...o }),
   diagnose: (project: string, o: Opt = {}) => envelope<Diagnosis>('GET', `${p(project)}/diagnose`, o),
 
   // ---- processing: the project's own jobs (admin key or dashboard writer) ----

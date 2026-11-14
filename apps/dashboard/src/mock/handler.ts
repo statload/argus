@@ -977,6 +977,7 @@ function emptyProject(method: string, rest: string, hasCsrf: boolean): Response 
   if (rest === '/flows') return env({ flows: [], open_signals: [], window: { from: ago(24 * 3_600_000), to: ago(0) }, untracked: { events: 0, flow_limit: 200 } });
   if (rest === '/fix-verifications') return env([]);
   if (rest === '/stats/ingest-drops') return env({ total: 0, by_reason: {}, by_kind: [], series: [], last_drop_at: null });
+  if (rest === '/stats/flood') return env({ caps: { new_issues_per_hour: 200, alerts_per_hour: 100, subject_new_issues_per_hour: 50, subject_alerts_per_hour: 50 }, windows: [] });
   if (rest === '/settings/ingest') {
     const s = recorded('settings_ingest')!;
     return env({ ...(s.data as Record<string, Json>), settings: {}, unlimited: true });

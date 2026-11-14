@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ApiError, api, type DiagnosisCheck, type IngestSettings, type IngestSettingsValue } from '../api';
+import { Link } from 'react-router';
+import { ApiError, api, type DiagnosisCheck, type FloodCaps, type IngestSettings, type IngestSettingsValue } from '../api';
 import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
 import { Badge, Disclosure, ErrorPanel, JsonTree, Loading, Notices, Panel, RowBars, Time } from '../components/ui';
-import { fmtInt } from '../lib/format';
+import { fmtBytes, fmtInt } from '../lib/format';
 import { CHECK_LABEL, CHECK_TONE, DROP_REASON, kindLabel } from '../lib/plain';
 import { useQuery } from '../lib/useQuery';
 
@@ -67,6 +68,84 @@ function Drops({ project }: { project: string }) {
 
 const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
 
+const FLOOD_FIELDS: Array<[keyof FloodCaps, string]> = [
+  ['new_issues_per_hour', 'New issues per hour (project)'],
+  ['alerts_per_hour', 'Alerts per hour (project)'],
+  ['subject_new_issues_per_hour', 'New issues per hour (one user)'],
+  ['subject_alerts_per_hour', 'Alerts per hour (one user)'],
+];
+const GIB = 1024 * 1024 * 1024;
+
+/** Hours in which the flood caps held new issues or alerts back (docs/adr/0034 §1). */
+function Flood({ project }: { project: string }) {
+  const q = useQuery((s) => api.floodStats(project, 24, { signal: s }), [project]);
+  const tripped = q.data?.data.windows.filter((w) => w.flood_alert_at) ?? [];
+  return (
+    <Panel title="Flood caps" hint="last 24 hours, per hour of arrival">
+      {q.error ? <ErrorPanel error={q.error} what="flood caps" onRetry={q.reload} />
+        : !q.data ? <Loading rows={3} label="Loading flood caps" />
+        : tripped.length === 0 ? (
+          <p className="dim">No cap was reached. At most {fmtInt(q.data.data.caps.new_issues_per_hour)} new issues and {fmtInt(q.data.data.caps.alerts_per_hour)} alerts per hour; {fmtInt(q.data.data.caps.subject_new_issues_per_hour)} new issues per user.</p>
+        ) : (
+          <div className="stack-gap" style={{ gap: 12 }}>
+            {tripped.map((w) => (
+              <div key={w.window_start} className="stack-gap" style={{ gap: 6 }}>
+                <p>
+                  <Badge tone="warn">Cap reached</Badge>{' '}
+                  <b>{fmtInt(w.events_held)}</b> errors stored without opening an issue, <b>{fmtInt(w.alerts_held)}</b> alerts not sent, in the hour from <Time iso={w.window_start} mode="abs" />
+                </p>
+                {w.flood_alert && (
+                  <p className="cell-sub">
+                    {w.flood_alert.cap.replace(/_/g, ' ')} at {fmtInt(w.flood_alert.limit)}
+                    {w.flood_alert.subject ? <> by user <code>{w.flood_alert.subject}</code></> : w.flood_alert.top_subject ? <>; most new issues from user <code>{w.flood_alert.top_subject}</code></> : null}
+                  </p>
+                )}
+                {w.held_fingerprints.length > 0 && (
+                  <RowBars rows={w.held_fingerprints.slice(0, 5).map((f) => ({ key: f.fingerprint, label: <Link to={`/p/${project}/events/${f.sample_event_id}`}>{f.fingerprint.slice(0, 12)}</Link>, value: f.events, hatched: true }))} />
+                )}
+              </div>
+            ))}
+            <p className="cell-sub">Held errors are kept; each joins its issue when its fingerprint comes back in an hour with room.</p>
+          </div>
+        )}
+    </Panel>
+  );
+}
+
+/** What the project's build artifacts take against the storage quota (docs/adr/0034 §3). */
+function ArtifactStorage({ project }: { project: string }) {
+  const q = useQuery((s) => api.ingestSettings(project, { signal: s }), [project]);
+  const a = q.data?.data.artifact_storage;
+  return (
+    <Panel title="Artifact storage" hint="source maps, mappings and native symbols">
+      {q.error ? <ErrorPanel error={q.error} what="artifact storage" onRetry={q.reload} />
+        : !q.data ? <Loading rows={3} label="Loading artifact storage" />
+        : !a ? <p className="dim">This server does not report artifact storage.</p>
+        : (
+          <div className="stack-gap" style={{ gap: 10 }}>
+            <p>
+              <b>{fmtBytes(a.usage.used_bytes)}</b> of {fmtBytes(a.quota_bytes)} used ({Math.round(a.used_share * 100)} %) by {fmtInt(a.usage.builds)} builds
+              {a.used_share >= 0.8 && <> <Badge tone="warn">Nearly full</Badge></>}
+            </p>
+            {a.usage.undeduplicated_bytes > a.usage.used_bytes && (
+              <p className="cell-sub">Files shared by several builds are stored once ({fmtBytes(a.usage.undeduplicated_bytes)} if every build kept its own copy).</p>
+            )}
+            {a.recent_evictions.length > 0 && (
+              <>
+                <p className="cell-sub">The oldest builds go first when an upload needs room; builds of releases with recent events go last. Their events then show "artifact missing" (evicted by quota) until the build is uploaded again.</p>
+                <ul className="stack-gap" style={{ gap: 4, fontSize: 13 }}>
+                  {a.recent_evictions.slice(0, 5).map((e) => (
+                    <li key={e.artifact_set_id + e.evicted_at}><code>{e.artifact_set_id}</code> {e.release && <span className="muted">· {e.release}</span>} <span className="muted">· evicted <Time iso={e.evicted_at} /></span></li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+    </Panel>
+  );
+}
+
 function QuotaForm({ project, value, onSaved }: { project: string; value: IngestSettings; onSaved: () => void }) {
   const { canWrite } = useAuth();
   const s = value.settings;
@@ -74,6 +153,8 @@ function QuotaForm({ project, value, onSaved }: { project: string; value: Ingest
   const [errors, setErrors] = useState(s.max_errors_per_minute?.toString() ?? '');
   const [rates, setRates] = useState<Record<string, string>>(() => Object.fromEntries(value.samplable_kinds.map((k) => [k, s.sample_rates?.[k] !== undefined ? String(Math.round(s.sample_rates[k]! * 100)) : '100'])));
   const [limits, setLimits] = useState<Record<string, string>>(() => Object.fromEntries(value.limitable_kinds.map((k) => [k, s.max_per_kind_per_minute?.[k]?.toString() ?? ''])));
+  const [flood, setFlood] = useState<Record<string, string>>(() => Object.fromEntries(FLOOD_FIELDS.map(([k]) => [k, s.flood?.[k]?.toString() ?? ''])));
+  const [quotaGib, setQuotaGib] = useState(s.artifact_storage?.quota_bytes ? String(+(s.artifact_storage.quota_bytes / GIB).toFixed(2)) : '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -89,6 +170,14 @@ function QuotaForm({ project, value, onSaved }: { project: string; value: Ingest
     const sr: Record<string, number> = {};
     for (const [k, v] of Object.entries(rates)) { const n = num(v); if (n !== null && n < 100) sr[k] = n / 100; }
     if (Object.keys(sr).length) body.sample_rates = sr;
+    const caps: Partial<FloodCaps> = {};
+    for (const [k] of FLOOD_FIELDS) { const n = num(flood[k] ?? ''); if (n !== null) caps[k] = n; }
+    if (Object.keys(caps).length) body.flood = caps;
+    const gib = num(quotaGib);
+    const storage = { ...(s.artifact_storage ?? {}) };
+    if (gib !== null) storage.quota_bytes = Math.round(gib * GIB);
+    else delete storage.quota_bytes;
+    if (Object.keys(storage).length) body.artifact_storage = storage;
     setBusy(true);
     setMsg(null);
     try {
@@ -127,6 +216,17 @@ function QuotaForm({ project, value, onSaved }: { project: string; value: Ingest
           ))}
         </div>
       </fieldset>
+      <fieldset className="choice" style={{ display: 'block' }}>
+        <legend>Flood caps: past these, errors are still stored but open no new issue and send no alert until the next hour</legend>
+        <div className="form-grid">
+          {FLOOD_FIELDS.map(([k, label]) => (
+            <label key={k} className="field"><span>{label}</span><input className="input" type="number" min={1} value={flood[k] ?? ''} onChange={(e) => setFlood({ ...flood, [k]: e.target.value })} placeholder={`default ${value.flood_defaults?.[k] ?? ''}`} disabled={disabled} /></label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="form-grid">
+        <label className="field"><span>Artifact storage quota (GiB)</span><input className="input" type="number" min={0.001} step="any" value={quotaGib} onChange={(e) => setQuotaGib(e.target.value)} placeholder={`default ${value.artifact_quota ? +(value.artifact_quota.quota_bytes / GIB).toFixed(0) : 20}`} disabled={disabled} /></label>
+      </div>
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={disabled}>{busy ? 'Saving…' : 'Save limits'}</button>
         <span className="muted" style={{ fontSize: 12.5 }}>The whole server also accepts at most {fmtInt(value.server.events_per_second)} events per second per project (bursts up to {fmtInt(value.server.burst)}).</span>
@@ -163,6 +263,10 @@ export function IntakePage() {
       <div className="grid-2">
         <Quotas project={project} />
         <Drops project={project} />
+      </div>
+      <div className="grid-2">
+        <Flood project={project} />
+        <ArtifactStorage project={project} />
       </div>
     </>
   );

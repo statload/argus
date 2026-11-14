@@ -565,11 +565,41 @@ export interface ReleaseFlowImpact {
 
 // ---- intake: quotas, drops, diagnosis ------------------------------------------------------
 
+/** Flood caps per UTC hour (docs/adr/0034 §1); absent fields take the defaults. */
+export interface FloodCaps {
+  new_issues_per_hour: number;
+  alerts_per_hour: number;
+  subject_new_issues_per_hour: number;
+  subject_alerts_per_hour: number;
+}
+
 export interface IngestSettingsValue {
   max_events_per_minute?: number | null;
   max_errors_per_minute?: number | null;
   max_per_kind_per_minute?: Record<string, number>;
   sample_rates?: Record<string, number>;
+  flood?: Partial<FloodCaps>;
+  /** Artifact storage quota (docs/adr/0034 §3). */
+  artifact_storage?: { quota_bytes?: number; protect_active_days?: number };
+}
+
+export interface ArtifactStorageUsage {
+  used_bytes: number;
+  files: number;
+  builds: number;
+  evicted_builds: number;
+  last_eviction_at: string | null;
+  undeduplicated_bytes: number;
+}
+
+export interface ArtifactEviction {
+  artifact_set_id: string;
+  platform: string;
+  release: string | null;
+  created_at: string;
+  evicted_at: string;
+  reason: string;
+  freed_bytes: number | null;
 }
 
 export interface IngestSettings {
@@ -580,6 +610,33 @@ export interface IngestSettings {
   never_dropped: string[];
   applies_within_seconds: number;
   server: { burst: number; events_per_second: number };
+  flood_caps?: FloodCaps;
+  flood_defaults?: FloodCaps;
+  artifact_quota?: { quota_bytes: number; protect_active_days: number };
+  artifact_storage?: { usage: ArtifactStorageUsage; quota_bytes: number; used_share: number; recent_evictions: ArtifactEviction[] };
+}
+
+/** One UTC hour as the flood caps counted it (`GET …/stats/flood`). */
+export interface FloodWindow {
+  window_start: string;
+  window_end: string;
+  new_issues: number;
+  alerts: number;
+  alerts_held: number;
+  issues_tripped_at: string | null;
+  issue_cap: number | null;
+  alerts_tripped_at: string | null;
+  alert_cap: number | null;
+  flood_alert_at: string | null;
+  flood_alert: { cap: string; limit: number; what: string; subject: string | null; top_subject: string | null } | null;
+  events_held: number;
+  held_fingerprints: Array<{ fingerprint: string; events: number; sample_event_id: string }>;
+  subjects: Array<{ subject_id: string; new_issues: number; alerts: number; alerts_held: number; events_held: number; issues_tripped_at: string | null; alerts_tripped_at: string | null }>;
+}
+
+export interface FloodStats {
+  caps: FloodCaps;
+  windows: FloodWindow[];
 }
 
 export interface IngestDrops {

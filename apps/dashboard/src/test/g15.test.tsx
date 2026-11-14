@@ -176,6 +176,24 @@ describe('data intake', () => {
     expect(g15State.ingest).toMatchObject({ max_errors_per_minute: 600, max_events_per_minute: 20000, sample_rates: { navigation: 0.5 } });
   });
 
+  it('shows the hours a flood cap held errors back, the artifact storage against its quota, and saves both settings', async () => {
+    open('/p/atlas/intake');
+    await heading('Data intake');
+    const flood = screen.getByRole('region', { name: 'Flood caps' });
+    await within(flood).findByText('Cap reached');
+    expect(flood.textContent).toMatch(/30 errors stored without opening an issue/);
+    expect(flood.textContent).toMatch(/by user acct-7731/);
+    const storage = screen.getByRole('region', { name: 'Artifact storage' });
+    await within(storage).findByText('Nearly full');
+    expect(storage.textContent).toMatch(/android-1\.0\.0-1-5c6ad48d9e22400ea9bdd669a38ed4ad/);
+    const limits = screen.getByRole('region', { name: 'Limits and sampling' });
+    fireEvent.change(await within(limits).findByLabelText('New issues per hour (one user)'), { target: { value: '20' } });
+    fireEvent.change(within(limits).getByLabelText('Artifact storage quota (GiB)'), { target: { value: '40' } });
+    fireEvent.click(within(limits).getByRole('button', { name: 'Save limits' }));
+    await within(limits).findByText(/Saved\./);
+    expect(g15State.ingest).toMatchObject({ flood: { subject_new_issues_per_hour: 20 }, artifact_storage: { quota_bytes: 40 * 1024 ** 3 }, max_events_per_minute: 20000 });
+  });
+
   it('a viewer sees the limits read-only', async () => {
     resetMock({ canWrite: false });
     open('/p/atlas/intake');
