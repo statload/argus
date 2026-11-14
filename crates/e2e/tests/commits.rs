@@ -180,8 +180,10 @@ async fn the_commit_that_changed_the_failing_line_ranks_first_with_its_evidence_
     assert_eq!((d["release"]["head_sha"].as_str(), d["release"]["baseline_head_sha"].as_str()), (Some(sha("c5").as_str()), Some(sha("c0").as_str())));
     assert_eq!((d["range"]["complete"].as_bool(), d["range"]["commits"].as_i64()), (Some(true), Some(5)));
 
-    // Strongest first: the failing line, a caller's line, near the failing line, the same file.
-    assert_eq!(labels(&d["suspects"]), pairs(&[("c3", "line_overlap"), ("c5", "line_overlap"), ("c2", "function_overlap"), ("c1", "file_overlap")]));
+    // Strongest first: the failing line, a caller's line, then the same file. c2 changed line 2,
+    // 14 lines from the failing line — but in the `Offer` interface, not in `validateOffer`, whose
+    // extent (lines 14-18) symbolication read from the source map's original source: same file only.
+    assert_eq!(labels(&d["suspects"]), pairs(&[("c3", "line_overlap"), ("c5", "line_overlap"), ("c2", "file_overlap"), ("c1", "file_overlap")]));
     // Unrelated commits are in the range, and are not suspects.
     assert_eq!(labels(&d["in_range_no_overlap"]), pairs(&[("c4", "in_range_only")]));
     assert_eq!(d["counts"], json!({ "in_range": 5, "suspects": 4, "no_overlap": 1, "not_compared": 0 }));
@@ -210,10 +212,12 @@ async fn the_commit_that_changed_the_failing_line_ranks_first_with_its_evidence_
         (caller["frame"]["file"].as_str(), caller["frame"]["line"].as_u64(), caller["frame"]["role"].as_str()),
         (Some("src/app.ts"), Some(4), Some("caller"))
     );
-    // Proximity is called proximity; lines of an older commit are carried past the later ones.
+    // A change near the line but outside the failing function is said to be so.
     let near = &d["suspects"][2]["evidence"][0];
-    assert_eq!((near["distance_lines"].as_u64(), near["hunk_in_failing_build"].clone()), (Some(14), json!({ "start": 2, "end": 2 })));
-    assert!(near["basis"].as_str().unwrap().contains("function boundaries are unknown"));
+    assert_eq!((near["overlap"].as_str(), near["function_basis"].clone()), (Some("file_overlap"), Value::Null));
+    assert!(near["basis"].as_str().unwrap().contains("outside the function that contains the frame's line"), "{near}");
+    assert_eq!(e["frame"]["function_lines"], json!({ "start": 14, "end": 18 }));
+    assert_eq!((e["frame"]["function"].as_str(), d["suspects"][0]["function_basis"].clone()), (Some("validateOffer"), Value::Null));
     assert_eq!(d["suspects"][3]["evidence"][0]["hunk_in_failing_build"], Value::Null);
     // No number pretends to be a probability.
     let text = answer.to_string();
@@ -539,7 +543,8 @@ async fn a_range_is_followed_from_build_to_build_and_stops_at_the_baseline() {
     assert_eq!((d["release"]["target"].as_str(), d["release"]["basis"].as_str(), d["release"]["baseline"].as_str()), (Some(R3), Some("introduced"), Some(R2)));
     assert_eq!((d["range"]["complete"].as_bool(), d["range"]["commits"].as_i64()), (Some(true), Some(2)));
     // c4 changed line 13; c5 then inserted three lines above it: in the failing build that is line 16.
-    assert_eq!(labels(&d["suspects"]), pairs(&[("c4", "line_overlap"), ("c5", "function_overlap")]));
+    // c5's own lines (1-3) are outside validateOffer: the same file, not the same function.
+    assert_eq!(labels(&d["suspects"]), pairs(&[("c4", "line_overlap"), ("c5", "file_overlap")]));
     assert_eq!(d["suspects"][0]["evidence"][0]["hunk_in_failing_build"], json!({ "start": 16, "end": 16 }));
     assert_eq!(d["suspects"][0]["evidence"][0]["hunk"], json!({ "start": 13, "lines": 1 }));
 
@@ -799,4 +804,71 @@ async fn commit_data_is_retained_as_long_as_its_release() {
     h.db.retention_tenant(h.a.tenant_id, retention, now + chrono::Duration::days(retention.aggregate_days + 1)).await.unwrap();
     assert_eq!((h.count("SELECT count(*) FROM release_commit_sets").await, h.count("SELECT count(*) FROM repo_commits").await), (0, 0));
     assert_eq!(h.count("SELECT count(*) FROM release_commits").await, 0);
+}
+
+/// P4 G14: the uploads of four generated repositories (packages/build-tools/test/commit-scenarios
+/// .test.ts → fixtures/commits): a large range cut by the build's commit bound, a shallow CI
+/// clone, a monorepo built from apps/web, and a first build without history. The failing build
+/// is the source-map fixture (validateOffer throws at src/offer.ts:16); the cause is the commit
+/// "Lower the offer limit to 1000". Every degraded answer must say what is missing, and the
+/// complete one must find the cause.
+#[tokio::test]
+async fn generated_repositories_say_what_their_commit_data_is_missing() {
+    for scenario in ["large", "shallow", "monorepo", "missing-history"] {
+        let fixture: Value = serde_json::from_slice(&std::fs::read(fixtures().join(format!("commits/{scenario}.json"))).unwrap()).unwrap();
+        let h = start().await;
+        upload_source_maps(&h).await;
+        let with_target = |mut p: Value| {
+            p["platform"] = json!("web");
+            p["environment"] = json!("production");
+            p
+        };
+        upload_commits(&h, R1, &with_target(fixture["base"].clone())).await;
+        upload_commits(&h, R2, &with_target(fixture["head"].clone())).await;
+        let issue = regression(&h, 10, 10, 4).await;
+        let answer = suspects(&h, &issue).await;
+        let d = &answer["data"];
+        let warnings = answer["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+        let cause = fixture["head"]["commits"].as_array().unwrap().iter().find(|c| c["subject"] == "Lower the offer limit to 1000").map(|c| c["sha"].clone());
+        let top = d["suspects"][0].clone();
+        match scenario {
+            "large" => {
+                assert_eq!(d["range"]["complete"], false, "{answer:#}");
+                assert!(warnings.contains("INCOMPLETE") && warnings.contains("its commit limit was reached"), "{scenario}: {warnings}");
+                assert!(cause.is_none(), "the cause is outside what the build sent");
+                assert!(d["summary"].as_str().unwrap().contains("incomplete range"), "{scenario}: {}", d["summary"]);
+            }
+            "shallow" => {
+                assert_eq!(d["range"]["complete"], false);
+                assert!(warnings.contains("ran in a shallow clone") && warnings.contains("fetch-depth: 0"), "{scenario}: {warnings}");
+                assert!(warnings.contains("could not send a diff"), "{scenario}: the commit at the clone's edge has no diff: {warnings}");
+            }
+            "monorepo" => {
+                assert_eq!(d["range"]["complete"], true, "{answer:#}");
+                // It changed the `if` on line 15, inside validateOffer (lines 14-18), not line 16 itself.
+                assert_eq!(
+                    (top["sha"].clone(), top["strength"].as_str(), top["function_basis"].as_str()),
+                    (cause.clone().unwrap(), Some("function_overlap"), Some("function_extent")),
+                    "{answer:#}"
+                );
+                assert_eq!(
+                    (top["evidence"][0]["path_match"].as_str(), top["evidence"][0]["file"].as_str()),
+                    (Some("path_prefix"), Some("apps/web/src/offer.ts"))
+                );
+            }
+            "missing-history" => {
+                assert_eq!(d["range"]["complete"], false);
+                assert!(warnings.contains("knew no earlier build"), "{scenario}: {warnings}");
+                // The cause is in the lookback, so it is found — and the answer still says the
+                // list is not the range between the releases.
+                // It changed the `if` on line 15, inside validateOffer (lines 14-18), not line 16 itself.
+                assert_eq!(
+                    (top["sha"].clone(), top["strength"].as_str(), top["function_basis"].as_str()),
+                    (cause.clone().unwrap(), Some("function_overlap"), Some("function_extent")),
+                    "{answer:#}"
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
 }

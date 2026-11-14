@@ -56,6 +56,18 @@ pub struct SourceContext {
     pub pre: Vec<String>,
     pub line: String,
     pub post: Vec<String>,
+    /// The lines (1-based, inclusive) of the function that encloses the frame's line in the
+    /// original source, where the source map carries that source and its block structure could
+    /// be read (JavaScript / TypeScript). Used to tell a change to the failing function from a
+    /// change that is merely nearby (suspect commits, docs/adr/0036). Absent: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function_lines: Option<LineRange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineRange {
+    pub start: u32,
+    pub end: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,0 +1,116 @@
+{
+  "description": "depth-2 clone: the cause and the previous build are outside it",
+  "base": {
+    "schema_version": 1,
+    "head_sha": "a8c3092de266ff8f2a71921759cba5c7756f97cd",
+    "base_sha": null,
+    "path_prefix": "",
+    "identity": "name",
+    "range": {
+      "complete": false,
+      "reason": "no_base"
+    },
+    "commits": [
+      {
+        "sha": "a8c3092de266ff8f2a71921759cba5c7756f97cd",
+        "parents": [],
+        "subject": "Initial import",
+        "files": [
+          {
+            "path": "README.md",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/app.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                17,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/offer.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                18,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "owners": null
+  },
+  "head": {
+    "schema_version": 1,
+    "head_sha": "8737f8595ecb8c1143a679ab5a36c9bb61a9c9bc",
+    "base_sha": null,
+    "path_prefix": "",
+    "identity": "name",
+    "range": {
+      "complete": false,
+      "reason": "shallow_clone"
+    },
+    "commits": [
+      {
+        "sha": "8737f8595ecb8c1143a679ab5a36c9bb61a9c9bc",
+        "parents": [
+          "00e0e424ffb394dc2c774463606ee1301f95190e"
+        ],
+        "subject": "Tune catalogue entry 2",
+        "files": [
+          {
+            "path": "catalogue/c2.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "00e0e424ffb394dc2c774463606ee1301f95190e",
+        "parents": [
+          "39904b99eec20f6cdbc39606fffd3bbf1c33ec87"
+        ],
+        "subject": "Tune catalogue entry 1",
+        "files": [],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z",
+        "diff_unavailable": "shallow_boundary"
+      }
+    ],
+    "owners": null
+  }
+}

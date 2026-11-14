@@ -108,7 +108,7 @@ pub fn tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "get_suspect_commits",
-            description: "The commits between the last release without the issue under triage and the release where it appeared, ranked by how directly each touched the failing stack (line_overlap > function_overlap > file_overlap; the rest are listed as in range without overlap), with the evidence per commit (frame, changed line range) and the code owners of the failing files. status and warnings say when the answer is empty or weak: no commit data uploaded, an incomplete range, unresolved frames. Overlap is where to look, not proof; cite a commit as commit:<sha>.",
+            description: "The commits between the last release without the issue under triage and the release where it appeared, ranked by how directly each touched the failing stack (line_overlap > function_overlap > file_overlap; function_basis says whether a function_overlap rests on the function's extent read from the original source or only on line proximity; the rest are listed as in range without overlap), with the evidence per commit (frame, changed line range) and the code owners of the failing files. status and warnings say when the answer is empty or weak: no commit data uploaded, an incomplete range, unresolved frames. Overlap is where to look, not proof; cite a commit as commit:<sha>.",
             input_schema: schema(
                 json!({ "release": { "type": "string", "description": "Look at this release instead of the one Argus picked. Exactly as it appears in the evidence." } }),
                 &[],

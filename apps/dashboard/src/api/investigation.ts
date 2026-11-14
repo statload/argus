@@ -174,6 +174,8 @@ export interface SuspectEvidence {
 
 export interface Suspect extends CommitRef {
   strength: string;
+  /** For `function_overlap`: `function_extent` (inside the failing function) or `line_proximity`. */
+  function_basis?: string | null;
   rank?: number;
   evidence: SuspectEvidence[];
 }

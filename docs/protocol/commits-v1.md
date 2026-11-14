@@ -143,7 +143,7 @@ to contain the previous release's commit).
 | `strength` | Rule |
 |---|---|
 | `line_overlap` | the commit's changed lines, carried to the failing build's line numbers, contain a frame's line. `detail`: `changed_lines`, `deleted_lines_adjacent` (lines removed right there), `whole_file_added`, `changed_then_changed_again` (a later commit in the range rewrote the line) |
-| `function_overlap` | changed lines within **20 lines** of a frame's line. Source maps carry no function boundaries, so this is proximity and is labelled so |
+| `function_overlap` | changed lines inside the function that contains a frame's line, where symbolication read that function's extent from the original source in the source map (`function_basis: function_extent`, JavaScript / TypeScript; a change outside it is `file_overlap` however close); where the extent is unknown, changed lines within **20 lines** of the frame's line, labelled `function_basis: line_proximity` (ADR 0036) |
 | `file_overlap` | changed the file of a frame, further away — or its lines could not be carried to the failing build (the reason is in the evidence) |
 | `in_range_only` | touched no file of the stack |
 

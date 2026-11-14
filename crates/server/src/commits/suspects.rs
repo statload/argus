@@ -138,6 +138,11 @@ pub(crate) fn usable_frames(sample: &Value) -> (Vec<Frame>, usize, usize) {
                     function: f["function"].as_str().map(str::to_string),
                     resolution,
                     rank: frames.len(),
+                    function_lines: match (f["context"]["function_lines"]["start"].as_u64(), f["context"]["function_lines"]["end"].as_u64(), line) {
+                        // Only an extent that contains the frame's own line is the frame's function.
+                        (Some(s), Some(e), Some(l)) if s as u32 <= l && l <= e as u32 => Some(rank::Span { start: s as u32, end: e as u32 }),
+                        _ => None,
+                    },
                 });
             }
         }
@@ -198,6 +203,13 @@ async fn load_range(tx: &mut Tx, project_id: Uuid, target: &CommitSet, baseline_
                     "The build of {} knew no earlier build to start from; it listed its most recent commits, which is not a range between two releases.",
                     current.release
                 ),
+                Some("base_not_found") => format!(
+                    "The build of {} could not find the previous build's commit in its history (rebased or force-pushed history, or another repository); it listed its most recent commits instead, which is not the range between the two releases.",
+                    current.release
+                ),
+                Some("max_bytes") => {
+                    format!("The commit upload of {} reached its size limit, so its oldest commits were left out; older commits of the range are missing.", current.release)
+                }
                 Some(other) => format!("The build of {} reported an incomplete commit range ({other}).", current.release),
                 None => format!("The build of {} reported an incomplete commit range.", current.release),
             });
@@ -317,7 +329,9 @@ pub(crate) async fn analyze(tx: &mut Tx, project_id: Uuid, issue_data: &Value, i
         "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.".to_string(),
         "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.".to_string(),
         "Commits older than the range: a defect written earlier and only now reached is outside it.".to_string(),
-        format!("Function boundaries: source maps carry none, so `function_overlap` is proximity within {PROXIMITY_LINES} lines."),
+        format!(
+            "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within {PROXIMITY_LINES} lines (`function_basis: line_proximity`), not a proven change to the same function."
+        ),
         "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address.".to_string(),
     ];
     let coverage = |extra: Value| {
@@ -551,6 +565,8 @@ pub(crate) async fn analyze(tx: &mut Tx, project_id: Uuid, issue_data: &Value, i
         }
         c["rank"] = json!(suspects.len() + 1);
         c["strength"] = json!(s.strength().as_str());
+        // A function_overlap says whether the function's extent or mere line proximity decided it.
+        c["function_basis"] = json!(s.evidence.first().and_then(|e| e.function_basis).map(rank::FunctionBasis::as_str));
         c["evidence"] = json!(s.evidence.iter().map(|e| rank::evidence_json(e, &frames)).collect::<Vec<_>>());
         suspects.push(c);
     }

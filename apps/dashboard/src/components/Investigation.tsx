@@ -103,7 +103,7 @@ function leads(project: string, inv: Investigation): { leads: Lead[]; pending: n
     out.push({
       key: 'commit', kind: 'Suspect change', href: '#commits',
       text: <><Mono>{top.short_sha ?? top.sha.slice(0, 10)}</Mono> {top.subject ?? ''} <span className="dim">{top.author?.name ? `by ${top.author.name}` : ''}</span></>,
-      badge: <Badge tone="info" title="Ordered by how close the change is to the failing line; not a probability">{suspectLabel(top.strength)}</Badge>,
+      badge: <Badge tone="info" title="Ordered by how close the change is to the failing line; not a probability">{suspectLabel(top.strength, top.function_basis)}</Badge>,
     });
   }
   const owner = s?.owners?.files?.find((f) => f.owners && f.owners.length > 0);
@@ -290,7 +290,7 @@ export function SuspectCommitsPanel({ inv }: { inv: Investigation }) {
                   <ol className="suspects">
                     {s.suspects.slice(0, 5).map((c) => (
                       <li key={c.sha}>
-                        <div className="tags"><Mono>{c.short_sha ?? c.sha.slice(0, 10)}</Mono><Badge tone="info">{suspectLabel(c.strength)}</Badge></div>
+                        <div className="tags"><Mono>{c.short_sha ?? c.sha.slice(0, 10)}</Mono><Badge tone="info">{suspectLabel(c.strength, c.function_basis)}</Badge></div>
                         <div className="break">{c.subject ?? <span className="muted">no subject</span>}</div>
                         <div className="cell-sub">{c.author?.name ?? 'author not sent'}{c.committed_at ? <> · <Time iso={c.committed_at} /></> : null}{c.evidence[0]?.frame ? <> · {c.evidence[0].frame.file}:{c.evidence[0].frame.line}</> : null}</div>
                       </li>

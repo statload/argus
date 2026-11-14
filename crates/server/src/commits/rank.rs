@@ -13,10 +13,32 @@
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 
-/// "Same function" without knowing the function's extent: source maps carry no scopes, so a
-/// change this close to the frame's line is reported as `function_overlap` and labelled as
-/// proximity. Twenty lines is about one screen of code around the frame.
+/// "Same function" where the function's extent is NOT known: a change this close to the
+/// frame's line is reported as `function_overlap` with `function_basis: line_proximity`. Twenty
+/// lines is about one screen of code around the frame. Where symbolication read the extent of
+/// the enclosing function from the original source (`context.function_lines`, JavaScript /
+/// TypeScript with `sourcesContent`), that extent decides instead (`function_extent`): a change
+/// inside it is `function_overlap` however far from the line, a change outside it is not, however
+/// close (docs/adr/0036).
 pub const PROXIMITY_LINES: u32 = 20;
+
+/// What a `function_overlap` rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FunctionBasis {
+    /// The changed lines are inside the enclosing function, whose lines the original source gave.
+    Extent,
+    /// The function's extent is unknown; the changed lines are within `PROXIMITY_LINES`.
+    Proximity,
+}
+
+impl FunctionBasis {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FunctionBasis::Extent => "function_extent",
+            FunctionBasis::Proximity => "line_proximity",
+        }
+    }
+}
 pub const MAX_FRAMES: usize = 30;
 pub const MAX_EVIDENCE_PER_COMMIT: usize = 5;
 
@@ -181,6 +203,9 @@ pub struct Frame {
     /// `resolved` (through an artifact of the build) or `as_reported` (by the runtime).
     pub resolution: &'static str,
     pub rank: usize,
+    /// The enclosing function's lines in the failing build's source, when symbolication could
+    /// read them (`context.function_lines`).
+    pub function_lines: Option<Span>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -519,6 +544,8 @@ pub struct Evidence {
     /// `(start, lines)` in the commit's own version, and the same lines in the failing build.
     pub hunk: Option<((u32, u32), Span)>,
     pub note: Option<&'static str>,
+    /// For `function_overlap`: whether the function's extent or line proximity decided it.
+    pub function_basis: Option<FunctionBasis>,
 }
 
 impl Evidence {
@@ -526,6 +553,8 @@ impl Evidence {
         (self.strength, frames[self.frame].rank, self.detail, self.path_match, self.distance)
     }
 }
+
+const OUTSIDE_FUNCTION: &str = "its changed lines are outside the function that contains the frame's line (the extent read from the original source)";
 
 /// The strongest statement one touched file allows about one frame.
 fn compare(touch: &Touch, frame: &Frame, frame_index: usize, path_match: PathMatch) -> Evidence {
@@ -540,6 +569,7 @@ fn compare(touch: &Touch, frame: &Frame, frame_index: usize, path_match: PathMat
         change: touch.change,
         hunk: None,
         note: None,
+        function_basis: None,
     };
     let (carried, line) = match (&touch.lines, frame.line) {
         (Err(why), _) => return Evidence { note: Some(why), ..base },
@@ -553,22 +583,28 @@ fn compare(touch: &Touch, frame: &Frame, frame_index: usize, path_match: PathMat
         (Ok(carried), Some(line)) => (carried, line),
     };
     let mut best: Option<Evidence> = None;
+    let mut outside_function = false;
     for c in carried {
         let span = c.at_build;
         // Zero inside the span; otherwise the gap to its nearer end.
         let distance = span.start.saturating_sub(line).max(line.saturating_sub(span.end));
-        let strength = match distance {
-            0 => Strength::LineOverlap,
-            d if d <= PROXIMITY_LINES => Strength::FunctionOverlap,
+        let (strength, basis) = match (distance, frame.function_lines) {
+            (0, _) => (Strength::LineOverlap, None),
+            (_, Some(f)) if span.start <= f.end && f.start <= span.end => (Strength::FunctionOverlap, Some(FunctionBasis::Extent)),
+            (_, Some(_)) => {
+                outside_function = true;
+                continue;
+            }
+            (d, None) if d <= PROXIMITY_LINES => (Strength::FunctionOverlap, Some(FunctionBasis::Proximity)),
             _ => continue,
         };
         let detail = if distance == 0 && c.rewritten.iter().any(|r| r.contains(line)) { Detail::Superseded } else { c.detail };
-        let candidate = Evidence { strength, detail: Some(detail), distance, hunk: Some((c.hunk, span)), ..base.clone() };
+        let candidate = Evidence { strength, detail: Some(detail), distance, hunk: Some((c.hunk, span)), function_basis: basis, ..base.clone() };
         if best.as_ref().is_none_or(|b| (candidate.strength, candidate.detail, candidate.distance) < (b.strength, b.detail, b.distance)) {
             best = Some(candidate);
         }
     }
-    best.unwrap_or(base)
+    best.unwrap_or(if outside_function { Evidence { note: Some(OUTSIDE_FUNCTION), ..base } } else { base })
 }
 
 pub struct Scored {
@@ -644,8 +680,18 @@ pub fn evidence_json(e: &Evidence, frames: &[Frame]) -> Value {
             "the commit changed the frame's line, and a later commit in the range changed it again".to_string()
         }
         (Strength::LineOverlap, _) => "the commit's changed lines contain the frame's line".to_string(),
+        (Strength::FunctionOverlap, _) if e.function_basis == Some(FunctionBasis::Extent) => match frame.function_lines {
+            Some(f) => format!(
+                "the commit changed lines inside the function that contains the frame's line ({}lines {}-{} of the original source), {} line(s) from the frame's line",
+                frame.function.as_deref().map(|n| format!("`{n}`, ")).unwrap_or_default(),
+                f.start,
+                f.end,
+                e.distance
+            ),
+            None => "the commit changed lines inside the function that contains the frame's line".to_string(),
+        },
         (Strength::FunctionOverlap, _) => format!(
-            "the commit changed lines {} line(s) from the frame's line; function boundaries are unknown to Argus, so this is proximity within {PROXIMITY_LINES} lines, not a proven change to the same function",
+            "line proximity: the commit changed lines {} line(s) from the frame's line; the function's extent is not known (no original source to read it from), so this is proximity within {PROXIMITY_LINES} lines, not a proven change to the same function",
             e.distance
         ),
         (Strength::FileOverlap, _) => match e.note {
@@ -656,9 +702,11 @@ pub fn evidence_json(e: &Evidence, frames: &[Frame]) -> Value {
     };
     json!({
         "overlap": e.strength.as_str(),
+        "function_basis": e.function_basis.map(FunctionBasis::as_str),
         "detail": e.detail.map(Detail::as_str),
         "frame_ref": frame.reference,
         "frame": { "file": frame.file, "line": frame.line, "function": frame.function, "resolution": frame.resolution,
+                   "function_lines": frame.function_lines.map(|f| json!({ "start": f.start, "end": f.end })),
                    "role": if frame.rank == 0 { "failure_site" } else { "caller" }, "stack_position": frame.rank },
         "file": e.path_at_build,
         "path_in_commit": e.path_in_commit,

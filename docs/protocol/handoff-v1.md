@@ -93,8 +93,9 @@ Argus reads no repository. These two blocks exist when the builds of the release
 (`argus-build commits`, or `withArgus`); otherwise `status` says `no_commit_data` and the lists are empty.
 
 - A suspect is a commit of the range that changed a file on the failing stack. `strength` says how directly:
-  `line_overlap` (its changed lines contain a frame's line), `function_overlap` (within 20 lines; function boundaries
-  are unknown, so this is proximity), `file_overlap` (same file). It is **not** a probability and not a diagnosis:
+  `line_overlap` (its changed lines contain a frame's line), `function_overlap` (inside the failing function where its
+  extent is known from the original source, `function_basis: function_extent`; otherwise within 20 lines, `function_basis:
+  line_proximity`, also on each evidence item), `file_overlap` (same file). It is **not** a probability and not a diagnosis:
   confirm with a failing test before changing code on its strength.
 - `status`: `suspects`, `no_overlap` (no commit of the range touches the failing path — the cause may be configuration,
   data or a dependency), `no_commit_data`, `unresolved_frames` (a weak handoff: nothing to match commits against),

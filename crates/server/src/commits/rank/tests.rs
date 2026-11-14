@@ -25,7 +25,7 @@ fn commit(name: &str, parents: &[&str], files: Vec<FileChange>) -> Commit {
 }
 
 fn frame(file: &str, line: u32, rank: usize) -> Frame {
-    Frame { reference: format!("frame:e1:0.{rank}"), file: file.into(), line: Some(line), function: None, resolution: "resolved", rank }
+    Frame { reference: format!("frame:e1:0.{rank}"), file: file.into(), line: Some(line), function: None, resolution: "resolved", rank, function_lines: None }
 }
 
 /// Ranks every commit of `commits` (newest first; the first is the failing build's commit).
@@ -91,6 +91,44 @@ fn nearby_changes_are_function_overlap_by_proximity_and_only_within_the_window()
     assert_eq!(strength(100 + PROXIMITY_LINES), (Strength::FunctionOverlap, Some(PROXIMITY_LINES)));
     assert_eq!(strength(101 + PROXIMITY_LINES).0, Strength::FileOverlap);
     assert_eq!(strength(99 - PROXIMITY_LINES).0, Strength::FileOverlap);
+}
+
+#[test]
+fn a_known_function_extent_replaces_line_proximity() {
+    // The failing line 100 is inside a function that spans lines 60-140 of the failing build.
+    let in_function = |start: u32| {
+        let commits = [commit("c", &["p"], vec![file("src/a.ts", &[[start, 1, start, 1]])])];
+        let graph = Graph::new(&commits, &commits[0].sha);
+        let mut f = frame("src/a.ts", 100, 0);
+        f.function_lines = Some(Span { start: 60, end: 140 });
+        f.function = Some("render".into());
+        let s = rank(&graph, &[0], &[f.clone()], "");
+        let e = s[0].evidence.first().cloned();
+        (s[0].strength(), e.as_ref().and_then(|e| e.function_basis), e.map(|e| evidence_json(&e, &[f])))
+    };
+    // Far from the line but inside the function: the same function, by its extent.
+    let (strength, basis, json) = in_function(62);
+    assert_eq!((strength, basis), (Strength::FunctionOverlap, Some(FunctionBasis::Extent)));
+    let json = json.unwrap();
+    assert_eq!(json["function_basis"], "function_extent");
+    assert!(json["basis"].as_str().unwrap().contains("inside the function that contains the frame's line (`render`, lines 60-140"), "{json}");
+    assert_eq!(json["frame"]["function_lines"], serde_json::json!({ "start": 60, "end": 140 }));
+    // Close to the line but in the next function: not the same function, however close.
+    let (strength, basis, json) = in_function(141);
+    assert_eq!((strength, basis), (Strength::FileOverlap, None));
+    assert!(json.unwrap()["basis"].as_str().unwrap().contains("outside the function that contains the frame's line"));
+    // The failing line itself is still a line overlap.
+    assert_eq!(in_function(100).0, Strength::LineOverlap);
+
+    // Without an extent: proximity, labelled as such.
+    let commits = [commit("c", &["p"], vec![file("src/a.ts", &[[95, 1, 95, 1]])])];
+    let graph = Graph::new(&commits, &commits[0].sha);
+    let s = rank(&graph, &[0], &[frame("src/a.ts", 100, 0)], "");
+    let e = &s[0].evidence[0];
+    assert_eq!((e.strength, e.function_basis), (Strength::FunctionOverlap, Some(FunctionBasis::Proximity)));
+    let json = evidence_json(e, &[frame("src/a.ts", 100, 0)]);
+    assert_eq!(json["function_basis"], "line_proximity");
+    assert!(json["basis"].as_str().unwrap().starts_with("line proximity:"), "{json}");
 }
 
 #[test]

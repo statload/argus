@@ -1,0 +1,200 @@
+{
+  "description": "no earlier build: a lookback of recent commits, not a range",
+  "base": {
+    "schema_version": 1,
+    "head_sha": "a8c3092de266ff8f2a71921759cba5c7756f97cd",
+    "base_sha": null,
+    "path_prefix": "",
+    "identity": "name",
+    "range": {
+      "complete": false,
+      "reason": "no_base"
+    },
+    "commits": [
+      {
+        "sha": "a8c3092de266ff8f2a71921759cba5c7756f97cd",
+        "parents": [],
+        "subject": "Initial import",
+        "files": [
+          {
+            "path": "README.md",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/app.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                17,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/offer.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                18,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "owners": null
+  },
+  "head": {
+    "schema_version": 1,
+    "head_sha": "f79d4198fb24f0c8b11dcf34b06c92faae950afc",
+    "base_sha": null,
+    "path_prefix": "",
+    "identity": "name",
+    "range": {
+      "complete": false,
+      "reason": "no_base"
+    },
+    "commits": [
+      {
+        "sha": "f79d4198fb24f0c8b11dcf34b06c92faae950afc",
+        "parents": [
+          "bba73cda4e7a0930178905b0d5009d7f52ea3038"
+        ],
+        "subject": "Tune catalogue entry 5",
+        "files": [
+          {
+            "path": "catalogue/c5.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "bba73cda4e7a0930178905b0d5009d7f52ea3038",
+        "parents": [
+          "39904b99eec20f6cdbc39606fffd3bbf1c33ec87"
+        ],
+        "subject": "Tune catalogue entry 4",
+        "files": [
+          {
+            "path": "catalogue/c4.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "39904b99eec20f6cdbc39606fffd3bbf1c33ec87",
+        "parents": [
+          "a8c3092de266ff8f2a71921759cba5c7756f97cd"
+        ],
+        "subject": "Lower the offer limit to 1000",
+        "files": [
+          {
+            "path": "src/offer.ts",
+            "change": "modified",
+            "hunks": [
+              [
+                15,
+                1,
+                15,
+                1
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "a8c3092de266ff8f2a71921759cba5c7756f97cd",
+        "parents": [],
+        "subject": "Initial import",
+        "files": [
+          {
+            "path": "README.md",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/app.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                17,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "src/offer.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                18,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "owners": null
+  }
+}

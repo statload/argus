@@ -102,7 +102,10 @@ export const SUSPECT_STRENGTH: Record<string, string> = {
   file_overlap: 'Changed the failing file',
   in_range_only: 'In the release, elsewhere',
 };
-export const suspectLabel = (s: string) => pick(SUSPECT_STRENGTH, s);
+/** A `function_overlap` whose function extent was read from the original source changed the
+ *  failing function itself; otherwise it only changed lines near the failing line. */
+export const suspectLabel = (s: string, functionBasis?: string | null) =>
+  s === 'function_overlap' && functionBasis === 'function_extent' ? 'Changed the failing function' : pick(SUSPECT_STRENGTH, s);
 export const SUSPECT_STATUS: Record<string, string> = {
   suspects: 'Commits touch the failing code',
   no_overlap: 'No commit touched the failing code',

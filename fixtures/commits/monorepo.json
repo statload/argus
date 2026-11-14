@@ -1,0 +1,152 @@
+{
+  "description": "path prefix apps/web: frames are src/…, repository paths apps/web/src/…",
+  "base": {
+    "schema_version": 1,
+    "head_sha": "20afa0e5ed25b5e6cd8ccc6d5ef74be7e65eb772",
+    "base_sha": null,
+    "path_prefix": "apps/web",
+    "identity": "name",
+    "range": {
+      "complete": false,
+      "reason": "no_base"
+    },
+    "commits": [
+      {
+        "sha": "20afa0e5ed25b5e6cd8ccc6d5ef74be7e65eb772",
+        "parents": [],
+        "subject": "Initial import",
+        "files": [
+          {
+            "path": "README.md",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "apps/web/src/app.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                17,
+                0,
+                0
+              ]
+            ]
+          },
+          {
+            "path": "apps/web/src/offer.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                18,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "owners": null
+  },
+  "head": {
+    "schema_version": 1,
+    "head_sha": "2e926fffd84f6b2b89fc8e9b949a626fee858ee3",
+    "base_sha": "20afa0e5ed25b5e6cd8ccc6d5ef74be7e65eb772",
+    "path_prefix": "apps/web",
+    "identity": "name",
+    "range": {
+      "complete": true
+    },
+    "commits": [
+      {
+        "sha": "2e926fffd84f6b2b89fc8e9b949a626fee858ee3",
+        "parents": [
+          "c4389444c962c1ec601d90d097209e0e9cfc21ee"
+        ],
+        "subject": "Tune catalogue entry 3",
+        "files": [
+          {
+            "path": "apps/web/catalogue/c3.ts",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "c4389444c962c1ec601d90d097209e0e9cfc21ee",
+        "parents": [
+          "89aee1a502301e5d855b2ea11a9ef9d2ca685dda"
+        ],
+        "subject": "Lower the offer limit to 1000",
+        "files": [
+          {
+            "path": "apps/web/src/offer.ts",
+            "change": "modified",
+            "hunks": [
+              [
+                15,
+                1,
+                15,
+                1
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      },
+      {
+        "sha": "89aee1a502301e5d855b2ea11a9ef9d2ca685dda",
+        "parents": [
+          "20afa0e5ed25b5e6cd8ccc6d5ef74be7e65eb772"
+        ],
+        "subject": "Shared button styles",
+        "files": [
+          {
+            "path": "packages/ui/button.tsx",
+            "change": "added",
+            "hunks": [
+              [
+                1,
+                1,
+                0,
+                0
+              ]
+            ]
+          }
+        ],
+        "author": {
+          "name": "Ada Lovelace"
+        },
+        "committed_at": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "owners": null
+  }
+}

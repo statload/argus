@@ -1,6 +1,6 @@
 //! JavaScript / Hermes source map resolution (`sourcemap` crate adapter).
 
-use argus_domain::derived::{DerivedFrame, FrameStatus, SourceContext};
+use argus_domain::derived::{DerivedFrame, FrameStatus, LineRange, SourceContext};
 use argus_domain::wire::{Frame, Stack, StackFormat};
 use regex::Regex;
 use sourcemap::{DecodedMap, SourceView};
@@ -105,10 +105,15 @@ fn declared_function(line: &str) -> Option<&str> {
 /// take the first function-like declaration. This is indentation-based, not a parser: it returns
 /// `None` rather than a guess when it leaves the block structure without finding a declaration.
 fn enclosing_function(view: &SourceView, line0: u32) -> Option<String> {
+    enclosing_declaration(view, line0).map(|(name, _)| name)
+}
+
+/// The enclosing function's name and the (0-based) line it is declared on.
+fn enclosing_declaration(view: &SourceView, line0: u32) -> Option<(String, u32)> {
     let indent = |l: &str| l.len() - l.trim_start().len();
     let current = view.get_line(line0)?;
     if let Some(name) = declared_function(current) {
-        return Some(name.to_string());
+        return Some((name.to_string(), line0));
     }
     let mut level = indent(current);
     for n in (line0.saturating_sub(400)..line0).rev() {
@@ -121,12 +126,122 @@ fn enclosing_function(view: &SourceView, line0: u32) -> Option<String> {
             continue; // sibling statement or a nested block that already closed
         }
         if let Some(name) = declared_function(line) {
-            return Some(name.to_string());
+            return Some((name.to_string(), n));
         }
         if i == 0 {
             return None; // reached top level: module code, not inside a named function
         }
         level = i;
+    }
+    None
+}
+
+/// How far a function body is searched for its closing brace.
+const MAX_FUNCTION_LINES: u32 = 3000;
+
+/// The lines (0-based, inclusive) of the function that encloses `line0`: from its declaration
+/// to the brace that closes its body. The body is the first `{` at parenthesis depth 0 after the
+/// parameter list closed (or after `=>`); braces are then counted outside strings, template
+/// literals (with `${…}` nesting) and comments. Not a parser: anything it cannot follow — an
+/// expression-bodied arrow function, a regular expression with a brace, a return-type object
+/// literal on the declaration line — yields `None` or a range that does not contain the frame's
+/// line, which is refused. `None` means "not known", never a guess.
+fn enclosing_function_lines(view: &SourceView, line0: u32) -> Option<(u32, u32)> {
+    let (_, decl) = enclosing_declaration(view, line0)?;
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mode {
+        Code,
+        LineComment,
+        BlockComment,
+        Str(char),
+        Template,
+    }
+    let mut mode = Mode::Code;
+    // Template literals can nest code (`${ … }`), which can hold templates again.
+    let mut templates: Vec<i32> = Vec::new();
+    let (mut parens, mut braces) = (0i32, 0i32);
+    let (mut params_closed, mut in_body) = (false, false);
+    for n in decl..decl.saturating_add(MAX_FUNCTION_LINES) {
+        let line = view.get_line(n)?;
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        if mode == Mode::LineComment {
+            mode = Mode::Code;
+        }
+        while i < chars.len() {
+            let (c, next) = (chars[i], chars.get(i + 1).copied());
+            match mode {
+                Mode::LineComment => break,
+                Mode::BlockComment => {
+                    if c == '*' && next == Some('/') {
+                        mode = Mode::Code;
+                        i += 1;
+                    }
+                }
+                Mode::Str(q) => {
+                    if c == '\\' {
+                        i += 1;
+                    } else if c == q {
+                        mode = Mode::Code;
+                    }
+                }
+                Mode::Template => {
+                    if c == '\\' {
+                        i += 1;
+                    } else if c == '`' {
+                        mode = Mode::Code;
+                    } else if c == '$' && next == Some('{') {
+                        templates.push(braces);
+                        braces += 1;
+                        mode = Mode::Code;
+                        i += 1;
+                    }
+                }
+                Mode::Code => match c {
+                    '/' if next == Some('/') => mode = Mode::LineComment,
+                    '/' if next == Some('*') => {
+                        mode = Mode::BlockComment;
+                        i += 1;
+                    }
+                    '"' | '\'' => mode = Mode::Str(c),
+                    '`' => mode = Mode::Template,
+                    '(' => parens += 1,
+                    ')' => {
+                        parens -= 1;
+                        if parens == 0 {
+                            params_closed = true;
+                        }
+                    }
+                    '=' if next == Some('>') && parens == 0 => {
+                        params_closed = true;
+                        i += 1;
+                    }
+                    '{' if !in_body => {
+                        if parens == 0 && params_closed {
+                            in_body = true;
+                            braces = 1;
+                        }
+                    }
+                    '{' => braces += 1,
+                    '}' if in_body => {
+                        braces -= 1;
+                        if templates.last() == Some(&braces) {
+                            templates.pop();
+                            mode = Mode::Template;
+                        } else if braces == 0 {
+                            return (decl <= line0 && line0 <= n).then_some((decl, n));
+                        }
+                    }
+                    // A statement ended before any body began: an expression-bodied function.
+                    ';' if !in_body && parens == 0 => return None,
+                    _ => {}
+                },
+            }
+            i += 1;
+        }
+        if mode == Mode::Str('"') || mode == Mode::Str('\'') {
+            mode = Mode::Code; // an unterminated plain string does not continue on the next line
+        }
     }
     None
 }
@@ -182,7 +297,8 @@ fn context_of(token: &sourcemap::Token<'_>) -> Option<SourceContext> {
     let current = get(line)?;
     let pre = (line.saturating_sub(CONTEXT_LINES)..line).filter_map(&get).collect();
     let post = (line + 1..=line + CONTEXT_LINES).filter_map(&get).collect();
-    Some(SourceContext { pre, line: current, post })
+    let function_lines = enclosing_function_lines(view, line).map(|(start, end)| LineRange { start: start + 1, end: end + 1 });
+    Some(SourceContext { pre, line: current, post, function_lines })
 }
 
 pub(crate) fn symbolicate(ctx: &mut Ctx<'_>, stack: &Stack) -> Vec<DerivedFrame> {
@@ -353,6 +469,42 @@ topLevelCall();
         // Inside an object literal passed to a call: no enclosing named function → no guess.
         assert_eq!(enclosing_function(&view, at("submit: procedure")), None);
         assert_eq!(enclosing_function(&view, at("topLevelCall")), None);
+
+        // The extent of the enclosing function, from its declaration to its closing brace.
+        let span = |needle: &str| enclosing_function_lines(&view, at(needle));
+        assert_eq!(span("throw new Error"), Some((at("export async function loadListing"), at("export async function loadListing") + 5)));
+        assert_eq!(span("return persist"), Some((at("const submit"), at("const submit") + 2)));
+        assert_eq!(span("write(o)"), Some((at("private async save"), at("private async save") + 4)), "a method, not its class");
+        // An expression-bodied arrow function has no block to measure; module code has no function.
+        assert_eq!(span("ping:"), None);
+        assert_eq!(span("topLevelCall"), None);
+    }
+
+    #[test]
+    fn function_extents_survive_strings_templates_comments_and_destructuring() {
+        let src = r#"export function render({ items, title = "}" }: Props): string {
+  // a } in a comment
+  /* and { in a block
+     comment } */
+  const label = `${title} {${items.map((i) => `${i}}`).join(",")}`;
+  const s = '}{';
+  if (items.length > 20) {
+    throw new LimitError(label + s);
+  }
+  return label;
+}
+
+function after() {
+  return 1;
+}
+"#;
+        let view = SourceView::new(src.into());
+        let at = |needle: &str| src.lines().position(|l| l.contains(needle)).unwrap() as u32;
+        assert_eq!(enclosing_function_lines(&view, at("throw new LimitError")), Some((0, at("return label") + 1)));
+        assert_eq!(enclosing_function_lines(&view, at("return 1")), Some((at("function after"), at("function after") + 2)));
+        // An unclosed body is not a measurement.
+        let open = SourceView::new("function broken() {\n  if (x) {\n    throw e;\n".into());
+        assert_eq!(enclosing_function_lines(&open, 2), None);
     }
 
     #[test]

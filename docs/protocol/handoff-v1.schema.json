@@ -534,6 +534,7 @@
         "author": { "type": ["object", "null"] },
         "committed_at": { "type": ["string", "null"] },
         "strength": { "enum": ["line_overlap", "function_overlap", "file_overlap"] },
+        "function_basis": { "enum": ["function_extent", "line_proximity", null] },
         "evidence": {
           "type": "array",
           "items": {
@@ -541,6 +542,7 @@
             "required": ["overlap", "frame_ref", "frame", "file", "path_in_commit", "path_match", "basis"],
             "properties": {
               "overlap": { "enum": ["line_overlap", "function_overlap", "file_overlap"] },
+              "function_basis": { "enum": ["function_extent", "line_proximity", null] },
               "detail": { "type": ["string", "null"] },
               "frame_ref": { "type": "string" },
               "frame": { "type": "object", "required": ["file", "line", "role", "resolution"] },
