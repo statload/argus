@@ -24,7 +24,9 @@
 //   on-bare  the same, outside any request (statistics only, no event);
 //   noinit   the integration installed, init() never called (the one-check path);
 //   (bullmq) on = instrumentBullmq only, on+redis = also instrumentRedis on BullMQ's ioredis.
-// Per child: WARMUP calls, then BATCHES × CALLS sequential awaited calls; per batch µs per call.
+// Per child: WARMUP calls, then BATCHES × CALLS sequential awaited calls; per batch wall µs per
+// call (the round trip) and the process's CPU µs per call (user + system: the driver's work and the
+// SDK's; less disturbed than wall time when other processes compete for the cores).
 // Allocation per call: bytes the V8 heap allocated over the measured batches (v8.GCProfiler: freed
 // by every GC + heap growth), divided by calls. Retained per call: heap after gc() following the
 // last batch minus after the first, divided by the calls in between (unbounded growth shows here).
@@ -79,14 +81,18 @@ async function measure(call, { calls, batches, warmup, perCall = 1, inBatch }) {
   globalThis.gc();
   const heaps = [];
   const usPerCall = [];
+  const cpuPerCall = [];
   // The forced gc() after the first and the last batch is recorded by the profiler like any other.
   const meter = allocationMeter();
   for (let b = 0; b < batches; b++) {
     const t0 = process.hrtime.bigint();
+    const c0 = process.cpuUsage();
     await inBatch(async () => {
       for (let i = 0; i < calls; i++) await call(i);
     });
+    const c = process.cpuUsage(c0);
     usPerCall.push(Number(process.hrtime.bigint() - t0) / 1000 / (calls * perCall));
+    cpuPerCall.push((c.user + c.system) / (calls * perCall));
     if (b === 0 || b === batches - 1) {
       globalThis.gc();
       heaps.push(v8.getHeapStatistics().used_heap_size);
@@ -97,6 +103,7 @@ async function measure(call, { calls, batches, warmup, perCall = 1, inBatch }) {
   const between = calls * perCall * Math.max(1, batches - 1);
   return {
     us_per_call: summary(usPerCall).median,
+    cpu_us_per_call: summary(cpuPerCall).median,
     batches_us: usPerCall,
     alloc_bytes_per_call: allocated / total,
     retained_bytes_per_call: heaps.length > 1 ? (heaps[1] - heaps[0]) / between : null,
@@ -208,13 +215,17 @@ async function child(driver, variant) {
     globalThis.gc();
     const meter = allocationMeter();
     const usPerJob = [];
+    const cpuPerJob = [];
     for (let b = 0; b < batches; b++) {
       const t0 = process.hrtime.bigint();
+      const c0 = process.cpuUsage();
       await runJobs(calls);
+      const c = process.cpuUsage(c0);
       usPerJob.push(Number(process.hrtime.bigint() - t0) / 1000 / calls);
+      cpuPerJob.push((c.user + c.system) / calls);
     }
     const allocated = meter();
-    out.workloads['Worker, trivial job (add + process)'] = { us_per_call: summary(usPerJob).median, batches_us: usPerJob, alloc_bytes_per_call: allocated / (calls * batches), retained_bytes_per_call: null };
+    out.workloads['Worker, trivial job (add + process)'] = { us_per_call: summary(usPerJob).median, cpu_us_per_call: summary(cpuPerJob).median, batches_us: usPerJob, alloc_bytes_per_call: allocated / (calls * batches), retained_bytes_per_call: null };
     if (sdkOn) {
       completed = 0;
       wanted = 1;
@@ -367,8 +378,10 @@ function summarize(driver, raw) {
     const per = {};
     for (const v of variants) {
       const us = raw[v].map((r) => r.workloads[w].us_per_call);
+      const cpu = raw[v].map((r) => r.workloads[w].cpu_us_per_call);
       per[v] = {
         us: summary(us),
+        cpu_us: summary(cpu),
         alloc_bytes_per_call: summary(raw[v].map((r) => r.workloads[w].alloc_bytes_per_call)),
         retained_bytes_per_call: summary(raw[v].map((r) => r.workloads[w].retained_bytes_per_call).filter((x) => x !== null)),
         runs: us,
@@ -376,6 +389,7 @@ function summarize(driver, raw) {
       if (v !== 'off') {
         // Paired per round (the off child of the same round), so drift between rounds cancels.
         per[v].delta_us = summary(raw[v].map((r, i) => r.workloads[w].us_per_call - raw.off[i].workloads[w].us_per_call));
+        per[v].delta_cpu_us = summary(raw[v].map((r, i) => r.workloads[w].cpu_us_per_call - raw.off[i].workloads[w].cpu_us_per_call));
       }
     }
     out[w] = per;
@@ -388,8 +402,8 @@ function markdown(results) {
   const lines = [
     `Dev machine, loaded by parallel work: ${m.cpu} (${m.cpus} cores), ${m.os}, Node ${m.node}, load average ${m.loadavg_1m} at the end; ${results.rounds} rounds, median over rounds (min–max); delta paired per round against "off".`,
     '',
-    '| Driver / call | off (round trip) µs | variant | on µs | delta µs | delta % | alloc B/call (off → on) |',
-    '|---|---|---|---|---|---|---|',
+    '| Driver / call | variant | wall µs/call off → variant | wall delta µs | delta % of round trip | CPU µs/call off → variant | CPU delta µs | alloc B/call off → variant |',
+    '|---|---|---|---|---|---|---|---|',
   ];
   for (const [driver, d] of Object.entries(results.drivers)) {
     for (const [w, per] of Object.entries(d.workloads)) {
@@ -397,8 +411,9 @@ function markdown(results) {
       for (const [v, p] of Object.entries(per)) {
         if (v === 'off') continue;
         const pct = (p.delta_us.median / off.us.median) * 100;
+        const sign = (x) => `${x >= 0 ? '+' : ''}${f1(x)}`;
         lines.push(
-          `| ${driver} ${w} | ${f1(off.us.median)} (${range(off.us)}) | ${v} | ${f1(p.us.median)} (${range(p.us)}) | ${p.delta_us.median >= 0 ? '+' : ''}${f1(p.delta_us.median)} (${range(p.delta_us)}) | ${pct.toFixed(1)} | ${Math.round(off.alloc_bytes_per_call.median)} → ${Math.round(p.alloc_bytes_per_call.median)} |`,
+          `| ${driver} ${w} | ${v} | ${f1(off.us.median)} → ${f1(p.us.median)} | ${sign(p.delta_us.median)} (${range(p.delta_us)}) | ${pct.toFixed(0)} % | ${f1(off.cpu_us.median)} → ${f1(p.cpu_us.median)} | ${sign(p.delta_cpu_us.median)} (${range(p.delta_cpu_us)}) | ${Math.round(off.alloc_bytes_per_call.median)} → ${Math.round(p.alloc_bytes_per_call.median)} |`,
         );
       }
     }
