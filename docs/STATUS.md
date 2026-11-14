@@ -97,6 +97,54 @@ Bulunan ve düzeltilen: `ARGUS_TLS=internal` ile taze kurulumda `write_env`'in `
 umask'ı da systemd birimlerini 600 yapıyordu. **Koşmadı:** gerçek Cloudflare (API, Access girişi, tünelin `access.required`
 denetimi, claude.ai bağlayıcısı, 100 MB sınırı), AWS'de bölünmüş kurulum, Session Manager ile arıza erişimi.
 
+## G17: temizleme kapsamı — kimlik bilgisi, adından sonra gelen sır, IBAN, IP (2026-11-14)
+
+Sahibin 2026-11-14 kararı ("önerildiği gibi yap") ve gerçek telefonla tam yığın koşusunun bulgusu (`scripts/fullstack-matrix`,
+`privacy` senaryosu: uygulamanın kendi hata mesajındaki `token …` ve `password …` olduğu gibi saklanıyordu) uygulandı.
+Kurallar wire-v1 §10'da (3, 4, 7, 8 numaralı kurallar), gerekçeler ADR 0031'de.
+
+* **Kimlik bilgisi biçimleri** (`[credential]` / `[private key]`): OpenAI / Anthropic `sk-…`, GitHub, npm, Slack (token ve
+  webhook URL), AWS anahtar kimliği + yanındaki sır ve adıyla yazılan sır, Stripe `sk_` / `rk_` (live, test), `whsec_`,
+  Google `AIza…`, Argus anahtarları ve MCP token'ları, PEM özel anahtar blokları. Liste tek yerde
+  (`packages/sdk-core/src/shapes.ts`); npm tarball taraması aynı dosyayı içe aktarıyor.
+* **Adından sonra gelen sır** (ad kalıyor, değer `[redacted]`): `password|passwd|passphrase|pwd|secret|token|api key|
+  authorization|cookie|session id|şifre|sifre|parola`, daha uzun bir adın sonunda da (`db_password`, `x-api-key`;
+  `max_tokens`, `token_count` değil). `=`, tırnaklı değer ve `Basic` / `Digest` şeması her zaman; `:` veya boşluktan
+  sonra yalnızca değere benzeyen (dört harf / rakam arasında bir rakam ya da yirmi harf / rakam) değer. Okunur kalan
+  cümleler test edildi: `token expired`, `invalid token`, `password is required`, `password: required`, `token: null`,
+  `reset your password in 24 hours`, `Şifreniz yanlış`. Yakalanmayan: boşluktan sonra yalnız harften oluşan değer
+  (`password letmein`), `password is hunter2`, ekli Türkçe biçimler (`şifreniz 1234`).
+* **IBAN** (`[iban]`): SWIFT kaydındaki 89 ülkenin tam uzunluğu + mod 97, büyük harf, bitişik veya dörderli gruplar
+  (TR = 26 karakter). Bozuk sağlama, eksik / fazla karakter, küçük harf, sonunda harf, `be` ile başlayan 16 haneli hex
+  kimlik, kayıtta olmayan ülke maskelenmiyor.
+* **IP adresi**: IPv4 son okteti `0`, IPv6 ilk 48 bit (`2001:db8:85a3::`); loopback ve `0.0.0.0` kalıyor; özel ağ
+  adresleri de maskeleniyor (telefonda kullanıcının kendi ağı). Sürüm sanılmasın diye: `v1.2.3.4`, beş parçalı sürüm,
+  `1.2.3.4a`, başında sıfır, 255'ten büyük oktet adres değil; adı `version` sözcüğü içeren anahtarın altındaki değer
+  (`app_version`, `osVersion`, `os.version`, `min_version`) sürümdür — kural 8 orada uygulanmıyor, diğerleri
+  uygulanıyor. Serbest metinde çıplak yazılmış dört parçalı sürüm son parçasını kaybediyor (bilinçli: metin ayırt
+  edemiyor). Saat, MAC, `std::fmt`, `dosya:satır:sütun`, `ab::cd` IPv6 sayılmıyor.
+* **Sunucu tarafı istemci adresi:** sunucu hiçbir istemci adresi saklamıyor — ingest kaydetmiyor, SDK göndermiyor,
+  başka istemcinin `user.ip_address` alanı wire-v1'de olmadığı için düşüyor. Adres yalnızca bellekte, giriş ve MCP
+  kayıt hız sınırları için kullanılıyor (IPv4 tam, IPv6 /64, değişmedi). Coğrafya veya tekil kullanıcı tahmini
+  adrese dayanmıyor (tekil kullanıcı `subject_id` ile sayılıyor).
+
+Nerede uygulanıyor: SDK (`packages/sdk-core`: tarayıcı, Node, React Native), Rust mobil çekirdek
+(`crates/mobile-core/src/shapes.rs`) ve sunucu (`crates/domain/src/scrub.rs` çekirdeğin fonksiyonlarını çağırıyor:
+Rust'ta tek uygulama). Sunucu, gelen istemci ne olursa olsun (0.6.0 öncesi SDK dahil) attributes, `device`, `app`, flag
+değerleri, mesaj, ham ve bileşen yığını ve rapor yükünde uyguluyor. Korpus TypeScript ile çekirdekte bayt bayt, ASCII
+metin vakaları sunucuda aynı cevabı veriyor; `security_scrub.rs` dört sınıfı her giriş alanından her çıktıya (API,
+MCP, bundle, handoff, repro, triage istemi, alarm, tablo, log) "sızmaz" diye doğruluyor (yerel Postgres 18, yeşil).
+
+Maliyet (yüklü geliştirme makinesi, CPU süresi): `scrubEvent` dört olaylık karışımda ≈ 4.4 → ≈ 7.6 µs / olay (aynı
+süreçte sıralı karşılaştırma); `scripts/sdk-cost/node.mjs` üç önce / sonra çiftinde yalnız emit +3–6 µs / olay
+(dosya kuyruğu 37.2 / 36.9 / 33.5 → 42.2 / 42.6 / 36.3 µs), gönderimin tamamı ≈ %5. Bir sonucu hiç değiştirmeyen ön
+kontroller (kimlik bilgisi önekinden sonra `_` / `-`, rakamlar arasında üç nokta, yedi iki nokta üst üsteli dizi)
+taramayı atlıyor; G16'nın anahtar karar önbelleği korunuyor (sürüm kararı aynı girdinin ikinci biti).
+
+Önceden saklanan veri: yeniden temizleme işi yok — olaylar saklama süresiyle gidiyor (zaman çizelgesi 14, hata 30,
+toplamlar 90 gün); issue başlığı / parmak izi bileşeni / alarm yükü gibi saklama süresi olmayan metin, `docs/security.md`
+"Known gaps" içindeki açık karar. Staging'de (yalnız test trafiği) temiz başlangıç için test projelerinin verisi silinmeli.
+
 ## G15: panelde inceleme — API çağrısı yazmadan (2026-11-14)
 
 Kanıt: `docs/evidence/g15-dashboard-2026-11-14/` (68 ekran görüntüsü, `checks.json`; VERIFICATION anahtarı G15-DASHBOARD),

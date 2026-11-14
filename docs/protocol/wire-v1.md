@@ -658,26 +658,77 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
   * it **contains** one of `password|passwd|secret|token|authorization|cookie|api_key|apikey|sessionid|session_id|creditcard|credit_card|cardnumber|card_number`, or
   * one of its **word segments** equals `pin|otp|cvv|cvc|ssn|tckn|iban|card`. Segments are produced by splitting on
     non-alphanumerics and camelCase boundaries (`userPin` → `user`,`pin`; `OTPCode` → `otp`,`code`; `shipping` is one segment and is *not* sensitive).
-* String values, replaced in this order:
+* String values, replaced in this order (`\b`, `\d`, `\s` are ASCII; rules 3, 4, 7 and 8 since 0.6.0 / the server of
+  2026-11-14, owner decision of that day, ADR 0031):
   1. JWT-like `eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}` → `[jwt]`
   2. `(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}` → `Bearer [redacted]`
-  3. e-mail `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` → `[email]`
-  4. embedded URLs `https?://[^\s"'<>)]+` → normalized URL (see below)
-  5. card-like `\b(?:\d[ -]?){12,18}\d\b` whose digits pass Luhn → `[card]`
-  6. TR phone `(?:\+90|0090|\b0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b` → `[phone]`
-  7. TR identity number `\b[1-9]\d{10}\b` passing the TCKN checksum → `[tckn]`
-* Rules 5–7 (the digit rules) never apply to a match that overlaps a UUID-shaped token
+  3. credentials → `[credential]`; a PEM private key block → `[private key]`. The list is `CREDENTIAL_RULES` in
+     `packages/sdk-core/src/shapes.ts` (the tarball scan reads the same list):
+
+     | Shape | Pattern |
+     |---|---|
+     | PEM private key, up to its END line or the end of the text | `-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----\|$)` |
+     | Anthropic / OpenAI | `\bsk-(?:(?:ant\|proj\|svcacct\|admin)-[A-Za-z0-9_-]{20,}\|[A-Za-z0-9]{32,})` |
+     | GitHub | `\bgh[pousr]_[A-Za-z0-9]{36,}`, `\bgithub_pat_[A-Za-z0-9_]{40,}` |
+     | npm | `\bnpm_[A-Za-z0-9]{36}` |
+     | Slack token, webhook URL | `\bxox[abposr]-[A-Za-z0-9-]{10,}`, `hooks\.slack\.com/services/T[A-Za-z0-9]+/B[A-Za-z0-9]+/[A-Za-z0-9]+` |
+     | AWS access key id, with the secret written next to it | `\b(?:AKIA\|ASIA)[0-9A-Z]{16}\b(?:[ \t]*[,:;=\|][ \t]*["']?[A-Za-z0-9/+]{40})?` |
+     | AWS secret by its name (the name is kept: `aws_secret_access_key=[credential]`) | `\b(?:aws_secret_access_key\|AWS_SECRET_ACCESS_KEY\|aws_secret_key\|AWS_SECRET_KEY\|secretAccessKey\|SecretAccessKey)["']?[ \t]*[:=][ \t]*["']?[A-Za-z0-9/+]{40}` |
+     | Stripe secret / restricted key, webhook signing secret (also Argus's) | `\b(?:sk\|rk)_(?:live\|test)_[A-Za-z0-9]{16,}`, `\bwhsec_[A-Za-z0-9+/=]{24,}` |
+     | Google API key | `\bAIza[0-9A-Za-z_-]{35}` |
+     | Argus API keys and MCP tokens | `\bargus_(?:pk\|up\|rk\|ak\|fk\|mt\|mr)_[0-9A-Za-z]{16,}` |
+
+     A 40-character secret alone is not a shape (it is also a commit SHA); `pk_…` (Stripe publishable) and
+     `argus_cl_…` (an OAuth client id) are public.
+  4. a secret written after its name → the name kept, the value `[redacted]` (`maskNamedSecrets` in shapes.ts). The
+     name: `password|passwd|passphrase|pwd|secret|token|api[ _-]?key|authorization|cookie|session[ _-]?id|şifre|sifre|parola`
+     (ASCII letters case-insensitive; `Şifre` too), at the end of a longer name as well (`db_password`,
+     `access_token`, `x-api-key`; not `max_tokens`, `token_count`, `tokens`); then `=` or `:` (a closing quote of
+     the name before it allowed, as in JSON) or white space; optionally the scheme `Basic` / `Digest`; then the
+     value — quoted up to its closing quote, or bare up to white space or `"'`,;&(){}<>[]`. Masked when the value is
+     quoted, follows `=` or a scheme, or — after `:` or white space, where the words of a sentence stand — has a
+     digit among at least four letters and digits, or twenty of them. Kept, so that messages about secrets stay
+     readable: `token expired`, `invalid token`, `password is required`, `password: required`, `token: null`,
+     `reset your password in 24 hours`, `Authorization: Bearer [redacted]`. Not caught: a bare value of letters only
+     after a space or colon (`password letmein`), `password is hunter2`, Turkish suffixed forms (`şifreniz 1234`).
+  5. e-mail `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` → `[email]`
+  6. embedded URLs `https?://[^\s"'<>)]+` → normalized URL (see below)
+  7. IBAN → `[iban]`: at a word boundary, a country code of the SWIFT IBAN registry (`IBAN_COUNTRIES` in shapes.ts,
+     89 countries; `TR` = 26 characters) and two digits, then exactly that country's length of `[A-Z0-9]` in total,
+     a single space allowed between characters after the first four (the print form `TR33 0006 1005 …`), no word
+     character after the last one, passing ISO 13616 mod 97. Uppercase only: a lowercase 16-character hex id after
+     `be` + two digits has the length of a Belgian IBAN and passes mod 97 one time in 97.
+  8. IP addresses, never kept in full:
+     * IPv4 `[0-9]{1,3}(?:\.[0-9]{1,3}){3}`, every octet 0–255 without a leading zero, not preceded by a word
+       character or `.`, not followed by a word character or by `.` and a digit → last octet `0`
+       (`203.0.113.42` → `203.0.113.0`). Kept: loopback `127.x.x.x` and `0.0.0.0` (they identify nobody).
+       Not addresses: `v1.2.3.4`, `1.2.3.4.5`, `1.2.3.4a`, `01.02.03.04`, `256.1.1.1`, `10.0.19045`.
+     * IPv6: 8 groups, or fewer around one `::`, of 1–4 hex digits, at least two groups and one decimal digit, not
+       inside a word or a longer hex / colon run; a single leading or trailing `:` is punctuation
+       (`ip:2001:db8::1`); a group followed by `.` and a digit starts an embedded IPv4 address, which the IPv4
+       rule masks → the first 48 bits, `2001:db8:85a3::` (lowercase, trailing zero groups dropped). Not
+       addresses: `::1`, `fe80::`, `ab::cd`, `std::fmt`, `10:20:30`, `00:1a:2b:3c:4d:5e`, `a.js:10:20`.
+     * **Version keys**: rule 8 does not apply to a value whose key (at any level above it in the walk) has a word
+       segment `version` (`version`, `app_version`, `osVersion`, `os.version`; not `versions`): a version there
+       is never read as an address. Every other rule still applies there. The protocol's own version fields
+       (`release`, `dist`, `sdk.version`, `app.version` / `build`) are not scrubbed or are identifier positions.
+  9. card-like `\b(?:\d[ -]?){12,18}\d\b` whose digits pass Luhn → `[card]`
+  10. TR phone `(?:\+90|0090|\b0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b` → `[phone]`
+  11. TR identity number `\b[1-9]\d{10}\b` passing the TCKN checksum → `[tckn]`
+* Rules 9–11 (the digit rules) never apply to a match that overlaps a UUID-shaped token
   (`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`): debug ids and event ids are identifiers.
+* Every rule is idempotent: the server applies them again to what an SDK already scrubbed, and a masked value masks
+  to itself (`203.0.113.0`, `2001:db8::`, `[iban]`).
 * URL normalization: query string and fragment removed; path segments that are all digits, a UUID, ≥ 16 hex chars,
   or contain `@` → `:id`. Userinfo (`user:pass@`) removed.
 * Where it applies:
   * `attributes` (recursive): sensitive keys + all string-value rules; a string that is entirely a path (`/a/b?c`) is also URL-normalized;
   * exception `message`: string-value rules;
-  * `stack.raw`, `component_stack`: rules 1–3 and 5–7 only (URLs there are code locations);
+  * `stack.raw`, `component_stack`: every rule but 6 (URLs there are code locations; their IP hosts are masked);
   * frame `file`: query string and fragment removed, nothing else (hashed chunk names must survive for artifact matching);
-  * `report.payload`: sensitive keys + rules 1–3 and 5–7 on string leaves;
-  * `flags` (§3.2): all string-value rules on string variants, then the length bound. Keys are **not** checked
-    against the sensitive-key list: they are flag names. `__proto__` is never a flag key;
+  * `report.payload`: sensitive keys + every rule but 6 on string leaves;
+  * `flags` (§3.2): all string-value rules on string variants (rule 8 not under a version key), then the length
+    bound. Keys are **not** checked against the sensitive-key list: they are flag names. `__proto__` is never a flag key;
   * `recorder` (§3.1): not scrubbed by the SDK (it produces only numbers and two booleans); the server rebuilds it
     from the named fields, so nothing else can ride along;
   * `device`, `app`: as `attributes`, in the server only (the SDKs take both from the platform).

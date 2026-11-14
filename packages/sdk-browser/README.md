@@ -57,6 +57,10 @@ Call `init` before the framework boots so the global listeners are in place.
 * **Feature flags** — `setFlags`, `setFlag`, `watchFlags`, `openFeatureHook`: reported with errors and once per
   session.
 
+Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
+IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s
+README, "Scrubbing". The same rules run in this SDK before anything is stored and again in the server.
+
 ## Web Vitals
 
 On by default: LCP, CLS, INP, TTFB and FCP plus page-load timing, read from `PerformanceObserver`

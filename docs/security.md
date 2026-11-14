@@ -39,15 +39,23 @@ revoke-sessions`, `argus audit`.
 
 | Guarantee | Test |
 |---|---|
-| One corpus (Luhn cards in three forms, e-mail, TR phones, TCKN with checksum, JWT, Bearer, URL query tokens and userinfo) sent through every ingest position of every event kind never reaches any output that wire-v1 §10 promises to scrub: every API route, every MCP tool, the bundle at several budgets, handoff and repro (JSON and Markdown), triage prompts and stored results, webhook and e-mail alerts, every table, server and worker logs; protocol identifiers in the §10 list survive | `e2e security_scrub.rs::the_corpus_never_reaches_an_output_that_promises_to_scrub_it` |
+| One corpus (Luhn cards in three forms, e-mail, TR phones, TCKN with checksum, JWT, Bearer, URL query tokens and userinfo; since 2026-11-14 also credential shapes — OpenAI / Anthropic, GitHub, Slack, AWS key id and secret, Stripe, `whsec_`, Google, Argus keys, a PEM private key —, secrets written after their name in the forms a real phone run found stored, TR and DE IBANs compact and in groups of four, IPv4 and IPv6 alone and as a URL host) sent through every ingest position of every event kind never reaches any output that wire-v1 §10 promises to scrub: every API route, every MCP tool, the bundle at several budgets, handoff and repro (JSON and Markdown), triage prompts and stored results, webhook and e-mail alerts, every table, server and worker logs; protocol identifiers in the §10 list survive | `e2e security_scrub.rs::the_corpus_never_reaches_an_output_that_promises_to_scrub_it` |
+| Credentials, secrets after their name, IBANs and IP addresses (§10 rules 3, 4, 7, 8, ADR 0031) are masked by the server whatever the client sent (an SDK before 0.6.0, any other client), in attributes, `device`, `app`, flag variants, messages, raw and component stacks and report payloads; versions under a `version` key keep their dots | `domain validate::tests::credentials_ibans_and_ip_addresses_are_masked_whatever_the_client_sent` |
+| The SDKs (TypeScript, the Rust mobile core) and the server mask the same values: the corpus is replayed byte for byte by TypeScript and the core, its ASCII text cases by the server; the server calls the core's code for the four rules | `fixtures/conformance/scrub.json` (`conformance.test.ts`, `mobile-core tests/conformance.rs`), `domain scrub::tests::ascii_text_is_scrubbed_exactly_as_the_sdks_scrub_it` |
+| What the rules leave alone, tested: versions (`v1.2.3.4`, five-part, under a version key), times, MAC addresses, `std::fmt`, `file:line:column`, loopback; IBAN-like strings with a bad checksum, wrong length, lowercase or a trailing character; CSS classes and words containing `sk-`; `token expired`, `invalid token`, `password is required`, `max_tokens: 1024` | `sdk-core test/scrub-shapes.test.ts`, `mobile-core shapes::tests` |
+| The server stores no client address: ingest records none, no SDK sends one, a non-wire-v1 `user.ip_address` is dropped; the login and MCP-registration rate limits key by address in memory only (IPv4 in full, IPv6 per /64) | `crates/server/src/ratelimit.rs` (code read 2026-11-14, no column or log line holds an address); the dropped field: same scrub test |
 | Fields wire-v1 does not define are dropped at ingest at every level of the event (they were stored unscrubbed before) | `domain validate::tests::fields_wire_v1_does_not_define_are_not_stored` |
 | Model-facing outputs label captured text as untrusted | same scrub test |
 
-What §10 does **not** promise and therefore reaches every output: IBAN values, non-Turkish phone numbers, API key
-shapes (`sk_live_…`, `AKIA…`, `ghp_…`, `xoxb-…`), `password=` inside free text, IP addresses, coordinates, names;
-URLs inside raw stacks and crash report payloads (code locations); exception `type`, frame `function` / `module`,
-event `name`, `error_code`, `fingerprint`, commit subjects (never scrubbed positions; `type` and `function` also reach
-alerts).
+What §10 does **not** promise and therefore reaches every output: non-Turkish phone numbers, coordinates, names; a
+secret written after its name as a bare letters-only word (`password letmein`) or in a sentence (`password is
+hunter2`), Turkish suffixed forms (`şifreniz 1234`); a four-part version written bare in free text loses its last part
+(read as an address); URLs inside raw stacks and crash report payloads (code locations; their IP hosts are masked);
+exception `type`, frame `function` / `module`, event `name`, `error_code`, `fingerprint`, commit subjects (never
+scrubbed positions, by any rule; `type` and `function` also reach alerts).
+
+Values stored before 2026-11-14 keep what they had (ADR 0031 §5): events until retention removes them, issue-level
+text (below) until the open decision on it.
 
 ## Deletion
 

@@ -112,6 +112,24 @@ A platform package passes these in `init(options)` (all optional; defaults are i
 Helpers for adapter authors: `MemorySpool`, `FallbackSpool` (degrade to memory on storage
 failure), `planPrune` (TTL + drop priority), `createFetchTransport`, `createIdGenerator`.
 
+## Scrubbing
+
+Before an event is spooled (wire-v1 §10; the server applies the same rules again):
+
+* **values of sensitive keys** (`password`, `token`, `secret`, `authorization`, `cookie`, `api_key`, `session_id`,
+  card fields; `pin`, `otp`, `cvv`, `ssn`, `tckn`, `iban` as words) → `[redacted]`;
+* **in text:** JWTs, `Bearer` tokens, credential shapes (`sk-…`, `ghp_…`, `xoxb-…`, `AKIA…`, `sk_live_…`, `whsec_…`,
+  `AIza…`, Argus keys, PEM private keys) → `[credential]`; a secret after its name (`password=…`, `"token": "…"`,
+  `token abc123 rejected`, `şifre: …`) → the name kept, the value `[redacted]`; e-mail addresses; card numbers
+  (Luhn); Turkish mobile numbers and identity numbers (checksum); IBANs of every country (checksum, with or without
+  spaces) → `[iban]`; IP addresses → IPv4 without its last octet, IPv6 cut to /48; URL query strings, fragments,
+  userinfo and id-like path segments.
+
+`1.2.3.4` under a key named `version` (`app_version`, `osVersion`) stays a version. Your own rules: `scrub:
+{ extraSensitiveKeys: ['customer_ref'] }` marks more keys sensitive, `scrub: { attributeAllowlist: { 'checkout.failed':
+['step', 'code'] } }` keeps only the listed attributes of a `domain` event, and `beforeSend` (runs before the
+scrubber) can rewrite or drop anything. The exact patterns: `docs/protocol/wire-v1.md` §10.
+
 ## Guarantees
 
 * Scrubbing runs before an event reaches the spool; identifier fields are validated, never rewritten.

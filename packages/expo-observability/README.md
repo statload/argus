@@ -217,6 +217,10 @@ Ordinary exits (`USER_REQUESTED`, `USER_STOPPED`, `EXIT_SELF`, `PACKAGE_UPDATED`
 `pending_report_count`, `crash_store_bytes` (collector store, context sidecars, total), `last_context_persist_at`,
 `context_revision` vs `persisted_context_revision`, `counters`, and the last 8 native errors.
 
+Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
+IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s
+README, "Scrubbing". The same rules run in JavaScript and in the Rust core before anything is stored and again in the server.
+
 ## Performance
 
 The native half of the SDK's mobile vitals (`@getargus/react-native`, "Mobile vitals"). The module measures and

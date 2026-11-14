@@ -166,6 +166,10 @@ update without its own id sends none and health shows `artifact_set_source: "mis
 JS id is also written to the native context so native crashes during an update point at the
 update's set.
 
+Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
+IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s
+README, "Scrubbing". The same rules run in this SDK (and in the Rust core, for native crashes it queues itself) before anything is stored and again in the server.
+
 ## Choosing a queue
 
 Events wait in a queue until the server confirms them. Where that queue lives decides what
