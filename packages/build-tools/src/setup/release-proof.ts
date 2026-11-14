@@ -253,7 +253,9 @@ export async function waitForCanary(ctx: ProofContext, canary: Canary, platform:
       if (!s) return undefined;
       last = s.state;
       if (s.state !== 'arrived') return undefined;
-      return s.arrivals.find((a) => a.platform === platform);
+      // `arrived` means one arrival is grouped; the web token also arrives from the server route, so the
+      // arrival of this platform may still be in the worker's queue: wait for it to be grouped too.
+      return s.arrivals.find((a) => a.platform === platform && !!a.issue_id && a.grouping !== 'pending');
     },
     ctx.poll,
   );

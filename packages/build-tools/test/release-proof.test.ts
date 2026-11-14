@@ -248,6 +248,26 @@ describe('argus-build verify --release: web / node through the deployed app', ()
     expect(web.platform).toBeNull();
   });
 
+  it('the web arrival is still being grouped while the server route\'s one is done: the probe waits for its own platform', async () => {
+    const s = await setup({ monitoring: [monitoring([{ platform: 'web', state: 'proven' }])], traceId: 'a'.repeat(32), pending: { platform: 'web', polls: 2 } });
+    const dir = nextApp();
+    const report = await proveRelease({
+      ctx: { dsn: s.dsn, url: s.url, readKey: 'argus_rk_read', project: undefined, fetch, timeoutMs: 5000, release: RELEASE, poll: { first: 10, max: 20 } },
+      dir,
+      platforms: ['web'],
+      appUrl: s.appUrl,
+      browser: '/fake/chrome',
+      workDir: dir,
+      openPage: async (_chrome, appUrl, nonce) => {
+        await fetch(`${appUrl}/api/argus-verify?nonce=${nonce}`);
+        s.argus.deliver(`Argus verification error (browser) ${nonce}`, 'web');
+        return { result: { id: 'browser', title: 'browser check page', status: 'pass', detail: 'page loaded: server answered 500' }, close: () => {} };
+      },
+    });
+    expect(byId(report, 'web:grouping').status).toBe('pass');
+    expect(byId(report, 'web:symbols').status).toBe('pass');
+  });
+
   it('the check page: a Chrome without a usable sandbox is opened again with --no-sandbox; its reason is named when it still fails', async () => {
     const dir = tree({});
     const bin = `${dir}/chrome`;

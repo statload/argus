@@ -115,6 +115,8 @@ export interface ReleaseScenario {
   project?: string;
   /** Polls of GET …/canaries/{id} that still answer `waiting` after the error was delivered. */
   lagPolls?: number;
+  /** The arrival of this platform stays ungrouped (`pending`, no issue) for `polls` more looks while the canary is `arrived`. */
+  pending?: { platform: string; polls: number };
   /** What the server makes of an error carrying the token (per platform); default: a perfect arrival. */
   arrival?: (platform: string, canary: { release: string }) => Partial<FakeArrival>;
   /** `GET …/releases/{r}/monitoring` answers, one per read (the last repeats); undefined = 404. */
@@ -192,6 +194,7 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
               top_frame: null,
               grouping: 'canary',
               ...(sc.arrival?.(platform, c) ?? {}),
+              ...(sc.pending?.platform === platform && c.polls <= (sc.lagPolls ?? 0) + sc.pending.polls ? { issue_id: null, grouping: 'pending', top_frame: null } : {}),
             }))
           : [];
         return send(200, { data: { id: c.id, release: c.release, platform: c.platform, environment: c.environment, expires_at: c.expires_at, state: ready ? 'arrived' : 'waiting', arrivals } });
