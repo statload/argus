@@ -660,7 +660,7 @@ async fn a_backend_failure_and_the_ui_errors_it_produced_are_one_cluster_across_
     let ui_issue_id = Uuid::parse_str(&ui_issue).unwrap();
     let received = Utc::now();
     let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
-    let moved = store::Examined { event_id: backend_id, issue_id: ui_issue_id, received_at: received, seen: &[] };
+    let moved = store::Examined { event_id: backend_id, issue_id: ui_issue_id, received_at: received, trace_id: None, seen: &[] };
     store::store_examination(&mut tx, h.a.tenant_id, h.a.project_id, &moved, &[], &[]).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(h.count("SELECT count(*) FROM causal_links").await, 4, "the three links of the first session joined two occurrences of one issue");

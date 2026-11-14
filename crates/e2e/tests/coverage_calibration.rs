@@ -28,7 +28,8 @@ const KNOWN_REMAINING: &[(&str, &str)] =
     &[("rn-ios-crash-report-destroyed", "KSCrash finds a destroyed report and counts nothing: no SDK can report a loss it does not see")];
 
 fn web_stack() -> Value {
-    let frame = |function: &str, column: u32| json!({ "function": function, "file": "https://app.example.com/assets/app.min.js?v=3", "line": 1, "column": column });
+    let frame =
+        |function: &str, column: u32| json!({ "function": function, "file": "https://app.example.com/assets/app.min.js?v=3", "line": 1, "column": column });
     json!({ "format": "js", "frames": [frame("s", 316), frame("a", 397), frame("c", 431), frame("<anonymous>", 549)] })
 }
 
@@ -132,7 +133,13 @@ fn batches(case: &Value, side: &str) -> Vec<(Vec<Value>, Value)> {
     };
     let first = &mut out[0].0;
     let mut early = extra("navigation", "navigation", case["navigation_events"].as_u64().unwrap_or(0), 50, json!({ "to": "/home" }));
-    early.extend(extra("network", "http.client", case["network_events"].as_u64().unwrap_or(0), 45, json!({ "method": "GET", "route": "/api/feed", "status_code": 200 })));
+    early.extend(extra(
+        "network",
+        "http.client",
+        case["network_events"].as_u64().unwrap_or(0),
+        45,
+        json!({ "method": "GET", "route": "/api/feed", "status_code": 200 }),
+    ));
     early.append(first);
     *first = early;
     out

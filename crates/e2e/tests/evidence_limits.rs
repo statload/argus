@@ -11,9 +11,9 @@
 
 use argus_e2e::{Harness, fixtures, now_iso};
 use argus_server::ServerConfig;
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection};
 use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
-use argus_storage_postgres::sqlx::{self, Connection, PgConnection};
 use uuid::Uuid;
 
 const RELEASE: &str = "web@1.0.0";
@@ -140,7 +140,8 @@ async fn mcp_call(h: &Harness, credential: &str, tool: &str, args: Value) -> Val
 async fn dashboard_login(h: &Harness) -> String {
     let hash = argus_server::session::hash_password("correct horse battery").unwrap();
     h.db.create_user(h.a.tenant_id, "viewer@example.com", &hash, "viewer").await.unwrap();
-    let res = h.http.post(h.url("/api/v1/auth/login")).json(&json!({ "email": "viewer@example.com", "password": "correct horse battery" })).send().await.unwrap();
+    let res =
+        h.http.post(h.url("/api/v1/auth/login")).json(&json!({ "email": "viewer@example.com", "password": "correct horse battery" })).send().await.unwrap();
     assert_eq!(res.status(), 200);
     res.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string()
 }
@@ -259,7 +260,10 @@ async fn the_limit_of_an_inference_with_missing_evidence_reads_the_same_on_every
     assert_eq!((l["level"].as_str(), l["known_complete"].as_bool()), (Some("medium"), Some(false)), "{l:#}");
     let codes: Vec<&str> = l["lowered_by"].as_array().unwrap().iter().map(|g| g["code"].as_str().unwrap()).collect();
     assert_eq!(codes, ["sdk_consent_withheld", "sdk_spool_eviction"]);
-    assert!(l["lowered_by"][1]["message"].as_str().unwrap().contains("found corrupt") && l["lowered_by"][1]["message"].as_str().unwrap().contains("spool_corrupt: 2"));
+    assert!(
+        l["lowered_by"][1]["message"].as_str().unwrap().contains("found corrupt")
+            && l["lowered_by"][1]["message"].as_str().unwrap().contains("spool_corrupt: 2")
+    );
     // No subject id on any surface.
     assert!(!l.to_string().contains("user-3"));
 }
@@ -470,7 +474,8 @@ async fn retention_and_deletion_that_took_part_of_a_session_are_said_and_sign_in
     assert_eq!(doc["dimensions"]["identity"]["status"], "complete", "the session carries a subject id");
 
     // user-1 is deleted: the events that named them go, the session (user-2's now) stays.
-    let res = h.http.post(h.url("/api/v1/projects/app/subjects/delete")).bearer_auth(&h.a.admin_key).json(&json!({ "subject_id": "user-1" })).send().await.unwrap();
+    let res =
+        h.http.post(h.url("/api/v1/projects/app/subjects/delete")).bearer_auth(&h.a.admin_key).json(&json!({ "subject_id": "user-1" })).send().await.unwrap();
     assert!(res.status().is_success(), "{}", res.status());
     h.drain().await;
     let doc = h.get(&format!("/events/{}/coverage", id(&error))).await["data"].clone();
@@ -503,9 +508,9 @@ async fn failures_of_parallel_operations_in_one_session_are_never_each_others_ca
     let g = h.get(&format!("/events/{}/causal-graph", id(&eb))).await;
     let edges = g["data"]["graph"]["edges"].as_array().unwrap();
     let between = |kind: &str| {
-        edges.iter().any(|e| {
-            e["kind"] == kind && [e["from"].as_str().unwrap(), e["to"].as_str().unwrap()].iter().all(|n| n.contains(&id(&ea)) || n.contains(&id(&eb)))
-        })
+        edges
+            .iter()
+            .any(|e| e["kind"] == kind && [e["from"].as_str().unwrap(), e["to"].as_str().unwrap()].iter().all(|n| n.contains(&id(&ea)) || n.contains(&id(&eb))))
     };
     assert!(!between("caused_failure") && !between("same_error_observed"), "{g:#}");
     // At most correlation, labelled as such, and the summary names no cause for either.

@@ -228,7 +228,9 @@ async fn a_phone_that_held_its_events_has_no_clock_skew() {
     let mut events: Vec<Value> = (0..15)
         .map(|n| json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": held, "runtime_id": runtime, "sequence": n }))
         .collect();
-    events.extend((15..18).map(|n| json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": now_iso(), "runtime_id": runtime, "sequence": n })));
+    events.extend((15..18).map(
+        |n| json!({ "event_id": Uuid::now_v7(), "kind": "navigation", "name": "navigation", "occurred_at": now_iso(), "runtime_id": runtime, "sequence": n }),
+    ));
     h.ingest(events, json!({ "platform": "ios", "release": "app@1.0.0" })).await;
     h.drain().await;
     let d = diag(&h, "").await;

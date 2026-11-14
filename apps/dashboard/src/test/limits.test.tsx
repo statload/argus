@@ -51,7 +51,8 @@ describe('EvidenceLimit', () => {
         <Root />
       </MemoryRouter>,
     );
-    const panel = await screen.findByRole('region', { name: 'Limit of conclusions' });
+    // The investigation screen loads ten answers: give a loaded machine time.
+    const panel = await screen.findByRole('region', { name: 'Limit of conclusions' }, { timeout: 5000 });
     expect(panel.closest('#coverage')).toBeTruthy();
     expect(panel.textContent).toContain(medium.statement);
     expect(screen.queryByText('complete enough')).toBeNull();

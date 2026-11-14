@@ -340,8 +340,7 @@ const LIMIT_MEDIUM: &str =
 const LIMIT_UNKNOWN_PREFIX: &str = "No known gap limits conclusions, but ";
 const LIMIT_UNKNOWN_SUFFIX: &str = " could not be assessed: this evidence is not known to be complete.";
 const LIMIT_HIGH: &str = "No known gap limits conclusions. This is not proof of completeness: loss that nobody reported cannot be seen.";
-const LIMIT_GONE: &str =
-    "No known gap limits conclusions about what was kept, but some evidence is known to be gone (listed): this is not complete data.";
+const LIMIT_GONE: &str = "No known gap limits conclusions about what was kept, but some evidence is known to be gone (listed): this is not complete data.";
 /// Notes that say evidence existed and is no longer, or never was, stored: they do not lower the
 /// score (what is left is intact), and they forbid calling the evidence complete.
 const EVIDENCE_GONE: &[&str] =
@@ -372,7 +371,7 @@ pub fn limits_markdown(limits: &Value, plain: impl Fn(&Value) -> String) -> Stri
     out
 }
 
-const SCORE_RULE: &str ="The level is the lowest cap any reported gap imposes (`caps_score_at` in `rules`); with no capping gap it is high. \
+const SCORE_RULE: &str = "The level is the lowest cap any reported gap imposes (`caps_score_at` in `rules`); with no capping gap it is high. \
 Gaps that cap at high are notes: they are listed and do not lower the level. Rules: docs/adr/0014-coverage-and-reproduction.md.";
 
 impl Coverage {
@@ -929,9 +928,7 @@ pub fn drop_class(reason: &str) -> &'static str {
         "rejected:duplicate_in_batch" | "throttled" => "sdk_repeats_suppressed",
         "before_send" => "sdk_before_send",
         "consent" => "sdk_consent_withheld",
-        r if r.starts_with("overflow")
-            || matches!(r, "ttl_expired" | "spool_error" | "spool_corrupt" | "queue_full" | "emergency_corrupt") =>
-        {
+        r if r.starts_with("overflow") || matches!(r, "ttl_expired" | "spool_error" | "spool_corrupt" | "queue_full" | "emergency_corrupt") => {
             "sdk_spool_eviction"
         }
         r if matches!(r, "too_large" | "bad_request" | "native_report_invalid")
@@ -970,7 +967,9 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
             "sdk_spool_eviction" => "evicted from the SDK's queue or spool, expired, found corrupt, or lost to a storage error",
             "sdk_consent_withheld" => "discarded, or deleted from the device, while the user had withheld consent",
             "sdk_invalid_dropped" => "dropped because they could not be accepted (too large, invalid, too old, or an unreadable native report)",
-            "sdk_repeats_suppressed" => "repeats of an error already reported (suppressed, or a copy refused): nothing new was lost, but occurrence counts are lower bounds",
+            "sdk_repeats_suppressed" => {
+                "repeats of an error already reported (suppressed, or a copy refused): nothing new was lost, but occurrence counts are lower bounds"
+            }
             _ => "dropped for a reason this server does not know, and are counted as loss",
         };
         gaps.push(gap(class, format!("The reporting runtime says {total} event(s) were {what} since it started ({}).", reason_list(reasons))));
@@ -1559,7 +1558,9 @@ mod tests {
             for (at, _) in text.match_indices("OVERFLOW_REASON") {
                 let line = text[at..].lines().next().unwrap_or_default();
                 if let Some(list) = line.split_once("= [").map(|(_, l)| l) {
-                    out.extend(list.split(',').map(|s| s.trim().trim_matches(|c| matches!(c, '\'' | '"' | ']' | ';' | ' ')).to_string()).filter(|s| !s.is_empty()));
+                    out.extend(
+                        list.split(',').map(|s| s.trim().trim_matches(|c| matches!(c, '\'' | '"' | ']' | ';' | ' ')).to_string()).filter(|s| !s.is_empty()),
+                    );
                 }
             }
         }
@@ -1573,7 +1574,8 @@ mod tests {
             assert!(reasons.contains(known), "the scan missed {known}: {reasons:?}");
         }
         // The server's own reject reasons (wire-v1 §11) arrive as `rejected:<reason>`.
-        let server_rejects = ["invalid_schema", "too_large", "unsupported_kind", "subject_deleted", "too_old", "duplicate_in_batch", "quota_exceeded", "sampled", "unknown"];
+        let server_rejects =
+            ["invalid_schema", "too_large", "unsupported_kind", "subject_deleted", "too_old", "duplicate_in_batch", "quota_exceeded", "sampled", "unknown"];
         let mut unclassified = Vec::new();
         for r in &reasons {
             let concrete: Vec<String> = if r.ends_with(':') {
@@ -1606,13 +1608,20 @@ mod tests {
         silent.dimensions[7] = instrumentation(None, Some("web"));
         let l = silent.limits();
         assert_eq!((l["level"].as_str(), l["known_complete"].as_bool()), (Some("high"), Some(false)));
-        assert_eq!(l["not_assessed"].as_array().unwrap().iter().map(|d| d["dimension"].as_str().unwrap()).collect::<Vec<_>>(), ["telemetry_loss", "instrumentation"]);
+        assert_eq!(
+            l["not_assessed"].as_array().unwrap().iter().map(|d| d["dimension"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["telemetry_loss", "instrumentation"]
+        );
         assert!(l["statement"].as_str().unwrap().contains("telemetry_loss, instrumentation could not be assessed"), "{l}");
         // A capping gap: the statement is the fixed one of its level, the gaps follow in order.
         let mut lossy = complete();
-        lossy.dimensions[2] = telemetry_loss(&TelemetryFacts { has_session: true, health_reports: 1, sdk_drops: [("spool_corrupt".into(), 2)].into(), ..Default::default() });
+        lossy.dimensions[2] =
+            telemetry_loss(&TelemetryFacts { has_session: true, health_reports: 1, sdk_drops: [("spool_corrupt".into(), 2)].into(), ..Default::default() });
         let l = lossy.limits();
-        assert_eq!((l["level"].as_str(), l["known_complete"].as_bool(), l["lowered_by"][0]["code"].as_str()), (Some("medium"), Some(false), Some("sdk_spool_eviction")));
+        assert_eq!(
+            (l["level"].as_str(), l["known_complete"].as_bool(), l["lowered_by"][0]["code"].as_str()),
+            (Some("medium"), Some(false), Some("sdk_spool_eviction"))
+        );
         assert_eq!(l["statement"], LIMIT_MEDIUM);
         // Evidence known to be gone: what is left keeps the level, but it is not complete data.
         for code in EVIDENCE_GONE {
@@ -1643,7 +1652,15 @@ mod tests {
     fn retention_is_said_where_it_took_evidence() {
         let t = telemetry_loss(&TelemetryFacts { has_session: true, expired: true, ..Default::default() });
         assert_eq!((t.status, codes(&t)), (Status::Unknown, vec!["telemetry_expired"]));
-        let w = WindowFacts { has_session: true, events: 6, activity_events: 4, limit: 200, retention_days: 14, session_events_expired: Some(40), ..Default::default() };
+        let w = WindowFacts {
+            has_session: true,
+            events: 6,
+            activity_events: 4,
+            limit: 200,
+            retention_days: 14,
+            session_events_expired: Some(40),
+            ..Default::default()
+        };
         let d = timeline_window(&w);
         assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["session_partly_expired"]));
         assert!(d.gaps[0].message.starts_with("40 event(s) the session summary counted are no longer stored") && !d.gaps[0].message.contains("deletion"));
