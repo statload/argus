@@ -155,15 +155,19 @@ class Host:
 
     def wait_drained(self, timeout_s, label):
         t0 = time.time()
+        last_print = t0
         while True:
-            q = self.queue()
             due = int(self.one("SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND run_at <= now() AND kind = 'process_event'") or 0)
             if due == 0:
                 return time.time() - t0
             if time.time() - t0 > timeout_s:
-                print(f"  {label}: queue not drained after {timeout_s} s ({q})", flush=True)
+                print(f"  {label}: queue not drained after {timeout_s} s ({self.queue()})", flush=True)
                 return None
-            time.sleep(1.0)
+            if time.time() - last_print > 300:
+                print(f"  {label}: draining, {due} event jobs due", flush=True)
+                last_print = time.time()
+            # Counting a long queue is itself work for the server under test: poll it less often.
+            time.sleep(min(30.0, max(1.0, due / 20_000)))
 
     def memory(self):
         out = {}
@@ -532,8 +536,11 @@ class Uploader:
     """Builds arriving during the load: web sets, Hermes maps, a large map now and then."""
 
     def __init__(self, url, projects, traffic, cfg):
-        # Every project gets every build: the traffic sends the same artifact set ids to all of them.
+        # Every project gets every web build: the traffic sends those artifact set ids to all of them. Later Hermes
+        # maps (events name only the first) and the large map are load only: one project per upload, in turn, as one
+        # application's release would be (all projects at once would multiply the large map's disk use by their number).
         self.url, self.projects, self.t, self.cfg = url, projects, traffic, cfg
+        self.turn = 0
         self.stop = threading.Event()
         self.results = []
         self.thread = None
@@ -551,7 +558,10 @@ class Uploader:
                 n += 1
                 set_id = f"load-{kind}-{int(now)}-{n}"
                 ok = True
-                for p in self.projects:
+                targets = self.projects if kind == "web" else [self.projects[self.turn % len(self.projects)]]
+                if kind != "web":
+                    self.turn += 1
+                for p in targets:
                     r = big_set(self.url, p["upload_key"], set_id, self.cfg["large_map_mib"]) if kind == "big" else fn(self.url, p["upload_key"], set_id)
                     r["kind"] = kind
                     self.results.append(r)
@@ -600,6 +610,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--label", required=True, help="what machine and conditions this is (goes into every result)")
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--ready-path", default="/ready", help="readiness URL path (/health through Caddy, which keeps /ready internal)")
     ap.add_argument("--mem-pids", default="")
     ap.add_argument("--mem-docker", default=None)
     ap.add_argument("--disk-cmd", default=None, help="prints `df -Pk` of the server's data disk")
@@ -614,6 +625,7 @@ def main():
     ap.add_argument("--step-secs", type=int, default=120)
     ap.add_argument("--soak-minutes", type=float, default=30)
     ap.add_argument("--soak-fraction", type=float, default=0.5)
+    ap.add_argument("--soak-rate", type=float, default=0, help="soak at this rate instead of --soak-fraction of the sustained step")
     ap.add_argument("--mem-every", type=float, default=30)
     ap.add_argument("--drain-timeout", type=int, default=1800)
     ap.add_argument("--allow-fsync-off", action="store_true")
@@ -639,7 +651,7 @@ def main():
             f.write(markdown(res))
 
     # 1. preflight
-    s, body, _ = http("GET", f"{a.url}/ready", "")
+    s, body, _ = http("GET", f"{a.url}{a.ready_path}", "")
     fsync = host.one("SHOW fsync")
     res["server"] = {"ready": s == 200, "ready_body": body[:200].decode(errors="replace"), "postgres": host.one("SHOW server_version"), "fsync": fsync,
                      "synchronous_commit": host.one("SHOW synchronous_commit"), "shared_buffers": host.one("SHOW shared_buffers"),
@@ -790,7 +802,7 @@ def main():
 
     # 6. soak: memory over a long run
     if "soak" not in skip and a.soak_minutes > 0:
-        rate = (sustained["accepted_per_sec"] if sustained else a.start_rate) * a.soak_fraction
+        rate = a.soak_rate or (sustained["accepted_per_sec"] if sustained else a.start_rate) * a.soak_fraction
         host.wait_drained(a.drain_timeout, "before soak")
         readers = Readers(a.url, projects[0], mix["queries"], host)
         uploader = Uploader(a.url, projects, traffic, mix["artifacts"])
