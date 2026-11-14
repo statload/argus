@@ -681,3 +681,171 @@ async fn the_browser_reproduction_context_reaches_the_recipe() {
     assert!(text.contains("Argus has NOT run it") && !text.contains("TODO"), "{text}");
     assert_eq!(doc["reproduction"]["status"], "not_run", "a runnable test is still not a reproduction");
 }
+
+/// ADR 0040: a session the browser SDK recorded with its interactions (fixtures/wire-compat/
+/// browser-interactions.json, written by packages/sdk-browser/test/interactions.test.ts) becomes a
+/// recipe whose click is a step, then a Playwright regression test and a manifest. A run report
+/// is judged by grouping its observed failure like an occurrence: the issue's own failure is
+/// `reproduced`, another one `failed_differently`, nothing `passed`, a step that could not be done
+/// `blocked`, and only `reproduced` is ever called a reproduction. Hostile recorded text stays
+/// data; "run again" is only ever queued for an allow-listed origin.
+#[tokio::test]
+async fn a_recorded_session_becomes_a_regression_test_and_only_its_own_failure_reproduces_it() {
+    let h = start().await;
+    let recorded: Value = serde_json::from_slice(&std::fs::read(fixtures().join("wire-compat/browser-interactions.json")).unwrap()).unwrap();
+    let mut batch = recorded["batches"][0].clone();
+    batch["batch_id"] = json!(Uuid::now_v7());
+    batch["sent_at"] = json!(now_iso());
+    let session = Uuid::now_v7();
+    batch["defaults"]["session_id"] = json!(session);
+    let mut failing = Value::Null;
+    for e in batch["events"].as_array_mut().unwrap() {
+        e["event_id"] = json!(Uuid::now_v7());
+        e["occurred_at"] = json!(now_iso());
+        if e["kind"] == "error" {
+            failing = e.clone();
+        }
+    }
+    // What the generated runtime reports: the SDK's own event with its batch defaults (platform, release, device).
+    for (k, v) in batch["defaults"].as_object().unwrap() {
+        if failing.get(k).is_none() {
+            failing[k] = v.clone();
+        }
+    }
+    // A hostile client's interaction in the same session: every target field made to break out.
+    let hostile = json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": "ui.click", "occurred_at": now_iso(), "attributes": {
+        "argus_recorder": "interaction",
+        "target": { "tag": "button", "role": "button", "name": "Pay'); process.exit(1); ('", "test_id": "a\u{2028}require('child_process')",
+                    "selector": "#x'),process.exit(1),('" } } });
+    let cut = batch["events"].as_array().unwrap().iter().position(|e| e["kind"] == "error").unwrap();
+    batch["events"].as_array_mut().unwrap().insert(cut, hostile);
+    let res = h.http.post(h.url("/v1/events")).bearer_auth(&h.a.ingest_key).json(&batch).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    h.drain().await;
+    let issue = issue_of(&h, "TypeError").await;
+
+    // --- the recipe: the click is a step, by role, name, test id and selector -------------------
+    let doc = h.get(&format!("/issues/{issue}/repro")).await["data"].clone();
+    assert_valid(&doc);
+    let clicks: Vec<&Value> = doc["steps"].as_array().unwrap().iter().filter(|s| s["kind"] == "interact").collect();
+    assert_eq!(clicks.len(), 2, "{doc:#}");
+    assert_eq!((clicks[0]["key"].as_str(), clicks[0]["action"].as_str()), (Some("click:testid=go"), Some("Click the button `Go`")));
+    assert_eq!(clicks[0]["detail"]["target"], json!({ "tag": "button", "role": "button", "name": "Go", "test_id": "go", "selector": "[data-testid=\"go\"]" }));
+    // The hostile one keeps what passes the grammar: a name that is plausible wording stays, as
+    // data; a test id and a selector that are not in the SDK's shape are gone, not repaired.
+    let t = &clicks[1]["detail"]["target"];
+    assert_eq!((t["name"].as_str(), t["test_id"].clone(), t["selector"].clone()), (Some("Pay'); process.exit(1); ('"), Value::Null, Value::Null), "{t:#}");
+    let text = doc.to_string();
+    for leaked in ["child_process", "\u{2028}", "#x'),"] {
+        assert!(!text.contains(leaked), "{leaked} entered the recipe");
+    }
+    assert_eq!(doc["reproduction"]["status"], "not_run");
+
+    // --- the generated tests: data, a regression test that fails while the failure recurs --------
+    let tests = h.get(&format!("/issues/{issue}/repro/tests")).await["data"].clone();
+    let manifest = &tests["manifest"];
+    assert_eq!(
+        (manifest["schema"].as_str(), manifest["status"].as_str(), manifest["interactions_recorded"].as_u64()),
+        (Some("argus.repro_manifest"), Some("generated"), Some(2))
+    );
+    let file = |role: &str| {
+        tests["files"].as_array().unwrap().iter().find(|f| f["role"] == role).unwrap_or_else(|| panic!("no {role} file"))["text"].as_str().unwrap().to_string()
+    };
+    let (spec, steps, runtime) = (file("test"), file("steps"), file("runtime"));
+    assert!(spec.contains("expect(result.recurrence, result.explain()).toBeNull()") && spec.contains("@playwright/test"), "{spec}");
+    assert!(runtime.contains("export function session(") && !runtime.contains("eval("));
+    // Every captured string is in the one JSON literal; outside it, only comments the generator wrote.
+    let recipe_line = steps.lines().find(|l| l.starts_with("export const RECIPE = JSON.parse(")).expect("the recipe literal");
+    let literal = recipe_line.trim_start_matches("export const RECIPE = JSON.parse(").trim_end_matches(");");
+    let recipe: Value = serde_json::from_str(&serde_json::from_str::<String>(literal).expect("a JSON string literal")).expect("JSON in it");
+    assert_eq!(recipe["failure"]["match"]["type"], "TypeError");
+    assert!(recipe["steps"].as_array().unwrap().iter().any(|s| s["op"] == "click" && s["target"]["test_id"] == "go"));
+    // Code lines: neither the recipe literal nor a comment. No captured text is among them.
+    let code: String = steps.lines().filter(|l| !l.starts_with("export const RECIPE") && !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+    assert!(code.contains("await s.click(R[") && code.contains("return s.run(async () => {"), "{code}");
+    for leaked in ["process.exit", "Pay'", "child_process"] {
+        assert!(!code.contains(leaked), "{leaked} reached the generated code: {code}");
+    }
+    for leaked in ["child_process", "\u{2028}", "\u{2029}"] {
+        assert!(!steps.contains(leaked), "{leaked} reached the generated module");
+    }
+    if let Ok(out) =
+        std::process::Command::new("node").arg("--input-type=module").arg("--check").arg("-").stdin(std::process::Stdio::piped()).spawn().and_then(|mut c| {
+            use std::io::Write;
+            c.stdin.take().unwrap().write_all(steps.replace("from './argus-repro-runtime.mjs'", "from 'node:fs'").as_bytes())?;
+            c.wait_with_output()
+        })
+    {
+        assert!(out.status.success(), "node --check rejects the generated module");
+    }
+    assert!(tests["test_sha256"].as_str().is_some_and(|d| d.len() == 64));
+
+    // --- runs: the issue's own failure, another one, nothing, a blocked step ----------------------
+    let report = |key: String, body: Value| {
+        let url = h.url(&format!("/api/v1/projects/app/issues/{issue}/repro/runs"));
+        let http = h.http.clone();
+        async move {
+            let res = http.post(url).bearer_auth(key).json(&body).send().await.unwrap();
+            (res.status().as_u16(), res.json::<Value>().await.unwrap())
+        }
+    };
+    let mut observed = failing.clone();
+    observed["event_id"] = json!(Uuid::now_v7());
+    let (status, run) = report(h.a.read_key.clone(), json!({ "result": "failed", "observed": { "errors": [observed] } })).await;
+    assert_eq!(status, 403, "a read key cannot report a run: {run}");
+    let (status, run) =
+        report(h.a.admin_key.clone(), json!({ "result": "failed", "base_url": "http://127.0.0.1:5173/x?y=1", "observed": { "errors": [observed] } })).await;
+    assert_eq!(status, 400, "a base URL is an origin: {run}");
+    let (status, run) = report(h.a.admin_key.clone(), json!({ "result": "failed", "base_url": "http://127.0.0.1:5173", "observed": { "errors": [observed] },
+                                                              "test_sha256": tests["test_sha256"], "steps": [{ "n": 4, "key": "click:testid=go", "how": "test id" }] })).await;
+    assert_eq!((status, run["data"]["status"].as_str()), (200, Some("reproduced")), "{run:#}");
+    assert!(run["data"]["evidence"]["observed"][0]["components"].as_array().is_some_and(|c| c.iter().any(|x| x == "type:TypeError")));
+    let doc = h.get(&format!("/issues/{issue}/repro")).await["data"].clone();
+    assert_valid(&doc);
+    assert_eq!((doc["reproduction"]["status"].as_str(), doc["reproduction"]["run_id"].clone()), (Some("reproduced"), run["data"]["id"].clone()));
+
+    let mut other = failing.clone();
+    other["event_id"] = json!(Uuid::now_v7());
+    other["exception"]["values"][0]["type"] = json!("RangeError");
+    let (_, run) = report(h.a.admin_key.clone(), json!({ "result": "failed", "observed": { "errors": [other] } })).await;
+    assert_eq!(run["data"]["status"], "failed_differently", "{run:#}");
+    let (_, run) = report(h.a.admin_key.clone(), json!({ "result": "passed", "observed": { "errors": [] } })).await;
+    assert_eq!(run["data"]["status"], "passed");
+    let doc = h.get(&format!("/issues/{issue}/repro")).await["data"].clone();
+    assert_eq!((doc["reproduction"]["status"].as_str(), doc["reproduction"]["last_reproduced"].is_object()), (Some("passed"), true));
+    assert!(doc["reproduction"]["statement"].as_str().unwrap().starts_with("Not reproduced"));
+    let (_, run) =
+        report(h.a.admin_key.clone(), json!({ "result": "blocked", "blocked": { "reason": "selector", "step": 4, "detail": "no element matches" } })).await;
+    assert_eq!((run["data"]["status"].as_str(), run["data"]["evidence"]["verdict"]["reason"].as_str()), (Some("blocked"), Some("selector")));
+    let (_, run) = report(h.a.admin_key.clone(), json!({ "result": "passed", "ambiguous": [{ "n": 4, "key": "click:css=p > button", "matches": 8 }] })).await;
+    assert_eq!(run["data"]["evidence"]["verdict"]["reason"], "path", "a pass on a path not followed is no pass");
+    let runs = h.get(&format!("/issues/{issue}/repro/runs")).await["data"].clone();
+    assert_eq!(runs["runs"].as_array().unwrap().len(), 5);
+    let handoff = h.get(&format!("/issues/{issue}/handoff")).await["data"].clone();
+    assert_eq!(handoff["test_expectations"]["reproduction"]["reproduction"]["status"], "blocked");
+
+    // --- "run again": only an allow-listed origin, and only queued -----------------------------------
+    let ask = |body: Value| {
+        h.http.post(h.url(&format!("/api/v1/projects/app/issues/{issue}/repro/run-requests"))).bearer_auth(h.a.admin_key.clone()).json(&body).send()
+    };
+    assert_eq!(ask(json!({ "base_url": "http://169.254.169.254" })).await.unwrap().status(), 403);
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/repro"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "runner": { "allowed_base_urls": ["https://staging.example.com"] } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(ask(json!({ "base_url": "https://evil.example.com" })).await.unwrap().status(), 403);
+    let queued: Value = ask(json!({ "base_url": "https://staging.example.com/" })).await.unwrap().json().await.unwrap();
+    assert_eq!((queued["data"]["state"].as_str(), queued["data"]["base_url"].as_str()), (Some("queued"), Some("https://staging.example.com")));
+    let (status, waiting) = h.get_as(&h.a.read_key, "/api/v1/projects/app/repro/run-requests").await;
+    assert_eq!(status, 403, "a runner's queue needs a fix or admin key: {waiting}");
+    let waiting = h.get_as(&h.a.admin_key, "/api/v1/projects/app/repro/run-requests").await.1["data"].clone();
+    assert_eq!(waiting.as_array().unwrap().len(), 1);
+    let (_, done) = report(h.a.admin_key.clone(), json!({ "result": "passed", "request_id": queued["data"]["id"] })).await;
+    assert_eq!((done["data"]["state"].as_str(), done["data"]["id"].clone()), (Some("done"), queued["data"]["id"].clone()));
+    assert_eq!(h.get_as(&h.a.admin_key, "/api/v1/projects/app/repro/run-requests").await.1["data"], json!([]));
+}

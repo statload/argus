@@ -387,6 +387,15 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
         t(json!({ "kind": "network", "name": "http.client", "duration_ms": 120, "outcome": "error", "trace_id": trace,
                   "attributes": { "http.method": "POST", "http.status_code": 500, "http.url": corpus("net")[9].input, "note": joined("net") } })),
         t(json!({ "kind": "navigation", "name": "screen.view", "attributes": { "route": "/checkout", "from": joined("nav") } })),
+        // User interactions (wire-v1 §9.2) as a client that does not follow the SDK's rules sends
+        // them: the corpus in every target field and a typed value next to the input shape. The
+        // recipe, the generated tests and their manifest must carry none of it (ADR 0040).
+        t(json!({ "kind": "domain", "name": "ui.click", "attributes": { "argus_recorder": "interaction",
+                  "target": { "tag": "button", "role": "button", "name": joined("uiname"), "test_id": joined("uitid"), "selector": joined("uisel"),
+                              "href": corpus("uihref")[9].input } } })),
+        t(json!({ "kind": "domain", "name": "ui.input", "attributes": { "argus_recorder": "interaction",
+                  "target": { "tag": "input", "role": "textbox", "selector": "#email", "name": short("uifield") },
+                  "input": { "kind": "email", "length": "9-32", "value": joined("uivalue") } } })),
         t(json!({
             "event_id": error_id, "kind": "error", "name": short("ename"), "error_code": short("code").chars().take(100).collect::<String>(),
             "operation_id": operation, "trace_id": trace, "flags": flags,
@@ -687,6 +696,8 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
             "/handoff?format=markdown",
             "/repro",
             "/repro?format=markdown",
+            "/repro/tests",
+            "/repro/runs",
             "/coverage",
             "/causal-graph",
             "/dependencies",

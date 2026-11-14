@@ -159,6 +159,11 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/events/{event_id}/coverage", Gate::Read),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/coverage", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/repro", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/repro/tests", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/repro/runs", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/issues/{issue}/repro/runs", Gate::Fix),
+    r("POST", "/api/v1/projects/{project}/issues/{issue}/repro/run-requests", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/repro/run-requests", Gate::Fix),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/dependencies", Gate::Read),
     r("GET", "/api/v1/projects/{project}/dependencies", Gate::Read),
@@ -545,8 +550,13 @@ fn body_for(method: &str, template: &str, ids: &Ids) -> Option<Value> {
         ("PUT", _) if t.ends_with("/settings/ingest") => json!({}),
         ("PUT", _) if t.ends_with("/settings/triage") => json!({ "enabled": true, "monthly_budget_usd_cents": 100 }),
         ("PUT", _) if t.ends_with("/settings/grouping") => json!({ "version": 1, "reason": "probe" }),
-        ("PUT", _) if t.ends_with("/settings/repro") => json!({ "base_url": "http://127.0.0.1:5173", "actions": { "navigate:/": "" } }),
+        // The runner allow-list makes the victim's "run again" below a valid request (ROUTES puts this PUT before it).
+        ("PUT", _) if t.ends_with("/settings/repro") => {
+            json!({ "base_url": "http://127.0.0.1:5173", "actions": { "navigate:/": "" }, "runner": { "allowed_base_urls": ["http://127.0.0.1:5173"] } })
+        }
         ("POST", _) if t.ends_with("/fix-attempts") => json!({ "pr_url": "https://github.com/acme/app/pull/9" }),
+        ("POST", _) if t.ends_with("/repro/runs") => json!({ "result": "passed", "base_url": "http://127.0.0.1:5173" }),
+        ("POST", _) if t.ends_with("/repro/run-requests") => json!({ "base_url": "http://127.0.0.1:5173" }),
         ("PATCH", _) if t.ends_with("/fix-attempts/{attempt}") => json!({ "state": "abandoned" }),
         ("POST", _) if t.ends_with("/fix-attempts/report") => json!({ "pr_url": "https://github.com/acme/app/pull/9", "state": "abandoned" }),
         ("PUT", _) if t.ends_with("/settings") => json!({ "timeout_seconds": null }),
