@@ -469,7 +469,11 @@ def vitals_view(label, ev, route, nav_type, reported_on, hard, inp, chrome=None,
     if check(isinstance(cls, dict) and isinstance(cls.get("value"), (int, float)), label, f"cls missing: {a}"):
         check(0 <= cls["value"] < 10 and cls.get("rating") in RATINGS, label, f"cls {cls}")
         if cls_positive:
-            check(cls["value"] > 0, label, "cls is 0 but the fixture inserts a late banner (a real layout shift)")
+            # Chrome's own entries tell a test fault (no shift happened) from an SDK fault (it missed one).
+            if chrome and chrome.get("cls_sum") == 0:
+                check(False, label, "fixture: Chrome itself recorded no layout shift (the late banner came before the first paint?), so CLS > 0 could not be checked")
+            else:
+                check(cls["value"] > 0, label, "cls is 0 but the fixture inserts a late banner (a real layout shift)")
         if "cls_sum" in chrome:
             check(abs(cls["value"] - chrome["cls_sum"]) <= 0.001, label, f"cls {cls['value']} but Chrome's own layout-shift entries sum to {chrome['cls_sum']}")
     if inp is None:

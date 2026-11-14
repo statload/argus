@@ -56,9 +56,24 @@ export default function Home() {
   const [banner, setBanner] = useState(false);
   const [work, setWork] = useState(0);
   // A late insert above the content: a real layout shift for the Web Vitals check (CLS > 0).
+  // Counted from the first paint, not from mount: a shift before anything was painted is no
+  // shift, and on a loaded machine hydration can finish before Chrome paints at all.
   useEffect(() => {
-    const t = setTimeout(() => setBanner(true), 400);
-    return () => clearTimeout(t);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const later = () => (t = setTimeout(() => setBanner(true), 400));
+    let po: PerformanceObserver | undefined;
+    if (performance.getEntriesByName('first-contentful-paint').length > 0 || typeof PerformanceObserver === 'undefined') later();
+    else {
+      po = new PerformanceObserver(() => {
+        po?.disconnect();
+        later();
+      });
+      po.observe({ type: 'paint', buffered: true });
+    }
+    return () => {
+      po?.disconnect();
+      if (t) clearTimeout(t);
+    };
   }, []);
   const done = (label: string) => flush(3000).then(() => setLog(`${label}:flushed`));
   return (
