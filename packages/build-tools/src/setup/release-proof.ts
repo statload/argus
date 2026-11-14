@@ -132,7 +132,9 @@ export async function registerCanary(ctx: ProofContext, platform: 'web' | 'node'
   const title = `${platform}: canary registered`;
   let res;
   try {
-    res = await call<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform, environment: ctx.environment ?? null, ttl_seconds: Math.min(3600, Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300)) });
+    // The check page also calls the server route with its token: a web canary names no platform, so
+    // that server error is a canary too (not an ordinary issue the probe leaves behind).
+    res = await call<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform: platform === 'web' ? null : platform, environment: ctx.environment ?? null, ttl_seconds: Math.min(3600, Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300)) });
   } catch (e) {
     return { result: fail(id, title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL') };
   }
@@ -177,9 +179,59 @@ export interface MarkerLine {
 const sameFile = (a: string, b: string): boolean => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
 
 /** Arrival, grouping into the canary issue, release, build identity and the symbolicated top frame. */
-export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival?: CanaryArrival; state?: string }, marker: MarkerLine | undefined): CheckResult[] {
+/** An error that carries the token but was not taken as this canary (another release, platform or environment). */
+export interface StrayCanary {
+  issue_id: string;
+  event_id?: string | undefined;
+  release?: string | null | undefined;
+  environment?: string | null | undefined;
+  platform?: string | undefined;
+}
+
+/**
+ * When the canary did not arrive: is there an ordinary issue whose title carries the token? Then
+ * the app did send the error, but the server did not take it as this release's canary, because
+ * only an error of exactly the registered release (and platform) is one.
+ */
+export async function findStrayCanary(ctx: ProofContext, token: string, platform: string): Promise<StrayCanary | undefined> {
+  // The error groups with earlier check errors, so the issue title may carry an older token: look
+  // for the check error's issues, then for the token in their newest events.
+  const q = `Argus verification error (${platform === 'web' ? 'browser' : 'server'})`;
+  try {
+    const list = (await call<{ id: string; title: string; platform: string; canary?: boolean }[]>(ctx, 'GET', `/projects/${p(ctx)}/issues?limit=20&q=${encodeURIComponent(q)}`)).body?.data ?? [];
+    for (const hit of list.filter((i) => i.title.includes(q) && !i.canary)) {
+      const ids = (await call<{ sample_event_ids?: string[] }>(ctx, 'GET', `/projects/${p(ctx)}/issues/${encodeURIComponent(hit.id)}`)).body?.data?.sample_event_ids ?? [];
+      for (const eventId of ids) {
+        const ev = (await call<{ raw?: { release?: string; environment?: string; platform?: string } }>(ctx, 'GET', `/projects/${p(ctx)}/events/${encodeURIComponent(eventId)}`)).body?.data;
+        if (ev?.raw && JSON.stringify(ev.raw).includes(token)) return { issue_id: hit.id, event_id: eventId, release: ev.raw.release ?? null, environment: ev.raw.environment ?? null, platform: ev.raw.platform ?? hit.platform };
+      }
+    }
+  } catch {
+    /* the lookup is a hint only */
+  }
+  return undefined;
+}
+
+export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival?: CanaryArrival; state?: string; stray?: StrayCanary | undefined }, marker: MarkerLine | undefined): CheckResult[] {
   const t = (s: string): string => `${platform}: ${s}`;
   const a = got.arrival;
+  if (!a && got.stray) {
+    const st = got.stray;
+    const otherRelease = st.release !== ctx.release;
+    return [
+      fail(
+        `${platform}:arrived`,
+        t('canary error arrived'),
+        `the error arrived as an ordinary issue (${st.issue_id}) ${otherRelease ? (st.release ? `with release ${st.release}` : 'without a release') : `from platform ${st.platform ?? '?'}`}, not as the canary of ${ctx.release}`,
+        otherRelease
+          ? `the app reports ${st.release ? `release ${st.release}` : 'no release'}, so it is not the release you are checking; the server takes the error as this release's canary only when the release matches`
+          : 'the server did not take the error as this canary',
+        otherRelease
+          ? `run the app with ARGUS_RELEASE=${ctx.release}; if its code passes \`release\` to init / register / initClient, remove it there so the release comes from ARGUS_RELEASE, then rebuild and deploy`
+          : 'check that --platform matches the part of the app that threw (node for the server route, web for the page)',
+      ),
+    ];
+  }
   if (!a) {
     const why = got.state === 'expired' ? 'the canary expired before an error carrying it was stored' : `no error carrying the canary token was stored within ${ctx.timeoutMs / 1000} s`;
     return [
@@ -777,12 +829,13 @@ export async function proveRelease(o: ProveOptions): Promise<ReleaseProofReport>
         const trig = page ? page.result : await triggerServer(ctx, o.appUrl, reg.canary.token);
         results.push({ ...trig, id: `${pl}:${trig.id}`, title: `${pl}: ${trig.title}` });
         if (trig.status === 'fail') continue;
-        let got;
+        let got: { arrival?: CanaryArrival; state?: CanaryState['state']; stray?: StrayCanary | undefined };
         try {
           got = await waitForCanary(ctx, reg.canary, pl);
         } finally {
           page?.close();
         }
+        if (!got.arrival) got = { ...got, stray: await findStrayCanary(ctx, reg.canary.token, pl) };
         results.push(...judgeArrival(ctx, pl, got, marker(pl === 'node' ? files.route : files.client, pl === 'node' ? 'server' : 'browser')));
         if (pl === 'web' && got.arrival) results.push(await checkCanaryTrace(ctx, got.arrival.event_id));
       }

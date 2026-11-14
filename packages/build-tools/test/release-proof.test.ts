@@ -139,6 +139,16 @@ describe('argus-build verify --release: web / node through the deployed app', ()
     expect(r.fix).toContain(`ARGUS_RELEASE=${RELEASE}`);
   });
 
+  it('the app reports another release: its error arrives as an ordinary issue, and the probe says so instead of "never arrived"', async () => {
+    const s = await setup({ appRelease: 'next-trpc@1.0.0' });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(code).toBe(1);
+    const a = byId(report, 'node:arrived');
+    expect(a.detail).toBe(`the error arrived as an ordinary issue (is-1) with release next-trpc@1.0.0, not as the canary of ${RELEASE}`);
+    expect(a.cause).toContain('the server takes the error as this release\'s canary only when the release matches');
+    expect(a.fix).toContain(`ARGUS_RELEASE=${RELEASE}`);
+  });
+
   it('monitoring not proven: each missing part is named with the server\'s reason and fix', async () => {
     const notProven = monitoring([
       {
@@ -232,8 +242,10 @@ describe('argus-build verify --release: web / node through the deployed app', ()
     expect(byId(report, 'web:trace').status).toBe('pass');
     expect(opened).toHaveLength(1);
     expect(closed).toHaveLength(1); // the page stayed open until the canary arrived, then closed
-    const web = [...s.argus.canaries.values()].find((c) => c.platform === 'web')!;
+    const web = [...s.argus.canaries.values()][1]!;
     expect(web.delivered.sort()).toEqual(['node', 'web']);
+    // The web canary names no platform: the server error the page causes is a canary too.
+    expect(web.platform).toBeNull();
   });
 
   it('the check page: a Chrome without a usable sandbox is opened again with --no-sandbox; its reason is named when it still fails', async () => {

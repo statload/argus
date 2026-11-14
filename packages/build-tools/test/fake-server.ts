@@ -127,6 +127,8 @@ export interface ReleaseScenario {
   sets?: Record<string, (frame: { file: string; line: number; column: number }) => { resolved: { file: string; line: number; column?: number; function?: string } | null; reason?: string | null }>;
   traceId?: string;
   tracePlatforms?: string[];
+  /** The app reports this release: the server does not take its error as the canary (an ordinary issue instead). */
+  appRelease?: string;
 }
 
 /** A stand-in Argus for the release proof: health, projects, the ingest probe, canaries, monitoring, resolve-check. */
@@ -137,6 +139,7 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
   const requests: { method: string; url: string; body: string; probe: boolean }[] = [];
   let monitoringReads = 0;
   let n = 0;
+  const ordinary: { id: string; title: string; platform: string; message: string }[] = [];
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -197,7 +200,17 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
         const frames = (JSON.parse(body) as { frames: { file: string; line: number; column: number }[] }).frames;
         return send(200, { data: { frames: frames.map((f) => ({ input: f, ...set(f) })) } });
       }
+      if (url.startsWith(`${base}/issues?`)) {
+        const q = new URL(url, 'http://x').searchParams.get('q') ?? '';
+        return send(200, { data: ordinary.filter((i) => i.title.includes(q)).map(({ id, title, platform }) => ({ id, title, platform })) });
+      }
+      const is = new RegExp(`^${base}/issues/([^/?]+)$`).exec(url);
+      if (is) return send(200, { data: { id: is[1], sample_event_ids: [`ev-of-${is[1]}`] } });
       const ev = new RegExp(`^${base}/events/([^/?]+)$`).exec(url);
+      if (ev && ev[1]!.startsWith('ev-of-')) {
+        const issue = ordinary.find((i) => `ev-of-${i.id}` === ev[1]);
+        return send(200, { data: { raw: { release: sc.appRelease ?? null, environment: 'production', exception: { values: [{ message: issue?.message }] } } } });
+      }
       if (ev) return send(200, { data: { raw: sc.traceId ? { trace_id: sc.traceId } : {} } });
       if (url.startsWith(`${base}/traces/`)) return send(200, { data: {}, coverage: { platforms: sc.tracePlatforms ?? ['web', 'node'] } });
       send(404, { error: { code: 'not_found', message: 'no such route' } });
@@ -208,7 +221,11 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
     canaries,
     /** What the app's SDK does when it captures the canary error: the server stores and groups it. */
     deliver(message: string, platform: string): void {
-      for (const c of canaries.values()) if (message.includes(c.token)) c.delivered.push(platform);
+      for (const c of canaries.values()) {
+        if (!message.includes(c.token)) continue;
+        if (sc.appRelease && sc.appRelease !== c.release) ordinary.push({ id: `is-${ordinary.length + 1}`, title: `Error: ${message.replace(c.token, 'argus-canary-00000000000000000000000000000000')}`, platform, message });
+        else c.delivered.push(platform);
+      }
     },
     monitoringReads: () => monitoringReads,
     start: () => new Promise<string>((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))),
