@@ -6,6 +6,7 @@ pub mod derived;
 pub mod fingerprint;
 pub mod flags;
 pub mod flow;
+pub mod health;
 pub mod limits;
 pub mod monitor;
 pub mod regression;

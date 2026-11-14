@@ -182,6 +182,28 @@ pub fn decide(c: IssueCounts, e: Exposure) -> Decision {
     Decision { verdict, p_value: Some(p), rate_ratio }
 }
 
+/// An escalation this strong is announced on the look that finds it (docs/adr/0030). Below it the
+/// first `escalated` look makes the issue a candidate, and the release's traffic after that look
+/// must show the raised rate again ([`confirms_escalation`]).
+pub const ESCALATED_IMMEDIATE_ALPHA: f64 = 1e-6;
+/// Level of that confirmation: an independent sample of the target, so at most this share of
+/// false candidates passes it.
+pub const CONFIRM_ALPHA: f64 = 0.05;
+/// Affected units the confirmation needs.
+pub const MIN_CONFIRM_UNITS: i64 = 3;
+
+/// Whether the target's units after a candidate look (`k_fresh` affected of `n_fresh`) are still
+/// above the baseline's rate (`k_baseline` of `n_baseline`): at least [`MIN_CONFIRM_UNITS`]
+/// affected, a rate ratio of at least 1.5 (the recovery bar of ADR 0013), and the split test of
+/// ADR 0007 below [`CONFIRM_ALPHA`].
+pub fn confirms_escalation(k_fresh: i64, n_fresh: i64, k_baseline: i64, n_baseline: i64) -> bool {
+    if k_fresh < MIN_CONFIRM_UNITS || n_fresh <= 0 || n_baseline <= 0 {
+        return false;
+    }
+    let material = k_baseline <= 0 || (k_fresh as f64 / n_fresh as f64) >= 1.5 * (k_baseline as f64 / n_baseline as f64);
+    material && split_p_value(k_fresh, k_baseline, n_fresh, n_baseline) < CONFIRM_ALPHA
+}
+
 /// P(at least `k_target` of the `k_target + k_baseline` affected units fall in the target) when
 /// the rate is the same on both sides. 1.0 when there is nothing to compare.
 pub fn split_p_value(k_target: i64, k_baseline: i64, n_target: i64, n_baseline: i64) -> f64 {

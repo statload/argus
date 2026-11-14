@@ -64,6 +64,9 @@ pub const ABANDONMENT_MAX_DROP_SHARE: f64 = 0.01;
 pub enum Signal {
     FlowFailure,
     FlowAbandonment,
+    /// One error code of a flow's failures (key `<flow>#<code>`): a new or multiplied code,
+    /// judged even when the flow's total failure rate stays low (docs/adr/0030).
+    FlowErrorCode,
     FlowDuration,
     SpanDuration,
     WebLcp,
@@ -74,9 +77,10 @@ pub enum Signal {
 }
 
 impl Signal {
-    pub const ALL: [Signal; 9] = [
+    pub const ALL: [Signal; 10] = [
         Signal::FlowFailure,
         Signal::FlowAbandonment,
+        Signal::FlowErrorCode,
         Signal::FlowDuration,
         Signal::SpanDuration,
         Signal::WebLcp,
@@ -92,6 +96,7 @@ impl Signal {
         match self {
             Signal::FlowFailure => "flow_failure",
             Signal::FlowAbandonment => "flow_abandonment",
+            Signal::FlowErrorCode => "flow_error_code",
             Signal::FlowDuration => "flow_duration",
             Signal::SpanDuration => "span_duration",
             Signal::WebLcp => "web_lcp",
@@ -107,17 +112,28 @@ impl Signal {
     }
 
     pub fn is_rate(self) -> bool {
-        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment)
+        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode)
     }
 
     pub fn is_flow(self) -> bool {
-        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowDuration)
+        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode | Signal::FlowDuration)
+    }
+
+    /// The flow a key of this signal belongs to: the key itself, or the part before the last
+    /// `#` of an error-code key.
+    pub fn flow_of(self, key: &str) -> Option<&str> {
+        match self {
+            Signal::FlowErrorCode => key.rsplit_once('#').map(|(flow, _)| flow),
+            s if s.is_flow() => Some(key),
+            _ => None,
+        }
     }
 
     /// What `key` names: a flow, a route, or the app as a whole.
     pub fn key_kind(self) -> &'static str {
         match self {
             Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowDuration => "flow",
+            Signal::FlowErrorCode => "flow_error_code",
             Signal::MobileColdStart => "app",
             _ => "route",
         }
@@ -138,7 +154,7 @@ impl Signal {
             Signal::WebLcp | Signal::MobileColdStart => 200.0,
             // 0.05 CLS, stored ×1000.
             Signal::SpanDuration | Signal::WebInp | Signal::WebCls | Signal::MobileTransition => 50.0,
-            Signal::FlowFailure | Signal::FlowAbandonment => 0.0,
+            Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode => 0.0,
         }
     }
 
@@ -152,6 +168,7 @@ impl Signal {
         match self {
             Signal::FlowFailure => "FlowFailureRate",
             Signal::FlowAbandonment => "FlowAbandonmentRate",
+            Signal::FlowErrorCode => "FlowErrorCode",
             Signal::FlowDuration => "FlowDurationRegression",
             Signal::SpanDuration => "RouteDurationRegression",
             Signal::WebLcp | Signal::WebInp | Signal::WebCls => "WebVitalRegression",
@@ -164,6 +181,7 @@ impl Signal {
         match self {
             Signal::FlowFailure => "failure rate",
             Signal::FlowAbandonment => "abandonment rate",
+            Signal::FlowErrorCode => "share of runs failing with this code",
             Signal::FlowDuration => "duration",
             Signal::SpanDuration => "request duration",
             Signal::WebLcp => "LCP",
@@ -264,6 +282,69 @@ pub fn decide_rate(target: Proportion, baseline: Proportion) -> RateDecision {
         Finding::NotWorse
     };
     d
+}
+
+/// One error code of a flow (docs/adr/0030): the share of settled runs that failed with it.
+/// A critical code can appear while the flow's total failure rate stays inside the floors of
+/// [`decide_rate`] (1 point and a doubling): 8 debit failures in 2 000 offers is 0.4 %. So
+/// there is no absolute floor here; what keeps it honest is the same level ([`RATE_ALPHA`]),
+/// at least [`MIN_RATE_AFFECTED`] affected runs, a rate at least [`RATE_RATIO`] × the
+/// baseline's (any rate when the baseline never had the code), and the confirmation of
+/// repeated looks.
+pub fn decide_code(target: Proportion, baseline: Proportion) -> RateDecision {
+    let (target_rate, baseline_rate) = (target.rate(), baseline.rate());
+    let mut d = RateDecision { finding: Finding::InsufficientData, target_rate, baseline_rate, delta: None, ratio: None, p_value: None };
+    let (Some(rt), Some(rb)) = (target_rate, baseline_rate) else { return d };
+    if target.units < MIN_RATE_UNITS || baseline.units < MIN_RATE_UNITS {
+        return d;
+    }
+    let ratio = (rb > 0.0).then(|| rt / rb);
+    let p = fisher_upper_p(target.affected, target.units, baseline.affected, baseline.units);
+    (d.delta, d.ratio, d.p_value) = (Some(rt - rb), ratio, Some(p));
+    let rose = |at_least: f64| rt > rb && ratio.is_none_or(|r| r >= at_least);
+    d.finding = if target.affected >= MIN_RATE_AFFECTED && rose(RATE_RATIO) && p < RATE_ALPHA {
+        Finding::Worse
+    } else if target.affected > 0 && rose(RATE_RECOVERY_RATIO) {
+        Finding::Elevated
+    } else {
+        Finding::NotWorse
+    };
+    d
+}
+
+/// The confirmation of [`decide_code`]: the runs after the candidate look show the code at
+/// least 1.5 × as often as the baseline, with [`MIN_CONFIRM_AFFECTED`] runs, Fisher below
+/// [`CONFIRM_ALPHA`].
+pub fn confirms_code(target: Proportion, baseline: Proportion) -> bool {
+    let (Some(rt), Some(rb)) = (target.rate(), baseline.rate()) else { return false };
+    target.units >= MIN_RATE_UNITS
+        && baseline.units >= MIN_RATE_UNITS
+        && target.affected >= MIN_CONFIRM_AFFECTED
+        && rt > rb
+        && (rb == 0.0 || rt / rb >= RATE_RECOVERY_RATIO)
+        && fisher_upper_p(target.affected, target.units, baseline.affected, baseline.units) < CONFIRM_ALPHA
+}
+
+/// Evidence strong enough to open a signal on one look (docs/adr/0030). Below it, a `worse`
+/// look only makes the key a candidate that later data must confirm ([`confirms_rate`]).
+pub const RATE_IMMEDIATE_ALPHA: f64 = 1e-6;
+/// Level of the confirmation on the data that arrived after the candidate look: an independent
+/// sample, so a false candidate passes it with at most this chance.
+pub const CONFIRM_ALPHA: f64 = 0.05;
+/// Affected units the confirmation needs on the target side.
+pub const MIN_CONFIRM_AFFECTED: i64 = 3;
+
+/// Whether the hours after a candidate look show the rise again (docs/adr/0030): both sides
+/// have [`MIN_RATE_UNITS`], at least [`MIN_CONFIRM_AFFECTED`] are affected, the rate is still
+/// above the recovery bar, and Fisher's test on these hours alone is below [`CONFIRM_ALPHA`].
+pub fn confirms_rate(target: Proportion, baseline: Proportion) -> bool {
+    let (Some(rt), Some(rb)) = (target.rate(), baseline.rate()) else { return false };
+    if target.units < MIN_RATE_UNITS || baseline.units < MIN_RATE_UNITS || target.affected < MIN_CONFIRM_AFFECTED {
+        return false;
+    }
+    let ratio = (rb > 0.0).then(|| rt / rb);
+    material_rate(rt - rb, ratio, RATE_RECOVERY_RATIO, RATE_RECOVERY_DELTA)
+        && fisher_upper_p(target.affected, target.units, baseline.affected, baseline.units) < CONFIRM_ALPHA
 }
 
 fn ln_choose(n: i64, k: i64) -> f64 {
@@ -451,6 +532,41 @@ pub fn decide_duration(target: &Histogram, baseline: &Histogram, absolute_floor:
         _ => (Finding::NotWorse, None),
     };
     d
+}
+
+impl DurationDecision {
+    /// The p-value of the test that made the finding (the smaller of the two otherwise).
+    pub fn p_value(&self) -> Option<f64> {
+        let shift = self.shift.map(|m| m.p_value);
+        match self.reason {
+            Some("distribution_shift") => shift,
+            Some("slower_tail") => self.tail_p_value,
+            _ => match (shift, self.tail_p_value) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
+        }
+    }
+}
+
+/// Evidence strong enough to open a duration signal on one look (docs/adr/0030).
+pub const DURATION_IMMEDIATE_ALPHA: f64 = 1e-7;
+
+/// Whether the samples counted after a candidate look show the slowdown again
+/// (docs/adr/0030): both sides have [`MIN_DURATION_SAMPLES`], and either test is below
+/// [`CONFIRM_ALPHA`] / 2 with its percentile above the recovery bar (1.1× and half the floor).
+pub fn confirms_duration(target: &Histogram, baseline: &Histogram, absolute_floor: f64) -> bool {
+    if target.total() < MIN_DURATION_SAMPLES || baseline.total() < MIN_DURATION_SAMPLES {
+        return false;
+    }
+    let (pt, pb) = (percentiles(target), percentiles(baseline));
+    let level = CONFIRM_ALPHA / 2.0;
+    let shifted =
+        mann_whitney_greater(target, baseline).is_some_and(|m| m.p_value < level) && grew(pt.p50, pb.p50, DURATION_RECOVERY_RATIO, absolute_floor / 2.0);
+    let edge = baseline.quantile_bucket(TAIL_QUANTILE).unwrap_or(0);
+    let tail = fisher_upper_p(target.count_above(edge) as i64, target.total() as i64, baseline.count_above(edge) as i64, baseline.total() as i64) < level
+        && grew(pt.p95, pb.p95, DURATION_RECOVERY_RATIO, absolute_floor / 2.0);
+    shifted || tail
 }
 
 // ---------------------------------------------------------------------------------------------

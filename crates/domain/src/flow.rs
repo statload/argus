@@ -303,6 +303,21 @@ impl Histogram {
         self.total
     }
 
+    /// What was added to `earlier` to make `self` (both cumulative counts of one stream).
+    /// `None` when some bucket of `earlier` is larger: they are not counts of one stream.
+    pub fn minus(&self, earlier: &Histogram) -> Option<Histogram> {
+        let mut out = Histogram::new();
+        for (b, c) in &earlier.counts {
+            if self.counts.get(b).copied().unwrap_or(0) < *c {
+                return None;
+            }
+        }
+        for (b, c) in &self.counts {
+            out.add(*b, c - earlier.counts.get(b).copied().unwrap_or(0));
+        }
+        Some(out)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.total == 0
     }
