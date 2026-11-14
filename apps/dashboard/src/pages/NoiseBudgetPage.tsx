@@ -53,10 +53,8 @@ export function NoiseBudgetPage() {
             <TriageCostSection view={view} />
           </div>
           <AlertsSection view={view} />
-          <div className="grid-2">
-            <NoisiestIssues project={project} view={view} />
-            <NoisiestRules view={view} />
-          </div>
+          <NoisiestIssues project={project} view={view} />
+          <NoisiestRules view={view} />
         </>
       )}
 

@@ -12,6 +12,7 @@ import { setTransport } from '../api/client';
 import { ISSUES, RULE } from '../mock/fixtures';
 import { mockFetch, mockState, resetMock } from '../mock/handler';
 import { NOISY_ISSUE, noiseMock } from '../mock/noise';
+import recordedRaw from '../mock/recorded/noise.json?raw';
 
 function open(path = '/p/atlas/noise') {
   return render(
@@ -43,8 +44,8 @@ describe('noise and budget page: sections', () => {
   it('shows events per day against the daily budget, and by kind, app and release', async () => {
     open();
     const ev = await region(/Events stored/);
-    const chart = within(ev).getByRole('img', { name: /^Events stored per day: [\d,]+ events in 7 days, daily budget 50,000 a day, over it on 0 days/ });
-    expect(chart.querySelectorAll('rect.bar')).toHaveLength(7);
+    const chart = within(ev).getByRole('img', { name: /^Events stored per day: [\d,]+ events in 8 days, daily budget 50,000 a day, over it on 0 days/ });
+    expect(chart.querySelectorAll('rect.bar')).toHaveLength(8); // the 7 days back from now touch 8 UTC dates
     expect(chart.querySelector('line.limit')).toBeTruthy();
     expect(within(ev).getByText('Limits per minute: 500 errors, 20,000 other events.')).toBeTruthy();
     const byKind = within(ev).getByText('By kind').parentElement!;
@@ -52,7 +53,7 @@ describe('noise and budget page: sections', () => {
     const byApp = within(ev).getByText('By app').parentElement!;
     expect(byApp.textContent).toMatch(/Web.*iOS.*Android.*Node/);
     expect(within(ev).getByText('By release').parentElement!.textContent).toMatch(/web@2\.14\.0.*more events from other releases/);
-    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' }); // the newest day
     expect(within(ev).getByText(/events on/).closest('figcaption')!.textContent).toMatch(/network requests [\d,]+/);
   });
 
@@ -86,7 +87,7 @@ describe('noise and budget page: sections', () => {
     expect(within(a).getByTestId('alert-totals').textContent).toBe('74 alerts in 7 days: 7 acted on, 62 ignored, 5 too recent to judge.');
     const hook = a.querySelector(`[data-rule="${RULE.webhook}"]`) as HTMLElement;
     expect(within(hook).getByText('37 alerts, 0 % acted on')).toBeTruthy();
-    expect(within(hook).getByRole('img', { name: /^Alerts of New issues to the on-call hook per day: \d+ alerts in 7 days/ })).toBeTruthy();
+    expect(within(hook).getByRole('img', { name: /^Alerts of New issues to the on-call hook per day: \d+ alerts in 8 days/ })).toBeTruthy();
     expect(within(hook).getByRole('img', { name: 'Alerts of New issues to the on-call hook: Ignored 35, Too recent to judge 2' })).toBeTruthy();
     const off = a.querySelector(`[data-rule="${RULE.disabled}"]`) as HTMLElement;
     expect(within(off).getByText('No alert in this window.')).toBeTruthy();
@@ -238,6 +239,33 @@ describe('noise and budget page: suggestions', () => {
   });
 });
 
+describe('noise and budget page: recorded answers of the real server', () => {
+  // scripts/dashboard-check/record.py --noise-only, after seed.py + seed_noise.py (one issue with 300 events from
+  // two people, a rule that fired 31 times and was never acted on).
+  const recorded = JSON.parse(recordedRaw) as Record<string, { data: unknown }>;
+  function serveRecorded() {
+    setTransport(async (input, init) => {
+      const path = new URL(input, 'http://argus.mock').pathname.replace(/^\/api\/v1\/projects\/atlas/, '');
+      const answer = path === '/noise' ? recorded.noise : path === '/settings/event-budget' ? recorded.event_budget : path === '/settings/triage' ? recorded.triage_settings : null;
+      if (answer && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return mockFetch(input, init);
+    });
+  }
+
+  it('renders the real view: its suggestions in order, the noisy issue first, the ignored rule', async () => {
+    serveRecorded();
+    open();
+    const view = recorded.noise!.data as { suggestions: Array<{ id: string; text: string }>; noisiest_issues: Array<{ short_id: number }>; alerts: { totals: { alerts: number; ignored: number } } };
+    const panel = await region(/Suggestions/);
+    await waitFor(() => expect([...panel.querySelectorAll('[data-suggestion]')].map((e) => e.getAttribute('data-suggestion'))).toEqual(view.suggestions.map((s) => s.id)));
+    for (const s of view.suggestions) expect(panel.textContent).toContain(s.text);
+    const issues = await region(/Noisiest issues/);
+    expect(issues.querySelector('tbody tr')!.getAttribute('data-issue')).toBe(String(view.noisiest_issues[0]!.short_id));
+    expect(screen.getByTestId('alert-totals').textContent).toContain(`${view.alerts.totals.ignored} ignored`);
+    await screen.findByText(/No event budget: Argus stores everything/);
+  });
+});
+
 describe('noise and budget page: window and states', () => {
   it('switches to 30 days', async () => {
     const calls = record();
@@ -246,7 +274,7 @@ describe('noise and budget page: window and states', () => {
     fireEvent.change(screen.getByLabelText('Window'), { target: { value: '30' } });
     await waitFor(() => expect(calls.some((c) => c.path === '/projects/atlas/noise' && c.query === '?days=30')).toBe(true));
     const ev = await region(/Events stored/);
-    await waitFor(() => expect(within(ev).getByRole('img', { name: /in 30 days/ }).querySelectorAll('rect.bar')).toHaveLength(30));
+    await waitFor(() => expect(within(ev).getByRole('img', { name: /in 31 days/ }).querySelectorAll('rect.bar')).toHaveLength(31));
   });
 
   it('shows calm empty states for a project without data, and the limits still work', async () => {

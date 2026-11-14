@@ -5,7 +5,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { noiseApi, type NoiseRule, type NoiseView, type Suggestion, type Undo } from '../api/noise';
+import { noiseApi, type NoiseDay, type NoiseRule, type NoiseView, type Suggestion, type Undo } from '../api/noise';
 import type { Json } from '../api/types';
 import { useAuth } from '../auth';
 import { fmtBytes, fmtInt, percent } from '../lib/format';
@@ -91,6 +91,24 @@ export function DayColumns({ days, label, unit, limit, limitLabel, height = H }:
   );
 }
 
+/** Every UTC day of the window, oldest first: the server lists only days with data, a day without any is a zero. */
+export function windowDays(window: { from: string; to: string }): string[] {
+  const from = Date.parse(window.from);
+  const to = Date.parse(window.to);
+  if (Number.isNaN(from) || Number.isNaN(to) || to < from) return [];
+  const out: string[] = [];
+  for (let t = Date.UTC(new Date(from).getUTCFullYear(), new Date(from).getUTCMonth(), new Date(from).getUTCDate()); t <= to && out.length < 400; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+function fill<T extends { day: string }>(window: { from: string; to: string }, rows: T[], zero: (day: string) => T): T[] {
+  const by = new Map(rows.map((r) => [r.day, r]));
+  const all = windowDays(window);
+  const extra = rows.filter((r) => !all.includes(r.day));
+  return [...all.map((d) => by.get(d) ?? zero(d)), ...extra].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
 // ---- events ------------------------------------------------------------------------------------
 
 export function EventsSection({ view }: { view: NoiseView }) {
@@ -98,7 +116,7 @@ export function EventsSection({ view }: { view: NoiseView }) {
   const l = e.limits;
   const daily = l.event_budget?.period === 'day' ? l.event_budget.max_events : null;
   const counted = Date.parse(e.counted_from) > Date.parse(view.window.from) + 60_000;
-  const topKinds = e.per_day.map((d) => ({
+  const topKinds = fill<NoiseDay>(view.window, e.per_day, (day) => ({ day, events: 0, by_kind: {} })).map((d) => ({
     day: d.day, value: d.events,
     detail: Object.entries(d.by_kind).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${kindLabel(k).toLowerCase()} ${fmtInt(n)}`).join(', '),
   }));
@@ -266,7 +284,7 @@ export function AlertsSection({ view }: { view: NoiseView }) {
                 </div>
                 {r.alerts === 0 ? <p className="muted" style={{ fontSize: 13 }}>No alert in this window.</p> : (
                   <div className="noise-rule-body">
-                    <DayColumns days={r.per_day.map((d) => ({ day: d.day, value: d.alerts }))} label={`Alerts of ${r.name} per day`} unit="alerts" height={48} />
+                    <DayColumns days={fill(view.window, r.per_day, (day) => ({ day, alerts: 0 })).map((d) => ({ day: d.day, value: d.alerts }))} label={`Alerts of ${r.name} per day`} unit="alerts" height={48} />
                     <div>
                       <p style={{ fontSize: 13 }}>{fmtInt(r.alerts)} alerts, {r.acted_share === null ? 'none judged yet' : `${pct(r.acted_share)} acted on`}</p>
                       <ActedBar r={r} />
