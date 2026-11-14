@@ -72,8 +72,9 @@ The capture-time send of browser errors (`DeliveryEngine`: a token bucket, a one
 bookkeeping that lets the pagehide send repeat it with the same id) is in the engine, so it is in every build of the
 core. Its own delta, `npm pack` of the core on `main` 56cc4a5 without and with it: 138 944 → 140 457 bytes tarball
 (+1.5 KiB), 480 992 → 486 338 unpacked (+5.2 KiB). It fits the budgets G16 set after the 0.6.0 cut (146 / 502 KiB);
-the `--no-native-core` pack on the rebased branch is in the G8 verification record. Browser bundle (init + capture):
-27.4 KiB gzip before the G16 change (budget 30 KiB).
+the `--no-native-core` pack of `0.6.0-rc.0` on the branch rebased on `main` e1f200b measures 143.4 KiB tarball /
+491.3 KiB unpacked (budgets 146 / 502 KiB). Browser bundle (init + capture) in the same run: 84.9 KiB minified, 28.3 KiB
+gzip (budget 30 KiB).
 
 ### Budget change 2026-11-14: `@getargus/core` tarball (G10)
 
