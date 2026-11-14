@@ -1066,7 +1066,7 @@ async fn measure_the_cost_of_examinations_and_graphs() {
     eprintln!("link_causal examination on the 5,000-span trace: {:?} ({} lookups, {} events loaded)", started.elapsed(), o.lookups, o.events_loaded);
 }
 
-/// G9 / ADR 0024: one HTTP request carried three tRPC calls (an HTTP batch). Two failed on the
+/// G9 / ADR 0025: one HTTP request carried three tRPC calls (an HTTP batch). Two failed on the
 /// server, both client errors hold the same batch `Response`, so both carry the request's span —
 /// and each names its call (`procedure_path`). Each must have its own call's failure as its only
 /// cause, in the reader's graph and in the links the worker stored.

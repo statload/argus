@@ -755,7 +755,7 @@ fn membership_and_release_edges_are_proven_facts_not_causes() {
 }
 
 /// One HTTP request carrying several tRPC calls (an HTTP batch). Each call has its own span on
-/// the server, and the browser error of each call names its call (`procedure_path`, ADR 0024).
+/// the server, and the browser error of each call names its call (`procedure_path`, ADR 0025).
 struct Batch {
     n: Ev,
     handling: Ev,

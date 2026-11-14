@@ -158,7 +158,7 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   `expected`. One thrown error is one event whichever layer sees it (middleware, `onError`, Next's hook,
   your own `captureException`). The client error of a call names the call (`procedure_path`), so the
   server links it to that call of the batch, not to the others. Subscriptions (SSE, WebSocket) get no
-  span; their errors reach `onError` and are captured (docs/adr/0024).
+  span; their errors reach `onError` and are captured (docs/adr/0025).
 * BullMQ: an execution is identified by `execution_id` (`ex1…`, a hash of queue namespace, job id and the
   job's creation time: letters only, so no scrub rule can mistake it for a number) plus `attempt`.
   `job_id` and the queue name are your text and are scrubbed like any attribute. The processor wrapper

@@ -176,7 +176,7 @@ disk dolu davranışı koşulmadı; Swift / Kotlin birim testleri hâlâ CI'da d
 
 Kanıt: `scripts/trpc-load-e2e.sh` + `scripts/trpc-load-check.py` (VERIFICATION G9-LOAD), `packages/sdk-node/test/trpc.real.test.ts`,
 `crates/analysis/src/causal/graph/tests.rs`, `e2e causal.rs` (`each_call_of_a_trpc_batch_takes_only_its_own_backend_failure_as_cause`),
-ADR 0024. Gerçek tRPC 11.28.0 sunucu (fetch adaptörü) ve gerçek tRPC istemcileri (`httpBatchLink`) iki ayrı süreçte, gerçek
+ADR 0025. Gerçek tRPC 11.28.0 sunucu (fetch adaptörü) ve gerçek tRPC istemcileri (`httpBatchLink`) iki ayrı süreçte, gerçek
 `argus server` + `argus worker` + Postgres 18'e karşı. Denetleyici **saklananı** okuyor (olaylar, worker'ın `causal_links`
 satırları, causal-graph API) ve her olayı çağrısının gerçekte ne olduğuyla karşılaştırıyor; zamana göre hiçbir eşleştirme yok.
 
@@ -193,7 +193,7 @@ satırları, causal-graph API) ve her olayı çağrısının gerçekte ne olduğ
 | `TRPCError.cause` zinciri ve asıl kaynak | **Doğrulandı**: `TRPCError ← LedgerError ← DbError` zinciri ve asıl hatanın stack'i saklanıyor; zod doğrulama hatası `ZodError` nedeniyle |
 | İstemci hatası → doğru backend çağrısı (batch üyesi) | **Düzeltildi**: istemci hatası çağrısını adlandırıyor (`attributes.procedure_path`, hata şeklindeki `data.path`'ten); grafik isteği çağrı başına ayırıyor. Aynı prosedür aynı istekte birden çok kez başarısız olduysa bağ o çağrıların kümesine, **çıkarım** olarak (`procedure_call_ambiguous`) |
 | Retry, abort, timeout, bağlantı kesilmesi, gövde ayrıştırma | **Doğrulandı** (gerçek tRPC): retry'da her deneme ayrı sunucu hatası, son istemci hatası son denemeye bağlı, retry sayısı değişmedi; abort → `cancelled`, istemci hatası damgasız; tRPC sinyaliyle timeout da `cancelled` görünüyor (tRPC nedeni düşürüyor), `fetch` üzerindeki süre sınırı `timeout`; bağlantı kesilmesi tek olay; JSON olmayan gövde (proxy 502) isteğe **bağlanamıyor** (nesne bağı yok), 502 kaydediliyor |
-| Subscription / WebSocket | **Desteklenmiyor** (ADR 0024): span yok, yaşam döngüsü iddiası yok; `onError`'a gelen akış hatası yakalanıyor (SSE test edildi, WebSocket test edilmedi) |
+| Subscription / WebSocket | **Desteklenmiyor** (ADR 0025): span yok, yaşam döngüsü iddiası yok; `onError`'a gelen akış hatası yakalanıyor (SSE test edildi, WebSocket test edilmedi) |
 | Input / context temizliği | **Doğrulandı**: girdi, çıktı ve bağlam hiç okunmuyor; şifre, e-posta, girdi sırrı ve oturum token'ı ne SDK olaylarında ne veritabanında; istemcinin yazdığı prosedür olmayan yol olay adı olmuyor (`trpc.unknown`); scrub korpusu tRPC hata zinciriyle genişletildi |
 | HTTP, middleware ve uygulama capture'ı arasında çift kayıt | **Doğrulandı**: middleware, `onError`, uygulamanın kendi `onError`'ı ve `captureException`'ı aynı hatayı görse de tek olay; `ignore` hiçbir kayıt üretmiyor |
 

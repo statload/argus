@@ -26,7 +26,7 @@ import { LIMITS } from './wire';
 export interface RequestIdentity {
   trace_id: string;
   span_id: string;
-  // The call of a multi-call request (tRPC batch) the error is about (ADR 0024).
+  // The call of a multi-call request (tRPC batch) the error is about (ADR 0025).
   call?: string;
 }
 

@@ -144,7 +144,7 @@ One HTTP request may carry several calls (tRPC HTTP batching). Each call has its
 | `expected` | error only: `true` when the application classified the failure `expected` (then `handled: true`, level `warning`, and the span is not `error`) |
 
 The client error of a call, stamped with its request (above), carries `attributes.procedure_path` too, taken from the
-error shape the server sent for that call. That is how the server tells the calls of one request apart (ADR 0024):
+error shape the server sent for that call. That is how the server tells the calls of one request apart (ADR 0025):
 nothing else of the response, and never the input, is read. Additive within `schema_version` 1; `attributes` is an
 open object, so no field was added.
 

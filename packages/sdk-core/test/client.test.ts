@@ -405,7 +405,7 @@ describe('client', () => {
   });
 });
 
-describe('the call of a tRPC batch (ADR 0024)', () => {
+describe('the call of a tRPC batch (ADR 0025)', () => {
   it('names the call only for an error proven to come from its request; an app attribute wins; hostile shapes name nothing', async () => {
     const { client, transport } = make();
     const response = {};

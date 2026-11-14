@@ -164,7 +164,7 @@ for c in plan:
         check(tag in text(s), f"{where}: the server error does not carry its call's text")
     # The worker's stored link and the reader's graph: exactly its own server error — or, when the
     # same procedure failed more than once in this request, exactly those calls' errors, as an
-    # inference (the path names the procedure, not which of its calls: ADR 0024).
+    # inference (the path names the procedure, not which of its calls: ADR 0025).
     twins = [p for p in plan if p["batch"] == c["batch"] and p["type"] == c["type"] and p["path"] == path and p["cls"] in ("error", "expected")]
     if len(twins) > 1:
         ambiguous_calls += 1

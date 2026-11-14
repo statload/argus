@@ -1,4 +1,4 @@
-# ADR 0024 — tRPC: one call is one unit of evidence; the app classifies its failures; subscriptions are not instrumented
+# ADR 0025 — tRPC: one call is one unit of evidence; the app classifies its failures; subscriptions are not instrumented
 
 Status: accepted · 2026-11-14 · Scope: G9 (`docs/scope/p4-saglamlastirma-kapsam.md`) · Builds on ADR 0011 (causal
 graph, addendum 1: an error and the request it came from) · Code: `packages/sdk-node/src/trpc.ts`,

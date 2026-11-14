@@ -622,7 +622,7 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
     // ---- 8. failure units ---------------------------------------------------------------------
     let mut units: Vec<Unit> = Vec::new();
     let mut unit_of_span: HashMap<usize, usize> = HashMap::new();
-    // A request that carried several calls (a tRPC HTTP batch, ADR 0024): the client errors that
+    // A request that carried several calls (a tRPC HTTP batch, ADR 0025): the client errors that
     // name their call are one failure per procedure path, not one failure of the request.
     let mut calls_of_span: HashMap<usize, Vec<(String, usize)>> = HashMap::new();
     let order = |events: &[Ev], list: &mut Vec<usize>| {

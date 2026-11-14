@@ -260,7 +260,7 @@
       "component": "tRPC subscriptions (SSE, WebSocket)",
       "version": "11",
       "status": "Unsupported",
-      "evidence": "no span or lifecycle; an error tRPC reports through `onError` is still captured (SSE tested, WebSocket not) — ADR 0024",
+      "evidence": "no span or lifecycle; an error tRPC reports through `onError` is still captured (SSE tested, WebSocket not) — ADR 0025",
       "class": "unsupported"
     },
     {

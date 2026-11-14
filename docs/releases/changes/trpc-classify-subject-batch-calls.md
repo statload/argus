@@ -4,7 +4,7 @@ type: breaking
 wire: true
 commits: []
 ---
-tRPC (`@getargus/node/trpc`, G9, ADR 0024). `createTrpcMiddleware(options)` and `createTrpcOnError(options)` take one
+tRPC (`@getargus/node/trpc`, G9, ADR 0025). `createTrpcMiddleware(options)` and `createTrpcOnError(options)` take one
 options object (pass the same to both): `classify(error, { path, type, code })` returns `'error'`, `'expected'`,
 `'ignore'` or `undefined` (the default: codes in `TRPC_EXPECTED_CODES` are `expected`); `subject: (ctx) => ctx.userId`
 records the call's user from tRPC's context on its span and everything inside it. Both are typed against tRPC 11

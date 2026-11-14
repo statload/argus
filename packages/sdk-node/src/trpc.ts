@@ -15,7 +15,7 @@
  * the context; nothing else of it is touched.
  *
  * Subscriptions (SSE or WebSocket) are not instrumented: no span, and no lifecycle is claimed. An
- * error tRPC reports for one through `onError` is captured like any other (docs/adr/0024).
+ * error tRPC reports for one through `onError` is captured like any other (docs/adr/0025).
  */
 import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions } from '@getargus/core';
 import { getContext, runWithContext, type ArgusContext } from './context';
