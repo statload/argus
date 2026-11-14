@@ -306,7 +306,7 @@ export class ArgusClient {
   private readonly sessionStore: SessionStore | undefined;
   private readonly unsubscribe: Unsubscribe[] = [];
   /** What platform packages and the delivery engine install while the client is active; see `whenActive`. */
-  private readonly installs: { install: () => Unsubscribe | void; undo?: Unsubscribe | void }[] = [];
+  private readonly installs: ((on: boolean) => void)[] = [];
   private readonly recorder: FlightRecorder;
   private readonly persister: RecorderPersister | undefined;
   /** Entries the application's `beforeSend` dropped: the hook is not asked twice. */
@@ -423,9 +423,8 @@ export class ArgusClient {
         );
         this.scheduleHealth();
         return () => {
-          for (const u of subs) if (typeof u === 'function') u();
-          if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
-          this.healthTimer = undefined;
+          for (const u of subs) u?.();
+          this.stopHealth();
           engine.stop();
         };
       });
@@ -460,22 +459,20 @@ export class ArgusClient {
    * is withheld or the client is closed. A disabled client never runs it.
    */
   whenActive(install: () => Unsubscribe | void): void {
-    const item: (typeof this.installs)[number] = { install };
+    let undo: Unsubscribe | void;
+    const item = (on: boolean): void =>
+      this.guard(() => {
+        const u = undo;
+        undo = on ? install() : undefined;
+        if (!on && u) u();
+      }, undefined);
     this.installs.push(item);
-    if (this.active) this.toggle(item, true);
+    if (this.active) item(true);
   }
 
-  private toggle(item: (typeof this.installs)[number], on: boolean): void {
-    try {
-      if (on) item.undo = item.install();
-      else {
-        const undo = item.undo;
-        item.undo = undefined;
-        if (typeof undo === 'function') undo();
-      }
-    } catch {
-      this.health.sdkError();
-    }
+  /** Installs in order; undoes newest first: a collector goes before the delivery it reports to. */
+  private toggleAll(on: boolean): void {
+    for (const item of on ? this.installs : [...this.installs].reverse()) item(on);
   }
 
   /** Runs SDK code so that a failure is counted in health instead of reaching the host app. */
@@ -531,14 +528,13 @@ export class ArgusClient {
       this.consent = state;
       this.health.setCapability('consent', state);
       if (was === this.active) return;
+      this.toggleAll(!was);
       if (was) {
-        // Undone newest first: a collector goes before the delivery it reports to.
-        for (const item of [...this.installs].reverse()) this.toggle(item, false);
         // Nothing recorded so far may travel with an error captured after consent is granted again.
         this.persister?.remove(this.recorder.clear());
         this.cancelFlagExposure();
         void this.purgeQueue();
-      } else for (const item of this.installs) this.toggle(item, true);
+      }
     }, undefined);
   }
 
@@ -548,14 +544,10 @@ export class ArgusClient {
 
   private async purgeQueue(): Promise<void> {
     try {
-      let n: number;
-      if (this.spool.clear) n = await this.spool.clear();
-      else {
-        // Pruning to zero bytes / zero events removes every record, whatever its priority.
-        const res = await this.spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });
-        n = res.expired;
-        for (const p of Object.keys(res.evicted)) n += res.evicted[Number(p)] ?? 0;
-      }
+      const spool = this.spool;
+      // Pruning to zero bytes / zero events removes every record, whatever its priority.
+      const res = spool.clear ? undefined : await spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });
+      const n = res ? Object.values(res.evicted).reduce((a, b) => a + b, res.expired) : await spool.clear!();
       if (n > 0) this.health.drop('consent', n);
     } catch {
       this.health.sdkError();
@@ -1409,12 +1401,16 @@ export class ArgusClient {
     return shouldPropagate(url, targets, baseOrigin) ? { traceparent: formatTraceparent(ctx) } : {};
   }
 
+  private stopHealth(): void {
+    if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
+    this.healthTimer = undefined;
+  }
+
   /** Stops timers and lifecycle hooks. Spooled events stay in the spool. */
   close(): void {
-    const was = this.active;
+    if (this.active) this.toggleAll(false);
     this.closed = true;
-    if (was) for (const item of [...this.installs].reverse()) this.toggle(item, false);
-    if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
+    this.stopHealth();
     this.cancelFlagExposure();
     this.persister?.close();
     this.engine?.close();

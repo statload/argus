@@ -212,10 +212,10 @@ export class MemorySpool implements Spool {
 export class FallbackSpool implements Spool {
   private active: Spool;
   private degraded = false;
-  private opening: Promise<void> | undefined;
+  declare private opening: Promise<void> | undefined;
   private readonly fallback: Spool;
   private readonly onDegrade: ((error: unknown) => void) | undefined;
-  private readonly open: (() => Spool | Promise<Spool>) | undefined;
+  private readonly open: () => Spool | Promise<Spool>;
   private readonly discard: (() => Promise<unknown>) | undefined;
 
   constructor(primary: Spool | Promise<Spool> | (() => Spool | Promise<Spool>), opts: { fallback?: Spool; onDegrade?: (error: unknown) => void; discard?: () => Promise<unknown> } = {}) {
@@ -223,21 +223,17 @@ export class FallbackSpool implements Spool {
     this.onDegrade = opts.onDegrade;
     this.discard = opts.discard;
     this.active = this.fallback;
-    if (typeof primary === 'function') this.open = primary;
-    else this.opening = this.attach(primary);
+    this.open = typeof primary === 'function' ? primary : () => primary;
+    if (typeof primary !== 'function') void this.start();
   }
 
-  private attach(primary: Spool | Promise<Spool>): Promise<void> {
-    if (typeof (primary as Promise<Spool>).then !== 'function') {
-      this.active = primary as Spool;
-      return Promise.resolve();
-    }
-    return (primary as Promise<Spool>).then(
+  private start(): Promise<void> {
+    return (this.opening ??= new Promise<Spool>((resolve) => resolve(this.open())).then(
       (s) => {
         this.active = s;
       },
       (e) => this.degrade(e),
-    );
+    ));
   }
 
   /** `none` until a lazy primary was opened. */
@@ -261,7 +257,7 @@ export class FallbackSpool implements Spool {
   }
 
   private async run<T>(op: (s: Spool) => Promise<T>): Promise<T> {
-    await (this.opening ??= this.attach(new Promise<Spool>((resolve) => resolve(this.open!()))));
+    await this.start();
     if (this.degraded) return op(this.fallback);
     try {
       return await op(this.active);
@@ -290,24 +286,22 @@ export class FallbackSpool implements Spool {
     return this.run((s) => s.prune(opts));
   }
   /**
-   * Removes every record (consent withheld). With `discard`, also the storage: deleted without
-   * being opened when it never was, else closed, deleted and opened again only when needed.
+   * Removes every record (consent withheld). With `discard` (for a lazy primary), the storage goes
+   * too: deleted without being opened when it never was, else closed, deleted and opened again
+   * by the next operation.
    */
   async clear(): Promise<number> {
-    if (!this.opening && this.discard) {
-      await this.discard();
-      return 0;
-    }
-    const res = await this.prune({ now: Date.now(), maxBytes: 0, maxEvents: 0 });
-    let n = res.expired;
-    for (const p of Object.keys(res.evicted)) n += res.evicted[Number(p)] ?? 0;
-    if (this.open && this.discard && !this.degraded) {
+    let n = 0;
+    if (this.opening) {
+      const res = await this.prune({ now: Date.now(), maxBytes: 0, maxEvents: 0 });
+      n = Object.values(res.evicted).reduce((a, b) => a + b, res.expired);
+      if (!this.discard || this.degraded) return n;
       const s = this.active;
       this.opening = undefined;
       this.active = this.fallback;
       await s.close?.();
-      await this.discard();
     }
+    await this.discard?.();
     return n;
   }
   async close(): Promise<void> {
