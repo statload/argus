@@ -6,6 +6,11 @@
 //! Also: data that arrives after the request (late offline uploads, old crash reports, retried
 //! batches, events of the subject's sessions without a subject id), events still queued when the
 //! deletion runs, the ingest/deletion race, and the deletion ledger across a restore from backup.
+//!
+//! Issue-level text (docs/adr/0034 §2): the scan also looks for the TEXT the subject's events
+//! carried (a name the scrubber does not mask), so a title, culprit, fingerprint component or
+//! alert payload built from them fails it; an issue shared with another person is titled from
+//! that person's event afterwards, and the fingerprint hash does not change.
 
 use argus_e2e::{Harness, now_iso, webhook_receiver};
 use argus_server::ServerConfig;
@@ -59,9 +64,9 @@ fn ev(kind: &str, name: Option<&str>, session: Option<Uuid>, subject: Option<&st
 /// Everything one person can leave behind in one web session plus the backend work it caused:
 /// session with flags, a business flow that fails, an error (flags, trace, operation, message
 /// naming the person), a native-style crash, a screen view without a subject id, and on the
-/// server side a failing PostgreSQL call in the same trace plus a server error. Returns the
-/// event ids sent.
-fn person(subject: &str, session: Uuid, code: &str) -> (Vec<Value>, Vec<Value>) {
+/// server side a failing PostgreSQL call in the same trace plus a server error. `name` is a
+/// person's name in free text (no scrubbing rule masks names). Returns the event ids sent.
+fn person(subject: &str, name: &str, session: Uuid, code: &str) -> (Vec<Value>, Vec<Value>) {
     let operation = Uuid::now_v7();
     let trace = format!("{:032x}", u128::from_be_bytes(*Uuid::new_v4().as_bytes()));
     let flags = json!({ "checkout_v2": "on", "beta": true });
@@ -96,7 +101,7 @@ fn person(subject: &str, session: Uuid, code: &str) -> (Vec<Value>, Vec<Value>) 
             None,
             Some(session),
             Some(subject),
-            json!({ "exception": { "values": [{ "type": "SIGSEGV", "message": format!("segfault near {subject}") }] },
+            json!({ "exception": { "values": [{ "type": "SIGSEGV", "message": format!("segfault near {subject} in the profile of {name}") }] },
                     "crash_context": { "context_revision": 1, "installation_id": Uuid::now_v7(), "collector_report_id": "r-1", "uncertain": true } }),
         ),
     ];
@@ -126,7 +131,7 @@ fn person(subject: &str, session: Uuid, code: &str) -> (Vec<Value>, Vec<Value>) 
             None,
             Some(subject),
             json!({ "trace_id": trace, "span_id": "00000000000a0001", "runtime_id": runtime, "sequence": 3, "error_code": format!("{code}_API"),
-            "exception": { "handled": false, "values": [{ "type": "QueryTimeout", "message": format!("statement timeout for {subject}") }] } }),
+            "exception": { "handled": false, "values": [{ "type": "QueryTimeout", "message": format!("statement timeout loading the offers of {name}") }] } }),
         ),
     ];
     (web, server)
@@ -136,11 +141,31 @@ fn ids(events: &[Value]) -> Vec<String> {
     events.iter().map(|e| e["event_id"].as_str().expect("event id").to_string()).collect()
 }
 
-async fn delete(h: &Harness, subject: &str) -> String {
+async fn delete_answer(h: &Harness, subject: &str) -> Value {
     let res =
         h.http.post(h.url("/api/v1/projects/app/subjects/delete")).bearer_auth(&h.a.admin_key).json(&json!({ "subject_id": subject })).send().await.unwrap();
     assert_eq!(res.status(), 200);
-    res.json::<Value>().await.unwrap()["data"]["request_id"].as_str().unwrap().to_string()
+    res.json::<Value>().await.unwrap()
+}
+
+async fn delete(h: &Harness, subject: &str) -> String {
+    delete_answer(h, subject).await["data"]["request_id"].as_str().unwrap().to_string()
+}
+
+async fn issue_of(h: &Harness, event_id: &str) -> Uuid {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query_scalar("SELECT issue_id FROM error_events WHERE event_id = $1::uuid").bind(event_id).fetch_one(&mut *tx).await.unwrap()
+}
+
+async fn fingerprints(h: &Harness) -> Vec<(String, Uuid)> {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query("SELECT fingerprint, issue_id FROM issue_fingerprints ORDER BY fingerprint")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
 }
 
 /// Rows per table (whole row as text) that contain any of `needles`. Scans every ordinary and
@@ -183,11 +208,10 @@ const LEDGER: &[(&str, &str)] = &[
     ("event_dedup", "opaque event ids only, so a retried batch stays a duplicate (8 days)"),
     ("processing_ledger", "opaque event ids only: exactly-once bookkeeping of processed events"),
 ];
-const KNOWN_OPEN: &[(&str, &str)] = &[
-    ("issues", "title / culprit are derived from the first event's message, which named the person"),
-    ("issue_fingerprints", "the grouping components keep the normalized message (`msg:…`) for audit of grouping"),
-    ("alert_deliveries", "the delivery payload carries the issue title"),
-];
+/// Closed 2026-11-14 (docs/adr/0034 §2): issue titles, culprits, fingerprint components and stored
+/// alert payloads are cleaned with the subject's events. Kept as an empty list so that a new
+/// exception has to be argued here.
+const KNOWN_OPEN: &[(&str, &str)] = &[];
 
 fn unexpected(found: &BTreeMap<String, i64>) -> Vec<String> {
     found.keys().filter(|t| !LEDGER.iter().chain(KNOWN_OPEN).any(|(name, _)| name == t)).cloned().collect()
@@ -218,9 +242,10 @@ async fn a_deleted_subject_leaves_nothing_in_any_table_but_the_ledger() {
 
     let victim = "victim-delzq-person";
     let bystander = "bystander-delzq-person";
+    let (victim_name, bystander_name) = ("Zeynep Kayaoglu", "Mehmet Demirtas");
     let (vs, bs) = (Uuid::now_v7(), Uuid::now_v7());
-    let (vweb, vserver) = person(victim, vs, "PAYFAIL");
-    let (bweb, bserver) = person(bystander, bs, "PAYFAIL");
+    let (vweb, vserver) = person(victim, victim_name, vs, "PAYFAIL");
+    let (bweb, bserver) = person(bystander, bystander_name, bs, "PAYFAIL");
     for (events, defaults) in [
         (vweb.clone(), DEFAULTS()),
         (vserver.clone(), json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" })),
@@ -235,24 +260,54 @@ async fn a_deleted_subject_leaves_nothing_in_any_table_but_the_ledger() {
     // Flows are folded by the sweep; a second drain after it picks up what it queued.
     drain_all(&h).await;
 
-    let mut needles: Vec<String> = vec![victim.to_string(), vs.to_string()];
+    let mut needles: Vec<String> = vec![victim.to_string(), vs.to_string(), victim_name.to_string()];
     needles.extend(ids(&vweb));
     needles.extend(ids(&vserver));
     let before = survivors(&h.owner_url, &needles).await;
-    // The scenario reached the derived tables, or the scan proves nothing.
-    for t in ["events", "error_events", "issue_occurrences", "sessions", "session_flags", "occurrence_flags", "flow_runs", "triage_runs"] {
+    // The scenario reached the derived tables and the issue-level text, or the scan proves nothing.
+    for t in [
+        "events",
+        "error_events",
+        "issue_occurrences",
+        "sessions",
+        "session_flags",
+        "occurrence_flags",
+        "flow_runs",
+        "triage_runs",
+        "issues",
+        "issue_fingerprints",
+        "alert_deliveries",
+    ] {
         assert!(before.contains_key(t), "scenario did not reach {t}: {before:?}");
     }
+    // The web error is ONE issue for both people (same type, frames, platform); the victim's
+    // event came first, so its title names the victim.
+    let shared = issue_of(&h, &ids(&bweb)[3]).await;
+    assert_eq!(shared, issue_of(&h, &ids(&vweb)[3]).await, "both web errors group into one issue");
+    let fingerprints_before = fingerprints(&h).await;
 
-    delete(&h, victim).await;
+    let answer = delete_answer(&h, victim).await;
+    assert!(answer["data"]["already_sent"].as_str().unwrap().contains("cannot be recalled"), "{answer}");
     drain_all(&h).await;
 
     let after = survivors(&h.owner_url, &needles).await;
     assert_eq!(unexpected(&after), Vec::<String>::new(), "the deleted subject survives in {after:?}");
-    // Each ledger table names the subject at most in its own row(s); the open points are noticed when they change.
     for (t, _) in KNOWN_OPEN {
-        assert!(after.contains_key(*t), "{t} no longer holds the subject: G17 finding fixed? update KNOWN_OPEN and the report. {after:?}");
+        assert!(after.contains_key(*t), "{t} no longer holds the subject: update KNOWN_OPEN and the report. {after:?}");
     }
+    // The shared issue is titled from the bystander's remaining event; grouping is unchanged:
+    // every fingerprint hash is still there, and a new event of the victim's crash fingerprint
+    // shape would still find its issue.
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let title: String = sqlx::query_scalar("SELECT title FROM issues WHERE id = $1").bind(shared).fetch_one(&mut *tx).await.unwrap();
+    drop(tx);
+    assert!(title.contains(bystander), "the shared issue is re-titled from the remaining event: {title}");
+    assert_eq!(fingerprints(&h).await, fingerprints_before, "fingerprint hashes are never changed by a deletion");
+    // The issues of the victim alone (their crash and server error: other messages than the
+    // bystander's) keep a neutral title; nobody's events remain in them.
+    assert!(h.count("SELECT count(*) FROM issues WHERE title LIKE '%: [deleted]' AND occurrence_count = 0").await >= 2);
+    let (_, rule_deliveries) = h.get_as(&h.a.read_key, "/api/v1/projects/app/alert-rules").await;
+    assert!(!rule_deliveries.to_string().contains(victim_name), "{rule_deliveries}");
 
     // The bystander's data is untouched.
     let mut bneedles: Vec<String> = vec![bystander.to_string(), bs.to_string()];
@@ -274,7 +329,7 @@ async fn events_queued_at_deletion_time_are_deleted_too() {
     let h = start().await;
     let victim = "victim-queued-person";
     let session = Uuid::now_v7();
-    let (web, server) = person(victim, session, "QUEUED");
+    let (web, server) = person(victim, "Queued Person", session, "QUEUED");
     h.ingest(web.clone(), DEFAULTS()).await;
     h.ingest(server.clone(), json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" })).await;
     // Nothing processed yet: the deletion job and the processing jobs share the queue.
@@ -335,6 +390,58 @@ async fn data_arriving_after_the_deletion_does_not_bring_the_person_back() {
     let after = survivors(&h.owner_url, &[victim.to_string()]).await;
     let leaked = unexpected(&after);
     assert_eq!(leaked, Vec::<String>::new(), "{after:?}");
+}
+
+/// A flood alert names the subject whose events tripped a cap, and the flood counters keep a row
+/// per subject: both are cleaned by the subject's deletion (docs/adr/0034 §1–2), while the
+/// project's own counts stay.
+#[tokio::test]
+async fn a_deleted_subject_is_cleaned_from_flood_alerts_and_counters() {
+    let h = start().await;
+    let (url, _seen) = webhook_receiver(200).await;
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/alert-rules"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "name": "all", "trigger": "new_issue", "webhook_url": url, "min_level": "debug" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/ingest"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "flood": { "subject_new_issues_per_hour": 1 } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let victim = "victim-flood-person";
+    let errors: Vec<Value> = (0..3)
+        .map(|i| {
+            ev(
+                "error",
+                None,
+                None,
+                Some(victim),
+                json!({ "fingerprint": [format!("flood-{i}")], "exception": { "values": [{ "type": "E", "message": format!("x{i}") }] } }),
+            )
+        })
+        .collect();
+    h.ingest(errors.clone(), DEFAULTS()).await;
+    drain_all(&h).await;
+    let mut needles = vec![victim.to_string()];
+    needles.extend(ids(&errors));
+    let before = survivors(&h.owner_url, &needles).await;
+    for t in ["flood_windows", "alert_deliveries"] {
+        assert!(before.contains_key(t), "the flood did not name the subject in {t}: {before:?}");
+    }
+    delete(&h, victim).await;
+    drain_all(&h).await;
+    let after = survivors(&h.owner_url, &needles).await;
+    assert_eq!(unexpected(&after), Vec::<String>::new(), "{after:?}");
+    assert_eq!(h.count("SELECT new_issues::bigint FROM flood_windows WHERE subject_id = ''").await, 1, "the project's own count stays");
 }
 
 /// The tombstone must outlive every path by which an old event can still be accepted: the

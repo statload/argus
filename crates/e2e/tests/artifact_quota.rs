@@ -1,0 +1,163 @@
+//! G17 artifact storage quota (docs/adr/0034 §3): a project's uploaded artifacts take at most its
+//! quota; an upload that would pass it evicts the oldest builds first — builds of releases with
+//! events in the protected window only when nothing older can go —, the upload answer names what
+//! went, the evicted build's events show "artifact missing" with the reason "evicted by quota",
+//! and identical files are stored once per project (never across projects: security_isolation §0).
+
+use argus_e2e::{Harness, fixtures, now_iso, sha256};
+use serde_json::{Value, json};
+use std::path::Path;
+use uuid::Uuid;
+
+const MIB: usize = 1024 * 1024;
+
+fn map_bytes() -> Vec<u8> {
+    std::fs::read(fixtures().join("js/dist/app.min.js.map")).unwrap()
+}
+
+/// A distinct file of `size` bytes: what makes one build's artifacts differ from another's.
+fn padding(tag: &str, size: usize) -> Vec<u8> {
+    let mut v = format!("/* {tag} */").into_bytes();
+    v.resize(size, b' ');
+    v
+}
+
+fn manifest(set: &str, release: &str, pad: &[u8]) -> Value {
+    json!({
+        "schema_version": 1, "artifact_set_id": set, "platform": "web", "release": release,
+        "files": [{ "kind": "sourcemap", "name": "assets/app.min.js.map", "bundle_name": "/assets/app.min.js", "sha256": sha256(&map_bytes()), "size": map_bytes().len() },
+                  { "kind": "js_bundle", "name": "/assets/vendor.js", "sha256": sha256(pad), "size": pad.len() }]
+    })
+}
+
+/// Registers the set and PUTs the files it still needs; returns (create answer, every PUT answer, finalize status).
+async fn upload(h: &Harness, set: &str, release: &str, pad: &[u8]) -> (Value, Vec<(u16, Value)>, u16) {
+    let created: Value =
+        h.http.post(h.url("/v1/artifact-sets")).bearer_auth(&h.a.upload_key).json(&manifest(set, release, pad)).send().await.unwrap().json().await.unwrap();
+    let mut puts = Vec::new();
+    for (bytes, name) in [(map_bytes(), "assets/app.min.js.map"), (pad.to_vec(), "/assets/vendor.js")] {
+        let state = created["files"].as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()["state"].clone();
+        if state == "uploaded" {
+            continue;
+        }
+        let res =
+            h.http.put(h.url(&format!("/v1/artifact-sets/{set}/files/{}", sha256(&bytes)))).bearer_auth(&h.a.upload_key).body(bytes).send().await.unwrap();
+        puts.push((res.status().as_u16(), res.json().await.unwrap()));
+    }
+    let fin = h.http.post(h.url(&format!("/v1/artifact-sets/{set}/finalize"))).bearer_auth(&h.a.upload_key).send().await.unwrap().status().as_u16();
+    (created, puts, fin)
+}
+
+fn evicted(puts: &[(u16, Value)]) -> Vec<String> {
+    puts.iter().flat_map(|(_, a)| a["evicted"].as_array().cloned().unwrap_or_default()).map(|e| e["artifact_set_id"].as_str().unwrap().to_string()).collect()
+}
+
+fn blob_files(dir: &Path) -> usize {
+    fn walk(d: &Path, n: &mut usize) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, n);
+            } else {
+                *n += 1;
+            }
+        }
+    }
+    let mut n = 0;
+    walk(&dir.join("blobs"), &mut n);
+    n
+}
+
+fn js_error(set: &str, release: &str) -> Value {
+    let frame = |function: &str, column: u32| json!({ "function": function, "file": "https://app.example.com/assets/app.min.js", "line": 1, "column": column });
+    json!({ "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(), "release": release, "artifact_set_id": set, "platform": "web",
+            "exception": { "handled": false, "values": [{ "type": "OfferLimitError", "message": "Offer exceeds the limit",
+                "stack": { "format": "js", "frames": [frame("s", 316), frame("a", 397)] } }] } })
+}
+
+#[tokio::test]
+async fn the_quota_evicts_the_oldest_builds_first_and_active_releases_last() {
+    let h = Harness::start().await;
+    // 2.5 MiB: two builds of 1 MiB each (their source map is the same file, stored once).
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/ingest"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "artifact_storage": { "quota_bytes": 5 * MIB / 2 } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+
+    let (pa, pb, pc, pd) = (padding("a", MIB), padding("b", MIB), padding("c", MIB), padding("d", MIB));
+    let (_, puts, fin) = upload(&h, "build-a", "old@1", &pa).await;
+    assert_eq!((fin, evicted(&puts).len()), (200, 0));
+    let (created, puts, fin) = upload(&h, "build-b", "active@1", &pb).await;
+    assert_eq!(fin, 200);
+    // Identical bytes are stored once per project: B's map is not sent again.
+    let map_state = created["files"].as_array().unwrap().iter().find(|f| f["kind"] == "sourcemap").unwrap()["state"].clone();
+    assert_eq!(map_state, "uploaded", "the map B shares with A is reused without sending it: {created}");
+    assert_eq!(puts.len(), 1);
+    assert_eq!(h.count("SELECT count(*) FROM blobs").await, 3, "map once + two paddings");
+    assert_eq!(blob_files(&h.blob_dir), 3);
+
+    // Release active@1 receives events: its build is protected while anything older can go.
+    h.ingest(vec![json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": "screen.view", "occurred_at": now_iso() })], json!({ "release": "active@1" }))
+        .await;
+    while h.drain().await != Default::default() {}
+
+    // C does not fit: the oldest build (A, release without events) goes.
+    let (_, puts, fin) = upload(&h, "build-c", "new@1", &pc).await;
+    assert_eq!((fin, evicted(&puts)), (200, vec!["build-a".to_string()]));
+    let answer = &puts[0].1;
+    assert!(answer["storage"]["used_bytes"].as_i64().unwrap() <= (5 * MIB / 2) as i64, "{answer}");
+    assert_eq!(answer["evicted"][0]["release_active"], false);
+    assert_eq!(h.count("SELECT count(*) FROM blobs").await, 3, "A's map stays: B and C still use it");
+    assert_eq!(blob_files(&h.blob_dir), 3, "A's padding left the disk");
+
+    // D: C goes before B although B is older — B's release is active.
+    let (_, puts, _) = upload(&h, "build-d", "new@2", &pd).await;
+    assert_eq!(evicted(&puts), vec!["build-c".to_string()]);
+
+    // E needs 2 MiB: D goes, and then B too (nothing older left), flagged as an active release.
+    let (_, puts, fin) = upload(&h, "build-e", "new@3", &padding("e", 2 * MIB)).await;
+    assert_eq!((fin, evicted(&puts)), (200, vec!["build-d".to_string(), "build-b".to_string()]));
+    assert_eq!(puts[0].1["evicted"][1]["release_active"], true);
+
+    // A file that cannot fit even alone is refused; nothing is evicted for it.
+    let (_, puts, fin) = upload(&h, "build-f", "new@4", &padding("f", 3 * MIB)).await;
+    assert_eq!(puts.last().unwrap().0, 507, "{:?}", puts);
+    assert_eq!(puts.last().unwrap().1["error"]["code"], "artifact_quota_exceeded");
+    assert_eq!(fin, 409, "the set stays incomplete");
+    let status = h.get("/artifact-sets/build-e").await;
+    assert_eq!(status["data"]["status"], "ready", "E was not evicted for a file that could never fit: {status}");
+
+    // An event of the evicted build A: "artifact missing", reason "evicted by quota".
+    let ev = js_error("build-a", "old@1");
+    let id = ev["event_id"].as_str().unwrap().to_string();
+    h.ingest(vec![ev], json!({})).await;
+    while h.drain().await != Default::default() {}
+    assert_eq!(h.event(&id).await["symbolication_status"], "missing_artifact");
+    let cov = h.get(&format!("/events/{id}/coverage")).await;
+    assert!(cov.to_string().contains("evicted by quota"), "{cov}");
+    let report = h.get(&format!("/events/{id}/symbolication")).await;
+    assert!(report.to_string().contains("evicted_by_quota"), "{report}");
+
+    // Uploading A again brings it back and its waiting event is symbolicated.
+    let (_, puts, fin) = upload(&h, "build-a", "old@1", &pa).await;
+    assert_eq!(fin, 200, "{puts:?}");
+    while h.drain().await != Default::default() {}
+    assert_eq!(h.event(&id).await["symbolication_status"], "symbolicated");
+    let set = h.get("/artifact-sets/build-a").await;
+    assert_eq!(set["data"]["status"], "ready");
+
+    // Usage and recent evictions on the settings answer (the Data intake page).
+    let s = h.get("/settings/ingest").await;
+    let usage = &s["data"]["artifact_storage"];
+    assert!(usage["usage"]["used_bytes"].as_i64().unwrap() <= (5 * MIB / 2) as i64, "{usage}");
+    assert!(!usage["recent_evictions"].as_array().unwrap().is_empty(), "{usage}");
+    let (_, alarms) = h.get_as(&h.a.admin_key, "/api/v1/projects/app/alarms").await;
+    let storage =
+        alarms["data"]["alarms"].as_array().unwrap().iter().find(|a| a["check"].as_str().is_some_and(|c| c.starts_with("artifact_storage."))).cloned();
+    assert_eq!(storage.map(|a| a["level"].clone()), Some(json!("warn")), "{alarms}");
+}

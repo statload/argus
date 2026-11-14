@@ -82,10 +82,12 @@ async fn the_probe_header_does_not_lift_the_rate_limit() {
     assert!(throttled && (1800..=2200).contains(&accepted), "probe requests passed {accepted} events, throttled: {throttled}");
 }
 
-/// Amplification a public key can still cause: every distinct fingerprint is a new issue, and
-/// every new issue is one alert delivery per matching rule. Pinned as measured (no per-rule cap).
+/// Amplification a public key could cause: every distinct fingerprint was a new issue and every
+/// new issue one alert delivery per matching rule (300 events → 300 issues → 300 deliveries,
+/// measured before ADR 0034). The flood caps now stop it at the project's caps of the hour; the
+/// events over them are stored. Pinned as measured: a change of the defaults shows up here.
 #[tokio::test]
-async fn distinct_fingerprints_from_a_public_key_multiply_issues_and_alerts() {
+async fn distinct_fingerprints_from_a_public_key_stop_at_the_flood_caps() {
     let h = Harness::start().await;
     let (url, _seen) = webhook_receiver(200).await;
     let res = h
@@ -104,8 +106,11 @@ async fn distinct_fingerprints_from_a_public_key_multiply_issues_and_alerts() {
     }
     while h.drain().await != Default::default() {}
     let issues = h.count("SELECT count(*) FROM issues").await;
-    let deliveries = h.count("SELECT count(*) FROM alert_deliveries").await;
-    println!("G17 measurement: 300 events with distinct fingerprints -> {issues} issues, {deliveries} alert deliveries");
-    assert_eq!(issues, 300);
-    assert_eq!(deliveries, 300, "a per-rule cap on new-issue deliveries now exists: update this measurement and docs/security.md");
+    let deliveries = h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'new_issue'").await;
+    let floods = h.count("SELECT count(*) FROM alert_deliveries WHERE trigger = 'flood'").await;
+    let stored = h.count("SELECT count(*) FROM error_events").await;
+    println!(
+        "G17 measurement: 300 events with distinct fingerprints -> {issues} issues, {deliveries} new-issue deliveries, {floods} flood alert, {stored} errors stored"
+    );
+    assert_eq!((issues, deliveries, floods, stored), (200, 100, 1, 300), "flood cap defaults changed: update this measurement and docs/security.md");
 }

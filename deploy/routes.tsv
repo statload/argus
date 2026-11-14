@@ -73,6 +73,7 @@ private    DELETE   /api/v1/projects/{project}/monitors/{slug}
 private    GET      /api/v1/projects/{project}/settings/ingest
 private    PUT      /api/v1/projects/{project}/settings/ingest
 private    GET      /api/v1/projects/{project}/stats/ingest-drops
+private    GET      /api/v1/projects/{project}/stats/flood
 private    GET      /api/v1/projects/{project}/settings/triage
 private    PUT      /api/v1/projects/{project}/settings/triage
 private    GET      /api/v1/projects/{project}/issues/{issue}/triage
