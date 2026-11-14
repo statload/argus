@@ -449,6 +449,111 @@ mod runner {
         assert_eq!(verified["data"]["stage"], "verified", "{verified}");
         assert!(verified["data"]["status_line"].as_str().unwrap().starts_with(&format!("Commit {} merged in release web@1.0.1 → verified", &commit[..10])));
     }
+
+    /// P4 G14: a trial repository with a real test suite — a Node package whose `node --test`
+    /// suite fails on the bug the handoff describes — fixed by the runner inside the OS sandbox
+    /// (sandbox-exec on macOS, bubblewrap on Linux), against the real server; the tests decide;
+    /// then CI reports merge and deploy by branch / commit and traffic verifies the fix. With
+    /// `ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1` (CI's Linux job) a missing sandbox fails the test.
+    #[tokio::test]
+    async fn a_real_node_project_is_fixed_in_the_os_sandbox_and_verified_from_ci() {
+        let required = std::env::var("ARGUS_FIX_RUNNER_REQUIRE_SANDBOX").is_ok_and(|v| v == "1");
+        if let Err(why) = argus_fix_runner::exec::Sandbox::detect() {
+            assert!(!required, "ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1 but {why}");
+            eprintln!("SKIPPED: no OS sandbox here ({why})");
+            return;
+        }
+        let node = ["node", "/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+            .iter()
+            .find(|n| Command::new(n).arg("--version").output().is_ok_and(|o| o.status.success()))
+            .map(|n| n.to_string());
+        let Some(node) = node else {
+            assert!(!required, "node is not installed");
+            eprintln!("SKIPPED: node is not installed");
+            return;
+        };
+        let h = start().await;
+        let issue = failing_release(&h, 100, 10).await;
+        let key = fix_key(&h, &h.a).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, work, logs) = (tmp.path().join("shop"), tmp.path().join("work"), tmp.path().join("logs"));
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::create_dir_all(repo.join("test")).unwrap();
+        git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+        for (k, v) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")] {
+            git(&repo, &["config", k, v]);
+        }
+        std::fs::write(repo.join("package.json"), "{ \"name\": \"shop\", \"type\": \"module\", \"scripts\": { \"test\": \"node --test\" } }\n").unwrap();
+        std::fs::write(
+            repo.join("src/offer.mjs"),
+            "export class OfferLimitError extends Error {}\n\nexport function validateOffer(offer) {\n  if (offer.amount > 0) {\n    throw new OfferLimitError(`Offer for listing ${offer.listingId} exceeds the limit`);\n  }\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            repo.join("test/offer.test.mjs"),
+            "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { validateOffer } from '../src/offer.mjs';\n\ntest('an offer within the limit passes', () => {\n  assert.doesNotThrow(() => validateOffer({ listingId: 'L-42', amount: 900 }));\n});\n\ntest('an offer above the limit is refused', () => {\n  assert.throws(() => validateOffer({ listingId: 'L-42', amount: 5000 }));\n});\n",
+        )
+        .unwrap();
+        git(&repo, &["add", "--all"]);
+        git(&repo, &["commit", "--quiet", "-m", "initial"]);
+        // The suite fails before the fix: the trial is real only if the tests can say no.
+        let before = Command::new(&node).args(["--test"]).current_dir(&repo).output().unwrap();
+        assert!(!before.status.success(), "the suite must fail on the bug");
+
+        // The agent: reads the handoff's failure, fixes the limit check.
+        let script = r#"grep -q 'exceeds the limit' "$ARGUS_HANDOFF_MARKDOWN" || exit 9; sed -e 's/offer.amount > 0/offer.amount > 1000/' src/offer.mjs > src/offer.mjs.new && mv src/offer.mjs.new src/offer.mjs; printf '{"schema_version":1,"status":"changed","summary":"limit check at 1000","agent":"trial-agent 1"}' > "$ARGUS_RESULT_FILE""#;
+        let text = format!(
+            "[argus]\nurl = {:?}\nproject = \"app\"\n[agent]\ncommand = [\"/bin/sh\", \"-c\", {script:?}]\nnetwork = false\n[limits]\nallowed_paths = [\"src/**\"]\n[tests]\ncommands = [[{node:?}, \"--test\"]]\nnetwork = false\n[sandbox]\nmode = \"os\"\n[logs]\ndir = {:?}\n",
+            h.base,
+            logs.to_string_lossy()
+        );
+        let mut config = Config::parse(&text).unwrap();
+        config.repo.path = repo.clone();
+        config.repo.work_dir = Some(work);
+        let api = HttpArgus::new(&h.base, "app", key.clone()).unwrap();
+        // The sandbox self-test runs the runner's own executable: the one `cargo test --workspace`
+        // built next to this test binary.
+        let probe = std::env::current_exe().unwrap().parent().and_then(Path::parent).map(|d| d.join("argus-fix-runner")).filter(|p| p.is_file());
+        let Some(probe) = probe else {
+            assert!(!required, "the argus-fix-runner executable is not built next to the tests (cargo build -p argus-fix-runner)");
+            eprintln!("SKIPPED: build argus-fix-runner first (cargo build -p argus-fix-runner)");
+            return;
+        };
+        let deps = Deps { api: &api, probe_exe: Some(probe) };
+        let done = match run_issue(&config, &deps, &issue, false).await {
+            Ok(done) => done,
+            Err(Stop::Refused(why)) if why.contains("sandbox") && !required => {
+                eprintln!("SKIPPED: the sandbox cannot be used here, and the runner refused to run without it: {why}");
+                return;
+            }
+            Err(stop) => panic!("{}", stop.message()),
+        };
+        let commit = done.commit.clone().expect("the tests passed, so the change is committed");
+        let changed = git(&repo, &["show", &format!("{commit}:src/offer.mjs")]);
+        assert!(changed.contains("offer.amount > 1000"), "{changed}");
+        // The suite really ran inside the sandbox and passed.
+        let log_dir = std::fs::read_dir(&logs).unwrap().next().unwrap().unwrap().path();
+        let tests_log = std::fs::read_dir(&log_dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("test"))
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .unwrap_or_default();
+        assert!(tests_log.contains("pass 2") && tests_log.contains("fail 0"), "{tests_log}");
+
+        // CI: the merge by branch, the deploy by the branch's commit, then traffic.
+        let report = "/fix-attempts/report";
+        let (status, merged) =
+            send(&h, reqwest::Method::POST, &key, report, Some(json!({ "branch": done.branch, "state": "merged", "merge_commit_sha": commit }))).await;
+        assert_eq!((status, merged["data"]["matched"].as_u64()), (200, Some(1)), "{merged}");
+        let (status, deployed) = send(&h, reqwest::Method::POST, &key, report, Some(json!({ "commit_sha": commit, "state": "merged", "release": R2 }))).await;
+        assert_eq!((status, deployed["data"]["results"][0]["attempt"]["stage"].as_str()), (200, Some("awaiting_traffic")), "{deployed}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        sessions(&h, R2, 30).await;
+        h.drain().await;
+        let listed = h.get(&format!("/issues/{issue}/fix-attempts")).await;
+        assert_eq!((listed["data"][0]["stage"].as_str(), listed["data"][0]["agent"].as_str()), (Some("verified"), Some("trial-agent 1")), "{listed}");
+    }
 }
 
 /// P4 G14: PR → merge → deploy → verification fed from CI, which knows the pull request, the

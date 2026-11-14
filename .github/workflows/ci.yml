@@ -31,6 +31,16 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # The fix runner's OS sandbox on Linux is bubblewrap, which the runner image does not ship,
+      # and Ubuntu 24.04 confines unprivileged user namespaces through AppArmor. With both in
+      # place the sandbox test must run: ARGUS_FIX_RUNNER_REQUIRE_SANDBOX turns a skip into a failure.
+      - name: Fix runner in a Linux sandbox (bubblewrap)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1 cargo test -p argus-fix-runner --locked --test runner -- --nocapture the_os_sandbox
+          ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1 cargo test -p argus-e2e --locked --test handoff -- --nocapture a_real_node_project_is_fixed_in_the_os_sandbox
       - name: Third-party record is current
         run: scripts/third-party.py > /tmp/THIRD_PARTY.md && diff -u THIRD_PARTY.md /tmp/THIRD_PARTY.md
 

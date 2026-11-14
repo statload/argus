@@ -393,7 +393,11 @@ async fn polling_is_opt_in_and_tries_an_issue_only_as_often_as_configured() {
 
 #[tokio::test]
 async fn the_os_sandbox_stops_writes_outside_the_worktree_and_the_network() {
+    // CI's Linux job sets this after installing bubblewrap: there a skip would hide a broken
+    // sandbox, so every reason to skip is a failure instead.
+    let required = std::env::var("ARGUS_FIX_RUNNER_REQUIRE_SANDBOX").is_ok_and(|v| v == "1");
     if Sandbox::detect().is_err() {
+        assert!(!required, "ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1 but {}", Sandbox::detect().unwrap_err());
         eprintln!("SKIPPED: no sandbox mechanism on this machine ({})", Sandbox::detect().unwrap_err());
         return;
     }
@@ -418,6 +422,7 @@ async fn the_os_sandbox_stops_writes_outside_the_worktree_and_the_network() {
         Ok(done) => done,
         // E.g. already inside a sandbox that forbids nesting: the runner refuses, as it must.
         Err(Stop::Refused(why)) if why.contains("sandbox") => {
+            assert!(!required, "ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1 but the sandbox cannot be used: {why}");
             eprintln!("SKIPPED: the sandbox cannot be used here, and the runner refused to run without it: {why}");
             w.assert_nothing_left(&main_at);
             return;
