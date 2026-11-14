@@ -4,7 +4,7 @@ import { IS_MOCK } from '../env';
 import { paths } from '../lib/paths';
 import { ArgusMark, NAV_ICONS } from './icons';
 
-const SECTIONS = ['issues', 'sessions', 'releases', 'vitals', 'monitors', 'alerts', 'health'] as const;
+const SECTIONS = ['issues', 'sessions', 'releases', 'vitals', 'dependencies', 'monitors', 'alerts', 'health'] as const;
 
 export function useProject(): string {
   return useParams().project ?? '';
@@ -42,6 +42,7 @@ export function Shell() {
           <NavLink to={paths.sessions(project)}>{NAV_ICONS.sessions} Sessions</NavLink>
           <NavLink to={paths.releases(project)}>{NAV_ICONS.releases} Releases</NavLink>
           <NavLink to={paths.vitals(project)}>{NAV_ICONS.vitals} Web Vitals</NavLink>
+          <NavLink to={paths.dependencies(project)}>{NAV_ICONS.dependencies} Dependencies</NavLink>
           <NavLink to={paths.monitors(project)}>{NAV_ICONS.monitors} Monitors</NavLink>
           <NavLink to={paths.alerts(project)}>{NAV_ICONS.alerts} Alert rules</NavLink>
           <NavLink to={paths.health(project)}>{NAV_ICONS.health} SDK health</NavLink>

@@ -607,7 +607,8 @@ export interface MonitorUpsert {
 // ---- alert rules ------------------------------------------------------------------------
 
 export type AlertChannel = 'webhook' | 'slack' | 'email';
-export type AlertTrigger = 'new_issue' | 'regression' | 'monitor';
+export type AlertTrigger = 'new_issue' | 'regression' | 'monitor' | 'dependency';
+export type DependencySystem = 'postgresql' | 'redis' | 'http';
 export type AlertDeliveryState = 'pending' | 'sent' | 'retry' | 'dead';
 
 export interface AlertRule {
@@ -627,6 +628,14 @@ export interface AlertRule {
   email_to: string[] | null;
   /** Delivery count per state. */
   deliveries: Partial<Record<AlertDeliveryState, number>>;
+  /** Also send a message when a monitor incident or a dependency breach ends. Older servers omit it. */
+  notify_recovery?: boolean;
+  /** Dependency thresholds. `null` on rules of every other trigger; older servers omit them. */
+  dep_error_rate?: number | null;
+  dep_p95_ms?: number | null;
+  dep_min_calls?: number | null;
+  dep_window_secs?: number | null;
+  dep_system?: DependencySystem | null;
 }
 
 export interface AlertRuleInput {
@@ -638,6 +647,18 @@ export interface AlertRuleInput {
   environment?: string;
   min_level?: string;
   cooldown_secs?: number;
+  /** Only for `monitor` and `dependency` rules. */
+  notify_recovery?: boolean;
+  /** Only for `dependency` rules; at least one of `dep_error_rate` / `dep_p95_ms`. A fraction, 0 < x <= 1. */
+  dep_error_rate?: number;
+  /** 0 < x <= 600000. */
+  dep_p95_ms?: number;
+  /** 1..1000000, server default 20. */
+  dep_min_calls?: number;
+  /** 300..3600, a multiple of 300, server default 600. */
+  dep_window_secs?: number;
+  /** `null` / absent: every system. */
+  dep_system?: DependencySystem | null;
 }
 
 export interface AlertRuleCreated {
@@ -657,4 +678,144 @@ export interface AlertDelivery {
   last_error: string | null;
   created_at: string;
   sent_at: string | null;
+}
+
+// ---- dependencies (outgoing calls: databases, caches, HTTP) -----------------------------
+
+export type DependencyWindowName = '1h' | '24h' | '7d';
+
+export interface DependencyWindow {
+  name: DependencyWindowName | string;
+  from: string;
+  to: string;
+  /** `five_minute_windows` for 1h / 24h, `daily_rollups` for 7d. */
+  source: 'five_minute_windows' | 'daily_rollups' | string;
+  bucket_secs: number;
+}
+
+export interface DependencyFiringRule {
+  rule_id: string;
+  name: string;
+  since: string | null;
+}
+
+export interface DependencyAlertIssue {
+  id: string;
+  short_id: number;
+  /** Only on the detail response. Untrusted text. */
+  title?: string;
+  state: string;
+}
+
+/**
+ * One outgoing call shape. `operation`, `target` and `shape` are captured application text:
+ * untrusted, rendered as text only.
+ */
+export interface DependencyIdentity {
+  ref: string;
+  fingerprint: string;
+  system: DependencySystem | string;
+  operation: string | null;
+  target: string | null;
+  /** `null` when the SDK withheld it or it is unknown. */
+  shape: string | null;
+}
+
+export interface DependencyRow extends DependencyIdentity {
+  calls: number;
+  errors: number;
+  /** `null` when `calls` is 0. */
+  error_rate: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  firing: boolean;
+  firing_rules: DependencyFiringRule[];
+  alert_issue: DependencyAlertIssue | null;
+  /** Issues whose occurrences had this call on the causal path. */
+  issues: number;
+}
+
+export interface DependencyList {
+  window: DependencyWindow;
+  environment: string | null;
+  environment_applied: boolean;
+  /** Firing first, then errors desc, then calls desc. */
+  dependencies: DependencyRow[];
+  note?: string;
+}
+
+export interface DependencyListCoverage {
+  fingerprints?: number;
+  capped?: boolean;
+}
+
+export interface DependencyTotals {
+  calls: number;
+  errors: number;
+  error_rate: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+}
+
+/** Only buckets that have data are sent (sparse), oldest first. */
+export interface DependencyBucket {
+  at: string;
+  calls: number;
+  errors: number;
+  error_rate: number | null;
+  p95_ms: number | null;
+}
+
+export interface DependencyReleaseBaseline {
+  release: string | null;
+  calls: number;
+  errors: number;
+  error_rate: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  last_day: string | null;
+}
+
+export interface DependencyBaseline {
+  calls: number;
+  errors: number;
+  error_rate: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  window_days: number;
+  source: string;
+  by_release: DependencyReleaseBaseline[];
+}
+
+export interface DependencyAlertState {
+  rule_id: string;
+  rule_name: string;
+  state: 'firing' | 'ok' | string;
+  since: string | null;
+  evaluated_at: string | null;
+  calls: number | null;
+  errors: number | null;
+  error_rate: number | null;
+  p95_ms: number | null;
+}
+
+export interface DependencyIssue {
+  id: string;
+  short_id: number;
+  title: string;
+  state: string;
+  occurrences: number;
+}
+
+export interface DependencyDetail extends DependencyIdentity {
+  window: DependencyWindow;
+  environment: string | null;
+  environment_applied: boolean;
+  totals: DependencyTotals;
+  series: DependencyBucket[];
+  baseline: DependencyBaseline | null;
+  alerts: DependencyAlertState[];
+  alert_issue: DependencyAlertIssue | null;
+  issues: DependencyIssue[];
+  cannot_conclude: string[];
 }

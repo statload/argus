@@ -5,6 +5,10 @@ import type {
   AlertRuleCreated,
   AlertRuleInput,
   ArtifactSet,
+  DependencyDetail,
+  DependencyList,
+  DependencyListCoverage,
+  DependencyWindowName,
   Envelope,
   ErrorBucket,
   EventCoverage,
@@ -98,6 +102,12 @@ export const api = {
     envelope<ErrorBucket[]>('GET', `${p(project)}/stats/errors`, { query: params, ...o }),
   webVitals: (project: string, params: { hours?: number; from?: string; to?: string; limit?: number } = {}, o: Opt = {}) =>
     envelope<WebVitalsRoute[], WebVitalsCoverage>('GET', `${p(project)}/stats/web-vitals`, { query: params, ...o }),
+
+  // ---- dependencies (outgoing calls) ----
+  listDependencies: (project: string, params: { window?: DependencyWindowName; environment?: string } = {}, o: Opt = {}) =>
+    envelope<DependencyList, DependencyListCoverage>('GET', `${p(project)}/dependencies`, { query: { ...params }, ...o }),
+  getDependency: (project: string, fingerprint: string, params: { window?: DependencyWindowName; environment?: string } = {}, o: Opt = {}) =>
+    envelope<DependencyDetail>('GET', `${p(project)}/dependencies/${seg(fingerprint)}`, { query: { ...params }, ...o }),
 
   // ---- monitors (scheduled jobs) ----
   listMonitors: (project: string, o: Opt = {}) => envelope<Monitor[]>('GET', `${p(project)}/monitors`, o),

@@ -4,6 +4,7 @@ import { Shell } from './components/Shell';
 import { ErrorPanel, Loading } from './components/ui';
 import { paths } from './lib/paths';
 import { AlertRulesPage } from './pages/AlertRulesPage';
+import { DependenciesPage, DependencyPage } from './pages/DependenciesPage';
 import { EventPage } from './pages/EventPage';
 import { IssueDetailPage } from './pages/IssueDetailPage';
 import { IssuesPage } from './pages/IssuesPage';
@@ -76,6 +77,8 @@ function App() {
         <Route path="releases" element={<ReleasesPage />} />
         <Route path="releases/compare" element={<ReleaseComparePage />} />
         <Route path="vitals" element={<WebVitalsPage />} />
+        <Route path="dependencies" element={<DependenciesPage />} />
+        <Route path="dependencies/:fingerprint" element={<DependencyPage />} />
         <Route path="monitors" element={<MonitorsPage />} />
         <Route path="alerts" element={<AlertRulesPage />} />
         <Route path="health" element={<SdkHealthPage />} />

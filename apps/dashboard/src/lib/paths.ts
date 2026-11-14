@@ -1,5 +1,12 @@
 const e = encodeURIComponent;
 
+function qs(query?: Record<string, string | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query ?? {})) if (v) params.set(k, v);
+  const s = params.toString();
+  return s ? `?${s}` : '';
+}
+
 /** Client-side routes. Every screen is deep-linkable. */
 export const paths = {
   login: () => '/login',
@@ -15,6 +22,9 @@ export const paths = {
   compare: (project: string, base?: string, target?: string) =>
     `/p/${e(project)}/releases/compare${base && target ? `?base=${e(base)}&target=${e(target)}` : ''}`,
   vitals: (project: string) => `/p/${e(project)}/vitals`,
+  dependencies: (project: string, query?: { window?: string; environment?: string }) => `/p/${e(project)}/dependencies${qs(query)}`,
+  dependency: (project: string, fingerprint: string, query?: { window?: string; environment?: string }) =>
+    `/p/${e(project)}/dependencies/${e(fingerprint)}${qs(query)}`,
   monitors: (project: string) => `/p/${e(project)}/monitors`,
   alerts: (project: string) => `/p/${e(project)}/alerts`,
   health: (project: string) => `/p/${e(project)}/health`,

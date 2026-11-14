@@ -1,15 +1,26 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { ApiError, api, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger } from '../api';
+import { ApiError, api, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem } from '../api';
 import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
 import { Badge, ConfirmDelete, Empty, ErrorPanel, FormField, Loading, Mono, Notices, Panel, Time } from '../components/ui';
 import { fmtInt, fmtSeconds } from '../lib/format';
+import { fmtMs, fmtRate, systemLabel } from './DependenciesPage';
 import type { Tone } from '../lib/frames';
 import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
 
-const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident' };
+const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident', dependency: 'Dependency' };
+const TRIGGER_HINT: Record<AlertTrigger, string> = {
+  new_issue: 'An error is grouped into a new issue',
+  regression: 'A resolved issue is seen again',
+  monitor: 'Every incident of a scheduled job: missed, failed or timed out',
+  dependency: 'A database, cache or HTTP call shape crosses an error-rate or p95 threshold',
+};
+const DEP_SYSTEMS: DependencySystem[] = ['postgresql', 'redis', 'http'];
+/** Triggers whose incidents end, so a recovery message means something. */
+const RECOVERS: AlertTrigger[] = ['monitor', 'dependency'];
+const DEP_P95_MAX_MS = 60_000;
 const CHANNEL_LABEL: Record<AlertChannel, string> = { webhook: 'Webhook', slack: 'Slack', email: 'E-mail' };
 const LEVELS = ['debug', 'info', 'warning', 'error', 'fatal'];
 
@@ -29,6 +40,21 @@ function Target({ rule }: { rule: AlertRule }) {
     return to.length === 0 ? <span className="muted">no recipients</span> : <><Mono>{to.join(', ')}</Mono><div className="cell-sub">addresses are masked</div></>;
   }
   return <>{rule.webhook_host ? <Mono>{rule.webhook_host}</Mono> : <span className="muted">host unknown</span>}<div className="cell-sub">URL path is hidden</div></>;
+}
+
+/** The thresholds of a dependency rule, in one line. */
+export function DependencyThresholds({ rule }: { rule: AlertRule }) {
+  const parts: string[] = [];
+  if (typeof rule.dep_error_rate === 'number') parts.push(`error rate at least ${fmtRate(rule.dep_error_rate)}`);
+  if (typeof rule.dep_p95_ms === 'number') parts.push(`p95 at least ${fmtMs(rule.dep_p95_ms)}`);
+  const breach = parts.length > 0 ? parts.join(' or ') : 'no threshold reported';
+  const calls = typeof rule.dep_min_calls === 'number' ? `${fmtInt(rule.dep_min_calls)} calls` : 'the minimum number of calls';
+  const window = typeof rule.dep_window_secs === 'number' ? fmtSeconds(rule.dep_window_secs) : 'the window';
+  return (
+    <div className="cell-sub" data-testid="dep-thresholds">
+      {breach}, with at least {calls} in {window} · {rule.dep_system ? systemLabel(rule.dep_system) : 'every system'}
+    </div>
+  );
 }
 
 function DeliveryCounts({ rule }: { rule: AlertRule }) {
@@ -126,9 +152,46 @@ function SecretOnce({ secret, ruleName, onDismiss }: { secret: string; ruleName:
 
 // ---- create -----------------------------------------------------------------------------------
 
-interface Draft { name: string; trigger: AlertTrigger; channel: AlertChannel; url: string; emails: string; minLevel: string; environment: string; cooldown: string }
-const EMPTY: Draft = { name: '', trigger: 'new_issue', channel: 'webhook', url: '', emails: '', minLevel: 'error', environment: '', cooldown: '3600' };
-type Field = 'name' | 'target' | 'minLevel' | 'cooldown';
+interface Draft {
+  name: string; trigger: AlertTrigger; channel: AlertChannel; url: string; emails: string; minLevel: string; environment: string; cooldown: string;
+  notifyRecovery: boolean;
+  /** Dependency thresholds as typed: error rate in percent, window in minutes. */
+  depErrorPct: string; depP95: string; depMinCalls: string; depWindowMin: string; depSystem: DependencySystem | 'any';
+}
+const EMPTY: Draft = {
+  name: '', trigger: 'new_issue', channel: 'webhook', url: '', emails: '', minLevel: 'error', environment: '', cooldown: '3600',
+  notifyRecovery: false, depErrorPct: '', depP95: '', depMinCalls: '20', depWindowMin: '10', depSystem: 'any',
+};
+type Field = 'name' | 'target' | 'minLevel' | 'cooldown' | 'depErrorRate' | 'depP95' | 'depMinCalls' | 'depWindow' | 'depThreshold';
+
+const WINDOW_MINUTES = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
+type DepFields = Pick<AlertRuleInput, 'dep_error_rate' | 'dep_p95_ms' | 'dep_min_calls' | 'dep_window_secs' | 'dep_system'>;
+
+/** The dependency part of the body, or the first rule it breaks (the server's rules). */
+export function dependencyFields(d: Pick<Draft, 'depErrorPct' | 'depP95' | 'depMinCalls' | 'depWindowMin' | 'depSystem'>): DepFields | { field: Field; text: string } {
+  const pct = d.depErrorPct.trim();
+  const p95 = d.depP95.trim();
+  if (pct === '' && p95 === '') return { field: 'depThreshold', text: 'A dependency rule needs at least one threshold: an error rate, a p95 latency, or both.' };
+  const out: DepFields = {};
+  if (pct !== '') {
+    const v = Number(pct);
+    if (!Number.isFinite(v) || v <= 0 || v > 100) return { field: 'depErrorRate', text: 'Error rate must be more than 0% and at most 100%.' };
+    out.dep_error_rate = Number((v / 100).toPrecision(12));
+  }
+  if (p95 !== '') {
+    const v = Number(p95);
+    if (!Number.isFinite(v) || v <= 0 || v > DEP_P95_MAX_MS) return { field: 'depP95', text: `p95 must be more than 0 and at most ${fmtInt(DEP_P95_MAX_MS)} ms.` };
+    out.dep_p95_ms = v;
+  }
+  const calls = Number(d.depMinCalls.trim() === '' ? '20' : d.depMinCalls);
+  if (!Number.isInteger(calls) || calls < 1 || calls > 1_000_000) return { field: 'depMinCalls', text: 'Minimum calls must be a whole number from 1 to 1,000,000.' };
+  out.dep_min_calls = calls;
+  const minutes = Number(d.depWindowMin);
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60 || minutes % 5 !== 0) return { field: 'depWindow', text: 'Window must be 5 to 60 minutes, in steps of 5.' };
+  out.dep_window_secs = minutes * 60;
+  out.dep_system = d.depSystem === 'any' ? null : d.depSystem;
+  return out;
+}
 
 /** Which input an `invalid_rule` message is about. The message itself is shown verbatim. */
 function fieldOf(message: string): Field | null {
@@ -136,6 +199,11 @@ function fieldOf(message: string): Field | null {
   if (message.includes('webhook_url') || message.includes('email_to')) return 'target';
   if (message.includes('min_level')) return 'minLevel';
   if (message.includes('cooldown_secs')) return 'cooldown';
+  if (message.includes('dep_error_rate') && message.includes('dep_p95_ms')) return 'depThreshold';
+  if (message.includes('dep_error_rate')) return 'depErrorRate';
+  if (message.includes('dep_p95_ms')) return 'depP95';
+  if (message.includes('dep_min_calls')) return 'depMinCalls';
+  if (message.includes('dep_window_secs')) return 'depWindow';
   return null;
 }
 
@@ -150,6 +218,12 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const isDep = d.trigger === 'dependency';
+    const dep = isDep ? dependencyFields(d) : null;
+    if (dep && 'field' in dep) {
+      setError({ kind: 'field', text: dep.text, field: dep.field });
+      return;
+    }
     const body: AlertRuleInput = {
       name: d.name.trim(),
       trigger: d.trigger,
@@ -157,9 +231,12 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
       ...(d.channel === 'email'
         ? { email_to: d.emails.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean) }
         : { webhook_url: d.url.trim() }),
-      min_level: d.minLevel,
+      // A dependency breach has no event level.
+      min_level: isDep ? undefined : d.minLevel,
       environment: d.environment.trim() || undefined,
       cooldown_secs: d.cooldown.trim() === '' ? undefined : Number(d.cooldown),
+      ...(RECOVERS.includes(d.trigger) && d.notifyRecovery ? { notify_recovery: true } : {}),
+      ...(dep ?? {}),
     };
     setBusy(true);
     setError(null);
@@ -189,8 +266,8 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
           <FormField label="Name" {...at('name')}>
             <input className="input" value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="New issues to #oncall" maxLength={100} autoComplete="off" required {...invalid('name')} />
           </FormField>
-          <FormField label="Trigger" hint={d.trigger === 'monitor' ? 'Every incident of a scheduled job: missed, failed or timed out' : d.trigger === 'regression' ? 'A resolved issue is seen again' : 'An error is grouped into a new issue'}>
-            <select value={d.trigger} onChange={(e) => set({ trigger: e.target.value as AlertTrigger })}>
+          <FormField label="Trigger" hint={TRIGGER_HINT[d.trigger]}>
+            <select value={d.trigger} onChange={(e) => { set({ trigger: e.target.value as AlertTrigger }); setError(null); }}>
               {(Object.keys(TRIGGER_LABEL) as AlertTrigger[]).map((t) => <option key={t} value={t}>{TRIGGER_LABEL[t]}</option>)}
             </select>
           </FormField>
@@ -208,18 +285,47 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
               <input className="input mono" type="url" value={d.url} onChange={(e) => set({ url: e.target.value })} placeholder={d.channel === 'slack' ? 'https://hooks.slack.com/services/…' : 'https://example.com/hooks/argus'} maxLength={2000} autoComplete="off" required {...invalid('target')} />
             </FormField>
           )}
-          <FormField label="Minimum level" {...at('minLevel')}>
-            <select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })} {...invalid('minLevel')}>
-              {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
-          </FormField>
+          {d.trigger === 'dependency' ? (
+            <>
+              <FormField label="Error rate at least (%)" hint="Fires when this share of calls fails; empty: no error-rate threshold" {...at('depErrorRate')}>
+                <input className="input" type="number" inputMode="decimal" min={0} max={100} step="any" value={d.depErrorPct} onChange={(e) => set({ depErrorPct: e.target.value })} placeholder="5" {...invalid('depErrorRate')} />
+              </FormField>
+              <FormField label="p95 at least (ms)" hint={`Fires when the 95th percentile latency reaches this; up to ${fmtInt(DEP_P95_MAX_MS)} ms; empty: no latency threshold`} {...at('depP95')}>
+                <input className="input" type="number" inputMode="decimal" min={0} max={DEP_P95_MAX_MS} step="any" value={d.depP95} onChange={(e) => set({ depP95: e.target.value })} placeholder="2000" {...invalid('depP95')} />
+              </FormField>
+              <FormField label="Minimum calls" hint="Fewer calls than this in the window never fire; 1 to 1,000,000" {...at('depMinCalls')}>
+                <input className="input" type="number" inputMode="numeric" min={1} max={1_000_000} step={1} value={d.depMinCalls} onChange={(e) => set({ depMinCalls: e.target.value })} {...invalid('depMinCalls')} />
+              </FormField>
+              <FormField label="Window (minutes)" hint="Calls are counted over this window" {...at('depWindow')}>
+                <select value={d.depWindowMin} onChange={(e) => set({ depWindowMin: e.target.value })} {...invalid('depWindow')}>
+                  {WINDOW_MINUTES.map((m) => <option key={m} value={String(m)}>{m}</option>)}
+                </select>
+              </FormField>
+              <FormField label="System">
+                <select value={d.depSystem} onChange={(e) => set({ depSystem: e.target.value as Draft['depSystem'] })}>
+                  <option value="any">Any system</option>
+                  {DEP_SYSTEMS.map((sys) => <option key={sys} value={sys}>{systemLabel(sys)}</option>)}
+                </select>
+              </FormField>
+            </>
+          ) : (
+            <FormField label="Minimum level" {...at('minLevel')}>
+              <select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })} {...invalid('minLevel')}>
+                {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </FormField>
+          )}
           <FormField label="Environment (optional)" hint="Empty: every environment">
             <input className="input mono" value={d.environment} onChange={(e) => set({ environment: e.target.value })} placeholder="production" autoComplete="off" />
           </FormField>
           <FormField label="Cooldown (seconds)" hint="At most one message per rule and issue in this window; 60 to 604800" {...at('cooldown')}>
             <input className="input" type="number" inputMode="numeric" min={60} max={604800} step={1} value={d.cooldown} onChange={(e) => set({ cooldown: e.target.value })} {...invalid('cooldown')} />
           </FormField>
+          {RECOVERS.includes(d.trigger) && (
+            <label className="check"><input type="checkbox" checked={d.notifyRecovery} onChange={(e) => set({ notifyRecovery: e.target.checked })} /> Also notify on recovery</label>
+          )}
         </div>
+        {fieldError?.field === 'depThreshold' && <p className="form-error" role="alert" id={errorId} style={{ marginTop: 10 }}>{fieldError.text}</p>}
         <div className="actions" style={{ marginTop: 12 }}>
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create rule'}</button>
         </div>
@@ -272,7 +378,7 @@ export function AlertRulesPage() {
               {rules.length === 0 ? (
                 <Empty title="No alert rules yet">
                   Without a rule nobody is notified: issues and monitor incidents only show up in this dashboard.
-                  {canWrite ? ' Create a rule below to send new issues, regressions or monitor incidents to a webhook, Slack or e-mail.' : ''}
+                  {canWrite ? ' Create a rule below to send new issues, regressions, monitor incidents or dependency breaches to a webhook, Slack or e-mail.' : ''}
                 </Empty>
               ) : (
                 <div className="table-wrap">
@@ -284,8 +390,10 @@ export function AlertRulesPage() {
                           <td>
                             <span className="break">{r.name}</span>
                             <div className="cell-sub">
-                              level {r.min_level} and above · {r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
+                              {r.trigger === 'dependency' ? null : <>level {r.min_level} and above · </>}{r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
+                              {r.notify_recovery ? ' · recovery messages' : ''}
                             </div>
+                            {r.trigger === 'dependency' && <DependencyThresholds rule={r} />}
                           </td>
                           <td>{TRIGGER_LABEL[r.trigger] ?? r.trigger}</td>
                           <td>{CHANNEL_LABEL[r.channel] ?? r.channel}</td>

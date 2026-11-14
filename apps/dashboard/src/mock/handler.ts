@@ -4,7 +4,7 @@
 
 import type { AlertDelivery, AlertRule, Envelope, IssueDetail, IssueOccurrence, IssueState, Json, Monitor, MonitorSchedule, TimelineEvent, TraceSpan } from '../api/types';
 import {
-  ALERT_DELIVERIES, ALERT_RULES, ARTIFACT_SETS, COMPARE_ISSUES, ISSUES, MONITORS, MOCK_USER, NOW, PROJECTS, RELEASES, SESSIONS, STORED_EVENTS, ago, errorSeriesFixture,
+  ALERT_DELIVERIES, ALERT_RULES, ARTIFACT_SETS, COMPARE_ISSUES, DEP_FIRING_RULE, DEP_WINDOW_SCALE, DEPENDENCIES, ISSUES, MONITORS, MOCK_USER, NOW, PROJECTS, RELEASES, SESSIONS, STORED_EVENTS, ago, errorSeriesFixture,
   sdkHealthFixture, webVitalsFixture,
   type StoredAlertRule, type StoredEvent,
 } from './fixtures';
@@ -363,7 +363,56 @@ function alertRuleJson(r: StoredAlertRule): AlertRule {
     webhook_host: url ? /^[a-z]+:\/\/([^/:?#]+)/.exec(url)?.[1] ?? null : null,
     email_to: to ? to.map((a) => a.replace(/^(.)[^@]*/, '$1***')) : null,
     deliveries,
+    notify_recovery: r.notify_recovery ?? false,
+    dep_error_rate: r.dep_error_rate ?? null,
+    dep_p95_ms: r.dep_p95_ms ?? null,
+    dep_min_calls: r.trigger === 'dependency' ? r.dep_min_calls ?? 20 : null,
+    dep_window_secs: r.trigger === 'dependency' ? r.dep_window_secs ?? 600 : null,
+    dep_system: r.dep_system ?? null,
   };
+}
+
+// ---- dependencies ------------------------------------------------------------------------------
+
+const DEP_FINGERPRINT = /^dp1[a-p]{32}$/;
+const DEP_WINDOWS: Record<string, { ms: number; bucket: number; source: string }> = {
+  '1h': { ms: 3_600_000, bucket: 300, source: 'five_minute_windows' },
+  '24h': { ms: 86_400_000, bucket: 300, source: 'five_minute_windows' },
+  '7d': { ms: 7 * 86_400_000, bucket: 86_400, source: 'daily_rollups' },
+};
+const DEP_ROLLUP_ENV_WARNING = 'The 7d window is counted from daily rollups, which are not split by environment: the environment filter was not applied.';
+const DEP_NOTE = 'Counts come from the call statistics SDKs send; calls an SDK did not instrument or dropped are not counted.';
+
+function depQuery(q: URLSearchParams): { name: string; w: { ms: number; bucket: number; source: string }; environment: string | null } | Response {
+  const name = q.get('window') ?? '24h';
+  const w = DEP_WINDOWS[name];
+  if (!w) return fail(400, 'invalid_query', 'window must be 1h|24h|7d');
+  const environment = q.get('environment') || null;
+  return { name, w, environment };
+}
+
+function depWindowJson(name: string, w: { ms: number; bucket: number; source: string }) {
+  const step = w.bucket * 1000;
+  const to = Math.floor(NOW / step) * step + step;
+  return { name, from: new Date(to - w.ms).toISOString(), to: new Date(to).toISOString(), source: w.source, bucket_secs: w.bucket };
+}
+
+function depScaled(seed: (typeof DEPENDENCIES)[number], name: string, environment: string | null, applied: boolean) {
+  // Only `production` has calls when an environment is applied.
+  const factor = applied && environment !== null && environment !== 'production' ? 0 : DEP_WINDOW_SCALE[name] ?? 1;
+  const calls = Math.round(seed.calls * factor);
+  const errors = Math.round(seed.errors * factor);
+  return { calls, errors, error_rate: calls === 0 ? null : errors / calls, p50_ms: calls === 0 ? null : seed.p50_ms, p95_ms: calls === 0 ? null : seed.p95_ms };
+}
+
+function depIdentity(seed: (typeof DEPENDENCIES)[number]) {
+  return { ref: `dep:${seed.fingerprint}`, fingerprint: seed.fingerprint, system: seed.system, operation: seed.operation, target: seed.target, shape: seed.shape };
+}
+
+function depAlertIssue(seed: (typeof DEPENDENCIES)[number], withTitle: boolean) {
+  const issue = seed.alertIssue ? ISSUES.find((i) => i.id === seed.alertIssue) : null;
+  if (!issue) return null;
+  return { id: issue.id, short_id: issue.short_id, ...(withTitle ? { title: `Dependency ${seed.system} ${seed.operation ?? ''} ${seed.target ?? ''}`.replace(/\s+/g, ' ').trim() } : {}), state: 'unresolved' };
 }
 
 const emailOk = (a: string) => a.length <= 254 && /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})+$/.test(a) && !a.startsWith('.') && !a.includes('..') && !a.includes('.@');
@@ -601,6 +650,83 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       warnings,
     });
   }],
+  ['GET', /^\/dependencies$/, ({ q }) => {
+    const parsed = depQuery(q);
+    if (parsed instanceof Response) return parsed;
+    const { name, w, environment } = parsed;
+    const applied = name !== '7d';
+    const firingSince = ago(20 * 60_000);
+    const rows = DEPENDENCIES.map((seed) => {
+      const t = depScaled(seed, name, environment, applied);
+      return {
+        ...depIdentity(seed), ...t,
+        firing: seed.firing,
+        firing_rules: seed.firing ? [{ rule_id: DEP_FIRING_RULE, name: 'db errors', since: firingSince }] : [],
+        alert_issue: depAlertIssue(seed, false),
+        issues: seed.issues.length,
+      };
+    }).filter((r) => r.calls > 0)
+      .sort((a, b) => Number(b.firing) - Number(a.firing) || b.errors - a.errors || b.calls - a.calls);
+    const warnings = [UNTRUSTED_NOTICE];
+    if (!applied && environment) warnings.push(DEP_ROLLUP_ENV_WARNING);
+    return env({ window: depWindowJson(name, w), environment, environment_applied: applied || environment === null, dependencies: rows, note: DEP_NOTE }, {
+      evidence_refs: rows.map((r) => r.ref),
+      coverage: { fingerprints: rows.length, capped: false },
+      warnings,
+    });
+  }],
+  ['GET', /^\/dependencies\/([^/]+)$/, ({ q, m }) => {
+    const fingerprint = decodeURIComponent(m[1]!);
+    if (!DEP_FINGERPRINT.test(fingerprint)) return fail(400, 'invalid_fingerprint', 'fingerprint must be dp1 followed by 32 letters a-p');
+    const seed = DEPENDENCIES.find((d) => d.fingerprint === fingerprint);
+    if (!seed) return notFound('dependency');
+    const parsed = depQuery(q);
+    if (parsed instanceof Response) return parsed;
+    const { name, w, environment } = parsed;
+    const applied = name !== '7d';
+    const totals = depScaled(seed, name, environment, applied);
+    const window = depWindowJson(name, w);
+    const step = w.bucket * 1000;
+    const to = Date.parse(window.to);
+    // Sparse: only a few buckets carry data, oldest first.
+    const offsets = name === '7d' ? [6, 2, 1] : name === '1h' ? [9, 3, 1] : [200, 40, 12, 3, 1];
+    const share = totals.calls / offsets.length;
+    const series = totals.calls === 0 ? [] : offsets.map((k, i) => {
+      const calls = Math.max(1, Math.round(share));
+      const errors = Math.min(calls, Math.round((totals.errors / offsets.length) * (i === offsets.length - 1 ? 1.4 : 0.9)));
+      return { at: new Date(to - k * step).toISOString(), calls, errors, error_rate: errors / calls, p95_ms: seed.p95_ms };
+    });
+    const firing = seed.firing;
+    const issueRows = seed.issues.map((link) => {
+      const issue = ISSUES.find((i) => i.id === link.id)!;
+      return { id: issue.id, short_id: issue.short_id, title: issue.title, state: issue.state === 'resolved' ? 'resolved' : 'unresolved', occurrences: link.occurrences };
+    });
+    const warnings = [UNTRUSTED_NOTICE];
+    if (!applied && environment) warnings.push(DEP_ROLLUP_ENV_WARNING);
+    return env({
+      ...depIdentity(seed),
+      window, environment, environment_applied: applied || environment === null,
+      totals,
+      series,
+      baseline: seed.system === 'postgresql' ? {
+        calls: 9_000, errors: 9, error_rate: 0.001, p50_ms: 3.7, p95_ms: 9.1, window_days: 14, source: 'sdk_call_statistics',
+        by_release: [
+          { release: 'api@2.0.0', calls: 100, errors: 9, error_rate: 0.09, p50_ms: 350, p95_ms: 480, last_day: ago(0).slice(0, 10) },
+          { release: 'api@1.9.4', calls: 8_900, errors: 0, error_rate: 0, p50_ms: 3.6, p95_ms: 8.8, last_day: ago(86_400_000).slice(0, 10) },
+        ],
+      } : null,
+      alerts: firing ? [{
+        rule_id: DEP_FIRING_RULE, rule_name: 'db errors', state: 'firing', since: ago(20 * 60_000), evaluated_at: ago(30_000),
+        calls: 300, errors: 120, error_rate: 0.4, p95_ms: seed.p95_ms,
+      }] : [],
+      alert_issue: depAlertIssue(seed, true),
+      issues: issueRows,
+      cannot_conclude: [
+        'Whether the database or the network between the service and the database caused the errors: the SDK sees only the outcome of the call.',
+        'Calls from services without dependency instrumentation are not counted.',
+      ],
+    }, { evidence_refs: [`dep:${seed.fingerprint}`, ...issueRows.map((i) => `issue:${i.id}`)], warnings });
+  }],
   ['GET', /^\/monitors$/, () => {
     const rows = [...mockState.monitors].sort((x, y) => (x.slug < y.slug ? -1 : 1)).map(monitorJson);
     return env(rows, {
@@ -663,11 +789,36 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
   ['POST', /^\/alert-rules$/, ({ body, hasCsrf }) => {
     const refused = refuseWrite(hasCsrf);
     if (refused) return refused;
-    const b = (body ?? {}) as { name?: unknown; trigger?: unknown; channel?: unknown; webhook_url?: unknown; email_to?: unknown; environment?: unknown; min_level?: unknown; cooldown_secs?: unknown };
+    const b = (body ?? {}) as {
+      name?: unknown; trigger?: unknown; channel?: unknown; webhook_url?: unknown; email_to?: unknown; environment?: unknown; min_level?: unknown; cooldown_secs?: unknown;
+      notify_recovery?: unknown; dep_error_rate?: unknown; dep_p95_ms?: unknown; dep_min_calls?: unknown; dep_window_secs?: unknown; dep_system?: unknown;
+    };
     if (typeof b.name !== 'string' || typeof b.trigger !== 'string') return fail(422, 'invalid_body', 'Failed to deserialize the JSON body into the target type');
     const bad = (message: string) => fail(400, 'invalid_rule', message);
     if (b.name.trim() === '' || b.name.length > 100) return bad('name: 1..100 characters');
-    if (!['new_issue', 'regression', 'monitor'].includes(b.trigger)) return bad('trigger must be new_issue|regression|monitor');
+    if (!['new_issue', 'regression', 'monitor', 'dependency'].includes(b.trigger)) return bad('trigger must be new_issue|regression|monitor|dependency');
+    const given = (v: unknown) => v !== undefined && v !== null;
+    const isDep = b.trigger === 'dependency';
+    if (given(b.notify_recovery) && typeof b.notify_recovery !== 'boolean') return fail(422, 'invalid_body', 'Failed to deserialize the JSON body into the target type');
+    if (b.notify_recovery === true && b.trigger !== 'monitor' && !isDep) return bad('notify_recovery is only valid for monitor and dependency rules');
+    const depKeys = ['dep_error_rate', 'dep_p95_ms', 'dep_min_calls', 'dep_window_secs', 'dep_system'] as const;
+    if (!isDep && depKeys.some((k) => given(b[k]))) return bad('dep_* fields are only valid for dependency rules');
+    let dep: Pick<StoredAlertRule, 'dep_error_rate' | 'dep_p95_ms' | 'dep_min_calls' | 'dep_window_secs' | 'dep_system'> = {};
+    if (isDep) {
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+      if (!given(b.dep_error_rate) && !given(b.dep_p95_ms)) return bad('a dependency rule needs dep_error_rate or dep_p95_ms');
+      const rate = given(b.dep_error_rate) ? num(b.dep_error_rate) : null;
+      if (rate !== null && !(rate > 0 && rate <= 1)) return bad('dep_error_rate must be > 0 and <= 1');
+      const p95 = given(b.dep_p95_ms) ? num(b.dep_p95_ms) : null;
+      if (p95 !== null && !(p95 > 0 && p95 <= 60_000)) return bad('dep_p95_ms must be > 0 and <= 60000');
+      const minCalls = given(b.dep_min_calls) ? b.dep_min_calls : 20;
+      if (typeof minCalls !== 'number' || !Number.isInteger(minCalls) || minCalls < 1 || minCalls > 1_000_000) return bad('dep_min_calls must be between 1 and 1000000');
+      const windowSecs = given(b.dep_window_secs) ? b.dep_window_secs : 600;
+      if (typeof windowSecs !== 'number' || !Number.isInteger(windowSecs) || windowSecs < 300 || windowSecs > 3600 || windowSecs % 300 !== 0) return bad('dep_window_secs must be 300..3600 and a multiple of 300');
+      const system = given(b.dep_system) ? b.dep_system : null;
+      if (system !== null && !['postgresql', 'redis', 'http'].includes(system as string)) return bad('dep_system must be postgresql|redis|http');
+      dep = { dep_error_rate: rate, dep_p95_ms: p95, dep_min_calls: minCalls, dep_window_secs: windowSecs, dep_system: system as StoredAlertRule['dep_system'] };
+    }
     const minLevel = typeof b.min_level === 'string' ? b.min_level : 'error';
     if (!['debug', 'info', 'warning', 'error', 'fatal'].includes(minLevel)) return bad('min_level must be debug|info|warning|error|fatal');
     const cooldown = b.cooldown_secs === undefined || b.cooldown_secs === null ? 3600 : b.cooldown_secs;
@@ -696,6 +847,7 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       id, name: b.name.trim(), trigger: b.trigger as AlertRule['trigger'], environment: typeof b.environment === 'string' && b.environment !== '' ? b.environment : null,
       min_level: minLevel, cooldown_secs: cooldown, enabled: true, created_by: `user:${MOCK_USER.email}`, created_at: new Date().toISOString(),
       channel: channel as AlertRule['channel'], webhook_url: channel === 'email' ? null : url, email_to: to, signing_secret: secret,
+      notify_recovery: b.notify_recovery === true, ...dep,
     });
     return secret
       ? env({ id, channel, signing_secret: secret }, { warnings: ['The signing secret is shown once. Verify X-Argus-Signature = sha256 HMAC of "{X-Argus-Timestamp}.{body}" and dedupe on X-Argus-Delivery (delivery is at-least-once).'] })
@@ -814,6 +966,9 @@ function emptyProject(method: string, rest: string, hasCsrf: boolean): Response 
   }
   if (rest === '/monitors') return env([], { coverage: { evaluation_interval_seconds: EVALUATE_INTERVAL_SECS }, warnings: [MONITORS_WARNING] });
   if (rest === '/alert-rules') return env([]);
+  if (rest === '/dependencies') {
+    return env({ window: depWindowJson('24h', DEP_WINDOWS['24h']!), environment: null, environment_applied: true, dependencies: [], note: DEP_NOTE }, { coverage: { fingerprints: 0, capped: false }, warnings: [UNTRUSTED_NOTICE] });
+  }
   if (rest.startsWith('/releases/compare')) return fail(400, 'invalid_query', 'no releases');
   return fail(404, 'not_found', 'not found');
 }

@@ -751,3 +751,40 @@ export const ALERT_DELIVERIES: Record<string, AlertDelivery[]> = {
     delivery(23, { issue_id: ISSUE.monitorMissed, trigger: 'monitor', state: 'sent', attempts: 1, response_status: null, last_error: null, created_at: ago(5 * HOUR), sent_at: ago(5 * HOUR - 3_100) }),
   ],
 };
+
+// ---- dependencies -----------------------------------------------------------------------------
+
+/** `dp1` + 32 letters a–p, like the server's call fingerprints. */
+export const DEP = {
+  offersSelect: 'dp1abcdefghijklmnopabcdefghijklmnop',
+  redisSession: 'dp1ppppoooonnnnmmmmllllkkkkjjjjiiii',
+  pricingHttp: 'dp1aaaabbbbccccddddeeeeffffgggghhhh',
+} as const;
+export const DEP_FIRING_RULE = '0193b2c4-7000-7000-8000-0000000000d1';
+/** Captured text that must render as text, never as markup. */
+export const HOSTILE_SHAPE = 'GET session:<img src=x onerror=alert(1)>';
+
+/** One call shape as stored for the 24h window; other windows are scaled from it. */
+interface DepSeed {
+  fingerprint: string; system: string; operation: string | null; target: string | null; shape: string | null;
+  calls: number; errors: number; p50_ms: number | null; p95_ms: number | null;
+  firing: boolean; issues: Array<{ id: string; occurrences: number }>; alertIssue: string | null;
+}
+
+export const DEPENDENCIES: DepSeed[] = [
+  {
+    fingerprint: DEP.offersSelect, system: 'postgresql', operation: 'SELECT', target: 'offers', shape: 'SELECT … FROM offers WHERE id = ?',
+    calls: 1_200, errors: 420, p50_ms: 4.1, p95_ms: 5_003, firing: true,
+    issues: [{ id: ISSUE.nodeLimit, occurrences: 9 }, { id: ISSUE.timeout, occurrences: 3 }], alertIssue: ISSUE.monitorFailed,
+  },
+  {
+    fingerprint: DEP.redisSession, system: 'redis', operation: 'GET', target: 'session:*', shape: HOSTILE_SHAPE,
+    calls: 9_000, errors: 3, p50_ms: 0.4, p95_ms: 1.2, firing: false, issues: [], alertIssue: null,
+  },
+  {
+    fingerprint: DEP.pricingHttp, system: 'http', operation: 'POST', target: 'pricing.internal /v2/quote', shape: null,
+    calls: 640, errors: 0, p50_ms: 120, p95_ms: 231, firing: false, issues: [], alertIssue: null,
+  },
+];
+
+export const DEP_WINDOW_SCALE: Record<string, number> = { '1h': 1 / 20, '24h': 1, '7d': 6 };
