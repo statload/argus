@@ -255,3 +255,11 @@ SDK changes, owned elsewhere: capture feature flags and experiment variants (F10
 
 Done since (ADR 0011 addendum 1): the SDKs stamp an error with the trace and span id of the request it came from.
 The recipe uses it — `failure.request.linked_by: error_span` names that request ahead of any other failed one.
+
+## Addendum (2026-11-14) — limits, drop reasons, settings in force, calibration
+
+ADR 0029: every surface carries one `limits` block (`known_complete` false whenever a dimension is unknown or a note
+says evidence is gone); every SDK drop reason has a class and an unknown one is loss; server sampling is judged with
+the settings in force when the evidence was received (the "Not verified" line about current settings is closed);
+retention and deletion inside a session are said (`session_partly_expired`, `telemetry_expired`); the score was
+calibrated on 18 cases from recorded batches (false high 6 → 2 of 9, presented as complete 6 → 1 of 9).

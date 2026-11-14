@@ -342,3 +342,10 @@ strength with `correlation_only` visibly different and never in the main chain, 
 markers, `origin` as a breadcrumb (request → handling → job attempt n), clock skew shown on the hop instead of
 reordering by time. Issue list: a "consequence of #B (7 of 8)" badge from `issue_links`, and a grouped view that folds
 consequence issues under their cause.
+
+## Addendum 2 (2026-11-14) — late evidence
+
+The limit "links are stored from what had arrived when the later error was examined" is narrowed: a span or request
+of the trace processed after an occurrence's examination queues it again — at most 3 times, one pending job, 20
+occurrences per event, idempotent (ADR 0029 §4, `evidence_limits.rs`). Late request-id or digest matches are still
+not followed. Clocks days apart were tested to change no edge (ADR 0029 §5).

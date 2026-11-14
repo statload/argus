@@ -378,6 +378,20 @@ panelde "Dependencies" sayfası. Sunucu artık Redis anahtar desenini SDK gramer
 Kanıt: `e2e dependency_alerts.rs`, `security_isolation.rs`, `security_scrub.rs` (SQL literal, bind parametresi, Redis anahtarı
 sınıfları), panel testleri. Canlı SDK trafiğiyle alarm **koşulmadı** (e2e'de SDK biçimindeki istatistiklerle).
 
+## G12: nedensellik, coverage ve veri kalitesi — tek sınır cümlesi, geç kanıt, kalibrasyon (2026-11-14)
+
+ADR 0029, migration 0025, kanıt `docs/evidence/g12-coverage-calibration-2026-11-14/`, VERIFICATION G12-LIMITS, G12-CALIBRATION.
+
+- **Bitti ölçütü:** eksik kanıtla yapılan çıkarımın sınırı tek blokta (`argus.limits` v1: düzey, `known_complete`, sabit cümle, puanı düşüren boşluklar, değerlendirilemeyen boyutlar, kaybolduğu bilinen kanıt). API, MCP `get_coverage`, panel isteği, bundle, handoff JSON ve Markdown'da aynı olduğu `evidence_limits.rs` ile 4 vakada kanıtlandı; panel "What is missing" bölümünde bloğu değiştirmeden gösteriyor.
+- **Geç gelen span:** incelenmiş hata oluşumları yeniden kuyruğa giriyor — oluşum başına en çok 3, olay başına 20, bekleyen tek iş; bağ iki kez sayılmıyor (test: geç gelen ara span bağı kuruyor, 6 ek span sonrası sayaç 3'te duruyor).
+- **Saat farkı:** 3 gün geride telefon, 23 / 30 saat ileride sunucular senkron saatlerle aynı kenarları üretiyor. Teşhisteki "client clocks" kontrolü medyan yerine en az gecikmiş olayı kullanıyor: kuyrukta bekleyen olaylar artık saat geride diye okunmuyor (SNK staging'deki `warn` verisi okunmadı — staging'e dokunulmadı).
+- **Retention / silme:** oturumun saklanmayan olayları `session_partly_expired` ile, saklama süresini geçmiş telemetri `telemetry_expired` ile söyleniyor; oturum içinde giriş / çıkış sonrası konu silmesi ayrıca belirtiliyor.
+- **SDK kayıp nedenleri:** kaynaklardan okunan her neden sınıflı (test kaynakları tarıyor); bilinmeyen neden kayıp sayılıyor. React Native SDK okunamayan kuyruk kayıtlarını (`spool_corrupt`) ve native tarafın sildiği raporları (`native_report_dropped:*`, `consent`) artık bildiriyor (değişiklik kaydı bekliyor, 0.6.0'a girmedi).
+- **Olay anındaki ayar:** sunucu örneklemesi kanıt alındığı sıradaki ayar sürümleriyle değerlendiriliyor (`ingest_settings_history`).
+- **Uçuş kaydedici:** yoğun console / ağ trafiğinde başarısız istek, navigasyon ve durum işaretleri korunuyor.
+- **Kalibrasyon (18 vaka, kayıtlı gerçek batch'ler):** eksik kanıtlı 9 vakada yanlış `high` 6 → 2, "tam" diye sunulan 6 → 1. Kalan: iOS'ta yok edilmiş çökme raporu (hiçbir SDK görmüyor); retention'la kısalmış oturum `high` kalıyor ama "tam" denmiyor.
+- **Açık:** Rust mobil çekirdeğin kuyruğundaki bozuk kayıt sayısı bildirilmiyor (yeni native API gerekir); geç request-id / digest eşleşmesi saklanan bağa dönmüyor; batch `sent_at` saklanmadığı için saat farkı ile cihazda bekleme tam ayrılamıyor; panelde oturum zaman çizelgesinin kendi "complete" hükmü duruyor.
+
 ## G11: worker güvenilirliği — hata enjeksiyonu, iş şeritleri, ACK kaybı ve kota (2026-11-14)
 
 `crates/e2e/tests/reliability.rs`, gerçek Postgres 18'e karşı; kill / restart testlerinde **gerçek worker süreci**
