@@ -1065,3 +1065,65 @@ async fn measure_the_cost_of_examinations_and_graphs() {
     tx.commit().await.unwrap();
     eprintln!("link_causal examination on the 5,000-span trace: {:?} ({} lookups, {} events loaded)", started.elapsed(), o.lookups, o.events_loaded);
 }
+
+/// G9 / ADR 0024: one HTTP request carried three tRPC calls (an HTTP batch). Two failed on the
+/// server, both client errors hold the same batch `Response`, so both carry the request's span —
+/// and each names its call (`procedure_path`). Each must have its own call's failure as its only
+/// cause, in the reader's graph and in the links the worker stored.
+#[tokio::test]
+async fn each_call_of_a_trpc_batch_takes_only_its_own_backend_failure_as_cause() {
+    let h = start().await;
+    let at = base();
+    let browser = Runtime::new("web", "web@2.2.0", 0, at);
+    let api = Runtime::new("node", "api@7.3.0", 0, at);
+    let (t, n1, s1) = (trace(60), sid(60), sid(61));
+    let call_attrs = |path: &str, index: i64| json!({ "procedure_path": path, "procedure_type": "query", "batch_index": index });
+    // All failing calls answered INTERNAL_SERVER_ERROR: tRPC sends 500, the handling is an error.
+    let request = browser.ev(1_000, with(request(&t, &n1, 500), json!({})));
+    let client_error = |ms: i64, path: &str, message: &str| {
+        browser.ev(ms, with(error("TRPCClientError", message), json!({ "trace_id": t, "span_id": n1, "attributes": { "procedure_path": path } })))
+    };
+    let ui_quote = client_error(1_200, "offer.quote", "quote failed");
+    let ui_submit = client_error(1_201, "offer.submit", "ledger rejected write");
+    let handling = api.ev(1_010, span(&t, &s1, Some(&n1), "server", "error", "GET /api/trpc/[trpc]"));
+    let mut calls = Vec::new();
+    let mut backends = Vec::new();
+    for (i, (path, ty, status)) in
+        [("offer.quote", "QuoteError", "error"), ("health.ping", "", "ok"), ("offer.submit", "LedgerError", "error")].into_iter().enumerate()
+    {
+        let span_id = sid(70 + i as u64);
+        let mut call = span(&t, &span_id, Some(&s1), "internal", status, &format!("trpc.{path}"));
+        call["attributes"] = call_attrs(path, i as i64);
+        calls.push(api.ev(1_020 + i as i64, call));
+        if status == "error" {
+            let mut e = with(
+                error(ty, &format!("{ty} happened")),
+                json!({ "trace_id": t, "span_id": span_id, "parent_span_id": s1, "attributes": call_attrs(path, i as i64) }),
+            );
+            e["exception"]["mechanism"] = json!("trpc");
+            backends.push(api.ev(1_030 + i as i64, e));
+        }
+    }
+    h.ingest(vec![request, ui_quote.clone(), ui_submit.clone()], browser.defaults()).await;
+    let mut server = vec![handling];
+    server.extend(calls);
+    server.extend(backends.iter().cloned());
+    h.ingest(server, api.defaults()).await;
+    drain_all(&h).await;
+
+    for (ui, own, other) in [(&ui_quote, &backends[0], &backends[1]), (&ui_submit, &backends[1], &backends[0])] {
+        let g = graph_of_event(&h, &id(ui)).await;
+        let roots = g["data"]["summary"]["root_candidates"].as_array().unwrap();
+        assert_eq!(roots.len(), 1, "{g:#}");
+        assert_eq!((roots[0]["event_id"].as_str(), roots[0]["strength"].as_str()), (Some(id(own).as_str()), Some("proven")));
+        let causes: Vec<&Value> = edges(&g, "caused_failure").into_iter().filter(|e| e["to"] == json!(format!("event:{}", id(ui)))).collect();
+        assert_eq!(causes.len(), 1, "{causes:#?}");
+        assert_eq!((causes[0]["from"].as_str(), causes[0]["rule"].as_str()), (Some(format!("event:{}", id(own)).as_str()), Some("procedure_call")));
+        assert!(
+            !edges(&g, "caused_failure").iter().any(|e| e["from"] == json!(format!("event:{}", id(other))) && e["to"] == json!(format!("event:{}", id(ui))))
+        );
+    }
+    // The worker stored one link per client error, each to its own call's error.
+    assert_eq!(h.count("SELECT count(*) FROM causal_links WHERE rule = 'procedure_call' AND strength = 'proven'").await, 2);
+    assert_eq!(h.count("SELECT count(*) FROM causal_links").await, 2);
+}
