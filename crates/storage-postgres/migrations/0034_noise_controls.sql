@@ -82,6 +82,12 @@ ALTER TABLE alert_deliveries ADD CONSTRAINT alert_deliveries_state_check CHECK (
 ALTER TABLE alert_deliveries DROP CONSTRAINT alert_deliveries_issue_unless_test;
 ALTER TABLE alert_deliveries ADD CONSTRAINT alert_deliveries_issue_unless_test
   CHECK (issue_id IS NOT NULL OR trigger IN ('test', 'flood', 'monitoring_unproven', 'digest'));
+-- The rule triggers as every migration before this one left them: 0031 added monitoring_unproven, 0032 (outcome
+-- expectations) redefined the list with outcome but without it. The last definition must name them all
+-- (e2e alert_triggers.rs creates a rule of each kind on a fully migrated database).
+ALTER TABLE alert_rules DROP CONSTRAINT alert_rules_trigger_check;
+ALTER TABLE alert_rules ADD CONSTRAINT alert_rules_trigger_check
+  CHECK (trigger IN ('new_issue', 'regression', 'monitor', 'dependency', 'priority', 'outcome', 'monitoring_unproven'));
 CREATE INDEX alert_deliveries_held ON alert_deliveries (tenant_id, held_until) WHERE state = 'held';
 
 -- The end of the quiet window that contains `at` in `tz`, or NULL when `at` is outside it.
