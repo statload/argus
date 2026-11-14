@@ -132,7 +132,7 @@ export async function registerCanary(ctx: ProofContext, platform: 'web' | 'node'
   const title = `${platform}: canary registered`;
   let res;
   try {
-    res = await call<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform, environment: ctx.environment ?? null, ttl_seconds: Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300) });
+    res = await call<Canary>(ctx, 'POST', `/projects/${p(ctx)}/canaries`, { release: ctx.release, platform, environment: ctx.environment ?? null, ttl_seconds: Math.min(3600, Math.max(300, Math.ceil(ctx.timeoutMs / 1000) + 300)) });
   } catch (e) {
     return { result: fail(id, title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'check --url / ARGUS_URL') };
   }
