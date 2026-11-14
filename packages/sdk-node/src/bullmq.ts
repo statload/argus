@@ -218,21 +218,25 @@ async function runAttempt<R>(job: JobLike, options: BullmqOptions, call: () => P
   let attempt: number;
   let span: ReturnType<typeof startSpan>;
   let mon: MonitorTarget | undefined;
+  // Once per attempt for the span and the context (the execution id in it is a SHA-256); each
+  // gets its own copy. A failure's capture reads the job again, as it is when it failed.
+  let ids: Record<string, unknown>;
   try {
     mon = monitorTarget(job, options);
     ns = namespaceOf(job, options);
     // attemptsMade counts finished attempts; the running one is +1.
     attempt = Math.max(job.attemptsStarted ?? 0, (job.attemptsMade ?? 0) + 1);
+    ids = identity(job, ns, attempt);
     span = startSpan(`bullmq.${job.queueName ?? ns}.process`, {
       kind: 'consumer',
       root: true,
       traceparent: (options.getTraceparent ?? defaultTraceparent)(job),
-      attributes: { ...identity(job, ns, attempt), route: jobRoute(job, ns) },
+      attributes: { ...ids, route: jobRoute(job, ns) },
     });
   } catch {
     return call();
   }
-  return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
+  return runWithContext({ ...span.context, attributes: { ...ids } }, async () => {
     const started = Date.now();
     if (mon) checkIn(mon.slug, 'in_progress', { checkInId: mon.checkInId, schedule: mon.schedule });
     try {
@@ -262,7 +266,7 @@ async function runAttempt<R>(job: JobLike, options: BullmqOptions, call: () => P
         const captureId = captureException(err, opts);
         const map = attempts();
         if (map.size >= MAX_TRACKED) map.delete(map.keys().next().value as string);
-        map.set(executionId(job, ns), { attempt, captureId });
+        map.set(ids.execution_id as string, { attempt, captureId });
         span.end('error');
       } catch {
         /* telemetry must not change the job outcome */

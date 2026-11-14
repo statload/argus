@@ -340,6 +340,19 @@ describe('BullMQ', () => {
     expect(ev.find((e) => e.name === 'mail.render')!.trace_id).toBe(span.trace_id);
   });
 
+  it('the attempt span and the context carry the same job identity', async () => {
+    const { events } = fresh();
+    let seen: Record<string, unknown> | undefined;
+    const processor = wrapProcessor(async () => {
+      seen = { ...getContext()!.attributes };
+    });
+    const j = job();
+    await processor(j);
+    const span = (await events()).find((e) => e.kind === 'span')!;
+    expect(seen).toEqual({ queue_namespace: 'bull:mail', job_id: '17', job_name: 'send-mail', execution_id: executionId(j, 'bull:mail'), attempt: 1, max_attempts: 3 });
+    expect(span.attributes).toEqual(seen);
+  });
+
   it('attempt failure vs retries exhausted; each attempt is a new span; reused job id is a new execution', async () => {
     const { events } = fresh();
     const worker = new EventEmitter();
