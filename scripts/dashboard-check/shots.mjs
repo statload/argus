@@ -52,12 +52,23 @@ async function shot(page, name, width, fullPage = true) {
 }
 
 const shown = async (page, text) => (await page.getByText(text, { exact: false }).count()) > 0;
+/** Every text of `expect` (a string or a list) is on the page. */
+const allShown = async (page, expect) => {
+  for (const t of Array.isArray(expect) ? expect : [expect]) if (!(await shown(page, t))) return false;
+  return true;
+};
 
 const SCREENS = [
   // [name, user, path, expected text, state]
   ['issues', 'owner', '/p/shop/issues', 'OfferLimitError', 'normal'],
-  ['issues-empty', 'owner', '/p/empty/issues', 'No issues', 'empty'],
+  // Priority (docs/adr/0037): the list as the daily start page, its Today header, a quick filter, a calm fresh project.
+  ['issues-priority', 'owner', '/p/shop/issues', ['Today', 'Urgent', 'users could not finish offer.submit (a critical flow)', 'Urgent and high'], 'normal'],
+  ['issues-urgent-high', 'owner', '/p/shop/issues?important=true', ['Urgent and high', 'could not finish offer.submit'], 'filtered'],
+  ['issues-priority-viewer', 'viewer', '/p/shop/issues', ['Today', 'could not finish offer.submit'], 'permission'],
+  ['issues-empty', 'owner', '/p/empty/issues', ['No issues', 'No priorities yet'], 'empty'],
   ['issue-investigation', 'owner', '/p/shop/issues/5', 'What Argus found', 'normal'],
+  ['issue-next-steps', 'owner', '/p/shop/issues/5', ['What to do next', 'Read what Argus found and how far the evidence goes', 'See the suspect change and who owns the code',
+    'Hand it to a developer or a coding agent', 'Ask triage for a hypothesis', 'Record the fix attempt', 'What Argus checks after the fix ships'], 'normal'],
   ['issue-inferred-link', 'owner', '/p/shop/issues/3', 'Inferred', 'normal'],
   ['issue-suspect-commit', 'owner', '/p/shop/issues/4', 'Changed the failing line', 'normal'],
   ['issue-fix-verification', 'owner', '/p/shop/issues/6', 'Waiting for enough traffic', 'normal'],
@@ -92,10 +103,10 @@ for (const width of WIDTHS) {
     errors.length = 0;
     await page.goto(BASE + path);
     await settled(page);
-    const has = await shown(page, expect);
+    const has = await allShown(page, expect);
     const file = await shot(page, name, width);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    check(`${name} @${width}: shows "${expect}" (${state})`, has, file);
+    check(`${name} @${width}: shows ${JSON.stringify(expect)} (${state})`, has, file);
     check(`${name} @${width}: no page error`, errors.length === 0, errors.join('; '));
     check(`${name} @${width}: no horizontal page scroll`, overflow <= 1, `overflow ${overflow}px`);
   }
@@ -122,6 +133,34 @@ for (const width of WIDTHS) {
     await settled(page);
     check(`server-unreachable @${width}: says the server could not be reached`, await shown(page, 'The server could not be reached'), await shot(page, 'server-unreachable', width));
     await page.unroute('**/api/v1/projects/**');
+  }
+
+  // Priority order: the first rows are the urgent ones, every assessed row says why it is there.
+  {
+    const { page } = sessions.owner;
+    await page.goto(`${BASE}/p/shop/issues`);
+    await settled(page);
+    const order = await page.locator('.issue-list li[data-priority]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-priority')));
+    const rank = { urgent: 3, high: 2, medium: 1, low: 0, none: -1 };
+    const sorted = order.every((p, i) => i === 0 || rank[order[i - 1]] >= rank[p]);
+    const why = await page.locator('.issue-list li[data-priority]:not([data-priority="none"]) .issue-why').count();
+    const assessed = order.filter((p) => p !== 'none').length;
+    check(`issues-priority-order @${width}: rows ordered urgent → low, each assessed row with its sentence`, order[0] === 'urgent' && sorted && why === assessed, order.join(','));
+  }
+
+  // Alert rule form: the priority filter and the "becomes urgent" trigger (not submitted).
+  {
+    const { page } = sessions.owner;
+    await page.goto(`${BASE}/p/shop/alerts`);
+    await settled(page);
+    const trigger = page.getByLabel('Trigger');
+    const hasOption = (await page.locator('option[value="priority"]').count()) > 0;
+    if (hasOption) await trigger.selectOption('priority');
+    const filter = page.getByLabel('Only for priority at least').first();
+    const hasFilter = (await filter.count()) > 0;
+    if (hasFilter) await filter.selectOption('high');
+    check(`alerts-priority @${width}: the form offers "An issue becomes urgent" and "Only for priority at least"`, hasOption && hasFilter && (await shown(page, 'announced once per issue')),
+      await shot(page, 'alerts-priority', width));
   }
 
   // Alert rule: edit form, then a test message and its delivery record.

@@ -328,7 +328,9 @@ fn check_doc_section(name: &str, body: &str) {
 fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
     let i = || json!({ "issue_id": ids.issue });
     match tool {
-        "search_issues" => vec![json!({ "query": ids.search }), json!({ "release": ids.release2 })],
+        "search_issues" => {
+            vec![json!({ "query": ids.search }), json!({ "release": ids.release2 }), json!({ "priority": "urgent,high,medium,low", "order": "priority" })]
+        }
         "get_issue" | "get_issue_triage" | "get_issue_handoff" | "get_dependency_context" | "get_suspect_commits" | "get_issue_flags" | "get_issue_impact" => {
             vec![i()]
         }

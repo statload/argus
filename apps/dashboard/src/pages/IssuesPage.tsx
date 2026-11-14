@@ -156,7 +156,7 @@ function IssueRow({ issue, project }: { issue: Issue; project: string }) {
     <li data-priority={p?.level ?? 'none'}>
       <div style={{ minWidth: 0 }}>
         <div className="issue-head">
-          <PriorityBadge priority={p} />
+          <PriorityBadge priority={p} resolved={issue.state === 'resolved'} />
           <Link to={paths.issue(project, issue.short_id)} className="issue-title">{issue.title}</Link>
         </div>
         {p?.summary && <p className="issue-why">{p.summary}</p>}

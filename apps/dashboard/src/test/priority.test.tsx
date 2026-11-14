@@ -51,7 +51,8 @@ describe('issue list by priority', () => {
     expect(within(hermes).getByText(/Impact may be larger than shown/)).toBeTruthy();
     // Resolved issues come last, without a priority.
     expect(levels[levels.length - 1]).toBe('none');
-    expect(within(rows()[levels.length - 1]!).getByText('Not assessed yet')).toBeTruthy();
+    // A resolved issue shows no priority badge at all (not "not assessed yet": there is nothing to rank).
+    expect(within(rows()[levels.length - 1]!).queryByText('Not assessed yet')).toBeNull();
     // One click from the row to the investigation screen.
     fireEvent.click(within(first).getByRole('link'));
     await screen.findByRole('heading', { level: 1 });

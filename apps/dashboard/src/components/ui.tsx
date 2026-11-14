@@ -29,8 +29,10 @@ export function ProvisionalBadge() {
 }
 
 /** The issue's priority (docs/adr/0037); "Not assessed yet" while the worker has not looked at it. */
-export function PriorityBadge({ priority }: { priority: IssuePriority | null | undefined }) {
+export function PriorityBadge({ priority, resolved = false }: { priority: IssuePriority | null | undefined; resolved?: boolean }) {
   const level = priority?.level ?? null;
+  // A resolved issue has no priority: nothing to rank, nothing to say.
+  if (!level && resolved) return null;
   if (!level) return <Badge tone="outline" className="priority" title="The worker assesses an issue moments after its events arrive">Not assessed yet</Badge>;
   return <Badge tone={PRIORITY_TONE[level]} className={`priority priority-${level}`} title={PRIORITY_MEANS[level]}>{PRIORITY_LABEL[level]}</Badge>;
 }

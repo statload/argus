@@ -19,7 +19,7 @@ export function PriorityPanel({ issue }: { issue: IssueDetail }) {
     <section className="panel" aria-label="Priority">
       <div className="panel-body">
         <div className="tags">
-          <PriorityBadge priority={p} />
+          <PriorityBadge priority={p} resolved={issue.state === 'resolved'} />
           {p?.level ? <span className="dim" style={{ fontSize: 13 }}>{PRIORITY_MEANS[p.level]}</span>
             : issue.state === 'resolved' ? <span className="dim" style={{ fontSize: 13 }}>Resolved issues have no priority.</span>
             : <span className="dim" style={{ fontSize: 13 }}>Argus ranks an issue moments after its events arrive.</span>}
