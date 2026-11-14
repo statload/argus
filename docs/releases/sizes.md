@@ -61,12 +61,12 @@ countries, IPv4 / IPv6; `packages/sdk-core/src/shapes.ts`, ADR 0031, change reco
 and the README's "Scrubbing" section. `shapes.ts` alone is 5.8 KiB minified / 2.7 KiB gzip; core ships it twice
 (ESM + CJS) unminified with its comments. Measured on the same machine before the rebase, `main` at `b0b38b1`
 against this change: core tarball 147 624 → 156 570 bytes, unpacked 509 945 → 531 149; browser bundle (esbuild
-0.27.7, `init` + `captureException`) 28.1 → 30.7 KiB gzip, 84.1 → 90.0 KiB minified. After the rebase onto
-`18391fa` (G8's capture-time send, core budget 150 / 512 KiB): core **154.4 / 524.0 KiB**, browser bundle **30.9 KiB
-gzip** (90.9 KiB minified), `--no-native-core` pack of `0.6.0-rc.0`. New budgets: core 159 / 540 KiB (162 816 /
-552 960 bytes), browser bundle 32 KiB gzip (32 768 bytes), about 3 % over the measurement. `@getargus/node` stays
-within its budget at 329.9 KiB unpacked of 330 (its README points to core's "Scrubbing" in one line): the next
-addition to node needs a budget decision.
+0.27.7, `init` + `captureException`) 28.1 → 30.7 KiB gzip, 84.1 → 90.0 KiB minified. On the final tree (rebased onto `8be7712`: G8's capture-time send and the SNK fixes, core budget there 152 / 525
+KiB): core **156.3 / 530.2 KiB**, browser bundle **31.3 KiB gzip** (92.1 KiB minified), `--no-native-core` pack of
+`0.6.0-rc.0`, all 40 clean-project checks passed. New budgets: core 159 / 540 KiB (162 816 / 552 960 bytes), browser
+bundle 32 KiB gzip (32 768 bytes) — under 2 % / 3 % headroom: the next addition to core or the browser bundle needs a
+budget decision. `@getargus/node` (102.7 / 355.4 KiB of 105 / 370) needs no change; its README points to core's
+"Scrubbing" in one line.
 
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
