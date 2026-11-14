@@ -93,6 +93,7 @@ describe('a secret after its name (rule 4)', () => {
       ['sifre=gizli', 'sifre=[redacted]'],
       ['parola: Ankara06', 'parola: [redacted]'],
       ['PASSWORD: Hunter22', 'PASSWORD: [redacted]'],
+      ["SELECT 1 FROM u WHERE password = 'abc'", "SELECT 1 FROM u WHERE password = '[redacted]'"],
     ]) {
       expect(scrubText(input!), input).toBe(out);
       expect(scrubText(out!), `${out} is stable`).toBe(out);
@@ -123,6 +124,10 @@ describe('a secret after its name (rule 4)', () => {
       'parola gerekli',
       '{"token":null}',
       'password ""',
+      // SQL statement shapes (the SDK's, literal-free) and identifiers after `=` with spaces.
+      'SELECT a.b, c FROM "users" u WHERE u.id = ? AND u.token = ?',
+      'UPDATE s SET token = excluded.token WHERE password = ANY(?)',
+      'token = $2',
     ]) {
       expect(maskNamedSecrets(s), s).toBe(s);
     }

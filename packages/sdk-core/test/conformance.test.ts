@@ -309,6 +309,11 @@ const NAMED: string[] = [
   'Şifreniz yanlış',
   '{"token":null}',
   'password ""',
+  'SELECT a.b, c FROM "users" u WHERE u.id = ? AND u.token = ?',
+  'UPDATE s SET token = excluded.token WHERE password = ANY(?)',
+  'token = $2',
+  "SELECT 1 FROM u WHERE password = 'abc'",
+  'token=?',
   'ſecret=abc ſifre=abc İpassword=x PASSWORD=ı',
 ];
 const IPS: string[] = [

@@ -84,14 +84,11 @@ export function mayHoldCredential(s: string): boolean {
 const RE_NAMED_SECRET =
   /((?:password|passwd|passphrase|pwd|secret|token|api[ _-]?key|authorization|cookie|session[ _-]?id|[şŞsS]ifre|parola)(?:["']?[ \t]*[:=]|[ \t]+)[ \t]*(?:(?:basic|digest)[ \t]+)?)("[^"\r\n]*|'[^'\r\n]*|[^ \t\r\n"'`,;&(){}<>[\]]+)/gi;
 const RE_SCHEME = /(?:basic|digest)[ \t]+$/i;
+const RE_TIGHT_ASSIGNMENT = /[^ \t]=$/;
 
 function namedSecretReplacement(m: string, name: string, value: string): string {
   const q = value.charCodeAt(0);
   if (q === 34 || q === 39) return value.length > 1 ? name + value[0] + '[redacted]' : m;
-  if (name.indexOf('=') !== -1 || RE_SCHEME.test(name)) return name + '[redacted]';
-  // `key: value` and `key value` are also how a sentence reads (`token expired`, `password:
-  // required`): a bare value there counts only when it looks like one — a digit among at least
-  // four letters and digits, or twenty of them.
   let alnum = 0;
   let digit = false;
   for (let i = 0; i < value.length; i++) {
@@ -101,7 +98,13 @@ function namedSecretReplacement(m: string, name: string, value: string): string 
       alnum++;
     } else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) alnum++;
   }
-  return (digit && alnum >= 4) || alnum >= 20 ? name + '[redacted]' : m;
+  // `password=…` with nothing between the name and `=` is an assignment (configuration, a query
+  // string); so is a scheme (`Authorization: Basic …`). Anything else — `key: value`, `key value`,
+  // `key = value` — is also how a sentence or an SQL statement reads (`token expired`, `password:
+  // required`, `u.token = ?`, `token = excluded.token`): a bare value there counts only when it
+  // looks like one, a digit among at least four letters and digits, or twenty of them.
+  const tight = RE_TIGHT_ASSIGNMENT.test(name) || RE_SCHEME.test(name);
+  return (tight && alnum > 0) || (digit && alnum >= 4) || alnum >= 20 ? name + '[redacted]' : m;
 }
 
 /**

@@ -686,10 +686,12 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
      `access_token`, `x-api-key`; not `max_tokens`, `token_count`, `tokens`); then `=` or `:` (a closing quote of
      the name before it allowed, as in JSON) or white space; optionally the scheme `Basic` / `Digest`; then the
      value — quoted up to its closing quote, or bare up to white space or `"'`,;&(){}<>[]`. Masked when the value is
-     quoted, follows `=` or a scheme, or — after `:` or white space, where the words of a sentence stand — has a
-     digit among at least four letters and digits, or twenty of them. Kept, so that messages about secrets stay
-     readable: `token expired`, `invalid token`, `password is required`, `password: required`, `token: null`,
-     `reset your password in 24 hours`, `Authorization: Bearer [redacted]`. Not caught: a bare value of letters only
+     quoted, follows `=` written right after the name (`password=…`, an assignment) or a scheme and has a letter or
+     digit, or — after `:`, white space or a spaced `=`, where the words of a sentence or an SQL statement stand — has
+     a digit among at least four letters and digits, or twenty of them. Kept, so that messages about secrets and the
+     SDK's literal-free statement shapes stay readable: `token expired`, `invalid token`, `password is required`,
+     `password: required`, `token: null`, `reset your password in 24 hours`, `Authorization: Bearer [redacted]`,
+     `u.token = ?`, `SET token = excluded.token`. Not caught: a bare value of letters only
      after a space or colon (`password letmein`), `password is hunter2`, Turkish suffixed forms (`şifreniz 1234`).
   5. e-mail `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` → `[email]`
   6. embedded URLs `https?://[^\s"'<>)]+` → normalized URL (see below)

@@ -109,8 +109,9 @@ Kurallar wire-v1 §10'da (3, 4, 7, 8 numaralı kurallar), gerekçeler ADR 0031'd
   (`packages/sdk-core/src/shapes.ts`); npm tarball taraması aynı dosyayı içe aktarıyor.
 * **Adından sonra gelen sır** (ad kalıyor, değer `[redacted]`): `password|passwd|passphrase|pwd|secret|token|api key|
   authorization|cookie|session id|şifre|sifre|parola`, daha uzun bir adın sonunda da (`db_password`, `x-api-key`;
-  `max_tokens`, `token_count` değil). `=`, tırnaklı değer ve `Basic` / `Digest` şeması her zaman; `:` veya boşluktan
-  sonra yalnızca değere benzeyen (dört harf / rakam arasında bir rakam ya da yirmi harf / rakam) değer. Okunur kalan
+  `max_tokens`, `token_count` değil). Ada bitişik `=` (`password=…`), tırnaklı değer ve `Basic` / `Digest` şeması her
+  zaman; `:`, boşluk veya boşluklu `=` sonrasında (cümle ve SQL: `u.token = ?`, `SET token = excluded.token` kalıyor)
+  yalnızca değere benzeyen (dört harf / rakam arasında bir rakam ya da yirmi harf / rakam) değer. Okunur kalan
   cümleler test edildi: `token expired`, `invalid token`, `password is required`, `password: required`, `token: null`,
   `reset your password in 24 hours`, `Şifreniz yanlış`. Yakalanmayan: boşluktan sonra yalnız harften oluşan değer
   (`password letmein`), `password is hunter2`, ekli Türkçe biçimler (`şifreniz 1234`).

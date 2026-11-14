@@ -30,10 +30,12 @@ always masked; IP addresses are never stored in full.
      AWS `AKIA` / `ASIA`, Stripe `sk_` / `rk_` live and test, `whsec_`, Google `AIza`, Argus keys and MCP tokens, PEM
      private key blocks). A bare 40-character secret is masked only next to its AWS key id or its name: alone it is
      also a commit SHA. Publishable keys (`pk_…`, `argus_cl_…`) stay;
-   * a secret after its name: the name is kept so that the message still says what failed. Assignment (`=`), a
-     quoted value and an `Authorization` scheme always mask; after `:` or a space — where a sentence's next word
-     stands — only a value with a digit among four letters and digits, or twenty of them, is masked. So `token
-     expired`, `invalid token`, `password is required`, `password: required` stay readable; `password letmein` (a
+   * a secret after its name: the name is kept so that the message still says what failed. An assignment
+     (`password=…`, nothing between the name and `=`), a quoted value and an `Authorization` scheme always mask;
+     after `:`, a space or a spaced `=` — where a sentence's next word or an SQL expression stands — only a value
+     with a digit among four letters and digits, or twenty of them, is masked. So `token expired`, `invalid token`,
+     `password is required`, `password: required` stay readable, and so do the SDK's statement shapes (`u.token =
+     ?`, `SET token = excluded.token`: `sdk-node` `sql-normalize.test.ts` caught the first version masking `?`); `password letmein` (a
      letters-only bare word) is not caught, deliberately;
    * IBAN: the country's exact registry length and mod 97, uppercase, compact or in groups of four. Taking exactly
      the registry length is what keeps ordinary long alphanumerics (order numbers, hex ids, hashes) out: a candidate

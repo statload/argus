@@ -137,12 +137,15 @@ pub fn mask_named_secrets(s: String, n: &mut u32) -> String {
         let vb = value.as_bytes();
         let mask = if vb[0] == b'"' || vb[0] == b'\'' {
             vb.len() > 1
-        } else if name.contains('=') || ends_with_scheme(name) {
-            true
         } else {
+            // `namedSecretReplacement` of shapes.ts: an assignment with nothing between the name and
+            // `=`, or a scheme, masks any value with a letter or digit; elsewhere (`key: value`,
+            // `key value`, `key = value`: sentences and SQL) only a value that looks like one.
             let alnum = vb.iter().filter(|b| b.is_ascii_alphanumeric()).count();
             let digit = vb.iter().any(u8::is_ascii_digit);
-            (digit && alnum >= 4) || alnum >= 20
+            let nb = name.as_bytes();
+            let tight = (nb.len() >= 2 && nb[nb.len() - 1] == b'=' && !matches!(nb[nb.len() - 2], b' ' | b'\t')) || ends_with_scheme(name);
+            (tight && alnum > 0) || (digit && alnum >= 4) || alnum >= 20
         };
         if !mask {
             continue;
