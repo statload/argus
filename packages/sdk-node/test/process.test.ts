@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -143,6 +144,18 @@ describe('Node fatal policy (child processes, built package)', () => {
     expect(withSdk.health.capabilities).toMatchObject({ unhandled_rejection: 'not_covered', unhandled_rejections_mode: 'warn', uncaught_exception: true });
   });
 
+  it.each(['none', 'warn-with-error-code'])('--unhandled-rejections=%s: exit code as without the SDK, the gap reported in capability health', (mode) => {
+    const baseline = run('rejection', { ARGUS_OFF: '1' }, [`--unhandled-rejections=${mode}`]);
+    const withSdk = run('rejection', { CAPTURE: '1' }, [`--unhandled-rejections=${mode}`]);
+    expect(withSdk.status).toBe(baseline.status);
+    expect(withSdk.signal).toBe(baseline.signal);
+    // `warn-with-error-code` sets exit code 1 and keeps running; `none` stays silent with 0.
+    expect(baseline.status).toBe(mode === 'none' ? 0 : 1);
+    expect(withSdk.stdout).toContain('ALIVE');
+    expect(records()).toHaveLength(0);
+    expect(withSdk.health.capabilities).toMatchObject({ unhandled_rejection: 'not_covered', unhandled_rejections_mode: mode });
+  });
+
   it('application unhandledRejection listener keeps rejections non-fatal → reported as not covered, behaviour unchanged', () => {
     const baseline = run('own-rejection-listener', { ARGUS_OFF: '1' });
     const withSdk = run('own-rejection-listener', { CAPTURE: '1' });
@@ -244,6 +257,109 @@ describe('Node fatal policy (child processes, built package)', () => {
     const plain = run('uncaught', { EMERGENCY_DIR: path.join(tmp, 'e2') });
     expect(plain.status).toBe(1);
     expect(JSON.parse(fs.readFileSync(path.join(tmp, 'e2', fs.readdirSync(path.join(tmp, 'e2'))[0]!), 'utf8')).exception.values[0].stack.premapped).toBeUndefined();
+  });
+});
+
+/** Starts the child, waits for READY, sends `sig`, resolves with how it ended. */
+function signalled(sig: NodeJS.Signals, env: Record<string, string>): Promise<{ status: number | null; signal: NodeJS.Signals | null; stdout: string }> {
+  return new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, [child], { env: { PATH: process.env.PATH ?? '', SCENARIO: 'await-signal', ARGUS_DIST: dist, EMERGENCY_DIR: emergency, ...env } });
+    let stdout = '';
+    const timer = setTimeout(() => (c.kill('SIGKILL'), reject(new Error(`no exit after ${sig}: ${stdout}`))), 15_000);
+    c.stdout.on('data', (d) => {
+      const before = stdout;
+      stdout += d;
+      if (!before.includes('READY') && stdout.includes('READY')) c.kill(sig);
+    });
+    c.on('exit', (status, signal) => (clearTimeout(timer), resolve({ status, signal, stdout })));
+  });
+}
+
+describe('signals (child processes, built package)', () => {
+  it.each(['SIGTERM', 'SIGINT', 'SIGHUP'] as const)('%s without an app handler: terminated by the signal exactly as without the SDK; the SDK adds no signal listener', async (sig) => {
+    const baseline = await signalled(sig, { ARGUS_OFF: '1' });
+    const withSdk = await signalled(sig, {});
+    expect(baseline).toMatchObject({ status: null, signal: sig });
+    expect(withSdk).toMatchObject({ status: baseline.status, signal: baseline.signal });
+    const counts = (s: string) => JSON.parse(s.split('\n').find((l) => l.startsWith('SIGNALS '))!.slice(8));
+    expect(counts(withSdk.stdout)).toEqual(counts(baseline.stdout));
+    expect(counts(withSdk.stdout)).toEqual([0, 0, 0, 0, 0]);
+    expect(records()).toHaveLength(0); // a signal is not a crash report
+  });
+
+  it('SIGTERM with the application’s own handler: the application decides the exit code (3)', async () => {
+    const baseline = await signalled('SIGTERM', { ARGUS_OFF: '1', APP_SIGNAL_HANDLER: '1' });
+    const withSdk = await signalled('SIGTERM', { APP_SIGNAL_HANDLER: '1' });
+    expect(baseline).toMatchObject({ status: 3, signal: null });
+    expect(withSdk).toMatchObject({ status: 3, signal: null });
+    expect(withSdk.stdout).toContain('APP_GOT SIGTERM');
+  });
+});
+
+describe('serverless / ephemeral disk: flush limits (child processes, built package)', () => {
+  // A one-shot invocation: capture, `await flush(300)` at the end of the handler, nothing else
+  // keeps the process alive. What bounds the invocation's end when the ingest is not reachable?
+  const invoke = (port: number, requestTimeoutMs: string) => {
+    const t0 = Date.now();
+    const r = spawnSync(process.execPath, [child], {
+      env: { PATH: process.env.PATH ?? '', SCENARIO: 'flush-bounded', ARGUS_DIST: dist, EMERGENCY_DIR: emergency, FLUSH_MS: '300', REQUEST_TIMEOUT_MS: requestTimeoutMs, DSN: `http://pk_test@127.0.0.1:${port}` },
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+    const exitedAt = Date.now();
+    const line = r.stdout.split('\n').find((l) => l.startsWith('FLUSH '));
+    expect(line, r.stderr).toBeDefined();
+    const returnedAt = Number(r.stdout.split('\n').find((l) => l.startsWith('RETURNED_AT '))!.slice(12));
+    return { r, flush: JSON.parse(line!.slice(6)), t0, lingered: exitedAt - returnedAt };
+  };
+
+  it('an ingest that accepts and never answers: flush(300) resolves false within its bound; the open request keeps the process alive until the request timeout, not longer', () => {
+    const server = net.createServer(() => {
+      /* accept, never answer */
+    });
+    // The kernel completes the TCP handshake from the listen backlog: a black hole for the child.
+    server.listen(0, '127.0.0.1');
+    return new Promise<void>((resolve) => server.once('listening', resolve)).then(() => {
+      try {
+        const { r, flush, lingered } = invoke((server.address() as net.AddressInfo).port, '1500');
+        expect(flush.ok).toBe(false);
+        expect(flush.ms).toBeLessThan(2_000); // its own 300 ms, with margin for a loaded machine
+        expect(flush.queued).toBeGreaterThanOrEqual(1); // in the memory spool: lost with the process
+        expect(flush.capabilities).toMatchObject({ durable_spool: false, fatal_delivery: 'best_effort' });
+        expect(r.status).toBe(0);
+        // The request (and its socket) end at `delivery.requestTimeoutMs` (here 1.5 s; default 15 s).
+        expect(lingered).toBeGreaterThan(800);
+        expect(lingered).toBeLessThan(6_000);
+      } finally {
+        server.close();
+      }
+    });
+  });
+
+  it('an ingest that refuses connections: flush resolves true — the cycle ended — although nothing was delivered; health says so; no lingering', async () => {
+    const server = net.createServer();
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as net.AddressInfo).port;
+    await new Promise((r) => server.close(r));
+    const { r, flush, lingered } = invoke(port, '15000');
+    expect(r.status).toBe(0);
+    expect(flush.ok).toBe(true);
+    expect(flush.queued).toBeGreaterThanOrEqual(1);
+    expect(lingered).toBeLessThan(3_000);
+  });
+
+  it('a spool directory that cannot be written (read-only / full ephemeral disk): falls back to memory, says so, still delivers', () => {
+    const ro = path.join(tmp, 'readonly');
+    fs.mkdirSync(ro);
+    fs.chmodSync(ro, 0o500);
+    try {
+      const r = run('idle', { CAPTURE: '1', SPOOL_DIR: path.join(ro, 'spool'), EMERGENCY_DIR: '' });
+      expect(r.status).toBe(0);
+      expect(r.health.capabilities.durable_spool).toBe(false);
+      expect(r.health.capabilities.emergency_record).toBe('stderr');
+    } finally {
+      fs.chmodSync(ro, 0o700);
+    }
   });
 });
 

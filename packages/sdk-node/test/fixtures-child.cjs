@@ -13,11 +13,12 @@ if (scenario === 'own-rejection-listener') {
 }
 
 if (sdk) {
-  const options = { dsn: 'http://pk_test@127.0.0.1:9', healthIntervalMs: 0, release: 'worker@1.0.0' };
+  const options = { dsn: process.env.DSN || 'http://pk_test@127.0.0.1:9', healthIntervalMs: 0, release: 'worker@1.0.0' };
   if (process.env.EMERGENCY_DIR === 'false') options.emergencyDir = false;
   else if (process.env.EMERGENCY_DIR) options.emergencyDir = process.env.EMERGENCY_DIR;
   if (process.env.SPOOL_DIR) options.spoolDir = process.env.SPOOL_DIR;
   if (process.env.REJECTIONS) options.unhandledRejections = process.env.REJECTIONS;
+  if (process.env.REQUEST_TIMEOUT_MS) options.delivery = { requestTimeoutMs: Number(process.env.REQUEST_TIMEOUT_MS) };
   if (process.env.CAPTURE === '1') {
     options.transport = {
       async send(req) {
@@ -82,6 +83,32 @@ switch (scenario) {
     break;
   case 'idle':
     setTimeout(() => finish(0), 200);
+    break;
+  case 'flush-bounded': {
+    // A serverless invocation: capture, then a bounded flush at the end of the handler.
+    sdk.captureException(new Error('invocation failed'));
+    const t0 = Date.now();
+    sdk.flush(Number(process.env.FLUSH_MS)).then(async (ok) => {
+      const health = await sdk.getHealth();
+      process.stdout.write('FLUSH ' + JSON.stringify({ ok, ms: Date.now() - t0, queued: health.queue_depth, capabilities: health.capabilities }) + '\n');
+      process.stdout.write('RETURNED_AT ' + Date.now() + '\n');
+    });
+    break;
+  }
+  case 'await-signal':
+    // Waits to be signalled. APP_SIGNAL_HANDLER=1: the application's own graceful handler.
+    if (process.env.APP_SIGNAL_HANDLER === '1') {
+      for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+        process.on(sig, () => {
+          process.stdout.write(`APP_GOT ${sig}\n`);
+          process.exitCode = 3;
+          clearInterval(keepAlive);
+        });
+      }
+    }
+    process.stdout.write('SIGNALS ' + JSON.stringify(['SIGTERM', 'SIGINT', 'SIGHUP', 'beforeExit', 'exit'].map((s) => process.listenerCount(s))) + '\n');
+    process.stdout.write('READY\n');
+    var keepAlive = setInterval(() => {}, 1000);
     break;
   default:
     throw new Error('unknown scenario ' + scenario);
