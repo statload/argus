@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ArgusClient,
+  CORE_SDK_VERSION,
   MemorySpool,
   captureException,
   createFetchTransport,
@@ -201,7 +202,7 @@ describe('getDiagnostics', () => {
     await client.flush();
     const health = transport.events.filter((e) => e.kind === 'health');
     expect(health).toHaveLength(1);
-    expect(health[0]!.attributes).toMatchObject({ sdk: 'argus-core@0.5.0', queue_depth: expect.any(Number) });
+    expect(health[0]!.attributes).toMatchObject({ sdk: `argus-core@${CORE_SDK_VERSION}`, queue_depth: expect.any(Number) });
     await vi.advanceTimersByTimeAsync(61_000);
     client.captureException(new Error('c'));
     await vi.advanceTimersByTimeAsync(0);

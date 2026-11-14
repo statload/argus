@@ -540,7 +540,8 @@ mod tests {
             untouched(&rng.string(32, b"0123456789"));
             // Next.js digest: a 32-bit hash in decimal.
             untouched(&(rng.next() as u32).to_string());
-            // What SDKs up to 0.5.0 sent as the execution id, for contrast: <job id>@<timestamp ms>.
+            // What published SDKs before 0.6.0 (`@getargus/node` up to 0.3.0) sent as the execution id,
+            // for contrast: <job id>@<timestamp ms>.
             let old = format!("{}@{}", rng.below(100_000), 1_600_000_000_000 + rng.below(400_000_000_000));
             if text(&old) != old {
                 legacy_rewritten += 1;

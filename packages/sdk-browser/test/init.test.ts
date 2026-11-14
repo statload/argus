@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { close, createBrowserTransport, flush, getHealth, init, track } from '../src/index';
+import { SDK_VERSION, close, createBrowserTransport, flush, getHealth, init, track } from '../src/index';
 import { tick } from './util';
 
 const realFetch = window.fetch;
@@ -42,7 +42,7 @@ describe('browser init', () => {
     await flush();
     await flush(); // a second cycle would carry any event produced by observing the first one
     const events = batches.flatMap((b) => b.events.map((e: any) => ({ ...b.defaults, ...e })));
-    expect(batches[0].sdk).toEqual({ name: 'argus-browser', version: '0.5.0' });
+    expect(batches[0].sdk).toEqual({ name: 'argus-browser', version: SDK_VERSION });
     expect(events.map((e) => e.name)).toEqual(expect.arrayContaining(['session.start', 'app.cold_start', 'navigation', 'offer.submit.started', 'http.client']));
     expect(events.filter((e) => e.kind === 'network')).toHaveLength(1);
     expect(events.every((e) => e.platform === 'web' && e.release === 'web@1.0.0')).toBe(true);

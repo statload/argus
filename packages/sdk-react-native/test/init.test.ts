@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getClient } from '@getargus/core';
-import { close, createNavigationTracker, focusedRoute, getHealth, init, trackRoute, type AppStateLike } from '../src/index';
+import { SDK_VERSION, close, createNavigationTracker, focusedRoute, getHealth, init, trackRoute, type AppStateLike } from '../src/index';
 import { nodeSqliteDriver, start, tick } from './util';
 
 function fakeAppState(initial = 'active') {
@@ -51,7 +51,7 @@ describe('init', () => {
     const { client, transport, events } = start();
     client.track('x');
     await events();
-    expect(transport.batches[0]!.sdk).toEqual({ name: 'argus-rn', version: '0.5.0' });
+    expect(transport.batches[0]!.sdk).toEqual({ name: 'argus-rn', version: SDK_VERSION });
     expect(getClient()).toBe(client);
   });
 });

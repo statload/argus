@@ -6,7 +6,7 @@ import { main } from '../src/cli';
 import { clearParseCache } from '../src/setup/ast';
 import { expoConfigFacts, functionKeepsPlugins, metroConfigFacts, nextConfigFacts } from '../src/setup/configs';
 import { unifiedDiff } from '../src/setup/diff';
-import { discover } from '../src/setup/discover';
+import { TOOL_VERSION, discover } from '../src/setup/discover';
 import { addExpoPlugin, addPackageScript, addTrpcOnError, prependSideEffectImport, wrapConfigExport } from '../src/setup/edit';
 import { suggestFlows } from '../src/setup/flows';
 import { applySetup, planSetup, undoSetup } from '../src/setup/setup';
@@ -281,7 +281,7 @@ describe('setup: apply, second run, undo', () => {
       return 0;
     };
     const plan = planSetup({ dir, withVerifyRoute: true });
-    expect(plan.install!.commands).toEqual([['npm', 'install', '@getargus/node@^0.5.0', '@getargus/browser@^0.5.0', '@getargus/build-tools@^0.5.0']]);
+    expect(plan.install!.commands).toEqual([['npm', 'install', `@getargus/node@^${TOOL_VERSION}`, `@getargus/browser@^${TOOL_VERSION}`, `@getargus/build-tools@^${TOOL_VERSION}`]]);
     expect(plan.changes.map((c) => c.path).sort()).toEqual(
       ['.env.example', '.gitignore', 'app/api/argus-verify/route.ts', 'app/api/trpc/[trpc]/route.ts', 'app/argus-verify/page.tsx', 'app/argus-verify/verify-client.tsx', 'app/layout.tsx', 'instrumentation-client.ts', 'instrumentation.ts', 'next.config.ts', 'worker/argus.ts', 'worker/index.ts'].sort(),
     );
@@ -291,7 +291,7 @@ describe('setup: apply, second run, undo', () => {
 
     // The fake install did not add the packages: say they are there, as a real install would.
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-    pkg.dependencies = { ...pkg.dependencies, '@getargus/node': '^0.5.0', '@getargus/browser': '^0.5.0', '@getargus/build-tools': '^0.5.0' };
+    pkg.dependencies = { ...pkg.dependencies, '@getargus/node': `^${TOOL_VERSION}`, '@getargus/browser': `^${TOOL_VERSION}`, '@getargus/build-tools': `^${TOOL_VERSION}` };
     const pkgText = `${JSON.stringify(pkg, null, 2)}\n`;
     writeFileSync(join(dir, 'package.json'), pkgText);
     // …which the journal must accept as the install's own change.

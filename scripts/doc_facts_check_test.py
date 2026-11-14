@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s scripts -p 'doc_facts_check_test.py'
 """
 import glob
+import json
 import os
 import re
 import shutil
@@ -14,6 +15,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc_facts_check  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+# The version on main, read like the check reads it, so a release cut does not break these tests.
+with open(os.path.join(ROOT, "packages/sdk-node/package.json"), encoding="utf-8") as _f:
+    VERSION = json.load(_f)["version"]
+BUMPED = re.sub(r"\d+$", lambda m: str(int(m.group(0)) + 1), VERSION)
 
 
 class DocFactsCheck(unittest.TestCase):
@@ -49,13 +54,13 @@ class DocFactsCheck(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_a_package_version_bump_without_the_document(self):
-        self.edit("packages/sdk-node/package.json", '"version": "0.5.0"', '"version": "0.5.1"')
-        self.assertDrift("@getargus/node on main is 0.5.1")
-        self.assertDrift("README.md: says `main` is 0.5.0, but @getargus/node 0.5.1")
+        self.edit("packages/sdk-node/package.json", f'"version": "{VERSION}"', f'"version": "{BUMPED}"')
+        self.assertDrift(f"@getargus/node on main is {BUMPED}")
+        self.assertDrift(f"README.md: says `main` is {VERSION}, but @getargus/node {BUMPED}")
 
     def test_an_sdk_version_constant_left_behind(self):
-        self.edit("packages/sdk-node/src/index.ts", "SDK_VERSION = '0.5.0'", "SDK_VERSION = '0.4.0'")
-        self.assertDrift("packages/sdk-node/src/index.ts: reports SDK version 0.4.0, @getargus/node is 0.5.0")
+        self.edit("packages/sdk-node/src/index.ts", f"SDK_VERSION = '{VERSION}'", "SDK_VERSION = '0.0.1'")
+        self.assertDrift(f"packages/sdk-node/src/index.ts: reports SDK version 0.0.1, @getargus/node is {VERSION}")
 
     def test_a_wrong_tool_count_in_the_readme(self):
         text = doc_facts_check.slurp(os.path.join(self.tmp, "README.md"))
@@ -111,7 +116,7 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("tenant_isolation_holds_at_api_and_database_level")
 
     def test_a_missing_package_row(self):
-        self.edit("docs/VERIFICATION.md", "| `@getargus/expo` | 0.5.0 | 0.3.0 |\n", "")
+        self.edit("docs/VERIFICATION.md", f"| `@getargus/expo` | {VERSION} | 0.3.0 |\n", "")
         self.assertDrift("@getargus/expo is missing")
 
     def test_a_matrix_row_edited_only_in_the_document(self):
