@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureException, close, getHealth, ready, setConsent } from '../src/index';
+import { captureException, close, getDiagnostics, getHealth, ready, setConsent } from '../src/index';
 import { FakeNative, FakeTransport, crashReport, networkError, start, tick } from './util';
 
 const ID_A = '7b0c1c1e-6f0a-5c1e-9a55-0d5a3c1f2a20';
@@ -64,6 +64,21 @@ describe('consent', () => {
     const h = await getHealth();
     expect(h!.capabilities.consent).toBe('withheld');
     expect(h!.dropped.consent).toBeGreaterThanOrEqual(1);
+  });
+
+  it('withheld: no sdk.health self-report is sent, and getDiagnostics names the state', async () => {
+    const native = new ConsentNative([]);
+    const { client, transport } = start({ native, consent: 'withheld', healthIntervalMs: 0 });
+    await ready();
+    await client.emitHealth();
+    await client.flush();
+    await tick(5);
+    expect(transport.events.filter((e) => e.kind === 'health')).toEqual([]);
+    const before = (await getHealth())!.dropped.consent ?? 0;
+    await client.emitHealth(); // skipped, not dropped: the self-report does not count itself
+    expect((await getHealth())!.dropped.consent ?? 0).toBe(before);
+    const d = await getDiagnostics();
+    expect(d.problems.map((p) => p.code)).toContain('consent_withheld');
   });
 
   it('withdrawing at run time clears what is queued and drops what follows', async () => {
