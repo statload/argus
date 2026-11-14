@@ -66,6 +66,24 @@ times out (`delivery: { requestTimeoutMs }`, default 15 000 ms); lower it to fit
 `spoolDir` that cannot be written (read-only or full ephemeral disk) falls back to memory and reports
 `durable_spool: false`.
 
+## Memory
+
+What the SDK holds is bounded: the spool (10 000 events / 10 MiB, kept in RAM too by the file spool), the
+flight recorder and at most 1 000 events waiting for the spool. What the host sees as RSS also depends on V8:
+a Node process that allocates more than about 1 MB/s grows its young generation up to 128 MiB (Node 24),
+and the SDK's allocation (about 2.2 MiB/s at 150 events/s, 1.5 MiB/s with ingest unreachable) is enough to
+do that in an otherwise idle worker. Measured on a dev machine (`scripts/sdk-cost/node-memory-growth.mjs`,
+150 events/s, against the same worker without the SDK): +38 MiB RSS with ingest reachable, +66 MiB with it
+unreachable. On a memory-tight host you can cap the young generation yourself — the SDK sets no V8 flags:
+
+```sh
+node --max-semi-space-size=8 server.js     # or NODE_OPTIONS=--max-semi-space-size=8
+```
+
+With it the same worker measured +24 MiB (ingest reachable) and +36 MiB (unreachable, most of it the full
+spool). A smaller young generation means more frequent scavenges for the whole app; measure your own app
+before and after.
+
 ## Context
 
 `runWithContext({ subject_id, request_id, … }, fn)` uses `AsyncLocalStorage`; there is no
