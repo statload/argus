@@ -16,6 +16,7 @@
  * fail and warn. Nothing is written; keys are only sent to the Argus server, and never printed.
  */
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { diagnose, diagnosticInput, keyKind, maskDsn, networkErrorCode, parseDsn, type DiagnosticInput, type SdkDiagnostics } from '@getargus/core';
 import { discover } from './discover';
@@ -318,10 +319,13 @@ export interface LaunchedChrome {
   exited: boolean;
 }
 
-/** Starts headless Chrome and waits (at most 20 s, or until it exits) for its DevTools page target. */
-export async function launchChrome(chrome: string, workDir: string, noSandbox: boolean): Promise<LaunchedChrome> {
-  const port = 9400 + Math.floor(Math.random() * 400);
-  const args = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(workDir, `chrome-doctor-${port}`)}`];
+/**
+ * Starts headless Chrome and waits (at most 20 s, or until it exits) for its DevTools page target.
+ * `port` 0: Chrome picks a free port and names it in `<user data dir>/DevToolsActivePort`.
+ */
+export async function launchChrome(chrome: string, workDir: string, noSandbox: boolean, port: number = 9400 + Math.floor(Math.random() * 400)): Promise<LaunchedChrome> {
+  const dataDir = join(workDir, port ? `chrome-doctor-${port}` : `chrome-proof-${process.pid}-${Date.now().toString(36)}${noSandbox ? '-ns' : ''}`);
+  const args = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dataDir}`];
   if (noSandbox) args.push('--no-sandbox');
   args.push('about:blank');
   const proc = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -337,7 +341,9 @@ export async function launchChrome(chrome: string, workDir: string, noSandbox: b
   for (let i = 0; i < 100 && !out.target && !out.exited; i++) {
     await sleep(200);
     try {
-      out.target = ((await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === 'page');
+      const at = port || Number(readFileSync(join(dataDir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      if (!at) continue;
+      out.target = ((await (await fetch(`http://127.0.0.1:${at}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === 'page');
     } catch {
       /* not up yet */
     }

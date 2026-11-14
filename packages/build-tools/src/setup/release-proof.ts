@@ -263,10 +263,11 @@ export interface OpenPage {
 export async function openCheckPage(chrome: string, appUrl: string, token: string, workDir: string, waitMs = 20_000): Promise<OpenPage> {
   const id = 'browser';
   const title = 'browser check page';
-  let launched = await launchChrome(chrome, workDir, false);
+  // Port 0: Chrome takes a free port (no collision with anything else on the machine).
+  let launched = await launchChrome(chrome, workDir, false, 0);
   let note = '';
   if (!launched.target && launched.exited && chromeSandboxUnavailable(launched.stderr)) {
-    launched = await launchChrome(chrome, workDir, true);
+    launched = await launchChrome(chrome, workDir, true, 0);
     note = ' (opened with --no-sandbox: Chrome\'s sandbox is not available on this machine)';
   }
   const proc = launched.proc;
