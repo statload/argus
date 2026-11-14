@@ -114,6 +114,27 @@ Access; each route's class is `deploy/routes.tsv`, kept equal to the route inven
 outside Access, stolen tunnel token) is in ADR 0032. Open there: a project-bound read key still reads its project over
 `/mcp` (a machine route) from anywhere; the Cloudflare side has not been run against Cloudflare yet.
 
+## Ingest CORS
+
+`/v1/events` is the only route that answers cross-origin requests (`crates/server/src/ingest.rs`). Every answer carries
+`Access-Control-Allow-Origin: *`, `Allow-Methods: POST, OPTIONS`, `Expose-Headers: retry-after`; the preflight also
+`Max-Age: 86400` (browsers cap it lower: Chromium at 2 h) and, since 2026-11-15, `Access-Control-Allow-Headers` =
+`authorization, content-type, content-encoding` plus every name the browser asks for in `Access-Control-Request-Headers`
+(header-name syntax, at most 64 bytes each, at most 16 more; anything else is left out and the browser refuses as
+before), with `Vary: access-control-request-headers` so that a cache never hands one preflight's answer to another.
+Why echoing is safe here: the endpoint is public by design and authenticates by the key in the DSN (an `Authorization`
+header or `?key=`), never by a cookie or HTTP authentication; no `Access-Control-Allow-Credentials` is ever sent, so a
+browser sends no credentials and exposes no answer to a credentialed request; the answer reflects nothing of anyone
+(a batch result of event ids the caller itself sent). Allowing a header name lets a page send what it could already
+send without CORS (a server-side client is not asked), so it grants nothing; refusing it only drops events when a
+test harness, a browser extension, a corporate proxy's injected script or a service worker adds a header to every
+`fetch` of the page (observed: `x-snk-smoke` from a smoke-test harness, the preflight failed, the event was lost and
+the page's console showed the CORS error). Ingest ignores every request header but `authorization`, `content-type`,
+`content-encoding` and `x-argus-probe` (`argus-build doctor`'s probe): nothing else is read, stored or logged (the
+server has no request-logging layer). Every other route — the private API, the dashboard session routes, OAuth,
+`/mcp`, uploads — answers no CORS header at all (`product.rs::ingest_preflight_allows_page_added_headers_and_only_ingest_answers_cors`);
+`/mcp` validates `Origin` itself. Checked in a real browser by the `page_header` cell of the Next matrix.
+
 ## Supply side
 
 Checked 2026-11-14: npm tarballs scanned for forbidden files, credential shapes and personal-data shapes with a

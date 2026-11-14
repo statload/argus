@@ -816,3 +816,65 @@ async fn alerts_fire_once_per_incident_signed_and_only_when_configured() {
     assert_eq!(got.len(), 2);
     assert!(got[1].1.contains("\"trigger\":\"regression\""));
 }
+
+/// Ingest CORS (docs/security.md, "Ingest CORS"): a header the page adds to every `fetch` (a test
+/// harness, an extension, a proxy's injected script) must not fail the SDK's preflight; ingest
+/// ignores it (never stored); every other route keeps answering no cross-origin request.
+#[tokio::test]
+async fn ingest_preflight_allows_page_added_headers_and_only_ingest_answers_cors() {
+    let h = Harness::start_with_remote_mcp().await;
+    let preflight = |path: &str, asked: &str| {
+        h.http
+            .request(reqwest::Method::OPTIONS, h.url(path))
+            .header("origin", "https://shop.example")
+            .header("access-control-request-method", "POST")
+            .header("access-control-request-headers", asked)
+            .send()
+    };
+    let res = preflight("/v1/events", "authorization,content-encoding,content-type,x-snk-smoke").await.unwrap();
+    assert_eq!(res.status(), 204);
+    let hv = |name: &str| res.headers().get(name).map(|v| v.to_str().unwrap().to_string());
+    assert_eq!(hv("access-control-allow-origin").as_deref(), Some("*"));
+    assert_eq!(hv("access-control-allow-headers").as_deref(), Some("authorization, content-type, content-encoding, x-snk-smoke"));
+    assert_eq!(hv("access-control-allow-methods").as_deref(), Some("POST, OPTIONS"));
+    assert_eq!(hv("vary").as_deref(), Some("access-control-request-headers"));
+    assert_eq!(hv("access-control-max-age").as_deref(), Some("86400"));
+    assert_eq!(hv("access-control-allow-credentials"), None);
+    // Not a header name, or too many: left out (the browser refuses those, as before).
+    let res = preflight("/v1/events", "x-ok, bad name, (x)").await.unwrap();
+    assert_eq!(res.headers()["access-control-allow-headers"], "authorization, content-type, content-encoding, x-ok");
+
+    // The send itself, with what a page's wrapper adds: accepted, and the header is nowhere.
+    let marker = "zq-header-marker-4471";
+    let ev = domain("cors.extra", json!({}));
+    let event_id = ev["event_id"].as_str().unwrap().to_string();
+    let batch = json!({ "schema_version": 1, "batch_id": Uuid::now_v7(), "sdk": {"name": "e2e", "version": "0"}, "events": [ev] });
+    let res = h
+        .http
+        .post(h.url("/v1/events"))
+        .bearer_auth(&h.a.ingest_key)
+        .header("origin", "https://shop.example")
+        .header("x-snk-smoke", marker)
+        .header("x-forwarded-user", marker)
+        .json(&batch)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["access-control-allow-origin"], "*");
+    assert!(res.headers().get("access-control-allow-credentials").is_none());
+    let stored = h.event(&event_id).await;
+    assert_eq!(stored["name"], "cors.extra");
+    assert!(!stored.to_string().contains(marker));
+    assert_eq!(h.count("SELECT count(*) FROM events e WHERE row_to_json(e)::text LIKE '%zq-header-marker%'").await, 0);
+
+    // Every other route: no CORS answer at all, whatever is asked.
+    for path in ["/api/v1/projects/app/issues", "/api/v1/auth/login", "/api/v1/auth/me", "/oauth/token", "/oauth/register", "/mcp", "/v1/artifact-sets", "/health"] {
+        let res = preflight(path, "authorization,content-type,x-snk-smoke").await.unwrap();
+        for name in ["access-control-allow-origin", "access-control-allow-headers", "access-control-allow-methods", "access-control-allow-credentials"] {
+            assert!(res.headers().get(name).is_none(), "{path} answered {name}: {:?}", res.headers().get(name));
+        }
+        let res = h.http.get(h.url(path)).header("origin", "https://shop.example").send().await.unwrap();
+        assert!(res.headers().get("access-control-allow-origin").is_none(), "{path} GET allowed a foreign origin");
+    }
+}

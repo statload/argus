@@ -31,9 +31,17 @@ pub struct IngestQuery {
     key: Option<String>,
 }
 
+/// The request headers the ingest endpoint reads: the key, the body's type and encoding
+/// ([`PROBE_HEADER`] is never sent by a browser SDK). Every other header is ignored.
+const INGEST_HEADERS: [&str; 3] = ["authorization", "content-type", "content-encoding"];
+/// At most this many further header names of a preflight are allowed back, each at most this long.
+const MAX_EXTRA_HEADERS: usize = 16;
+const MAX_HEADER_NAME: usize = 64;
+
 fn cors(mut res: Response) -> Response {
     // The ingest key is public and no cookies are involved, so any origin may post.
     // CORS is not authentication; quota and validation are what protect this endpoint.
+    // No `Access-Control-Allow-Credentials`: a browser never sends cookies or HTTP auth here.
     let h = res.headers_mut();
     h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("POST, OPTIONS"));
@@ -43,8 +51,44 @@ fn cors(mut res: Response) -> Response {
     res
 }
 
-pub async fn preflight() -> Response {
-    cors(StatusCode::NO_CONTENT.into_response())
+/// An HTTP header name (RFC 9110 `token`), lower case, at most [`MAX_HEADER_NAME`] bytes.
+fn header_name(s: &str) -> Option<String> {
+    let n = s.trim();
+    let ok = !n.is_empty() && n.len() <= MAX_HEADER_NAME && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b));
+    // `*` would be the wildcard, not a name.
+    (ok && n != "*").then(|| n.to_ascii_lowercase())
+}
+
+/// `Access-Control-Allow-Headers` of a preflight: the headers ingest reads, then the further
+/// names the browser asks for (`Access-Control-Request-Headers`) — a header that a test harness,
+/// a browser extension, a proxy's injected script or a service worker adds to every `fetch` of
+/// the page must not make the SDK's request fail (docs/security.md, "Ingest CORS"). Allowing a
+/// name is safe here: ingest never reads, stores or logs a header it does not know, answers no
+/// credentialed request and reflects no data of anyone. Names that are not header names are left
+/// out (the browser then refuses, as it would anyway); at most [`MAX_EXTRA_HEADERS`] are added.
+pub(crate) fn preflight_allow_headers(headers: &HeaderMap) -> String {
+    let mut names: Vec<String> = INGEST_HEADERS.iter().map(|s| s.to_string()).collect();
+    let requested = headers.get_all(header::ACCESS_CONTROL_REQUEST_HEADERS).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(','));
+    for name in requested.filter_map(header_name) {
+        if names.len() >= INGEST_HEADERS.len() + MAX_EXTRA_HEADERS {
+            break;
+        }
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
+pub async fn preflight(headers: HeaderMap) -> Response {
+    let mut res = cors(StatusCode::NO_CONTENT.into_response());
+    let h = res.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&preflight_allow_headers(&headers)) {
+        h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, v);
+    }
+    // The answer depends on what was asked: a cache must not hand one preflight's answer to another.
+    h.insert(header::VARY, HeaderValue::from_static("access-control-request-headers"));
+    res
 }
 
 fn decode_body(headers: &HeaderMap, body: Bytes) -> ApiResult<Vec<u8>> {
@@ -327,4 +371,37 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
     }
     state.metrics.inc("argus_ingest_requests_total{status=\"200\"}");
     Ok(BatchResponse { schema_version: SCHEMA_VERSION, batch_id, results })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asking(values: &[&str]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for v in values {
+            h.append(header::ACCESS_CONTROL_REQUEST_HEADERS, HeaderValue::from_str(v).unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn preflight_allows_the_ingest_headers_and_what_the_page_adds() {
+        assert_eq!(preflight_allow_headers(&HeaderMap::new()), "authorization, content-type, content-encoding");
+        assert_eq!(
+            preflight_allow_headers(&asking(&["content-type,authorization,X-SNK-Smoke", "x-request-id"])),
+            "authorization, content-type, content-encoding, x-snk-smoke, x-request-id"
+        );
+    }
+
+    #[test]
+    fn preflight_names_are_validated_and_bounded() {
+        let long = "x".repeat(MAX_HEADER_NAME + 1);
+        let got = preflight_allow_headers(&asking(&[&format!("*, bad name, a\"b, (x), {long}, ok-1, , OK-1")]));
+        assert_eq!(got, "authorization, content-type, content-encoding, ok-1");
+        let many: Vec<String> = (0..100).map(|i| format!("x-h{i}")).collect();
+        let got = preflight_allow_headers(&asking(&[&many.join(",")]));
+        assert_eq!(got.split(", ").count(), INGEST_HEADERS.len() + MAX_EXTRA_HEADERS);
+        assert!(got.ends_with(&format!("x-h{}", MAX_EXTRA_HEADERS - 1)));
+    }
 }
