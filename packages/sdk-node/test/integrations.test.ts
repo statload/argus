@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureException, formatTraceparent, track } from '@getargus/core';
-import { executionId, instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
+import { executionId, instrumentBullmq, instrumentWorker, withJobTrace, wrapProcessor, type JobLike } from '../src/bullmq';
 import { getContext, runWithContext, setContext, startSpan, withSpan, wrapHttpHandler } from '../src/index';
 import { createOnRequestError } from '../src/next';
 import { createTrpcMiddleware, createTrpcOnError } from '../src/trpc';
@@ -341,6 +341,7 @@ describe('BullMQ', () => {
   it('`failed` without the wrapper captures the failure; worker `error` is infrastructure; `stalled` is not an exception', async () => {
     const { events } = fresh();
     const worker = Object.assign(new EventEmitter(), { name: 'mail' });
+    worker.on('error', () => {}); // the application's own listener (a plain EventEmitter throws without one)
     const off = instrumentWorker(worker);
     worker.emit('failed', job({ attemptsMade: 3, finishedOn: 1 }), new Error('job stalled more than allowable limit'), 'active');
     worker.emit('failed', undefined, new Error('missing lock'), 'active');
@@ -378,6 +379,89 @@ describe('BullMQ', () => {
     expect(await processor(job({ opts: jobOpts }))).toBe('done:17');
     const span = (await events()).find((e) => e.name === 'bullmq.mail.process')!;
     expect(span).toMatchObject({ trace_id: '4bf92f3577b34da6a3ce929d0e0e4736', parent_span_id: producerSpan, outcome: 'ok', span: { kind: 'consumer', status: 'ok' } });
+  });
+
+  it('adds no listener: an `error` without an app listener behaves exactly as before (BullMQ prints it)', async () => {
+    fresh();
+    // What BullMQ's QueueBase.emit does: a throwing emit falls back to `error`, then console.error.
+    class FakeWorker extends EventEmitter {
+      name = 'mail';
+      printed: unknown[] = [];
+      override emit(event: string | symbol, ...args: unknown[]): boolean {
+        try {
+          return super.emit(event, ...args);
+        } catch (err) {
+          this.printed.push(err);
+          return false;
+        }
+      }
+    }
+    const worker = new FakeWorker();
+    const off = instrumentWorker(worker);
+    expect(['failed', 'error', 'stalled'].map((e) => worker.listenerCount(e))).toEqual([0, 0, 0]);
+    const boom = new Error('connect ECONNREFUSED 127.0.0.1:6379');
+    expect(worker.emit('error', boom)).toBe(false);
+    expect(worker.printed).toEqual([boom]);
+    expect(instrumentWorker(worker)).toBeTypeOf('function'); // second call: no second observation
+    off();
+    expect(Object.prototype.hasOwnProperty.call(worker, 'emit')).toBe(false); // restored
+  });
+
+  it('control-flow errors (DelayedError, WaitingChildrenError, manual rate limit) are not failures', async () => {
+    const { events } = fresh();
+    const worker = new EventEmitter();
+    instrumentWorker(worker);
+    const named = (name: string, message = name) => Object.assign(new Error(message), { name });
+    for (const err of [named('DelayedError'), named('WaitingError'), named('WaitingChildrenError'), new Error('bullmq:rateLimitExceeded')]) {
+      await expect(wrapProcessor(async () => { throw err; })(job())).rejects.toBe(err);
+      worker.emit('failed', job({ attemptsMade: 1 }), err, 'active'); // not emitted by BullMQ; ignored anyway
+    }
+    const ev = await events();
+    expect(ev.filter((e) => e.kind === 'error')).toHaveLength(0);
+    expect(ev.filter((e) => e.kind === 'span').map((s) => s.span!.status)).toEqual(['ok', 'ok', 'ok', 'ok']);
+  });
+
+  it('instrumentBullmq: one call reports every worker of the class, without double reports and without listeners', async () => {
+    const { client, events } = fresh();
+    class Worker extends EventEmitter {
+      processFn: (job: JobLike) => Promise<unknown>;
+      constructor(readonly name: string, fn: (job: JobLike) => Promise<unknown>) {
+        super();
+        this.processFn = fn;
+      }
+      callProcessJob(job: JobLike): Promise<unknown> {
+        return this.processFn(job);
+      }
+      // what Worker.processJob does around the boundary
+      async process(j: JobLike): Promise<void> {
+        try {
+          await this.callProcessJob(j);
+        } catch (err) {
+          j.attemptsMade = (j.attemptsMade ?? 0) + 1;
+          this.emit('failed', j, err, 'active');
+        }
+      }
+    }
+    const before = new Worker('mail', async () => { throw new Error('created before the patch'); });
+    const off = instrumentBullmq({ Worker });
+    const after = new Worker('mail', async () => { throw new Error('created after the patch'); });
+    const wrapped = new Worker('mail', wrapProcessor(async () => { throw new Error('already wrapped'); }));
+    instrumentWorker(after); // redundant call: no second report
+    for (const w of [before, after, wrapped]) await w.process(job({ opts: { attempts: 1 } }));
+    expect([before, after, wrapped].map((w) => w.listenerCount('failed') + w.listenerCount('error'))).toEqual([0, 0, 0]);
+    const ev = await events();
+    const errs = ev.filter((e) => e.kind === 'error');
+    expect(errs.map((e) => e.exception!.values[0]!.message)).toEqual(['created before the patch', 'created after the patch', 'already wrapped']);
+    // each failure inside its own attempt span (the boundary), none outside
+    const spans = ev.filter((e) => e.kind === 'span');
+    expect(spans).toHaveLength(3);
+    expect(errs.every((e) => spans.some((s) => s.span_id === e.span_id))).toBe(true);
+    expect(ev.filter((e) => e.name === 'bullmq.job.retries_exhausted')).toHaveLength(3);
+    expect((await client.getHealth()).capabilities.bullmq_processor_boundary).toBe(true);
+    expect(instrumentBullmq({ Worker })).toBeTypeOf('function'); // idempotent
+    off();
+    expect(Worker.prototype.callProcessJob.name).toBe('callProcessJob');
+    expect(Object.prototype.hasOwnProperty.call(Worker.prototype, 'emit')).toBe(false);
   });
 
   it('telemetry failure never fails the job', async () => {

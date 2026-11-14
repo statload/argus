@@ -2,9 +2,11 @@
  * BullMQ integration (`@getargus/node/bullmq`) for the CUSTOMER's queues. Structurally typed:
  * no dependency on bullmq. Job `data` and return values are never read.
  *
- *   const worker = new Worker('mail', wrapProcessor(async (job) => { … }), opts);
- *   instrumentWorker(worker);
+ *   import * as bullmq from 'bullmq';
+ *   instrumentBullmq(bullmq);                                       // every worker of the process, once at startup
  *   await queue.add('send', data, withJobTrace({ attempts: 3 }));   // producer side
+ *
+ * or per worker: `new Worker('mail', wrapProcessor(async (job) => { … }), opts)` + `instrumentWorker(worker)`.
  *
  * Repeatable jobs can report to a schedule monitor (opt-in), so a run that did not happen alerts:
  *
@@ -183,9 +185,92 @@ export function withJobTrace<T extends object>(opts?: T): T & { telemetry?: { me
 }
 
 /**
- * Processor boundary. Each attempt runs in its own context and `consumer` span (parented to the
- * producer's trace when present). A failure is captured ONCE here with the real stack and then
- * re-thrown unchanged, so BullMQ's retry/backoff behaviour is exactly as without the wrapper.
+ * Errors a processor throws to steer BullMQ, not because the attempt failed: `DelayedError`
+ * (after `job.moveToDelayed`), `WaitingError` / `WaitingChildrenError` (after
+ * `moveToWaitingChildren`) and the manual rate limit (`Worker.RateLimitError()`). BullMQ moves
+ * the job and emits no `failed` for them; reporting them would count a failure that never was.
+ */
+export function isControlFlowError(err: unknown): boolean {
+  try {
+    const e = err as { name?: unknown; message?: unknown } | null;
+    if (!e || typeof e !== 'object') return false;
+    return e.name === 'DelayedError' || e.name === 'WaitingError' || e.name === 'WaitingChildrenError' || e.message === 'bullmq:rateLimitExceeded';
+  } catch {
+    return false;
+  }
+}
+
+// Marks a processor returned by `wrapProcessor`, so the prototype patch of `instrumentBullmq`
+// does not open a second attempt span around it.
+const WRAPPED = Symbol.for('argus.bullmq.wrapped');
+
+/**
+ * One attempt of a job: its own context and `consumer` span (parented to the producer's trace
+ * when present). A failure is captured ONCE with the real stack and re-thrown unchanged, so
+ * BullMQ's retry / backoff behaviour is exactly as without Argus.
+ */
+async function runAttempt<R>(job: JobLike, options: BullmqOptions, call: () => Promise<R> | R): Promise<R> {
+  if (!getClient()?.enabled) return call();
+  let ns: string;
+  let attempt: number;
+  let span: ReturnType<typeof startSpan>;
+  let mon: MonitorTarget | undefined;
+  try {
+    mon = monitorTarget(job, options);
+    ns = namespaceOf(job, options);
+    // attemptsMade counts finished attempts; the running one is +1.
+    attempt = Math.max(job.attemptsStarted ?? 0, (job.attemptsMade ?? 0) + 1);
+    span = startSpan(`bullmq.${job.queueName ?? ns}.process`, {
+      kind: 'consumer',
+      root: true,
+      traceparent: (options.getTraceparent ?? defaultTraceparent)(job),
+      attributes: identity(job, ns, attempt),
+    });
+  } catch {
+    return call();
+  }
+  return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
+    const started = Date.now();
+    if (mon) checkIn(mon.slug, 'in_progress', { checkInId: mon.checkInId, schedule: mon.schedule });
+    try {
+      const result = await call();
+      span.end('ok');
+      if (mon) checkIn(mon.slug, 'ok', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
+      return result;
+    } catch (err) {
+      if (isControlFlowError(err)) {
+        // Not an outcome: the job continues later (delayed, waiting for children, rate limited).
+        span.end('ok');
+        throw err;
+      }
+      // An attempt that will be retried is not the run's outcome: the run stays in progress
+      // until a retry succeeds or the last attempt fails, so one flaky attempt does not alert.
+      const final = attempt >= (job.opts?.attempts ?? 1) || (err as { name?: string } | null)?.name === 'UnrecoverableError';
+      if (mon && final) checkIn(mon.slug, 'error', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
+      try {
+        const maxAttempts = job.opts?.attempts ?? 1;
+        const opts: CaptureOptions = {
+          mechanism: 'bullmq',
+          handled: false,
+          name: 'bullmq.job.attempt_failed',
+          // Estimate only: custom backoff/unrecoverable errors are reconciled in the `failed` listener.
+          attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
+        };
+        const captureId = captureException(err, opts);
+        const map = attempts();
+        if (map.size >= MAX_TRACKED) map.delete(map.keys().next().value as string);
+        map.set(executionId(job, ns), { attempt, captureId });
+        span.end('error');
+      } catch {
+        /* telemetry must not change the job outcome */
+      }
+      throw err;
+    }
+  });
+}
+
+/**
+ * Processor boundary for one worker (see `instrumentBullmq` for all workers at once).
  */
 // `J` is unconstrained on purpose: the wrapper keeps the processor's own job type (BullMQ's
 // `Job<Data>`, or a narrower one the app wrote), so `new Worker(name, wrapProcessor(fn))` type-checks
@@ -194,152 +279,234 @@ export function wrapProcessor<J, R, Rest extends unknown[]>(
   processor: (job: J, ...rest: Rest) => Promise<R> | R,
   options: BullmqOptions = {},
 ): (job: J, ...rest: Rest) => Promise<R> {
-  return async (typedJob, ...rest) => {
-    const job = typedJob as unknown as JobLike;
-    if (!getClient()?.enabled) return processor(typedJob, ...rest);
-    let ns: string;
-    let attempt: number;
-    let span: ReturnType<typeof startSpan>;
-    let mon: MonitorTarget | undefined;
-    try {
-      mon = monitorTarget(job, options);
-      ns = namespaceOf(job, options);
-      // attemptsMade counts finished attempts; the running one is +1.
-      attempt = Math.max(job.attemptsStarted ?? 0, (job.attemptsMade ?? 0) + 1);
-      span = startSpan(`bullmq.${job.queueName ?? ns}.process`, {
-        kind: 'consumer',
-        root: true,
-        traceparent: (options.getTraceparent ?? defaultTraceparent)(job),
-        attributes: identity(job, ns, attempt),
-      });
-    } catch {
-      return processor(typedJob, ...rest);
-    }
-    return runWithContext({ ...span.context, attributes: identity(job, ns, attempt) }, async () => {
-      const started = Date.now();
-      if (mon) checkIn(mon.slug, 'in_progress', { checkInId: mon.checkInId, schedule: mon.schedule });
-      try {
-        const result = await processor(typedJob, ...rest);
-        span.end('ok');
-        if (mon) checkIn(mon.slug, 'ok', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
-        return result;
-      } catch (err) {
-        // An attempt that will be retried is not the run's outcome: the run stays in progress
-        // until a retry succeeds or the last attempt fails, so one flaky attempt does not alert.
-        const final = attempt >= (job.opts?.attempts ?? 1) || (err as { name?: string } | null)?.name === 'UnrecoverableError';
-        if (mon && final) checkIn(mon.slug, 'error', { checkInId: mon.checkInId, schedule: mon.schedule, durationMs: Date.now() - started });
-        try {
-          const maxAttempts = job.opts?.attempts ?? 1;
-          const opts: CaptureOptions = {
-            mechanism: 'bullmq',
-            handled: false,
-            name: 'bullmq.job.attempt_failed',
-            // Estimate only: custom backoff/unrecoverable errors are reconciled in the `failed` listener.
-            attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
-          };
-          const captureId = captureException(err, opts);
-          const map = attempts();
-          if (map.size >= MAX_TRACKED) map.delete(map.keys().next().value as string);
-          map.set(executionId(job, ns), { attempt, captureId });
-          span.end('error');
-        } catch {
-          /* telemetry must not change the job outcome */
-        }
-        throw err;
-      }
-    });
-  };
+  const wrapped = (typedJob: J, ...rest: Rest): Promise<R> => runAttempt(typedJob as unknown as JobLike, options, () => processor(typedJob, ...rest));
+  Object.defineProperty(wrapped, WRAPPED, { value: true });
+  return wrapped;
+}
+
+type Listener = (...args: unknown[]) => void;
+
+interface Observer {
+  failed: (job: JobLike | undefined, err: unknown) => void;
+  error: (err: unknown) => void;
+  stalled: (jobId: string) => void;
 }
 
 /**
- * Worker listeners:
+ * What the worker events mean:
  *  - `failed`: does NOT count the attempt again when the processor boundary already reported it;
  *    emits `bullmq.job.retries_exhausted` (domain event) when the job reached its terminal failed
- *    state. Failures that never went through the wrapper are captured here.
+ *    state. Failures that never went through the boundary are captured here.
  *  - `error`: infrastructure error of the worker (connection, lock renewal) — not a job failure.
  *  - `stalled`: a signal, recorded as a domain event; no exception is invented for it.
  */
-export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}): Unsubscribe {
+function observer(options: BullmqOptions, workerName: () => string | undefined): Observer {
   let lastWorkerError = { message: '', at: 0 };
-
-  const onFailed = (job: JobLike | undefined, err: unknown, _prev?: string): void => {
-    try {
-      if (!getClient()?.enabled) return;
-      const ns = namespaceOf(job, options, worker.name);
-      if (!job) {
-        captureException(err, { mechanism: 'bullmq', handled: false, name: 'bullmq.job.attempt_failed', attributes: { queue_namespace: ns, signal: 'attempt_failed', job_missing: true } });
-        return;
+  return {
+    failed(job, err) {
+      try {
+        if (!getClient()?.enabled || isControlFlowError(err)) return;
+        const ns = namespaceOf(job, options, workerName());
+        if (!job) {
+          captureException(err, { mechanism: 'bullmq', handled: false, name: 'bullmq.job.attempt_failed', attributes: { queue_namespace: ns, signal: 'attempt_failed', job_missing: true } });
+          return;
+        }
+        const key = executionId(job, ns);
+        const seen = attempts().get(key);
+        attempts().delete(key);
+        // After a failure BullMQ has already incremented attemptsMade.
+        const attempt = seen?.attempt ?? Math.max(1, job.attemptsMade ?? 1);
+        const maxAttempts = job.opts?.attempts ?? 1;
+        let captureId = seen?.captureId;
+        if (!seen) {
+          // Not reported by the processor boundary (no boundary, or a failure outside it).
+          captureId = captureException(err, {
+            mechanism: 'bullmq',
+            handled: false,
+            name: 'bullmq.job.attempt_failed',
+            attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
+          });
+        }
+        // Terminal state: `finishedOn` is only set when the job moved to the failed set. Without it
+        // fall back to the attempts estimate and say so — attemptsMade alone does not describe every retry policy.
+        const finished = typeof job.finishedOn === 'number';
+        const unrecoverable = (err as { name?: string } | null)?.name === 'UnrecoverableError';
+        if (finished || unrecoverable || attempt >= maxAttempts) {
+          track(
+            'bullmq.job.retries_exhausted',
+            { ...identity(job, ns, attempt), capture_id: captureId, final_state_source: finished ? 'finished_on' : unrecoverable ? 'unrecoverable_error' : 'attempts_estimate' },
+            { level: 'error', outcome: 'error' },
+          );
+        }
+      } catch {
+        /* ignore */
       }
-      const key = executionId(job, ns);
-      const seen = attempts().get(key);
-      attempts().delete(key);
-      // After a failure BullMQ has already incremented attemptsMade.
-      const attempt = seen?.attempt ?? Math.max(1, job.attemptsMade ?? 1);
-      const maxAttempts = job.opts?.attempts ?? 1;
-      let captureId = seen?.captureId;
-      if (!seen) {
-        // Not reported by the processor boundary (unwrapped processor, or a failure outside it
-        // such as "job stalled more than allowable limit").
-        captureId = captureException(err, {
+    },
+    error(err) {
+      try {
+        if (!getClient()?.enabled) return;
+        // Reconnect loops emit the same error repeatedly: report a given message at most once a minute.
+        const message = String((err as { message?: unknown } | null)?.message ?? err);
+        const now = Date.now();
+        if (message === lastWorkerError.message && now - lastWorkerError.at < 60_000) {
+          getClient()?.health.drop('throttled');
+          return;
+        }
+        lastWorkerError = { message, at: now };
+        captureException(err, {
           mechanism: 'bullmq',
-          handled: false,
-          name: 'bullmq.job.attempt_failed',
-          attributes: { ...identity(job, ns, attempt), signal: 'attempt_failed', final_attempt_estimate: attempt >= maxAttempts },
+          handled: true,
+          name: 'bullmq.worker.error',
+          attributes: { queue_namespace: namespaceOf(undefined, options, workerName()), signal: 'worker_error', infrastructure: true },
         });
+      } catch {
+        /* ignore */
       }
-      // Terminal state: `finishedOn` is only set when the job moved to the failed set. Without it
-      // fall back to the attempts estimate and say so — attemptsMade alone does not describe every retry policy.
-      const finished = typeof job.finishedOn === 'number';
-      const unrecoverable = (err as { name?: string } | null)?.name === 'UnrecoverableError';
-      const exhausted = finished || unrecoverable || attempt >= maxAttempts;
-      if (exhausted) {
-        track(
-          'bullmq.job.retries_exhausted',
-          { ...identity(job, ns, attempt), capture_id: captureId, final_state_source: finished ? 'finished_on' : unrecoverable ? 'unrecoverable_error' : 'attempts_estimate' },
-          { level: 'error', outcome: 'error' },
-        );
+    },
+    stalled(jobId) {
+      try {
+        track('bullmq.job.stalled', { queue_namespace: namespaceOf(undefined, options, workerName()), job_id: jobId, signal: 'stalled' }, { level: 'warning' });
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
-    }
+    },
   };
+}
 
-  const onError = (err: unknown): void => {
-    try {
-      if (!getClient()?.enabled) return;
-      // Reconnect loops emit the same error repeatedly: report a given message at most once a minute.
-      const message = String((err as { message?: unknown } | null)?.message ?? err);
-      const now = Date.now();
-      if (message === lastWorkerError.message && now - lastWorkerError.at < 60_000) {
-        getClient()?.health.drop('throttled');
-        return;
-      }
-      lastWorkerError = { message, at: now };
-      captureException(err, {
-        mechanism: 'bullmq',
-        handled: true,
-        name: 'bullmq.worker.error',
-        attributes: { queue_namespace: namespaceOf(undefined, options, worker.name), signal: 'worker_error', infrastructure: true },
-      });
-    } catch {
-      /* ignore */
-    }
-  };
+function observe(o: Observer, event: unknown, args: unknown[]): void {
+  if (event === 'failed') o.failed(args[0] as JobLike | undefined, args[1]);
+  else if (event === 'error') o.error(args[0]);
+  else if (event === 'stalled') o.stalled(args[0] as string);
+}
 
-  const onStalled = (jobId: string, _prev?: string): void => {
-    try {
-      track('bullmq.job.stalled', { queue_namespace: namespaceOf(undefined, options, worker.name), job_id: jobId, signal: 'stalled' }, { level: 'warning' });
-    } catch {
-      /* ignore */
-    }
-  };
+// Workers already observed (by `instrumentWorker` or the prototype patch): never twice.
+const observed = (): WeakSet<object> => globalSingleton('bullmq.observed', () => new WeakSet<object>());
+const PATCH = Symbol.for('argus.bullmq.patch');
 
-  worker.on('failed', onFailed as (...args: unknown[]) => void);
-  worker.on('error', onError as (...args: unknown[]) => void);
-  worker.on('stalled', onStalled as (...args: unknown[]) => void);
+/**
+ * Reports one worker's events. Observes `emit` itself instead of adding listeners: an `error`
+ * listener would change the worker's behaviour — without one, BullMQ prints every worker error
+ * to stderr (its `emit` falls back to `console.error`); with one, that output would disappear.
+ */
+export function instrumentWorker(worker: WorkerLike, options: BullmqOptions = {}): Unsubscribe {
+  const w = worker as WorkerLike & { emit?: (event: string | symbol, ...args: unknown[]) => boolean; [PATCH]?: boolean };
+  if (observed().has(w) || isPatched(w)) return () => {};
+  observed().add(w);
+  const o = observer(options, () => w.name);
+  if (typeof w.emit === 'function') {
+    const original = w.emit;
+    const own = Object.prototype.hasOwnProperty.call(w, 'emit');
+    const emit = function (this: unknown, event: string | symbol, ...args: unknown[]): boolean {
+      observe(o, event, args);
+      return original.call(this, event, ...args);
+    };
+    w.emit = emit;
+    return () => {
+      if (w.emit === emit) restore(w as unknown as Record<string, unknown>, 'emit', original, own);
+      observed().delete(w);
+    };
+  }
+  // No `emit` to observe: listen to the events that carry no behaviour of their own. `error` is
+  // left alone (a listener would change it, see above).
+  const onFailed: Listener = (job, err) => o.failed(job as JobLike | undefined, err);
+  const onStalled: Listener = (jobId) => o.stalled(jobId as string);
+  w.on('failed', onFailed);
+  w.on('stalled', onStalled);
   return () => {
-    worker.off?.('failed', onFailed as (...args: unknown[]) => void);
-    worker.off?.('error', onError as (...args: unknown[]) => void);
-    worker.off?.('stalled', onStalled as (...args: unknown[]) => void);
+    w.off?.('failed', onFailed);
+    w.off?.('stalled', onStalled);
+    observed().delete(w);
+  };
+}
+
+/** The `Worker` class of the application's own `bullmq` import. */
+export interface BullmqModuleLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any class
+  Worker: abstract new (...args: any[]) => any;
+}
+
+interface WorkerProto {
+  emit: (this: object, event: string | symbol, ...args: unknown[]) => boolean;
+  callProcessJob?: (this: { processFn?: unknown }, job: JobLike, token?: string, signal?: unknown) => unknown;
+  [PATCH]?: boolean;
+}
+
+/** Puts a patched method back the way it was: an inherited one by removing the own property. */
+function restore(target: Record<string, unknown>, key: string, original: unknown, own: boolean): void {
+  if (own) target[key] = original;
+  else delete target[key];
+}
+
+function isPatched(w: object): boolean {
+  try {
+    // Through the prototype chain: a subclass of the patched Worker is patched too.
+    return (w as WorkerProto)[PATCH] === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Every worker of the process, in one line at startup — those created before and after the call,
+ * through any factory, sandboxed processors included:
+ *
+ *   import * as bullmq from 'bullmq';
+ *   instrumentBullmq(bullmq);
+ *
+ * Patches the class the application itself imports: `emit` (observed as `instrumentWorker` does)
+ * and the processor boundary `callProcessJob` (each attempt a span, a failure captured with its
+ * real stack, then re-thrown unchanged). Nothing about retries, backoff, locks or listeners
+ * changes. If this BullMQ version has no `callProcessJob`, only the events are reported and the
+ * capability `bullmq_processor_boundary` says so; `wrapProcessor` then gives the span. Returns
+ * a function that removes the patch.
+ */
+export function instrumentBullmq(mod: BullmqModuleLike, options: BullmqOptions = {}): Unsubscribe {
+  let proto: WorkerProto;
+  try {
+    proto = (mod.Worker as unknown as { prototype: WorkerProto }).prototype;
+    if (!proto || typeof proto.emit !== 'function') return () => {};
+    if (proto[PATCH]) return () => {};
+  } catch {
+    return () => {};
+  }
+  const observers = new WeakMap<object, Observer>();
+  const originalEmit = proto.emit;
+  const ownEmit = Object.prototype.hasOwnProperty.call(proto, 'emit');
+  const emit = function (this: object, event: string | symbol, ...args: unknown[]): boolean {
+    if (event === 'failed' || event === 'error' || event === 'stalled') {
+      try {
+        // A worker observed by `instrumentWorker` before this call keeps its own observation.
+        if (!observed().has(this)) {
+          let o = observers.get(this);
+          if (!o) {
+            o = observer(options, () => (this as { name?: string }).name);
+            observers.set(this, o);
+          }
+          observe(o, event, args);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    return originalEmit.call(this, event, ...args);
+  };
+  const originalCall = typeof proto.callProcessJob === 'function' ? proto.callProcessJob : undefined;
+  const callProcessJob = function (this: { processFn?: unknown }, job: JobLike, token?: string, signal?: unknown): unknown {
+    // A processor already wrapped with `wrapProcessor` has its own boundary.
+    if ((this.processFn as { [WRAPPED]?: boolean } | undefined)?.[WRAPPED]) return originalCall!.call(this, job, token, signal);
+    return runAttempt(job, options, () => originalCall!.call(this, job, token, signal));
+  };
+  proto.emit = emit;
+  if (originalCall) proto.callProcessJob = callProcessJob;
+  Object.defineProperty(proto, PATCH, { value: true, configurable: true });
+  getClient()?.setCapability('bullmq_processor_boundary', originalCall !== undefined);
+  return () => {
+    if (proto.emit === emit) restore(proto as unknown as Record<string, unknown>, 'emit', originalEmit, ownEmit);
+    if (originalCall && proto.callProcessJob === callProcessJob) proto.callProcessJob = originalCall;
+    try {
+      delete proto[PATCH];
+    } catch {
+      /* ignore */
+    }
   };
 }
