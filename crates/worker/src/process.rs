@@ -99,6 +99,16 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             touched = Some((row.release, row.environment, row.platform));
         }
     }
+    // A span or request that arrives after errors of its trace were examined may be the hop that
+    // proves a link between them: those occurrences are examined again — bounded, one pending
+    // job each, idempotent (docs/adr/0029). Errors need no such step: whichever of two errors is
+    // examined later stores the link from both sides.
+    if matches!(p.kind.as_str(), "span" | "network") {
+        let n = causal::requeue_for_late_evidence(&mut tx, tenant_id, project_id, p.event_id, p.received_at, worker.config.causal_link_delay_secs).await?;
+        if n > 0 {
+            tracing::debug!(event = %p.event_id, occurrences = n, "late trace evidence: error occurrences queued for re-examination");
+        }
+    }
     // Operations, backend spans and vitals also feed the flow and performance rollups
     // (docs/adr/0013): for those kinds the event is read once, with what both rollups need.
     let signal = match flows::feeds_signals(&p.kind) {

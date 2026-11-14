@@ -223,6 +223,59 @@ pub async fn request_link(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_
     Ok(())
 }
 
+/// How often one occurrence is examined again because evidence of its trace arrived late.
+pub const MAX_REEXAMINATIONS: i32 = 3;
+/// Occurrences one late event can queue (a trace with more examined errors than this keeps the
+/// rest as they are; the next late event of the trace queues them).
+pub const MAX_REQUEUE_PER_EVENT: i64 = 20;
+
+/// The event `event_id` (received at `received_at`) carries a trace id, and some error
+/// occurrences of that trace had already been examined when it arrived: they are queued again,
+/// so links that only this evidence proves are stored (docs/adr/0029). Bounded and idempotent:
+/// * only occurrences examined before `received_at` (they could not have seen it);
+/// * one pending re-examination per occurrence (`reexamine_queued`, cleared by the examination),
+///   so a burst of late spans costs one job;
+/// * at most [`MAX_REEXAMINATIONS`] per occurrence and [`MAX_REQUEUE_PER_EVENT`] per event;
+/// * the examination rewrites its own rows ([`store_examination`]): running it again never
+///   counts anything twice.
+///
+/// Returns how many occurrences were queued.
+pub async fn requeue_for_late_evidence(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    event_id: Uuid,
+    received_at: DateTime<Utc>,
+    delay_secs: f64,
+) -> Result<u64> {
+    let rows = sqlx::query(
+        "WITH ev AS (
+           SELECT trace_id FROM events WHERE received_at = $3 AND project_id = $1 AND event_id = $2 AND trace_id IS NOT NULL
+         ), due AS (
+           SELECT c.event_id FROM causal_occurrences c, ev
+           -- Two seconds of slack: an examination that started while this event's ingest was
+           -- committing did not see it either (the two times come from two clocks of the server).
+           WHERE c.project_id = $1 AND c.trace_id = ev.trace_id AND c.event_id <> $2
+             AND c.examined_at < $3::timestamptz + interval '2 seconds'
+             AND NOT c.reexamine_queued AND c.reexaminations < $4
+           ORDER BY c.examined_at LIMIT $5 FOR UPDATE OF c SKIP LOCKED)
+         UPDATE causal_occurrences c SET reexamine_queued = true, reexaminations = c.reexaminations + 1
+         FROM due WHERE c.project_id = $1 AND c.event_id = due.event_id
+         RETURNING c.event_id",
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .bind(received_at)
+    .bind(MAX_REEXAMINATIONS)
+    .bind(MAX_REQUEUE_PER_EVENT)
+    .fetch_all(&mut **tx)
+    .await?;
+    for r in &rows {
+        request_link(tx, tenant_id, project_id, r.get(0), delay_secs).await?;
+    }
+    Ok(rows.len() as u64)
+}
+
 /// `(issue, receive time)` of an error occurrence, from the ledger.
 pub async fn occurrence(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<(Uuid, DateTime<Utc>)>> {
     // FOR SHARE: a subject deletion deleting this occurrence waits for the examination to commit
@@ -290,6 +343,9 @@ pub struct Examined<'a> {
     pub event_id: Uuid,
     pub issue_id: Uuid,
     pub received_at: DateTime<Utc>,
+    /// The occurrence's own trace: a span of it that arrives after this examination queues the
+    /// occurrence again ([`requeue_for_late_evidence`]).
+    pub trace_id: Option<&'a str>,
     /// Every event the examination loaded. A stored link to one of these that the examination
     /// did not find again is withdrawn; a link to an event it never saw is left alone.
     pub seen: &'a [Uuid],
@@ -304,16 +360,20 @@ pub struct Examined<'a> {
 /// * rows that name the event under an issue it no longer belongs to (regrouping after
 ///   symbolication) follow it to its issue.
 pub async fn store_examination(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, x: &Examined<'_>, causes: &[LinkRow], effects: &[LinkRow]) -> Result<()> {
-    let Examined { event_id, issue_id, received_at, seen } = *x;
+    let Examined { event_id, issue_id, received_at, trace_id, seen } = *x;
+    // `examined_at` is the transaction's start: evidence received after it was not visible to
+    // this examination (an event's row is readable once its ingest committed).
     sqlx::query(
-        "INSERT INTO causal_occurrences (tenant_id, project_id, event_id, issue_id, received_at) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (project_id, event_id) DO UPDATE SET issue_id = EXCLUDED.issue_id, examined_at = now()",
+        "INSERT INTO causal_occurrences (tenant_id, project_id, event_id, issue_id, received_at, trace_id) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (project_id, event_id) DO UPDATE SET issue_id = EXCLUDED.issue_id, examined_at = now(), trace_id = EXCLUDED.trace_id,
+           reexamine_queued = false",
     )
     .bind(tenant_id)
     .bind(project_id)
     .bind(event_id)
     .bind(issue_id)
     .bind(received_at)
+    .bind(trace_id)
     .execute(&mut **tx)
     .await?;
     sqlx::query(

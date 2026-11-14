@@ -6,6 +6,11 @@
 //! Both sides are examined, each when its own job runs, so a link is stored as soon as the
 //! later of the two (and the spans between them) has arrived by then.
 //!
+//! Late evidence: a span or request of the occurrence's trace that arrives after this
+//! examination queues it again (`requeue_for_late_evidence` in storage, docs/adr/0029) — at most
+//! three times, one pending job at a time. The examination rewrites its own rows, so a repeat
+//! never counts a link twice.
+//!
 //! What is stored is ids, a strength and a rule name. `preceded` edges never get here: the
 //! graph does not walk them, so correlation cannot become a stored link.
 
@@ -41,6 +46,7 @@ pub async fn examine(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: U
     let known: std::collections::HashMap<Uuid, (Option<Uuid>, chrono::DateTime<chrono::Utc>)> =
         loaded.events.iter().map(|e| (e.event_id, (e.issue_id, e.received_at.unwrap_or(e.occurred_at)))).collect();
     let seen: Vec<Uuid> = known.keys().copied().collect();
+    let trace_id = loaded.events.iter().find(|e| e.event_id == event_id).and_then(|e| e.trace_id.clone());
     let g = graph::build(loaded.events, &loaded.partial);
 
     let mut causes = Vec::new();
@@ -76,7 +82,8 @@ pub async fn examine(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: U
             effects.push(row(issue_id, other_issue));
         }
     }
-    store::store_examination(tx, tenant_id, project_id, &Examined { event_id, issue_id, received_at, seen: &seen }, &causes, &effects).await?;
+    let x = Examined { event_id, issue_id, received_at, trace_id: trace_id.as_deref(), seen: &seen };
+    store::store_examination(tx, tenant_id, project_id, &x, &causes, &effects).await?;
     // The same graph answers "which dependency calls are on the causal path of this error" (docs/adr/0016).
     crate::dependencies::examine::examine(tx, tenant_id, project_id, event_id, issue_id, received_at, &g).await?;
     Ok(Outcome { examined: true, causes: causes.len(), effects: effects.len(), events_loaded, lookups })
