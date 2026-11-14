@@ -18,7 +18,7 @@ function listen(handler: (req: IncomingMessage, res: ServerResponse) => void): P
 }
 
 /** A stand-in Argus: /health, the ingest credential check, the CORS preflight, the diagnosis. */
-async function fakeArgus(opts: { cors?: 'argus' | 'proxy-blocks'; revoked?: string[]; diagnosis?: unknown } = {}): Promise<{ url: string; probes: string[] }> {
+async function fakeArgus(opts: { cors?: 'argus' | 'proxy-blocks' | 'fixed-list'; revoked?: string[]; diagnosis?: unknown } = {}): Promise<{ url: string; probes: string[] }> {
   const probes: string[] = [];
   const url = await listen((req, res) => {
     const json = (status: number, body: unknown, headers: Record<string, string> = {}): void => {
@@ -28,7 +28,9 @@ async function fakeArgus(opts: { cors?: 'argus' | 'proxy-blocks'; revoked?: stri
     if (req.url === '/health') return json(200, { status: 'ok' });
     if (req.url === '/v1/events' && req.method === 'OPTIONS') {
       if (opts.cors === 'proxy-blocks') return json(403, {});
-      res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, content-encoding' });
+      // Argus echoes the requested names; an older server or a proxy answers a fixed list.
+      const asked = opts.cors === 'fixed-list' ? '' : String(req.headers['access-control-request-headers'] ?? '');
+      res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': ['authorization, content-type, content-encoding', asked].filter(Boolean).join(', ') });
       return res.end();
     }
     if (req.url === '/v1/events') {
@@ -97,6 +99,16 @@ describe('argus-build doctor', () => {
     const revoked = await runDoctor({ dsn: `http://argus_pk_revokedrevoked@${host}` });
     expect(byId(revoked, 'network:key').status).toBe('fail');
     expect(byId(revoked, 'network:key').cause).toContain('revoked');
+  });
+
+  it('CORS with a fixed header list (an older Argus, a proxy answering the preflight): a header the page adds to every fetch would fail it', async () => {
+    const argus = await fakeArgus({ cors: 'fixed-list' });
+    const host = new URL(argus.url).host;
+    const r = await runDoctor({ dsn: `http://${INGEST}@${host}`, appUrl: await fakeApp() });
+    const cors = byId(r, 'network:cors');
+    expect(cors.status).toBe('warn');
+    expect(cors.cause).toContain('adds a header to every fetch');
+    expect(cors.fix).toContain('Access-Control-Request-Headers');
   });
 
   it('CORS origin not allowed (a proxy in front of Argus answers the preflight) and a CSP without the Argus origin', async () => {

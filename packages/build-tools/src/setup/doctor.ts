@@ -203,19 +203,31 @@ export async function networkChecks(o: DoctorOptions): Promise<{ checks: DoctorC
   }
   if (o.appUrl) {
     const page = new URL(o.appUrl);
-    // CORS: what the browser asks before every send from the app's origin.
+    // CORS: what the browser asks before every send from the app's origin, with one header more —
+    // what a test harness, an extension or an injected script adds to every fetch of the page.
+    // Argus allows any header name a preflight asks for on ingest (docs/security.md, "Ingest CORS").
+    const extra = 'x-argus-doctor-extra';
     try {
-      const res = await f(`${base}/v1/events`, { method: 'OPTIONS', headers: { origin: page.origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type,content-encoding' } });
+      const res = await f(`${base}/v1/events`, { method: 'OPTIONS', headers: { origin: page.origin, 'access-control-request-method': 'POST', 'access-control-request-headers': `authorization,content-type,content-encoding,${extra}` } });
       const allowOrigin = res.headers.get('access-control-allow-origin');
       const allowHeaders = (res.headers.get('access-control-allow-headers') ?? '').toLowerCase().split(',').map((h) => h.trim());
       const originOk = allowOrigin === '*' || allowOrigin === page.origin;
       const headersOk = ['authorization', 'content-type'].every((h) => allowHeaders.includes(h));
-      if (originOk && headersOk && res.status < 400) out.push(c('network', 'cors', 'CORS for the app origin', 'pass', `${base} allows ${page.origin} (preflight ${res.status})`));
+      const extraOk = allowHeaders.includes(extra) || allowHeaders.includes('*');
+      if (originOk && headersOk && extraOk && res.status < 400) out.push(c('network', 'cors', 'CORS for the app origin', 'pass', `${base} allows ${page.origin} (preflight ${res.status}), also with a header the page adds to every fetch`));
+      else if (originOk && headersOk && res.status < 400)
+        out.push(
+          c('network', 'cors', 'CORS for the app origin', 'warn', `${base} allows ${page.origin}, but not a header the page adds to every fetch (allow-headers ${allowHeaders.filter(Boolean).join(', ')})`, {
+            cause: 'a test harness, a browser extension, an injected script or a service worker that adds a header to every fetch makes the SDK\'s preflight fail: the event is not sent and the browser logs a CORS error. a current Argus allows any requested header name on ingest, so an older server or a proxy that answers the preflight with a fixed list answers here',
+            fix: `upgrade Argus, or let OPTIONS ${base}/v1/events through to Argus unchanged (a proxy that answers it itself must echo Access-Control-Request-Headers into Access-Control-Allow-Headers)`,
+            evidence: { status: res.status, allow_origin: allowOrigin, allow_headers: allowHeaders },
+          }),
+        );
       else
         out.push(
           c('network', 'cors', 'CORS for the app origin', 'fail', `the preflight from ${page.origin} answered ${res.status}, allow-origin ${allowOrigin ?? 'missing'}, allow-headers ${allowHeaders.filter(Boolean).join(', ') || 'missing'}`, {
             cause: `a browser at ${page.origin} cannot send to ${base}: ${!originOk ? 'the origin is not allowed' : 'the Authorization / Content-Type headers are not allowed'}. Argus itself allows every origin, so a proxy in front of it answers the preflight`,
-            fix: `let OPTIONS ${base}/v1/events through to Argus unchanged (or have the proxy answer it with Access-Control-Allow-Origin: * and Access-Control-Allow-Headers: authorization, content-type, content-encoding)`,
+            fix: `let OPTIONS ${base}/v1/events through to Argus unchanged (or have the proxy answer it with Access-Control-Allow-Origin: * and Access-Control-Allow-Headers: authorization, content-type, content-encoding and every name of Access-Control-Request-Headers)`,
             evidence: { status: res.status, allow_origin: allowOrigin, allow_headers: allowHeaders },
           }),
         );
