@@ -63,7 +63,8 @@ type Failure = 'error' | 'cancelled' | 'timeout';
 interface RequestMeta {
   method: string;
   url: string;
-  appTraceparent?: boolean;
+  /** The value of a `traceparent` the request already had (the application's, or this SDK's fetch wrapper's). */
+  appTraceparent?: string;
   requestId?: string;
 }
 
@@ -71,6 +72,9 @@ interface FetchCall {
   claimed: boolean;
   /** Span of the XHR that carried this call, when that XHR is recorded. */
   ctx?: TraceContext;
+  /** `traceparent` the fetch wrapper wrote (with `ownCtx`): an XHR carrying it records under those ids. */
+  ownTraceparent?: string;
+  ownCtx?: TraceContext;
 }
 
 interface RequestSpan {
@@ -207,7 +211,7 @@ export function installNetworkCollector(
         if (meta) {
           const lower = String(name).toLowerCase();
           // Only the NAME of traceparent and the value of the configured request id header are looked at.
-          if (lower === 'traceparent') meta.appTraceparent = true;
+          if (lower === 'traceparent') meta.appTraceparent = String(value);
           else if (idHeaders.includes(lower) && typeof value === 'string') meta.requestId = value;
         }
       } catch {
@@ -224,10 +228,12 @@ export function installNetworkCollector(
         try {
           const initiator = call ? 'fetch' : 'xhr';
           const start = client.clock.monotonic();
-          const span: RequestSpan = { ctx: generateTraceContext(client.ids), propagated: false };
+          // The fetch wrapper already wrote this request's traceparent: record under those ids.
+          const own = call?.ownCtx !== undefined && meta.appTraceparent === call.ownTraceparent;
+          const span: RequestSpan = own ? { ctx: call!.ownCtx!, propagated: true } : { ctx: generateTraceContext(client.ids), propagated: false };
           // An application-provided traceparent wins: the request then travels under the
           // application's ids, not these.
-          if (!meta.appTraceparent) {
+          if (!own && meta.appTraceparent === undefined) {
             const header = client.traceHeaders(meta.url, span.ctx).traceparent;
             if (header) {
               originalSetHeader.call(this, 'traceparent', header);
@@ -278,6 +284,7 @@ export function installNetworkCollector(
   type AnyFetch = ((this: unknown, input: unknown, init?: Record<string, unknown>) => unknown) & { [WRAPPED]?: boolean };
   const originalFetch = host.fetch as AnyFetch | undefined;
   if (typeof originalFetch === 'function' && !originalFetch[WRAPPED]) {
+    const xhrBackedFetch = (originalFetch as { polyfill?: unknown }).polyfill === true;
     const withTraceparent = (init: Record<string, unknown> | undefined, header: string): Record<string, unknown> | undefined => {
       const h = init?.headers as unknown;
       if (h === undefined || h === null) return { ...init, headers: { traceparent: header } };
@@ -298,6 +305,7 @@ export function installNetworkCollector(
       let span: RequestSpan | undefined;
       let args: [unknown, Record<string, unknown> | undefined] = [input, init];
       let start = 0;
+      const call: FetchCall = { claimed: false };
       try {
         const url = urlOfFetchInput(input);
         if (!ignored(url)) {
@@ -305,13 +313,19 @@ export function installNetworkCollector(
           meta = { method: String(method).toUpperCase(), url };
           start = client.clock.monotonic();
           span = { ctx: generateTraceContext(client.ids), propagated: false };
-          // Headers can only be added here when it is already known that no XHR will carry this call.
-          if (fetchIsNative && typeof input === 'string') {
+          // React Native's own fetch (whatwg-fetch, `fetch.polyfill`) runs on XHR, and the XHR
+          // wrapper adds the header. Any other fetch (Expo's native `expo/fetch`, the global fetch
+          // since Expo SDK 52) may never touch XHR: the header goes in here, from the FIRST
+          // request on — learning it from a first untraced request left every run's first call
+          // unlinkable. An XHR that does carry this call records under the same ids (`ownCtx`).
+          if ((!xhrBackedFetch || fetchIsNative) && typeof input === 'string') {
             const header = client.traceHeaders(url, span.ctx).traceparent;
             const next = header ? withTraceparent(init, header) : undefined;
             if (next) {
               args = [input, next];
               span.propagated = true;
+              call.ownTraceparent = header;
+              call.ownCtx = span.ctx;
             }
           }
         }
@@ -321,7 +335,6 @@ export function installNetworkCollector(
         span = undefined;
         args = [input, init];
       }
-      const call: FetchCall = { claimed: false };
       fetchCalls.push(call);
       let result: unknown;
       try {
@@ -331,7 +344,18 @@ export function installNetworkCollector(
       }
       const p = result as { then?: (ok: (res: unknown) => unknown, err: (e: unknown) => unknown) => unknown } | null;
       if (!p || typeof p.then !== 'function') return result;
-      const cancelled = (err: unknown): boolean => (err as { name?: string } | null)?.name === 'AbortError';
+      // A cancellation is the caller's signal firing. Expo's native fetch rejects an aborted call
+      // with an IOException-shaped error ("fetch failed: … unexpected end of stream"), not an
+      // AbortError: the signal itself is the reliable answer.
+      const signalOf = (v: unknown): { aborted?: unknown } | undefined => {
+        try {
+          return (v as { signal?: { aborted?: unknown } } | null | undefined)?.signal ?? undefined;
+        } catch {
+          return undefined;
+        }
+      };
+      const cancelled = (err: unknown): boolean =>
+        (err as { name?: string } | null)?.name === 'AbortError' || signalOf(init)?.aborted === true || signalOf(input)?.aborted === true;
       // In both branches below the caller gets a promise that settles exactly as the original
       // (same response object, same rejection reason) after the observation ran. Passing through
       // — not branching off with a handler of our own — matters for a fetch nobody awaits: a

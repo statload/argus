@@ -158,10 +158,45 @@ describe('network collector: XHR is the single owner', () => {
       ['fetch', '/items/:id', 404, 'error'],
     ]);
     expect(n.sent).toHaveLength(0);
-    // Once it is known that no XHR carries fetch, traceparent is added through init.headers.
+    // traceparent is added through init.headers from the FIRST request on (Expo's native
+    // `expo/fetch` is the global fetch: found on a phone, where every run's first call was untraced).
+    expect((seen[0]!.headers as Record<string, string>).traceparent).toBe(`00-${records[0]!.trace_id}-${records[0]!.span_id}-01`);
+    expect(records[0]!.attributes.trace_propagated).toBeUndefined();
     expect((seen[1]!.headers as Record<string, string>).traceparent).toBe(`00-${records[1]!.trace_id}-${records[1]!.span_id}-01`);
     expect((seen[1]!.headers as Record<string, string>).Accept).toBe('application/json');
     expect((await getHealth())!.capabilities.network_fetch_transport).toBe('native');
+  });
+
+  it('React Native\'s whatwg fetch (`fetch.polyfill`) gets its traceparent from the XHR; a fetch on XHR without the flag records under the ids the fetch wrapper sent', async () => {
+    for (const flagged of [true, false]) {
+      const n = fakeNetworkHost();
+      if (flagged) (n.host.fetch as unknown as { polyfill: boolean }).polyfill = true;
+      const { events } = start({ runtime: { networkHost: n.host }, tracePropagationTargets: ['https://api.example.com'] });
+      const p = (n.host.fetch as Fetch)('https://api.example.com/first');
+      expect(n.sent).toHaveLength(1);
+      n.sent[0]!.respond(200);
+      await p;
+      const records = net(await events());
+      expect(records).toHaveLength(1);
+      // One header on the wire, and it names the recorded span.
+      expect(n.sent[0]!.requestHeaders.traceparent).toBe(`00-${records[0]!.trace_id}-${records[0]!.span_id}-01`);
+      expect(records[0]!.attributes.trace_propagated).toBeUndefined();
+      close();
+    }
+  });
+
+  it('an aborted call on a native fetch is cancelled, whatever error the fetch rejects with', async () => {
+    const n = fakeNetworkHost();
+    const ac = new AbortController();
+    // Expo's native fetch: an abort rejects with "fetch failed: java.io.IOException: …", not an AbortError.
+    n.host.fetch = async () => {
+      ac.abort();
+      throw new TypeError('fetch failed: java.io.IOException: unexpected end of stream');
+    };
+    const { events } = start({ runtime: { networkHost: n.host }, tracePropagationTargets: ['api.example.com'] });
+    await expect((n.host.fetch as Fetch)('https://api.example.com/slow', { signal: ac.signal })).rejects.toThrow('unexpected end of stream');
+    const records = net(await events());
+    expect(records.map((r) => r.outcome)).toEqual(['cancelled']);
   });
 
   it('close() restores XHR and fetch; re-init does not double wrap', async () => {
