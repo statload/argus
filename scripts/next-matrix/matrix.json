@@ -26,7 +26,8 @@
     "offline": { "file": "lib/client-sites.ts", "needle": "matrix offline: error while the browser", "function": "failWhileOffline" },
     "work_error": { "file": "app/(app)/work/page.tsx", "needle": "matrix work: app-level error" },
     "work_rejection": { "file": "app/(app)/work/page.tsx", "needle": "matrix work: app-level rejection" },
-    "chunk": { "file": "app/(app)/chunk/page.tsx", "needle": "import('../../../lib/lazy-panel')", "title": ["ChunkLoadError", "Failed to load chunk", "Loading chunk"] },
+    "chunk": { "file": "app/(app)/chunk/page.tsx", "needle": "import('../../../lib/lazy-panel')", "title": ["ChunkLoadError", "Failed to load chunk", "Loading chunk"], "frames": "build_only",
+      "$comment": "the build (set id, release) is asserted; the frame is the bundler's loader: webpack resolves it to the import() line, Turbopack to its runtime or another line of the page, and that is recorded, not required" },
     "hydration": { "title": ["Minified React error #418", "Minified React error #423", "Hydration failed"], "frames": "none_in_app" }
   },
   "builds": [
@@ -86,8 +87,7 @@
     { "id": "close", "scope": "browser", "title": "Error, then the tab is closed at once", "drive": "leave_close", "path": "/?cell=close",
       "expect": { "site": "leave", "platform": "web", "mechanism": "onerror", "message": "(close)" } },
     { "id": "beacon", "scope": "browser", "title": "keepalive fetch refused: the unload send falls back to sendBeacon", "drive": "leave", "path": "/?cell=beacon&keepalive=fails",
-      "expect": { "site": "leave", "platform": "web", "mechanism": "onerror", "message": "(beacon)", "transport": "beacon",
-        "open": { "webkit": "WebKit tears the page down before the refused keepalive fetch rejects, so the sendBeacon fallback (which runs after that rejection) never happens there; the event stays spooled and the next page load of the site sends it (same event_id). A tab that is closed instead keeps it until the user comes back" } } },
+      "expect": { "site": "leave", "platform": "web", "mechanism": "onerror", "message": "(beacon)", "transport": "beacon" } },
     { "id": "storage_blocked", "scope": "browser", "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable", "drive": "storage_blocked", "path": "/", "click": "#storage",
       "$comment": "Storage is blocked by an init script that makes indexedDB.open, localStorage and sessionStorage throw SecurityError, as a browser with site data blocked does; it is the same in all three engines.",
       "expect": { "site": "storage", "platform": "web", "mechanism": "onerror", "diagnose": ["queue_not_durable"] } },

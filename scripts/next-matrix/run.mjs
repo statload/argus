@@ -118,8 +118,10 @@ class IngestProxy {
         if (req.method === 'POST') {
           this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length });
         }
+        const entry = req.method === 'POST' ? this.entries[this.entries.length - 1] : undefined;
         const headers = { ...req.headers, host: this.upstream.host };
         const up = http.request({ host: this.upstream.hostname, port: this.upstream.port, path: req.url, method: req.method, headers }, (r) => {
+          if (entry) entry.status = r.statusCode;
           res.writeHead(r.statusCode ?? 502, r.headers);
           r.pipe(res);
         });
@@ -333,7 +335,7 @@ const DRIVES = {
     await page.waitForURL('**/work/next', { timeout: 15_000 * WAIT });
     const sent = await until(() => ctx.proxy.entries.slice(before).find((e) => e.bytes > 0), 15_000);
     await page.close();
-    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => e.transport), first: sent?.transport };
+    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`), first: sent?.transport };
   },
   async leave_close(cell, ctx) {
     const page = await ctx.newPage(cell);
@@ -345,7 +347,7 @@ const DRIVES = {
     await sleep(30);
     await page.close({ runBeforeUnload: false });
     await until(() => ctx.proxy.entries.length > before, 10_000);
-    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => e.transport) };
+    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`) };
   },
   async storage_blocked(cell, ctx) {
     const page = await ctx.newPage(cell, { initScript: BLOCK_STORAGE });
@@ -493,6 +495,19 @@ function titleMatches(site, title) {
   return site.titles.some((t) => title.includes(t));
 }
 
+/** Every stored event of the project's issues of a platform, with its issue id and title; cached per check pass. */
+const eventCache = new Map();
+async function projectEvents(api, platform) {
+  const cache = eventCache.get(api) ?? new Map();
+  eventCache.set(api, cache);
+  if (cache.has(platform)) return cache.get(platform);
+  const issues = (await api('/issues?limit=100')).data.filter((i) => i.platform === platform);
+  const out = [];
+  for (const i of issues) for (const e of await issueEvents(api, i)) out.push({ ...e, issue_id: i.id, issue_title: i.title });
+  cache.set(platform, out);
+  return out;
+}
+
 async function issueEvents(api, issue) {
   const r = await api(`/issues/${issue.id}/events?limit=100`);
   const rows = r.data ?? [];
@@ -511,20 +526,22 @@ async function checkIssue(cell, exp, ctx) {
   // The message template is part of an issue's identity: a tagged site is one issue per engine
   // (and per cell message). An untagged one (chunk, hydration) may be one issue per engine too,
   // because the engines' own frames differ: its occurrences are summed over the issues.
-  let issues = (await ctx.api('/issues?limit=100')).data.filter((i) => titleMatches(site, i.title) && i.platform === exp.platform);
-  if (exp.platform === 'web' && tag && site.tagged) issues = issues.filter((i) => i.title.includes(tag));
-  if (exp.message) issues = issues.filter((i) => i.title.includes(exp.message));
-  if (issues.length === 0) return [`no ${exp.platform} issue for site ${exp.site} (${site.titles[0]}${site.tagged && exp.platform === 'web' ? ` ${tag}` : ''})`];
-  if (issues.length > 1 && site.tagged) return [`expected one ${exp.platform} issue for site ${exp.site}, found ${issues.length}: ${issues.map((i) => i.title).join(' | ')}`];
-  const issue = { ...issues[0], occurrence_count: issues.reduce((a, i) => a + i.occurrence_count, 0) };
-  const events = (await Promise.all(issues.map((i) => issueEvents(ctx.api, i)))).flat();
-  const mine = events.filter((e) => {
-    const msg = (e.raw?.exception?.values ?? []).map((v) => v.message ?? '').join(' ');
+  // Occurrences are found by their own message, not by issue title: an issue is titled after its
+  // first event, and the issue identity (message template + frames) may put two engines, or the
+  // error and the rejection of one handler, into one issue. What must hold is per occurrence.
+  const all = await projectEvents(ctx.api, exp.platform);
+  const messageOf = (e) => (e.raw?.exception?.values ?? []).map((v) => `${v.type ?? ''}: ${v.message ?? ''}`).join(' ');
+  const mine = all.filter((e) => {
+    const msg = messageOf(e);
+    // A site found by its own message matches on the message only; the others (a React or bundler
+    // error whose text the server may normalise) also on the issue's title.
+    if (!site.titles.some((t) => msg.includes(t) || (!site.tagged && (e.issue_title ?? '').includes(t)))) return false;
     if (exp.message && !msg.includes(exp.message)) return false;
     return exp.platform === 'web' && tag && site.tagged ? msg.includes(tag) : true;
   });
+  const issueIds = new Set(mine.map((e) => e.issue_id));
   const want = ctx.expectedCount(cell, exp);
-  if (mine.length !== want) problems.push(`${mine.length} occurrence(s) of this cell, expected ${want} (issue has ${issue.occurrence_count})`);
+  if (mine.length !== want) problems.push(`${mine.length} occurrence(s) of this cell, expected ${want} (in ${issueIds.size} issue(s))`);
   const ev = mine[0];
   if (!ev) return problems;
   const raw = ev.raw;
@@ -541,17 +558,26 @@ async function checkIssue(cell, exp, ctx) {
   }
   if (exp.digest && !(raw.attributes ?? {}).digest) problems.push('no digest recorded');
   const { top } = frameOf(ev);
-  const where = top ? `${top.file}:${top.line} ${top.function ?? ''}`.trim() : 'no in-app frame';
-  if (site.frames === 'none_in_app') {
+  let where = top ? `${top.file}:${top.line} ${top.function ?? ''}`.trim() : 'no in-app frame';
+  if (site.frames === 'build_only') {
+    where = mine.map((e) => {
+      const t = frameOf(e).top;
+      return t ? `${t.file}:${t.line}` : 'no in-app frame';
+    }).join(', ');
+  } else if (site.frames === 'none_in_app') {
     if (top) problems.push(`an in-app frame was expected nowhere (React internals), got ${where}`);
-  } else if (site.frames === 'file_only') {
-    if (ev.symbolication_status !== 'symbolicated') problems.push(`symbolication ${ev.symbolication_status} (${ev.derived?.detail ?? ''})`);
-    const all = mine.map((e) => frameOf(e).top);
-    if (!all.every((f) => f && sameFile(f.file, site.file))) problems.push(`top in-app frames ${all.map((f) => (f ? `${f.file}:${f.line}` : 'none')).join(', ')}, expected ${site.file}`);
   } else if (site.file) {
-    if (ev.symbolication_status !== 'symbolicated') problems.push(`symbolication ${ev.symbolication_status} (${ev.derived?.detail ?? ''})`);
-    if (!top || !sameFile(top.file, site.file) || top.line !== site.line) problems.push(`top in-app frame ${where}, expected ${site.file}:${site.line}`);
-    else if (site.function && top.function !== site.function) problems.push(`function ${top.function}, expected ${site.function}`);
+    // Every occurrence's own top in-app frame, resolved from this build's maps. An event whose other
+    // frames did not all resolve is `partial` (Firefox: frames of browser internals); that is noted.
+    for (const e of mine) {
+      const t = frameOf(e).top;
+      const at = t ? `${t.file}:${t.line} ${t.function ?? ''}`.trim() : 'no in-app frame';
+      if (!['symbolicated', 'partial'].includes(e.symbolication_status)) problems.push(`symbolication ${e.symbolication_status} (${e.derived?.detail ?? ''})`);
+      else if (!t || t.status !== 'symbolicated' || !sameFile(t.file, site.file) || t.line !== site.line) problems.push(`top in-app frame ${at}, expected ${site.file}:${site.line}`);
+      else if (site.function && t.function !== site.function) problems.push(`function ${t.function}, expected ${site.function}`);
+    }
+    const partial = mine.filter((e) => e.symbolication_status === 'partial').length;
+    if (partial) where += ` (${partial} of ${mine.length} event(s) partial: other frames unresolved)`;
   }
   if (exp.timeline || exp.observed_digest) {
     const sessionEvents = [];
@@ -565,12 +591,12 @@ async function checkIssue(cell, exp, ctx) {
       if (!hit) problems.push(`the session has no ${exp.timeline.name} ${JSON.stringify(exp.timeline.attributes)} before the error`);
     }
     if (exp.observed_digest) {
-      const digests = new Set(events.map((e) => e.raw?.attributes?.digest).filter(Boolean));
+      const digests = new Set(mine.map((e) => e.raw?.attributes?.digest).filter(Boolean));
       const seen = sessionEvents.filter((x) => x.name === 'next.server_error.observed' && digests.has((x.attributes ?? x.raw?.attributes ?? {}).digest));
       if (seen.length === 0) problems.push('no next.server_error.observed with the server digest in the browser session');
     }
   }
-  return { problems, where };
+  return { problems: [...new Set(problems)], where };
 }
 
 /* ---------------------------------------------------------------------------------- the run */
@@ -707,16 +733,13 @@ async function main() {
       }
 
       // Wait until the worker has processed everything the cells caused, then check.
-      const expectedIssues = () => [...counts.entries()].filter(([, n]) => n > 0);
+      // Every occurrence the cells caused is stored and grouped (none provisional any more).
+      const expected = [...counts.values()].reduce((a, n) => a + n, 0);
       await until(async () => {
         const issues = (await api('/issues?limit=100')).data;
-        return expectedIssues().every(([k, n]) => {
-          const [site, platform] = k.split('|');
-          const total = [...counts.entries()].filter(([kk]) => kk.startsWith(`${site}|${platform}|`)).reduce((a, [, v]) => a + v, 0);
-          const hits = issues.filter((i) => titleMatches(SITES[site], i.title) && i.platform === platform);
-          return hits.length > 0 && hits.reduce((a, i) => a + i.occurrence_count, 0) >= total && hits.every((i) => !i.provisional);
-        });
+        return issues.reduce((a, i) => a + i.occurrence_count, 0) >= expected && issues.every((i) => !i.provisional);
       }, 60_000, 1000);
+      eventCache.clear();
       await sleep(2000); // a late duplicate would show up now
 
       const ctxFor = (engineName) => ({
@@ -742,7 +765,7 @@ async function main() {
         if (exp.transport) {
           const gap = exp.open?.[engineName];
           if (!o.transports?.length) problems.push('the proxy saw no ingest request after the page left');
-          else if (!o.transports.includes(exp.transport)) {
+          else if (!o.transports.some((t) => t.startsWith(exp.transport))) {
             // A known gap of this engine is recorded as open, never as passed.
             if (gap) open = `sent by ${o.transports.join(', ')}, not ${exp.transport}: ${gap}`;
             else problems.push(`sent by ${o.transports.join(', ')}, expected ${exp.transport}`);
@@ -776,7 +799,7 @@ async function main() {
           writeFileSync(join(dir, 'health-sdk.json'), JSON.stringify(h, null, 1));
         }
         if (problems.length) failed++;
-        record(build, engineName, cell, problems.length ? 'failed' : open ? 'open' : cell.support ? 'reported' : 'passed', problems.length ? problems.join('; ') : open ?? where, { support: cell.support });
+        record(build, engineName, cell, problems.length ? 'failed' : open ? 'open' : cell.support ? 'reported' : 'passed', problems.length ? `${problems.join('; ')}${o.transports ? ` (the proxy saw: ${o.transports.join(', ') || 'nothing'})` : ''}` : open ?? where, { support: cell.support });
       }
 
       // Every issue must be explained by a site the run caused (the duplicate check).
@@ -797,6 +820,7 @@ async function main() {
       // The skew page of the PREVIOUS build has clicked by now: check it in its own project.
       if (skewPage && skewPage.done && skewPage.build !== build) {
         const s = skewPage;
+        eventCache.clear(); // that project has new occurrences since its check pass
         await until(async () => {
           const seen = (await s.api('/issues?limit=100')).data.filter((i) => titleMatches(SITES.chunk, i.title)).reduce((a, i) => a + i.occurrence_count, 0);
           const total = [...s.counts.entries()].filter(([k]) => k.startsWith('chunk|web|')).reduce((a, [, v]) => a + v, 0);
