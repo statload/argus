@@ -112,11 +112,8 @@ A platform package passes these in `init(options)` (all optional; defaults are i
 Helpers for adapter authors: `MemorySpool`, `FallbackSpool` (degrade to memory on storage
 failure), `planPrune` (TTL + drop priority), `createFetchTransport`, `createIdGenerator`.
 
-A disabled client, or one whose consent is withheld, must touch nothing: the core then calls no `spool` method
-(pass `new FallbackSpool(() => open(), { discard })` so the storage is opened by the first delivery and deleted
-unopened on withdrawal), subscribes to no `lifecycle` hook, reads or writes no `sessionStore` and arms no timer.
-Install collectors with `client.whenActive(() => { …; return undo })`: it runs while `client.active` (enabled, not
-closed, consent granted) — now or when consent is granted — and `undo` runs on withdrawal and on `close()`.
+Disabled or with consent withheld, the core touches no adapter. Pass a lazy spool
+(`new FallbackSpool(() => open(), { discard })`) and install collectors with `client.whenActive(() => undo)`.
 
 ## Scrubbing
 

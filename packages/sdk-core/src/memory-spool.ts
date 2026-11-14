@@ -204,10 +204,7 @@ export class MemorySpool implements Spool {
  * Wraps a durable spool so that any failure (private mode, quota, eviction, corrupted store)
  * degrades to an in-memory spool instead of surfacing to the host app. Records already in the
  * primary stay there and are delivered on a later start.
- *
- * `primary` as a function opens the storage on the first operation, not before: a client that is
- * disabled or whose consent is withheld never creates it. `discard` then removes the storage
- * itself (`clear`), without opening it when it was never opened.
+ * `primary` as a function is opened by the first operation; `discard` deletes it in `clear`.
  */
 export class FallbackSpool implements Spool {
   private active: Spool;
@@ -236,7 +233,6 @@ export class FallbackSpool implements Spool {
     ));
   }
 
-  /** `none` until a lazy primary was opened. */
   get kind(): string {
     return this.opening ? this.active.kind : 'none';
   }
@@ -285,11 +281,7 @@ export class FallbackSpool implements Spool {
   prune(opts: PruneOptions): Promise<PruneResult> {
     return this.run((s) => s.prune(opts));
   }
-  /**
-   * Removes every record (consent withheld). With `discard` (for a lazy primary), the storage goes
-   * too: deleted without being opened when it never was, else closed, deleted and opened again
-   * by the next operation.
-   */
+  /** Removes every record; with `discard`, the storage too (unopened if it never was). */
   async clear(): Promise<number> {
     let n = 0;
     if (this.opening) {

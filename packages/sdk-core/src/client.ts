@@ -305,7 +305,6 @@ export class ArgusClient {
   private readonly engine: DeliveryEngine | undefined;
   private readonly sessionStore: SessionStore | undefined;
   private readonly unsubscribe: Unsubscribe[] = [];
-  /** What platform packages and the delivery engine install while the client is active; see `whenActive`. */
   private readonly installs: ((on: boolean) => void)[] = [];
   private readonly recorder: FlightRecorder;
   private readonly persister: RecorderPersister | undefined;
@@ -449,16 +448,12 @@ export class ArgusClient {
     }
   }
 
-  /** Enabled, not closed and consent granted: the only state in which the SDK installs anything or touches storage. */
+  /** Enabled, open and consent granted: only then is anything installed or stored. */
   get active(): boolean {
     return this.enabled && !this.closed && this.consent === 'granted';
   }
 
-  /**
-   * For platform packages: runs `install` (listeners, patches, timers, storage) while the client
-   * is active — now, or when consent is granted later — and the function it returns when consent
-   * is withheld or the client is closed. A disabled client never runs it.
-   */
+  /** Runs `install` while `active` (now or once consent is granted), the function it returns when that ends. */
   whenActive(install: () => Unsubscribe | void): void {
     let undo: Unsubscribe | void;
     const item = (on: boolean): void =>
@@ -471,7 +466,6 @@ export class ArgusClient {
     if (this.active) item(true);
   }
 
-  /** Installs in order; undoes newest first: a collector goes before the delivery it reports to. */
   private toggleAll(on: boolean): void {
     for (const item of on ? this.installs : [...this.installs].reverse()) item(on);
   }

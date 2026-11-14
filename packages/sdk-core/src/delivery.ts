@@ -141,7 +141,6 @@ export class DeliveryEngine {
   private batchLimit: number;
   private lastBatch: { key: string; batchId: string } | undefined;
   private closed = false;
-  /** Consent withheld: no cycle is scheduled, also not by a write that was in flight (`stop` / `resume`). */
   private paused = false;
   private failedThisCycle = false;
   /** Enqueued in this run and not yet settled by the server, oldest first (see `sendTail`). */
@@ -310,7 +309,7 @@ export class DeliveryEngine {
     this.stop();
   }
 
-  /** Cancels the scheduled cycle (consent withheld); the next write schedules one again. */
+  /** Consent withheld: nothing is scheduled until `resume`. */
   stop(): void {
     this.paused = true;
     if (this.timer !== undefined) this.d.timers.clearTimeout(this.timer);
