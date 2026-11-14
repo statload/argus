@@ -161,6 +161,17 @@ if (order.state === 'paid') orderPaid.fulfil(order.id, { amount: order.total.toS
   `fulfilOutcome(name, { key, values, state })`. Each returns whether it was sent; neither throws, waits or
   changes anything; a disabled SDK sends nothing.
 
+## Release check without Next.js
+
+`argus-build verify --release <r> --platform node --app-url <url>` calls `/api/argus-verify?nonce=<token>`:
+
+```ts
+if (handleVerifyRequest(req, res)) return; // first in an http handler; Express: app.use(handleVerifyRequest)
+```
+
+It reports one error carrying the token and answers 500, only while `ARGUS_VERIFY=1` and the SDK is enabled;
+otherwise it does nothing.
+
 ## Integrations (no dependency on the libraries; structurally typed)
 
 ```ts

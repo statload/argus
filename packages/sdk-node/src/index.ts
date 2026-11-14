@@ -161,6 +161,7 @@ export type { ExpectOptions, FulfilOptions, Outcome, OutcomeValue, OutcomeValues
 export type { MonitorSchedule, MonitorTolerances, CheckInStatus, CheckInOptions } from './monitor';
 export { startSpan, withSpan, wrapHttpHandler, wrapFetchHandler, extractTraceContext, getTraceparent, getHeader } from './spans';
 export type { SpanHandle, SpanOptions, HeadersLike } from './spans';
+export { handleVerifyRequest } from './verify';
 export {
   identify,
   reset,
