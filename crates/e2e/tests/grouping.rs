@@ -261,7 +261,8 @@ async fn existing_projects_with_issues_stay_on_v1_after_the_migration() {
     .execute(&mut db)
     .await
     .unwrap();
-    assert_eq!(migrate::run(&url).await.unwrap(), ["0029_grouping_versions", "0030_issue_priority"]);
+    // 0029 and 0030 first; whatever later migrations exist follow them.
+    assert_eq!(migrate::run(&url).await.unwrap()[..2], ["0029_grouping_versions", "0030_issue_priority"]);
     let rows = sqlx::query("SELECT project_id, version, set_by FROM project_grouping_versions").fetch_all(&mut db).await.unwrap();
     let got: Vec<(Uuid, i32, String)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
     assert_eq!(got, [(busy, 1, "migration 0029".to_string())]);

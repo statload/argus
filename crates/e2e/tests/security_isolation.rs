@@ -729,9 +729,10 @@ fn checkout_events(ids: &Ids, event_id: &str, text: &str) -> Vec<Value> {
                     "stack": { "format": "js", "frames": [{ "function": "submitCart", "file": "app:///src/checkout.ts", "line": 11, "column": 3 }] } }] } }),
         json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": format!("{}.failed", ids.flow), "occurred_at": at, "operation_id": op, "session_id": s,
                 "subject_id": ids.subject, "duration_ms": 5200, "outcome": "error", "error_code": "CART_TIMEOUT", "attributes": { "critical": true } }),
-        // An outcome expectation of the checkout (docs/adr/0039): instances, buckets, its issue.
+        // An outcome expectation of the checkout (docs/adr/0039): instances and buckets. Its
+        // deadline is a week away: an unmet one would open an issue and fire the victim's rule.
         json!({ "event_id": Uuid::now_v7(), "kind": "health", "name": "argus.outcome", "occurred_at": at, "trace_id": t, "subject_id": ids.subject,
-                "attributes": { "outcome": ids.flow, "outcome_event": "expect", "key": ids.operation, "within_ms": 1000, "show_key": true } }),
+                "attributes": { "outcome": ids.flow, "outcome_event": "expect", "key": ids.operation, "within_ms": 604_800_000_i64, "show_key": true } }),
     ]
 }
 
