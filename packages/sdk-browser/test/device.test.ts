@@ -11,7 +11,8 @@ const nav = (over: Record<string, unknown>) => ({ language: 'tr-TR', userAgent: 
 describe('deviceContext', () => {
   it('reads the language, the time zone, the browser family and major version, and the connection type', () => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(deviceContext(nav({ userAgentData: { brands: [{ brand: 'Not.A/Brand', version: '99' }, { brand: 'Chromium', version: '131' }, { brand: 'Google Chrome', version: '131.0.6778.86' }] }, connection: { effectiveType: '3g' } })))
+    const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    expect(deviceContext(nav({ userAgent: chrome, connection: { effectiveType: '3g' } })))
       .toEqual({ locale: 'tr-TR', timezone: tz, browser: 'Chrome', browser_version: '131', connection: '3g' });
     const ua = (userAgent: string) => deviceContext(nav({ userAgent }));
     expect(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15')).toMatchObject({ browser: 'Safari', browser_version: '18' });

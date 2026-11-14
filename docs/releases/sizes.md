@@ -26,6 +26,16 @@ the next addition to core needs a budget decision.
 Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 81.2 KiB, **27.1 KiB gzip**
 (budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes.
 
+### Budget change after the 0.6.0 cut, 2026-11-14: the browser bundle (G14, reproduction context)
+
+The browser SDK's reproduction context (`src/device.ts`: language tag, IANA time zone, browser family and major version
+from the user agent, effective connection type, on `device`; ADR 0036, change record `browser-reproduction-context`)
+took the `init` + `captureException` bundle (esbuild 0.27.7, minified, ES2020) from 32 716 to 33 083 bytes gzip, over
+the 32 KiB budget main had left 52 bytes under. Smaller than a first version (33 262) that also read
+`navigator.userAgentData`: the user-agent string still carries the major version after user-agent reduction. New
+budget 33 KiB (33 792 bytes), about 2 % over the measurement. The reason the budget moves instead of the feature:
+locale, time zone and browser are what a reproduction recipe asked for and every browser exposes without a prompt.
+
 ### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/build-tools` unpacked (G8, doctor's headless Chrome on Linux)
 
 `argus-build doctor --browser` now waits for Chrome's exit or its page, reads Chrome's stderr for the reason and retries

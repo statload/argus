@@ -28,7 +28,7 @@
   },
   "bundles": {
     "browser-init": {
-      "gzip": 32768
+      "gzip": 33792
     },
     "browser-constant-only": {
       "bytes": 512
