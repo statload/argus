@@ -349,7 +349,8 @@ pub const RULES: &[Rule] = &[
     Rule { id: "crash_after_release", level: Level::Urgent, all: &[Crash, NewInLatestRelease, People(3)] },
     Rule { id: "crash_after_fix", level: Level::Urgent, all: &[Crash, RegressedAfterFix, People(3)] },
     Rule { id: "crash_widespread", level: Level::Urgent, all: &[Crash, Share(0.01, 5)] },
-    Rule { id: "widespread", level: Level::Urgent, all: &[Unexpected, Share(0.10, 10)] },
+    // A quarter of the platform's active users, at least 20 people, even with no tracked flow.
+    Rule { id: "widespread", level: Level::Urgent, all: &[Unexpected, Share(0.25, 20)] },
     // -- high: someone should look today.
     Rule { id: "critical_flow_hit", level: Level::High, all: &[Unexpected, CriticalFlowUsers(1)] },
     Rule { id: "flow_broken", level: Level::High, all: &[Unexpected, FlowUsers(5)] },
