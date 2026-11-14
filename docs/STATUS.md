@@ -523,7 +523,24 @@ derlemelerle doluydu (yük ortalaması ~200); süre ölçümleri buna göre okun
 
 ADR 0030, migration 0026. Ölçüt ("gerçek regresyon, genel backend kesintisi, düşük trafik ve telemetry kaybı
 birbirinden ayrılabilmeli"): `scripts/release-scenarios.sh` gerçek `argus server` + `argus worker` + gerçek SDK ile
-(VERIFICATION G13-SCENARIOS). Madde madde:
+(VERIFICATION G13-SCENARIOS, kanıt `docs/evidence/g13-release-scenarios-2026-11-14/`). Her durum ayrı proje; eski
+release'in trafiği önce gönderilip rollup satırları 30 saat geri alındı, gerisi aynı saatte; uygulama gibi
+`offer.submit` (kritik), cihazda bir oturum = bir kullanıcı:
+
+| Durum | Ne üretildi | app@1.1.0 sağlığı | app@1.0.0 sağlığı | Fix verification |
+|---|---|---|---|---|
+| sağlıklı kontrol | iki release %3,3 başarısız | `healthy` | `healthy` | `verified` |
+| gerçek regresyon | 1.1.0'da %30 `PRICE_STALE` (düzeltilmiş hata geri geldi) | `regressed` | `healthy` | `recurred` |
+| genel kesinti | iki release'te aynı saatlerde %30 `UPSTREAM_UNAVAILABLE` (ağ hatası) | `incident` | `incident` | (iddia yok; `verified` dedi — kesintide akışın düzeltilen koda ulaşıp ulaşmadığı bilinmiyor, açık) |
+| düşük trafik | 1.1.0'da 8 kullanıcı | `low_traffic` | `healthy` | `awaiting_traffic` |
+| ingest reddi | proje kotası `domain` 300/dk | `telemetry_loss` | `telemetry_loss` (kota proje başına) | `awaiting_traffic`, `held_back_by: telemetry_loss` |
+| SDK düşmesi | 1.1.0'da taşıma kapalı + 120 olaylık spool (SDK 240 olay düşürdü, `sdk.health` ile bildirdi) | `telemetry_loss` | `healthy` | `awaiting_traffic`, `held_back_by: telemetry_loss` |
+
+Hiçbir benzer durum (ne sağlık, ne release'e atfedilen sinyal / hata kararı, ne release listesi) regresyon demedi.
+Senaryonun bulduğu ve düzeltilen: worker'ın bellekteki kova deltaları yazılmadan satırlar zamanda taşınırsa geçmiş
+"şimdi"ye karışıyordu (senaryo artık kova = run eşitliğini bekliyor); kesinti hatası uygulama hatasıyla aynı sınıftan
+atılınca düzeltilmiş issue'ya gruplanıp "geri geldi" sayılıyordu (senaryoda ağ hatası `TypeError`; gerçek uygulamada
+da böyle). Madde madde:
 
 | Madde | Sonuç | Kanıt |
 |---|---|---|

@@ -1,5 +1,7 @@
 import { Link, useParams } from 'react-router';
-import { api, type FlowCounts, type FlowRun, type FlowSignal } from '../api';
+import { useState } from 'react';
+import { api, type FlowCounts, type FlowRun, type FlowSignal, type FlowTimeout } from '../api';
+import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
 import { Badge, Empty, ErrorPanel, Loading, Mono, Notices, Panel, SegmentBar, Time, type Segment } from '../components/ui';
 import { fmtDuration, fmtInt, fmtSeconds, percent } from '../lib/format';
@@ -140,6 +142,7 @@ export function FlowPage() {
         )}
         {f.timeout && <p className="footnote">A run counts as abandoned when no result arrives within {fmtSeconds(f.timeout.seconds)} ({f.timeout.source === 'setting' ? 'set for this flow' : f.timeout.source === 'derived_from_p99' ? 'three times the slowest normal runs' : 'the default'}).</p>}
       </Panel>
+      {f.timeout && <TimeoutPanel project={project} flow={f.flow} timeout={f.timeout} onSaved={q.reload} />}
       <Panel title="By release" flush>
         <div className="table-wrap">
           <table className="data">
@@ -162,5 +165,55 @@ export function FlowPage() {
       <Panel title="Outcomes"><SegmentBar label={`Runs of ${f.flow}`} segments={runSegments(t.runs)} /></Panel>
       <Notices warnings={q.data.warnings} truncated={q.data.truncated} title="About this flow" />
     </>
+  );
+}
+
+/**
+ * The flow's abandonment timeout: what it is, why (the server's sentence), and — for an admin —
+ * a form to set it or to go back to the value derived from the flow's own runs (docs/adr/0030).
+ */
+function TimeoutPanel({ project, flow, timeout, onSaved }: { project: string; flow: string; timeout: FlowTimeout; onSaved: () => void }) {
+  const { canWrite } = useAuth();
+  const [value, setValue] = useState(timeout.setting_seconds === null ? '' : String(timeout.setting_seconds));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (seconds: number | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.putFlowTimeout(project, flow, seconds);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const seconds = Number(value);
+  const valid = value.trim() !== '' && Number.isInteger(seconds) && seconds >= 1 && seconds <= 86_400;
+  return (
+    <Panel title="When a run counts as abandoned" hint={`${fmtSeconds(timeout.seconds)} now`}>
+      <div className="stack-gap" style={{ gap: 10 }}>
+        <p>{timeout.explanation ?? `${fmtSeconds(timeout.seconds)} (${timeout.source}).`}</p>
+        {!canWrite ? <p className="dim">Your role can see this setting but not change it.</p> : (
+          <form
+            className="stack-gap"
+            style={{ gap: 10 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (valid) void save(seconds);
+            }}
+          >
+            <label className="field"><span>Timeout in seconds</span><input className="input" type="number" min={1} max={86400} value={value} onChange={(e) => setValue(e.target.value)} placeholder="derived from the flow's runs" disabled={busy} /></label>
+            <div className="actions">
+              <button className="btn btn-primary" type="submit" disabled={busy || !valid}>{busy ? 'Saving…' : 'Set for this flow'}</button>
+              {timeout.setting_seconds !== null && <button className="btn" type="button" disabled={busy} onClick={() => void save(null)}>Use the derived value</button>}
+            </div>
+          </form>
+        )}
+        {canWrite && <p className="cell-sub">Applies to runs that start after the change. Between 1 second and 24 hours.</p>}
+        {error && <p className="form-error" role="alert">Not saved: {error}</p>}
+      </div>
+    </Panel>
   );
 }

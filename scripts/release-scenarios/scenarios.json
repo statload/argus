@@ -24,8 +24,8 @@
     },
     "outage": {
       "now": [
-        { "release": "app@1.0.0", "users": 270, "failed": 81, "code": "UPSTREAM_UNAVAILABLE" },
-        { "release": "app@1.1.0", "users": 120, "failed": 36, "code": "UPSTREAM_UNAVAILABLE" }
+        { "release": "app@1.0.0", "users": 270, "failed": 81, "code": "UPSTREAM_UNAVAILABLE", "network": true },
+        { "release": "app@1.1.0", "users": 120, "failed": 36, "code": "UPSTREAM_UNAVAILABLE", "network": true }
       ],
       "expect": { "new": "incident", "old": "incident", "fix": null }
     },

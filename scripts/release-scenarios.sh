@@ -31,9 +31,10 @@ cleanup() {
 trap cleanup EXIT
 
 if lsof -ti "tcp:$ARGUS_PORT" -sTCP:LISTEN > /dev/null 2>&1; then echo "port $ARGUS_PORT is in use"; exit 1; fi
-# Verdicts are per hour bucket: a run that would straddle the top of the hour waits for it.
+# Verdicts are per hour bucket and a run takes about ten minutes: one that would straddle the top
+# of the hour waits for it.
 INTO_HOUR=$(( $(date +%s) % 3600 ))
-if [ "$INTO_HOUR" -gt 3000 ]; then echo "waiting $(( 3600 - INTO_HOUR + 5 )) s for the next hour"; sleep $(( 3600 - INTO_HOUR + 5 )); fi
+if [ "$INTO_HOUR" -gt 2700 ]; then echo "waiting $(( 3600 - INTO_HOUR + 5 )) s for the next hour"; sleep $(( 3600 - INTO_HOUR + 5 )); fi
 
 DB="argus_release_scenarios_$RUN"
 "$PGBIN/createdb" -h 127.0.0.1 -p "$PG_PORT" -U postgres "$DB"

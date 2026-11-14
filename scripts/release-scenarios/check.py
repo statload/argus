@@ -61,7 +61,14 @@ def idle():
     # Nothing queued that is due, nothing running. Deferred evaluations (run_at in the future)
     # are waited for by `verify`, which needs their result anyway.
     until(lambda: sql("SELECT count(*) FROM jobs WHERE state IN ('queued', 'running') AND run_at <= now()") == "0", 600, "an idle worker")
-    print("worker idle")
+    # The worker folds hour-bucket deltas in memory and writes them within a flush interval
+    # (docs/adr/0013 §3): every counted run must be in its bucket before rows are moved in time.
+    until(
+        lambda: sql("SELECT (SELECT count(*) FROM flow_runs WHERE counted) = (SELECT COALESCE(sum(started), 0) FROM flow_buckets)") == "t",
+        120,
+        "the flow buckets to hold every counted run",
+    )
+    print("worker idle, buckets written")
 
 
 def age(hours):

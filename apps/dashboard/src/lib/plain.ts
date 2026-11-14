@@ -135,6 +135,7 @@ export const SIGNAL_LABEL: Record<string, string> = {
   flow_failure: 'More runs fail',
   flow_abandonment: 'More runs are abandoned',
   flow_duration: 'Runs take longer',
+  flow_error_code: 'A new or more frequent error code',
 };
 export const COMPARISON_STATUS: Record<string, string> = {
   worse: 'Worse',
@@ -147,6 +148,28 @@ export const COMPARISON_STATUS: Record<string, string> = {
 };
 
 // ---- releases -------------------------------------------------------------------------------
+
+/** Release health (docs/adr/0030): a regression and its four look-alikes, each named for what it is. */
+export const HEALTH_LABEL: Record<string, string> = {
+  regressed: 'This release made it worse',
+  incident: 'Incident, not this release',
+  telemetry_loss: 'Telemetry was lost',
+  low_traffic: 'Too little traffic yet',
+  no_baseline: 'Nothing to compare with',
+  healthy: 'Nothing worse',
+  pending: 'Not checked yet',
+};
+export const healthTone = (s: string): Tone => (s === 'regressed' ? 'bad' : s === 'healthy' ? 'good' : s === 'incident' || s === 'telemetry_loss' ? 'warn' : 'neutral');
+export const HEALTH_REASON: Record<string, string> = {
+  signal_regressions: 'a flow, route or vital is worse than the release before',
+  fixed_issue_recurred: 'an issue marked fixed came back',
+  error_escalations: 'an issue got clearly more frequent',
+  new_issues: 'a new issue with enough evidence',
+  not_release_specific: 'worse in the same hours for other releases too, or after this release had been fine: an outage or a dependency, not this release',
+  verdicts_withheld_for_lost_telemetry: 'some verdicts were not made because events were dropped or refused',
+  telemetry_lost: 'more than 1 % of the events were dropped by the SDK or refused by the server',
+  too_little_traffic: 'not enough sessions to judge',
+};
 
 export const ADOPTION_STAGE: Record<string, string> = { full: 'Everyone', majority: 'Most users', staged: 'Some users', none: 'No users', unknown: 'Unknown' };
 export const VERDICT_LABEL: Record<string, string> = {

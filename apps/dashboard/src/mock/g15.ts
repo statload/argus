@@ -35,6 +35,8 @@ export const g15State = {
   lastTest: new Map<string, number>(),
   attempts: new Map<string, Json[]>(),
   rerun: new Set<number>(),
+  /** Flow timeouts an admin set in this test (null = cleared). */
+  flowTimeouts: new Map<string, number | null>(),
 };
 
 export function resetG15(): void {
@@ -42,6 +44,7 @@ export function resetG15(): void {
   g15State.lastTest.clear();
   g15State.attempts.clear();
   g15State.rerun.clear();
+  g15State.flowTimeouts.clear();
 }
 
 type Ctx = { q: URLSearchParams; body: unknown; m: RegExpExecArray; hasCsrf: boolean };
@@ -89,8 +92,37 @@ export function g15Routes(h: G15Helpers): Route[] {
       return h.json(201, { schema_version: 1, data: attempt, evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] });
     }],
     ['GET', /^\/flows$/, () => answer('flows')],
-    ['GET', /^\/flows\/([^/]+)$/, ({ m }) => answer(`flow_${decodeURIComponent(m[1]!)}`)],
-    ['GET', /^\/releases\/([^/]+)\/regressions$/, ({ m }) => answer(recorded(`regressions_${releaseName(m)}`) ? `regressions_${releaseName(m)}` : 'regressions_web@3.1.0', (e) => { (e.data as Record<string, Json>).release = releaseName(m); })],
+    ['GET', /^\/flows\/([^/]+)$/, ({ m }) => answer(`flow_${decodeURIComponent(m[1]!)}`, (e) => {
+      const t = g15State.flowTimeouts.get(decodeURIComponent(m[1]!));
+      const d = e.data as { timeout?: Record<string, Json> | null };
+      if (t !== undefined && d.timeout) {
+        d.timeout = t === null
+          ? { ...d.timeout, setting_seconds: null }
+          : { ...d.timeout, seconds: t, source: 'setting', setting_seconds: t, explanation: `${t} s: set for this flow by a project admin (allowed 1 s – 86400 s).` };
+      }
+    })],
+    ['PUT', /^\/flows\/([^/]+)\/settings$/, ({ m, body, hasCsrf }) => {
+      const refused = h.refuseWrite(hasCsrf);
+      if (refused) return refused;
+      const t = (body as { timeout_seconds?: number | null } | null)?.timeout_seconds ?? null;
+      if (t !== null && (!Number.isInteger(t) || t < 1 || t > 86_400)) return h.fail(400, 'invalid_settings', 'timeout_seconds: 1..86400 or null');
+      g15State.flowTimeouts.set(decodeURIComponent(m[1]!), t);
+      return h.json(200, { schema_version: 1, data: { flow: decodeURIComponent(m[1]!), timeout: { seconds: t ?? 1800, source: t === null ? 'default' : 'setting', setting_seconds: t, derived_seconds: null } }, evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] });
+    }],
+    ['GET', /^\/releases\/([^/]+)\/regressions$/, ({ m }) => answer(recorded(`regressions_${releaseName(m)}`) ? `regressions_${releaseName(m)}` : 'regressions_web@3.1.0', (e) => {
+      (e.data as Record<string, Json>).release = releaseName(m);
+      // A release named `…+outage` carries the health an outage gets (docs/adr/0030), as
+      // scripts/release-scenarios.sh records it; the recorded seed predates release health.
+      if (releaseName(m).endsWith('+outage')) {
+        for (const scope of (e.data as { scopes: Array<Record<string, Json>> }).scopes) {
+          scope.health = {
+            state: 'incident', reasons: ['not_release_specific'],
+            summary: '1 thing(s) are worse, in the same hours for other releases too or after this release had been healthy: an incident, not this release\'s change.',
+            counts: { signals_regressed: 0, signals_not_release_specific: 0, signals_shared_incident: 1 },
+          };
+        }
+      }
+    })],
     ['GET', /^\/releases\/([^/]+)\/flow-impact$/, ({ m }) => answer(recorded(`release_flow_impact_${releaseName(m)}`) ? `release_flow_impact_${releaseName(m)}` : 'release_flow_impact_web@3.1.0')],
     ['GET', /^\/releases\/([^/]+)\/commits$/, ({ m }) => answer(recorded(`commits_${releaseName(m)}`) ? `commits_${releaseName(m)}` : 'commits_api@2.4.1')],
     ['GET', /^\/fix-verifications$/, () => answer('fix_verifications')],

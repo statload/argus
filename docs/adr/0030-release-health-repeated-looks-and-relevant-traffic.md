@@ -157,7 +157,14 @@ issues and already passed a statistical gate); rules narrowed to `error` or `fat
 rule list (`notifies_performance_regressions: false`, one warning) that they will not announce them. Existing rules are
 not changed.
 
-### 11. SDK
+### 11. Surfaces
+
+API as above; MCP `get_release_regressions` returns it (description names the states). Dashboard: the release page
+shows each scope's health with its sentence and reasons, the release list the worst scope's word, the flow page why a
+run counts as abandoned and — for an admin — a form to set the timeout or return to the derived value
+(`apps/dashboard/src/test/g15.test.tsx`).
+
+### 12. SDK
 
 `withOperation(name, fn, { critical, attributes, errorCode, expected })` (all SDKs), `attributes.operation_started_at`
 on start and result events (wire-v1 "Operations"; the server places a run whose start never arrived at that time), and

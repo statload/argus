@@ -402,7 +402,26 @@ export interface FlowSummary {
   open_signals: FlowSignal[];
   first_seen_at: string | null;
   last_seen_at: string | null;
-  timeout: { seconds: number; source: string; setting_seconds: number | null; derived_seconds: number | null } | null;
+  timeout: FlowTimeout | null;
+}
+
+/** Why a run of the flow counts as abandoned when it does (docs/adr/0030). */
+export interface FlowTimeout {
+  seconds: number;
+  source: string;
+  setting_seconds: number | null;
+  derived_seconds: number | null;
+  /** One sentence for a person: the value, where it comes from and why (absent from older servers). */
+  explanation?: string;
+}
+
+/** One release scope in one word (docs/adr/0030). */
+export interface ReleaseHealth {
+  state: 'regressed' | 'incident' | 'telemetry_loss' | 'low_traffic' | 'no_baseline' | 'healthy' | 'pending' | string;
+  reasons: string[];
+  summary: string;
+  counts?: Record<string, number>;
+  telemetry?: { sdk_dropped: number; ingest_refused: number; lost_share: number | null };
 }
 
 export interface FlowList {
@@ -498,6 +517,7 @@ export interface ReleaseScope {
   regressed: ReleaseVerdictIssue[];
   first_seen_unconfirmed: ReleaseVerdictIssue[];
   status?: string;
+  health?: ReleaseHealth;
 }
 
 export interface ReleaseRegressions {

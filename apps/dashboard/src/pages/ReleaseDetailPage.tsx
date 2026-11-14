@@ -1,9 +1,9 @@
 import { Link, useParams } from 'react-router';
-import { api, type FixVerification, type Release, type ReleaseAdoption, type ReleaseScope, type ReleaseVerdictIssue } from '../api';
+import { api, type FixVerification, type Release, type ReleaseAdoption, type ReleaseHealth, type ReleaseScope, type ReleaseVerdictIssue } from '../api';
 import { useProject } from '../components/Shell';
 import { Badge, Disclosure, Empty, ErrorPanel, Loading, Mono, Notices, Panel, PlatformTag, Time } from '../components/ui';
 import { fmtInt } from '../lib/format';
-import { ADOPTION_STAGE, COMPARISON_STATUS, REGRESSION_STATUS, SIGNAL_LABEL, VERDICT_LABEL, VERIFY_STATE, fixStageTone } from '../lib/plain';
+import { ADOPTION_STAGE, COMPARISON_STATUS, HEALTH_LABEL, HEALTH_REASON, REGRESSION_STATUS, SIGNAL_LABEL, VERDICT_LABEL, VERIFY_STATE, fixStageTone, healthTone } from '../lib/plain';
 import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
 
@@ -17,8 +17,28 @@ export function AdoptionCell({ a }: { a: ReleaseAdoption | null | undefined }) {
   );
 }
 
+/** Release health in one word (docs/adr/0030): a regression, or one of the four things that look like one. */
+export function HealthBadge({ h }: { h: ReleaseHealth }) {
+  return <Badge tone={healthTone(h.state)}>{HEALTH_LABEL[h.state] ?? h.state}</Badge>;
+}
+
+/** The badge with its sentence and the reasons, in plain words. */
+function HealthLine({ h }: { h: ReleaseHealth }) {
+  const reasons = h.reasons.map((r) => HEALTH_REASON[r] ?? r);
+  return (
+    <div role="status" aria-label="Release health">
+      <HealthBadge h={h} />
+      <div className="cell-sub">{h.summary}{reasons.length > 0 && <> Why: {reasons.join('; ')}.</>}</div>
+    </div>
+  );
+}
+
 /** A release's regression status in a few words, from the list row. */
 export function RegressionSummary({ r }: { r: Release & { regressions?: Array<{ status: string; counts: Record<string, number> }> } }) {
+  // The server's one word per scope wins when it has it: the worst of the scopes.
+  const order = ['regressed', 'incident', 'telemetry_loss', 'low_traffic', 'no_baseline', 'healthy', 'pending'];
+  const worst = (r.health ?? []).map((x) => x.health).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))[0];
+  if (worst) return <HealthBadge h={worst} />;
   const rows = r.regressions ?? [];
   if (rows.length === 0) return <span className="muted">not checked</span>;
   const n = (k: string) => rows.reduce((s, x) => s + (x.counts[k] ?? 0), 0);
@@ -50,6 +70,7 @@ function ScopePanel({ project, s }: { project: string; s: ReleaseScope }) {
   return (
     <Panel title={<span className="tags"><PlatformTag platform={s.platform} />{s.environment && <Badge tone="outline" plain>{s.environment}</Badge>}</span>} hint={s.baseline_release ? `compared with ${s.baseline_release}` : 'no earlier release to compare with'}>
       <div className="stack-gap" style={{ gap: 10 }}>
+        {s.health && <HealthLine h={s.health} />}
         <div><span className="muted" style={{ fontSize: 12.5 }}>Users on this release: </span><AdoptionCell a={s.adoption} /></div>
         {bad.length > 0 ? <VerdictRows project={project} rows={bad} /> : <p className="dim">{s.baseline_release ? 'No issue is new or worse than in the earlier release, at the stated thresholds.' : 'There is no earlier release of this platform and environment to compare with yet.'}</p>}
         {s.first_seen_unconfirmed.length > 0 && (

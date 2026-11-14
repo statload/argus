@@ -450,6 +450,8 @@ export interface Release {
   regressions?: Array<{ platform: string | null; environment: string | null; status: string; baseline_release: string | null; counts: Record<string, number> }>;
   /** Per platform + environment: adoption and performance signals (ADR 0013). */
   signals?: Array<{ platform: string | null; environment: string | null; regressed: number; adoption: import('./investigation').ReleaseAdoption | null }>;
+  /** Per platform + environment: release health in one word (docs/adr/0030). */
+  health?: Array<{ platform: string | null; environment: string | null; health: import('./investigation').ReleaseHealth }>;
 }
 
 export type CompareClass = 'new_in_target' | 'only_in_target' | 'only_in_base' | 'regressed' | 'in_both';

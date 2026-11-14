@@ -110,6 +110,17 @@ describe('flows', () => {
     expect(within(stuck).getAllByText('CARD_DECLINED').length).toBeGreaterThan(0);
   });
 
+  it('says why a run counts as abandoned and lets an admin set the timeout', async () => {
+    open('/p/atlas/flows/checkout');
+    await heading('checkout');
+    const panel = screen.getByRole('region', { name: 'When a run counts as abandoned' });
+    fireEvent.change(within(panel).getByLabelText('Timeout in seconds'), { target: { value: '90' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Set for this flow' }));
+    await within(panel).findByText(/90 s: set for this flow by a project admin/);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Use the derived value' }));
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: 'Use the derived value' })).toBeNull());
+  });
+
   it('explains an empty project', async () => {
     open('/p/atlas-backoffice/flows');
     await screen.findByText('No flows yet');
@@ -130,6 +141,13 @@ describe('releases', () => {
     const flows = screen.getByRole('region', { name: 'Flows in this release' });
     await within(flows).findByText('offer.submit');
     expect(within(flows).getByText('Worse')).toBeTruthy();
+  });
+
+  it('an outage is shown as an incident, not as this release\'s regression', async () => {
+    open('/p/atlas/releases/r/web%403.1.0%2Boutage');
+    const health = (await screen.findAllByRole('status', { name: 'Release health' }))[0]!;
+    expect(within(health).getByText('Incident, not this release')).toBeTruthy();
+    expect(within(health).getByText(/an outage or a dependency, not this release/)).toBeTruthy();
   });
 
   it('the release list carries fix verification', async () => {

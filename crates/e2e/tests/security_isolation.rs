@@ -1365,6 +1365,7 @@ const UNPOPULATED: &[(&str, &str)] = &[
     ("release_owner_rules", "no CODEOWNERS uploaded"),
     ("signal_issues", "no performance signal crosses its threshold"),
     ("release_signals", "no performance signal crosses its threshold"),
+    ("verdict_candidates", "no verdict is a candidate: no signal or escalation crosses its threshold (release_health.rs fills it)"),
     ("triage_reservations", "reservations are released when a run settles"),
     ("dependency_alert_states", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),
     ("dependency_issues", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),

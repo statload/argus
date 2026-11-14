@@ -38,7 +38,7 @@ import type {
   WebVitalsRoute,
 } from './types';
 import type {
-  AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, Impact, IngestDrops, IngestSettings,
+  AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, FlowTimeout, Impact, IngestDrops, IngestSettings,
   IngestSettingsValue, IssueCoverage, IssueDependencies, IssueFlags, JobMetrics, ProjectAlarms, ReleaseCommits, ReleaseFlowImpact, ReleaseRegressions,
   SuspectCommits, SymbolicationReport, TriageState,
 } from './investigation';
@@ -155,6 +155,9 @@ export const api = {
   // ---- flows ----
   listFlows: (project: string, o: Opt = {}) => envelope<FlowList>('GET', `${p(project)}/flows`, o),
   getFlow: (project: string, name: string, o: Opt = {}) => envelope<FlowDetail>('GET', `${p(project)}/flows/${seg(name)}`, o),
+  /** Admin: the flow's abandonment timeout in seconds, or `null` to go back to the derived value. */
+  putFlowTimeout: (project: string, name: string, seconds: number | null) =>
+    envelope<{ flow: string; timeout: FlowTimeout }>('PUT', `${p(project)}/flows/${seg(name)}/settings`, { body: { timeout_seconds: seconds } }),
 
   // ---- releases: verdicts, commits, fixes ----
   releaseRegressions: (project: string, release: string, o: Opt = {}) => envelope<ReleaseRegressions>('GET', `${p(project)}/releases/${seg(release)}/regressions`, o),

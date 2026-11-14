@@ -57,7 +57,7 @@ function client(release, opts) {
 }
 
 /** One user: one session, one run of the flow; fails with `code` when given. */
-async function user(c, code, capture) {
+async function user(c, code, capture, network) {
   current = { session_id: randomUUID() };
   const op = c.startOperation(spec.flow, { listing_kind: 'service' }, { critical: true });
   await Promise.resolve(
@@ -65,6 +65,12 @@ async function user(c, code, capture) {
       op,
       async () => {
         op.track(`${spec.flow}.priced`);
+        if (code && network) {
+          // The backend is unreachable: the client's own network error, not one of the app's codes.
+          const e = new TypeError('fetch failed');
+          e.code = code;
+          throw e;
+        }
         if (code) throw new AppError(code);
         return 'ok';
       },
@@ -83,7 +89,7 @@ for (const group of plan) {
   down = Boolean(group.sdk_loss);
   for (let i = 0; i < group.users; i++) {
     const fails = failed < group.failed && i + 1 >= Math.round((failed + 1) * every);
-    await user(c, fails ? group.code : undefined, group.capture !== false);
+    await user(c, fails ? group.code : undefined, group.capture !== false, group.network === true);
     if (fails) failed++;
     if (!group.sdk_loss && i % 20 === 19) await c.flush({ timeoutMs: 10_000 });
   }
