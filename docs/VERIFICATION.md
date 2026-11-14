@@ -340,12 +340,9 @@ fails on the code before the fix; run locally on macOS, Node 24, Postgres 18 on 
 |---|---|---|
 | MCP tools | 23 | `#[tool]` in `crates/mcp/src/lib.rs` |
 | Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
-| Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
+| Triage `PROMPT_VERSION` | 8 | `crates/server/src/triage/mod.rs` |
 | Migrations embedded | 28 | `crates/storage-postgres/migrations` (there is no 0013) |
 | Highest migration | 29 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019); 0020 is ingest diagnosis (ADR 0022), 0021 the key lifecycle (ADR 0021), 0022 dependency alerts (ADR 0024), 0023 job metrics (ADR 0027), 0024 alert test messages (ADR 0028), 0025 settings history and late causal evidence (ADR 0029), 0026 verdict candidates (ADR 0030), 0027 flood caps and 0028 the artifact storage quota (ADR 0034), 0029 grouping versions (ADR 0035) |
-| Triage `PROMPT_VERSION` | 8 | `crates/server/src/triage/mod.rs` |
-| Migrations embedded | 27 | `crates/storage-postgres/migrations` (there is no 0013) |
-| Highest migration | 28 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019); 0020 is ingest diagnosis (ADR 0022), 0021 the key lifecycle (ADR 0021), 0022 dependency alerts (ADR 0024), 0023 job metrics (ADR 0027), 0024 alert test messages (ADR 0028), 0025 settings history and late causal evidence (ADR 0029), 0026 verdict candidates (ADR 0030), 0027 flood caps and 0028 the artifact storage quota (ADR 0034) |
 <!-- /doc-facts:counts -->
 
 `scripts/doc_facts_check.py` (run by `ci.yml` job `js`) fails when:
