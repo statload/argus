@@ -5,7 +5,7 @@
 //!
 //! One answer, `argus.diagnosis` v1 in `data`: every check of the path an event takes — the
 //! credential, arrival, what ingest refused or dropped, the queue and the worker, dead letters,
-//! the issue's state, symbolication, the browser → backend trace, what the SDKs report about
+//! the issue's state, symbolication, the browser / app → backend trace, what the SDKs report about
 //! themselves, the client clocks — each with `pass`, `fail`, `warn` or `unknown`, its evidence,
 //! and for every fail / warn a cause and a fix step. Windows are server receive time, so a
 //! skewed client clock cannot hide an event from the diagnosis (it is reported instead).
@@ -754,29 +754,52 @@ fn check_symbolication(s: &Value, reports: &[Value]) -> Check {
         .because(cause, fix)
 }
 
+/// The client side of the trace, by the platforms seen: a browser (`web`), a mobile app (`ios` /
+/// `android`), or both. Evidence without the platform lists (an older store) reads as a browser.
+fn trace_client(t: &Value) -> &'static str {
+    let seen: Vec<&str> = t["client_platforms"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(t["requests"]["platforms"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    let mobile = seen.iter().any(|p| *p == "ios" || *p == "android");
+    match (seen.contains(&"web"), mobile) {
+        (false, true) => "app",
+        (true, true) => "browser / app",
+        _ => "browser",
+    }
+}
+
 fn check_trace_link(t: &Value) -> Check {
-    const T: &str = "browser → backend trace";
-    let web = t["web_errors"].as_i64().unwrap_or(0);
-    // Browser errors tied to a request first; else the failed browser requests that sent `traceparent`.
+    const T: &str = "client → backend trace";
+    let client = trace_client(t);
+    let errors = t["client_errors"].as_i64().or(t["web_errors"].as_i64()).unwrap_or(0);
+    // Client errors tied to a request first; else the failed client requests that sent `traceparent`.
     let (what, examined, joined) = match t["examined"].as_i64().unwrap_or(0) {
-        0 => ("failed browser request(s) with a trace", t["requests"]["examined"].as_i64().unwrap_or(0), t["requests"]["joined_server"].as_i64().unwrap_or(0)),
-        n => ("traced browser error(s)", n, t["joined_server"].as_i64().unwrap_or(0)),
+        0 => (
+            format!("failed {client} request(s) with a trace"),
+            t["requests"]["examined"].as_i64().unwrap_or(0),
+            t["requests"]["joined_server"].as_i64().unwrap_or(0),
+        ),
+        n => (format!("traced {client} error(s)"), n, t["joined_server"].as_i64().unwrap_or(0)),
     };
     if examined == 0 {
-        if web > 0 {
+        if errors > 0 {
             return Check::new(
                 "trace_link",
                 T,
                 Status::Warn,
-                format!("{web} browser error(s), none tied to a request, and no browser request with a trace"),
+                format!("{errors} {client} error(s), none tied to a request, and no {client} request with a trace"),
                 t.clone(),
             )
             .because(
-                "the browser errors carry no trace id: they were not raised from a request the SDK saw",
+                format!("the {client} errors carry no trace id: they were not raised from a request the SDK saw"),
                 "throw with `{ cause: response }` or call linkErrorToResponse(err, res) where a failed response becomes an error",
             );
         }
-        return Check::new("trace_link", T, Status::Unknown, "no browser error or request with a trace in the window", t.clone());
+        return Check::new("trace_link", T, Status::Unknown, "no browser or app error or request with a trace in the window", t.clone());
     }
     if joined == examined {
         return Check::new("trace_link", T, Status::Pass, format!("all {examined} {what} joined a server trace"), t.clone());
@@ -788,12 +811,25 @@ fn check_trace_link(t: &Value) -> Check {
             "run `argus-build discover` (next:server must be connected) and check ARGUS_DSN where the server runs".to_string(),
         )
     } else if t["server_requests_with_inbound_trace"].as_i64() == Some(0) {
+        // A browser sends `traceparent` to its own origin by default; an app has no origin, so only
+        // to the hosts in tracePropagationTargets (requests to others are `trace_propagated: false`).
+        let browser = "same-origin requests carry it by default; for an API on another origin list it in tracePropagationTargets (and allow the `traceparent` header in that API's CORS)";
+        let app =
+            "an app sends it only to the hosts in tracePropagationTargets: list the API's host there (init option of @getargus/react-native / @getargus/expo)";
+        let how = match client {
+            "browser" => browser.to_string(),
+            "app" => app.to_string(),
+            _ => format!("{browser}; {app}"),
+        };
         (
-            "the server handled requests but none continued a browser trace: the `traceparent` header did not reach it".to_string(),
-            "same-origin requests carry it by default; for an API on another origin list it in tracePropagationTargets (and allow the `traceparent` header in that API's CORS); a proxy / CDN that strips request headers must pass `traceparent`".to_string(),
+            format!("the server handled requests but none continued a {client} trace: the `traceparent` header did not reach it"),
+            format!("{how}; a proxy / CDN that strips request headers must pass `traceparent`"),
         )
     } else {
-        ("server spans exist, but under other trace ids than the browser's".to_string(), "the request is not the one the server instrumented (another route or service), or a proxy replaced `traceparent` for some requests; see the example trace".to_string())
+        (
+            format!("server spans exist, but under other trace ids than the {client}'s"),
+            "the request is not the one the server instrumented (another route or service), or a proxy replaced `traceparent` for some requests; see the example trace".to_string(),
+        )
     };
     Check::new("trace_link", T, if joined == 0 { Status::Fail } else { Status::Warn }, summary, t.clone()).because(cause, fix)
 }
@@ -1054,6 +1090,51 @@ mod tests {
         let c = check_symbolication(&s, &[source]);
         assert_eq!(c.status, Status::Warn, "{}", c.summary);
         assert!(c.summary.starts_with("1 of 5 error(s) unresolved"), "{}", c.summary);
+    }
+
+    #[test]
+    fn a_mobile_app_to_backend_trace_is_checked_like_a_browser() {
+        let evidence = |platforms: Value, examined: i64, joined: i64, inbound: i64| {
+            json!({ "web_errors": 0, "client_errors": 0, "client_platforms": [], "examined": 0, "joined_server": 0,
+                    "server_events_in_window": 12, "server_requests_with_inbound_trace": inbound,
+                    "requests": { "examined": examined, "joined_server": joined, "platforms": platforms } })
+        };
+        // An Expo app's failed request whose server span continued its trace: pass, not unknown.
+        let c = check_trace_link(&evidence(json!(["ios"]), 2, 2, 3));
+        assert_eq!(c.status, Status::Pass, "{}", c.summary);
+        assert_eq!(c.summary, "all 2 failed app request(s) with a trace joined a server trace");
+        assert_eq!(c.title, "client → backend trace");
+
+        // The backend never saw `traceparent`: the app fix names tracePropagationTargets, not CORS.
+        let c = check_trace_link(&evidence(json!(["android"]), 1, 0, 0));
+        assert_eq!(c.status, Status::Fail);
+        assert!(c.summary.contains("1 of 1 failed app request(s)"), "{}", c.summary);
+        let fix = c.fix.unwrap();
+        assert!(fix.contains("tracePropagationTargets") && !fix.contains("CORS"), "{fix}");
+
+        // Traced app errors are examined first, as for a browser.
+        let t = json!({ "web_errors": 0, "client_errors": 3, "client_platforms": ["ios"], "examined": 3, "joined_server": 1,
+                        "server_events_in_window": 5, "server_requests_with_inbound_trace": 1, "requests": { "examined": 0, "joined_server": 0, "platforms": [] } });
+        let c = check_trace_link(&t);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.summary.contains("2 of 3 traced app error(s)"), "{}", c.summary);
+
+        // App errors not raised from a request: warn, like browser errors.
+        let t = json!({ "web_errors": 0, "client_errors": 2, "client_platforms": ["android"], "examined": 0, "requests": { "examined": 0, "platforms": [] } });
+        let c = check_trace_link(&t);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.summary.starts_with("2 app error(s), none tied to a request"), "{}", c.summary);
+
+        // A browser alone keeps the browser wording and fix; both together name both fixes.
+        let c = check_trace_link(&evidence(json!(["web"]), 1, 0, 0));
+        assert!(c.summary.contains("failed browser request(s)") && c.fix.as_deref().unwrap().contains("CORS"), "{}", c.summary);
+        let c = check_trace_link(&evidence(json!(["ios", "web"]), 2, 0, 0));
+        assert!(c.summary.contains("failed browser / app request(s)"), "{}", c.summary);
+        let fix = c.fix.unwrap();
+        assert!(fix.contains("CORS") && fix.contains("hosts in tracePropagationTargets"), "{fix}");
+
+        // Nothing from any client: unknown.
+        assert_eq!(check_trace_link(&evidence(json!([]), 0, 0, 0)).status, Status::Unknown);
     }
 
     #[test]

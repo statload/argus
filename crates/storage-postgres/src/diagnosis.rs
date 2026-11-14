@@ -239,26 +239,30 @@ pub async fn symbolication(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, t
     Ok(row.get("v"))
 }
 
-/// Browser errors of the window that carry a trace id, and how many of those traces also hold an
-/// event of a server runtime (node). At most the newest 200 such errors are examined.
+/// Client errors of the window (a browser: `web`; a mobile app: `ios` / `android`) that carry a
+/// trace id, and how many of those traces also hold an event of a server runtime (node). At most
+/// the newest 200 such errors are examined. `web_errors` keeps counting browser errors only
+/// (schema v1); `client_errors` and `client_platforms` cover every client platform.
 pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope) -> Result<Value> {
     let row = sqlx::query(
         r#"
         WITH web AS (
-          SELECT event_id, trace_id, received_at FROM error_events
-          WHERE project_id = $1 AND received_at >= $2 AND received_at < $3 AND platform = 'web'
+          SELECT event_id, trace_id, received_at, platform FROM error_events
+          WHERE project_id = $1 AND received_at >= $2 AND received_at < $3 AND platform IN ('web', 'ios', 'android')
             AND ($4::text IS NULL OR release = $4) AND ($5::text IS NULL OR environment = $5) AND ($6::uuid IS NULL OR session_id = $6)
         ), traced AS (SELECT * FROM web WHERE trace_id IS NOT NULL ORDER BY received_at DESC LIMIT 200),
         joined AS (
           SELECT t.event_id, t.trace_id,
                  EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform = 'node'
                          AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS has_server,
-                 EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform = 'web' AND x.kind = 'network'
+                 EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network'
                          AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS has_client_request
           FROM traced t
         )
         SELECT jsonb_build_object(
-          'web_errors', (SELECT count(*) FROM web),
+          'web_errors', (SELECT count(*) FROM web WHERE platform = 'web'),
+          'client_errors', (SELECT count(*) FROM web),
+          'client_platforms', COALESCE((SELECT jsonb_agg(DISTINCT platform) FROM web), '[]'::jsonb),
           'web_errors_with_trace', (SELECT count(*) FROM web WHERE trace_id IS NOT NULL),
           'examined', (SELECT count(*) FROM joined),
           'joined_server', (SELECT count(*) FROM joined WHERE has_server),
@@ -270,24 +274,26 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
                                                    AND x.payload #>> '{span,kind}' = 'server'
                                                    AND x.parent_span_id IS NOT NULL AND x.received_at >= $2 AND x.received_at < $3),
           'example_unjoined', (SELECT jsonb_build_object('event_id', event_id, 'trace_id', trace_id) FROM joined WHERE NOT has_server LIMIT 1),
-          -- Failed browser requests (5xx / error outcome) that sent `traceparent` (same-origin or a
-          -- propagation target): the server's handling of them must be in the same trace. Successful
-          -- ones are left out: a static file or a prefetch has no server span to join.
+          -- Failed client requests (5xx / error outcome) that sent `traceparent` (a browser: same-origin
+          -- or a propagation target; an app: a propagation target only): the server's handling of them
+          -- must be in the same trace. Successful ones are left out: a static file or a prefetch has
+          -- no server span to join.
           'requests', (
             WITH r AS (
-              SELECT x.trace_id FROM events x
-              WHERE x.project_id = $1 AND x.platform = 'web' AND x.kind = 'network' AND x.trace_id IS NOT NULL
+              SELECT x.trace_id, x.platform FROM events x
+              WHERE x.project_id = $1 AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network' AND x.trace_id IS NOT NULL
                 AND x.received_at >= $2 AND x.received_at < $3
                 AND x.payload #>> '{attributes,trace_propagated}' IS DISTINCT FROM 'false'
                 AND (x.outcome = 'error' OR (x.payload #>> '{attributes,status_code}') ~ '^5[0-9][0-9]$')
                 AND ($4::text IS NULL OR x.release = $4) AND ($5::text IS NULL OR x.environment = $5) AND ($6::uuid IS NULL OR x.session_id = $6)
               ORDER BY x.received_at DESC LIMIT 200
             ), rj AS (
-              SELECT r.trace_id, EXISTS (SELECT 1 FROM events s WHERE s.project_id = $1 AND s.trace_id = r.trace_id AND s.platform = 'node'
+              SELECT r.trace_id, r.platform, EXISTS (SELECT 1 FROM events s WHERE s.project_id = $1 AND s.trace_id = r.trace_id AND s.platform = 'node'
                                          AND s.received_at >= $2 - interval '1 hour' AND s.received_at < $3 + interval '1 hour') AS has_server
               FROM r
             )
             SELECT jsonb_build_object('examined', count(*), 'joined_server', count(*) FILTER (WHERE has_server),
+                                      'platforms', COALESCE(jsonb_agg(DISTINCT platform), '[]'::jsonb),
                                       'example_unjoined', (array_agg(trace_id) FILTER (WHERE NOT has_server))[1])
             FROM rj)
         ) AS v
