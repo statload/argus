@@ -63,6 +63,14 @@ browser 45.3 / 152.1, react-native 96.9 / 338.2, expo 102.2 / 323.3 (all within 
 instrumented at creation) on top of main's own additions; build-tools is bundled into four dist files, so each
 addition counts four times. Its tarball budget is raised to 490 KiB (501 760 bytes); unpacked unchanged.
 
+### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/build-tools` (G17, artifact storage quota)
+
+Leaving the emulator-only ABIs out of Android uploads (with the line that names what was left out and the option to
+include them) and printing the builds the server's artifact storage quota evicted (ADR 0034 §3, change record
+`build-tools-emulator-abis-and-storage-quota`) took the tarball to 491.3 KiB (budget 490) and the unpacked size to
+1772.2 KiB (budget 1760); build-tools is bundled into four dist files, so each addition counts four times. New budgets
+500 / 1800 KiB (512 000 / 1 843 200 bytes), about 2 % over the measurement.
+
 ### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/core` and the browser bundle (G17, scrubbing scope)
 
 The scrubber's four new rules (credential shapes, a secret after its name, IBAN with the registry lengths of 89
