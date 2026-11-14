@@ -869,7 +869,9 @@ async fn ingest_preflight_allows_page_added_headers_and_only_ingest_answers_cors
     assert_eq!(h.count("SELECT count(*) FROM events e WHERE row_to_json(e)::text LIKE '%zq-header-marker%'").await, 0);
 
     // Every other route: no CORS answer at all, whatever is asked.
-    for path in ["/api/v1/projects/app/issues", "/api/v1/auth/login", "/api/v1/auth/me", "/oauth/token", "/oauth/register", "/mcp", "/v1/artifact-sets", "/health"] {
+    for path in
+        ["/api/v1/projects/app/issues", "/api/v1/auth/login", "/api/v1/auth/me", "/oauth/token", "/oauth/register", "/mcp", "/v1/artifact-sets", "/health"]
+    {
         let res = preflight(path, "authorization,content-type,x-snk-smoke").await.unwrap();
         for name in ["access-control-allow-origin", "access-control-allow-headers", "access-control-allow-methods", "access-control-allow-credentials"] {
             assert!(res.headers().get(name).is_none(), "{path} answered {name}: {:?}", res.headers().get(name));
