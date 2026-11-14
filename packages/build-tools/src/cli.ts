@@ -62,14 +62,16 @@ export const USAGE = `argus-build <command>
                                             server (what arrived, what was refused, the worker): pass / warn / fail /
                                             unknown, each failure with a fix. Read key: $ARGUS_API_KEY. Nothing written.
   verify --release <r> [--dir <app>] [--dsn <dsn>] [--url <api>] [--project <slug>] [--environment <e>]
-         [--platform web,node | ios | android] [--app-url <url>] [--browser <chrome>] [--set-id <id>]
-         [--sourcemap <map>] [--bundle <bundle>] [--strict] [--timeout <s>] [--json]
+         [--platform web,node | ios | android] [--app-url <url>] [--check-path <path>] [--browser <chrome>]
+         [--set-id <id>] [--sourcemap <map>] [--bundle <bundle>] [--strict] [--timeout <s>] [--json]
                                             prove that monitoring of this release works (after a deploy / a build):
                                             the deployed app throws a registered canary error (check route, check page
-                                            in headless Chrome) that must arrive, land in the canary issue and resolve
-                                            to its source line; ios / android: the build's DSN, release and uploaded
-                                            symbols (one known frame resolved by the server); then the server's
-                                            monitoring state of the release. Exit 1 names what is missing.
+                                            in headless Chrome; a Node service without Next.js: handleVerifyRequest
+                                            of @getargus/node, path --check-path, default /api/argus-verify) that
+                                            must arrive, land in the canary issue and resolve to its source line;
+                                            ios / android: the build's DSN, release and uploaded symbols (one known
+                                            frame resolved by the server); then the server's monitoring state of the
+                                            release. Exit 1 names what is missing.
                                             Key: $ARGUS_UPLOAD_KEY (the build's upload key; else the read key
                                             $ARGUS_API_KEY). Canary, monitoring and resolve-check go to the DSN host,
                                             the read API (--url / $ARGUS_URL) only for hints; two hostnames
@@ -176,6 +178,11 @@ export function parseArgs(argv: string[]): ParsedArgs {
 }
 
 const s = (v: string | boolean | undefined): string | undefined => (typeof v === 'string' ? v : undefined);
+/** `--check-path`: a path of the app, without query (the probe appends `?nonce=`). */
+const checkPath = (v: string | undefined): string | undefined => {
+  if (v !== undefined && !/^\/[A-Za-z0-9._~/-]*$/.test(v)) throw new Error(`--check-path must be a path such as /api/argus-verify, got ${v}`);
+  return v;
+};
 
 function need(args: ParsedArgs, name: string): string {
   const v = s(args.flags[name]);
@@ -447,6 +454,7 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
             dir,
             platforms: platforms as ProofPlatform[] | undefined,
             appUrl: s(args.flags['app-url'])?.replace(/\/+$/, ''),
+            checkPath: checkPath(s(args.flags['check-path'])),
             browser: args.flags['no-browser'] ? undefined : s(args.flags.browser),
             workDir: s(args.flags['work-dir']) ?? tmpdir(),
             mobile,

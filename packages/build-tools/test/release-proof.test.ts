@@ -33,7 +33,7 @@ const monitoring = (apps: { platform: string; state: string; summary?: string; p
 const PROVEN = (platform = 'node') => monitoring([{ platform, state: 'proven', parts: ['events', 'sdk_health', 'symbols', 'canary'].map((id) => part(id, 'proven')) }]);
 const atMarker = (platform: string) => ({ top_frame: platform === 'web' ? { file: CLIENT, line: CLIENT_LINE, function: 'VerifyClient', in_app: true } : { file: ROUTE, line: ROUTE_LINE, function: 'GET', in_app: true } });
 
-async function setup(sc: ReleaseScenario, app: { verify?: boolean; sdk?: boolean; nonceLimit?: number } = {}) {
+async function setup(sc: ReleaseScenario, app: { verify?: boolean; sdk?: boolean; nonceLimit?: number; path?: string } = {}) {
   const argus = fakeReleaseArgus({ arrival: (p) => atMarker(p), monitoring: [PROVEN()], ...sc });
   const url = await argus.start();
   stops.push(argus.stop);
@@ -208,9 +208,18 @@ describe('argus-build verify --release: web / node through the deployed app', ()
     const s = await setup({});
     const noUrl = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn]);
     expect(byId(noUrl.report, 'trigger').fix).toContain('--app-url');
-    const noRoute = await run(['verify', '--release', RELEASE, '--dir', tree({ 'package.json': '{}' }), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    // No route file and an app that answers 404 there: both ways to add the check are named.
+    const s404 = await setup({}, { verify: false });
+    const noRoute = await run(['verify', '--release', RELEASE, '--dir', tree({ 'package.json': '{}' }), '--dsn', s404.dsn, '--app-url', s404.appUrl]);
     expect(noRoute.code).toBe(1);
-    expect(byId(noRoute.report, 'trigger').fix).toContain('setup --with-verify-route');
+    const route = byId(noRoute.report, 'node:route');
+    expect(route.detail).toBe(`${s404.appUrl}/api/argus-verify answered 404`);
+    for (const fix of ['setup --with-verify-route', 'if (handleVerifyRequest(req, res)) return;', 'app.use(handleVerifyRequest)', 'ARGUS_VERIFY=1']) expect(route.fix).toContain(fix);
+    // The browser part needs the Next.js check page.
+    const noPage = await run(['verify', '--release', RELEASE, '--platform', 'web', '--browser', '/no/chrome', '--dir', tree({ 'package.json': '{}' }), '--dsn', s.dsn, '--app-url', s.appUrl]);
+    expect(noPage.code).toBe(1);
+    expect(byId(noPage.report, 'web:trigger').fix).toContain('setup --with-verify-route');
+    expect(s.argus.canaries.size).toBe(0);
     const noKey = await run(['verify', '--release', RELEASE, '--dir', nextApp(), '--dsn', s.dsn, '--app-url', s.appUrl], {});
     expect(noKey.code).toBe(1);
     expect(byId(noKey.report, 'read-key').fix).toContain('ARGUS_API_KEY');
@@ -279,6 +288,31 @@ describe('argus-build verify --release: web / node through the deployed app', ()
     expect(calls[1]).toContain('--no-sandbox');
     expect(page.result).toMatchObject({ status: 'fail', detail: 'Chrome did not start' });
     expect(page.result.cause).toContain('No usable sandbox');
+  });
+
+  it('a Node service without Next.js (handleVerifyRequest of @getargus/node): proven without a route file, at --check-path', async () => {
+    const plainNode = (): string => tree({ 'package.json': '{"name":"api","dependencies":{"@getargus/node":"0.7.0","express":"5.1.0"}}', 'server.js': '// app\n' });
+    // The SDK throws inside its own dist: the top frame is the SDK's (or the app's caller), never a route marker.
+    const sdkFrame = () => ({ top_frame: { file: 'node_modules/@getargus/node/dist/index.js', line: 40, function: 'handleVerifyRequest', in_app: false } });
+    const s = await setup({ arrival: sdkFrame }, { path: '/internal/api/argus-verify' });
+    const { code, report } = await run(['verify', '--release', RELEASE, '--platform', 'node', '--dir', plainNode(), '--dsn', s.dsn, '--app-url', s.appUrl, '--check-path', '/internal/api/argus-verify', '--timeout', '10']);
+    expect(code).toBe(0);
+    expect(report.verdict.status).toBe('proven');
+    for (const id of ['node:canary', 'node:route', 'node:arrived', 'node:grouping', 'node:release', 'monitoring:node']) expect(byId(report, id).status, id).toBe('pass');
+    const sym = byId(report, 'node:symbols');
+    expect(sym.status).toBe('skip');
+    expect(sym.detail).toContain('handleVerifyRequest');
+    expect(s.app.nonces).toEqual([[...s.argus.canaries.values()][0]!.token]);
+    // Without --check-path the default path is called, and the app's own 404 is named.
+    const def = await run(['verify', '--release', RELEASE, '--platform', 'node', '--dir', plainNode(), '--dsn', s.dsn, '--app-url', s.appUrl, '--timeout', '1']);
+    expect(def.code).toBe(1);
+    expect(byId(def.report, 'node:route').detail).toBe(`${s.appUrl}/api/argus-verify answered 404`);
+    // A path with a query or without the leading slash is refused before anything is called.
+    const bad: string[] = [];
+    const before = s.argus.canaries.size;
+    expect(await main(['verify', '--release', RELEASE, '--dsn', s.dsn, '--app-url', s.appUrl, '--check-path', 'api/x?nonce=1'], { out: () => {}, err: (t) => bad.push(t), env: { ARGUS_API_KEY: 'argus_rk_read' }, cwd: plainNode() })).not.toBe(0);
+    expect(bad.join('\n')).toContain('--check-path must be a path');
+    expect(s.argus.canaries.size).toBe(before);
   });
 
   it('web asked for without a browser is named, not skipped', async () => {

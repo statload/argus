@@ -5,7 +5,8 @@
  *
  *   web / node   registers a canary on the server (`POST …/canaries`, read key), makes the app's real
  *                build throw a marked error carrying the canary token (the check route setup
- *                generates, `/api/argus-verify?nonce=<token>`, and the check page in headless
+ *                generates, `/api/argus-verify?nonce=<token>`, or in a Node service without Next.js
+ *                `handleVerifyRequest` of @getargus/node, path `--check-path`), and the check page in headless
  *                Chrome), then waits until the server says the canary arrived, and checks that it
  *                was grouped into the canary issue, carries the release, and that its symbolicated
  *                top frame is the marker line of the route / page source;
@@ -306,7 +307,7 @@ export async function findStrayCanary(ctx: ProofContext, token: string, platform
   return undefined;
 }
 
-export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival?: CanaryArrival; state?: string; stray?: StrayCanary | undefined }, marker: MarkerLine | undefined): CheckResult[] {
+export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival?: CanaryArrival; state?: string; stray?: StrayCanary | undefined }, marker: MarkerLine | undefined, noMarker?: string): CheckResult[] {
   const t = (s: string): string => `${platform}: ${s}`;
   const a = got.arrival;
   if (!a && got.stray) {
@@ -356,7 +357,7 @@ export function judgeArrival(ctx: ProofContext, platform: string, got: { arrival
       : fail(`${platform}:release`, t('release'), a.release ? `the app reports release ${a.release}, not ${ctx.release}` : 'the error carries no release', a.release ? 'the deployed app is another build, or ARGUS_RELEASE is set to another value where it runs' : 'nothing sets a release where the app runs', `set ARGUS_RELEASE=${ctx.release} for the deployed app (the same value you pass to --release)`),
   );
   if (!marker) {
-    out.push(skip(`${platform}:symbols`, t('source line of the canary'), 'the marker line of the check route / page was not found in --dir'));
+    out.push(skip(`${platform}:symbols`, t('source line of the canary'), noMarker ?? 'the marker line of the check route / page was not found in --dir'));
     return out;
   }
   const f = a.top_frame;
@@ -929,6 +930,8 @@ export interface ProveOptions {
   mobile?: Pick<MobileBuildInput, 'artifactSetId' | 'sourcemap' | 'bundle'> | undefined;
   /** Also fail on parts the server could not prove yet (status unknown). */
   strict?: boolean | undefined;
+  /** The server check route's path (`--check-path`); default `/api/argus-verify`. */
+  checkPath?: string | undefined;
   /** Replaceable in tests. */
   triggerServer?: typeof triggerServerCheck;
   openPage?: typeof openCheckPage;
@@ -965,23 +968,28 @@ export async function proveRelease(o: ProveOptions): Promise<ReleaseProofReport>
       const line = file ? markerLine(file, VERIFY_MARKERS[key]) : undefined;
       return file && line ? { file: relativeTo(o.dir, file), line } : undefined;
     };
+    // No Next.js route file: a Node service whose check is @getargus/node's handleVerifyRequest. Its
+    // canary is thrown inside the SDK, so there is no marker line of the app to compare with.
+    const sdkEntry = !files.route;
     if (!o.appUrl) results.push(fail('trigger', 'canary error from the app', 'no --app-url', 'nothing can make the deployed app throw the canary error', 'pass --app-url <the deployed app>, started with ARGUS_VERIFY=1 (the check route answers 404 otherwise)'));
-    else if (!files.route)
-      results.push(fail('trigger', 'canary error from the app', `no app/api/argus-verify in ${o.dir}`, 'the app has no check route, so the probe cannot make its real build throw', 'run `argus-build setup --with-verify-route` in the app, rebuild and deploy (it answers 404 unless ARGUS_VERIFY=1)'));
     else {
       const triggerServer = o.triggerServer ?? triggerServerCheck;
       const openPage = o.openPage ?? openCheckPage;
       for (const pl of live) {
+        if (pl === 'web' && sdkEntry) {
+          results.push(fail('web:trigger', 'web: canary error from the page', `no app/api/argus-verify in ${o.dir}`, 'the app has no check page, so the probe cannot make its real browser build throw', 'run `argus-build setup --with-verify-route` in the Next.js app, rebuild and deploy (it answers 404 unless ARGUS_VERIFY=1), or --platform node to prove the server part only'));
+          continue;
+        }
         if (pl === 'web' && !o.browser) {
           results.push(fail('web:trigger', 'web: canary error from the page', 'no --browser', 'the browser part can only be proven by opening the check page in a real browser', 'pass --browser <Chrome binary> (headless), or --platform node to prove the server part only'));
           continue;
         }
-        const reg = await registerCanary(ctx, pl, routeNonceLimit(readText(files.route)), relativeTo(o.dir, files.route));
+        const reg = files.route ? await registerCanary(ctx, pl, routeNonceLimit(readText(files.route)), relativeTo(o.dir, files.route)) : await registerCanary(ctx, pl);
         results.push(reg.result);
         if (!reg.canary || reg.result.status === 'fail') continue;
         canaries.push({ platform: pl, id: reg.canary.id, expires_at: reg.canary.expires_at });
         const page = pl === 'web' ? await openPage(o.browser!, o.appUrl, reg.canary.token, o.workDir) : undefined;
-        const trig = page ? page.result : await triggerServer(ctx, o.appUrl, reg.canary.token);
+        const trig = page ? page.result : await triggerServer(ctx, o.appUrl, reg.canary.token, o.checkPath);
         results.push({ ...trig, id: `${pl}:${trig.id}`, title: `${pl}: ${trig.title}` });
         if (trig.status === 'fail') continue;
         let got: { arrival?: CanaryArrival; state?: CanaryState['state']; stray?: StrayCanary | undefined };
@@ -991,7 +999,10 @@ export async function proveRelease(o: ProveOptions): Promise<ReleaseProofReport>
           page?.close();
         }
         if (!got.arrival) got = { ...got, stray: await findStrayCanary(ctx, reg.canary.token, pl) };
-        results.push(...judgeArrival(ctx, pl, got, marker(pl === 'node' ? files.route : files.client, pl === 'node' ? 'server' : 'browser')));
+        const noMarker = sdkEntry
+          ? `no Next.js check route in ${o.dir}: the canary came from the check of @getargus/node (handleVerifyRequest), whose source line is the SDK's, not this build's; the server's "symbols" part judges the app's own errors`
+          : undefined;
+        results.push(...judgeArrival(ctx, pl, got, marker(pl === 'node' ? files.route : files.client, pl === 'node' ? 'server' : 'browser'), noMarker));
         if (pl === 'web' && got.arrival) results.push(await checkCanaryTrace(ctx, got.arrival.event_id));
       }
     }

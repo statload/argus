@@ -239,11 +239,22 @@ export function markerLine(file: string, marker: string): number | undefined {
   return i === -1 ? undefined : i + 1;
 }
 
-export async function triggerServerCheck(ctx: VerifyContext, appUrl: string, nonce: string): Promise<CheckResult> {
+/**
+ * Calls the app's check route: `/api/argus-verify` (Next.js: the route setup generates; a Node
+ * service without Next.js: `handleVerifyRequest` of @getargus/node), or `path` (`--check-path`).
+ */
+export async function triggerServerCheck(ctx: VerifyContext, appUrl: string, nonce: string, path = '/api/argus-verify'): Promise<CheckResult> {
   const title = 'app check route';
   try {
-    const res = await ctx.fetch(`${appUrl}/api/argus-verify?nonce=${nonce}`);
-    if (res.status === 404) return fail('route', title, `${appUrl}/api/argus-verify answered 404`, 'the check route is missing, or the server runs without ARGUS_VERIFY=1', 'run `argus-build setup --with-verify-route`, rebuild, and start the app with ARGUS_VERIFY=1');
+    const res = await ctx.fetch(`${appUrl}${path}?nonce=${nonce}`);
+    if (res.status === 404)
+      return fail(
+        'route',
+        title,
+        `${appUrl}${path} answered 404`,
+        'the check route is missing, or the server runs without ARGUS_VERIFY=1',
+        'Next.js: run `argus-build setup --with-verify-route` and rebuild; a Node service without Next.js: put `if (handleVerifyRequest(req, res)) return;` from @getargus/node first in its request handler (Express: `app.use(handleVerifyRequest)`); then start the app with ARGUS_VERIFY=1',
+      );
     if (res.status !== 500) return fail('route', title, `answered ${res.status}, not 500`, 'something in front of the route handles the error', 'call the route directly');
     return pass('route', title, 'the route failed as intended (500)');
   } catch (e) {

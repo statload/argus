@@ -247,11 +247,11 @@ export function fakeReleaseArgus(sc: ReleaseScenario = {}) {
 }
 
 /** The deployed app's check route: 404 unless "ARGUS_VERIFY=1"; else the error, which its SDK sends (unless off). */
-export function fakeVerifyApp(argus: { deliver(message: string, platform: string): void }, opts: { verify?: boolean; sdk?: boolean; nonceLimit?: number } = {}) {
+export function fakeVerifyApp(argus: { deliver(message: string, platform: string): void }, opts: { verify?: boolean; sdk?: boolean; nonceLimit?: number; path?: string } = {}) {
   const nonces: string[] = [];
   const server: Server = createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://app');
-    if (u.pathname !== '/api/argus-verify' || opts.verify === false) {
+    if (u.pathname !== (opts.path ?? '/api/argus-verify') || opts.verify === false) {
       res.writeHead(404);
       return res.end('Not found');
     }
