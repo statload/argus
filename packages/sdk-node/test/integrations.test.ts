@@ -185,15 +185,51 @@ describe('tRPC', () => {
     for (const leak of ['hunter2', 'secret-id', 'a@b.co', 'amount']) expect(json).not.toContain(leak);
   });
 
-  it('policy: ignore expected errors; custom domain predicate', async () => {
+  it('classify: the app decides error / expected / ignore; undefined keeps the default; a throwing classify falls back', async () => {
     const { events } = fresh();
     class DomainError extends Error {}
-    const onError = createTrpcOnError({ expected: 'ignore', isExpected: (e) => e.cause instanceof DomainError });
+    const seen: unknown[] = [];
+    const onError = createTrpcOnError({
+      classify: (e, call) => {
+        seen.push(call);
+        if (call.path === 'boom') throw new Error('classify bug');
+        if (e.cause instanceof DomainError) return 'expected';
+        if (call.code === 'BAD_REQUEST') return 'ignore';
+        if (call.code === 'NOT_FOUND') return 'error'; // a missing listing is a bug in this app
+        return undefined;
+      },
+    });
     onError({ error: new TRPCError('BAD_REQUEST', 'bad'), path: 'a', type: 'query' });
     onError({ error: new TRPCError('INTERNAL_SERVER_ERROR', 'limit', new DomainError('OFFER_LIMIT')), path: 'b', type: 'mutation' });
     onError({ error: new TRPCError('INTERNAL_SERVER_ERROR', 'real'), path: 'c', type: 'mutation' });
+    onError({ error: new TRPCError('NOT_FOUND', 'gone'), path: 'd', type: 'query' });
+    onError({ error: new TRPCError('FORBIDDEN', 'no'), path: 'e', type: 'query' });
+    onError({ error: new TRPCError('FORBIDDEN', 'no'), path: 'boom', type: 'query' });
     const ev = (await events()).filter((e) => e.kind === 'error');
-    expect(ev.map((e) => e.name)).toEqual(['trpc.c']);
+    expect(ev.map((e) => [e.name, e.level, e.exception!.handled, (e.attributes as any).expected])).toEqual([
+      ['trpc.b', 'warning', true, true],
+      ['trpc.c', 'error', false, false],
+      ['trpc.d', 'error', false, false],
+      ['trpc.e', 'warning', true, true], // undefined → default (FORBIDDEN is expected)
+      ['trpc.boom', 'warning', true, true], // classify threw → default
+    ]);
+    expect(seen[0]).toEqual({ path: 'a', type: 'query', code: 'BAD_REQUEST' });
+  });
+
+  it('subject: the user comes from the tRPC context of the call; a throwing or odd subject records none', async () => {
+    const { events } = fresh();
+    const onError = createTrpcOnError({ subject: (ctx: { userId?: unknown }) => ctx.userId as string });
+    const mw = createTrpcMiddleware({ subject: (ctx: { userId?: unknown }) => ctx.userId as string });
+    await runWithContext({ subject_id: 'request-level' }, async () => {
+      await mw({ path: 'p.one', type: 'query', ctx: { userId: 'u-7' }, batchIndex: 2, next: async () => (track('inside'), { ok: true }) });
+      onError({ error: new TRPCError('NOT_FOUND', 'x'), path: 'p.two', type: 'query', ctx: { userId: 42 as never } });
+      onError({ error: new TRPCError('NOT_FOUND', 'y'), path: 'p.three', type: 'query', ctx: undefined });
+    });
+    const ev = await events();
+    expect(ev.find((e) => e.name === 'inside')!.subject_id).toBe('u-7');
+    expect(ev.find((e) => e.name === 'trpc.p.one')).toMatchObject({ subject_id: 'u-7', attributes: { batch_index: 2, procedure_path: 'p.one' } });
+    expect(ev.find((e) => e.name === 'trpc.p.two')!.subject_id).toBe('42');
+    expect(ev.find((e) => e.name === 'trpc.p.three')!.subject_id).toBe('request-level'); // no context: the request's own
   });
 
   it('HTTP batch: one capture per procedure, each in its own span; adapter + middleware + Next hook share one capture id', async () => {

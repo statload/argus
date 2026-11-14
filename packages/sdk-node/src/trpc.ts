@@ -1,11 +1,24 @@
 /**
  * tRPC server integration (`@getargus/node/trpc`). Structurally typed: no dependency on @trpc/server.
  *
- * `onError` is the mandatory capture point: tRPC turns procedure errors into HTTP responses, so
- * they never reach process handlers or Next's `onRequestError`.
+ *   const argus = { classify, subject: (ctx) => ctx.userId };       // one options object for both
+ *   const procedure = t.procedure.use(createTrpcMiddleware(argus));
+ *   fetchRequestHandler({ …, onError: createTrpcOnError(argus) });
+ *
+ * The middleware gives every call its own span and context (an HTTP batch shares the request
+ * trace; each procedure is a child span of the request span) and reports the call's error in it.
+ * `onError` reports what never reached a procedure (unknown path, bad batch, a failing
+ * `createContext`); for an error the middleware already reported it adds nothing. tRPC turns
+ * procedure errors into responses, so they never reach process handlers or Next's `onRequestError`.
+ *
+ * The input, the output and the tRPC context are never recorded. `subject` reads one id out of
+ * the context; nothing else of it is touched.
+ *
+ * Subscriptions (SSE or WebSocket) are not instrumented: no span, and no lifecycle is claimed. An
+ * error tRPC reports for one through `onError` is captured like any other (docs/adr/0024).
  */
-import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions, type Level } from '@getargus/core';
-import { getContext, runWithContext } from './context';
+import { captureException, causeChain, getCaptureId, getClient, type CaptureOptions } from '@getargus/core';
+import { getContext, runWithContext, type ArgusContext } from './context';
 import { startSpan } from './spans';
 
 export interface TrpcErrorLike {
@@ -14,17 +27,35 @@ export interface TrpcErrorLike {
   cause?: unknown;
 }
 
-export interface TrpcOnErrorArgs {
+export interface TrpcOnErrorArgs<Ctx = unknown> {
   error: TrpcErrorLike;
   type?: string; // 'query' | 'mutation' | 'subscription' | 'unknown'
   path?: string | undefined;
-  /** Present in tRPC's callback; deliberately never read. */
+  /** Present in tRPC's callback; never read. */
   input?: unknown;
-  ctx?: unknown;
+  /** Read only through `subject`; `undefined` when `createContext` failed. */
+  ctx?: Ctx | undefined;
   req?: unknown;
 }
 
-/** Client-caused / expected outcomes. Everything else is treated as a server fault. */
+/**
+ * What a failed call is:
+ *  - `error`: a fault of the server — reported unhandled, level `error`;
+ *  - `expected`: an answer the application meant to give (validation, auth, a business rule) —
+ *    reported handled, level `warning`, and the call's span is not marked failed;
+ *  - `ignore`: not reported at all (the span still records the call and its code).
+ */
+export type TrpcErrorClass = 'error' | 'expected' | 'ignore';
+
+/** The call a classification is asked about. */
+export interface TrpcCall {
+  path: string | undefined;
+  type: string | undefined;
+  /** tRPC error code, e.g. `FORBIDDEN`. */
+  code: string | undefined;
+}
+
+/** Client-caused codes: `expected` unless `classify` says otherwise. Everything else is `error`. */
 export const TRPC_EXPECTED_CODES: readonly string[] = [
   'PARSE_ERROR',
   'BAD_REQUEST',
@@ -43,65 +74,121 @@ export const TRPC_EXPECTED_CODES: readonly string[] = [
   'CLIENT_CLOSED_REQUEST',
 ];
 
-export interface TrpcOptions {
-  /** Codes considered expected (4xx-like). Default `TRPC_EXPECTED_CODES`. */
-  expectedCodes?: readonly string[];
-  /** Extra predicate for expected domain errors (e.g. `err.cause instanceof DomainError`). */
-  isExpected?: (error: TrpcErrorLike) => boolean;
-  /**
-   * What to do with expected errors: `downgrade` (default) records them as handled with
-   * `expectedLevel`; `ignore` records nothing.
-   */
-  expected?: 'downgrade' | 'ignore';
-  /** Default `warning`. */
-  expectedLevel?: Level;
-  /** Extra attributes per call (must not include input). */
-  attributes?: (args: { path: string | undefined; type: string | undefined }) => Record<string, unknown> | undefined;
+/** The default classification: by code. */
+export function defaultTrpcClass(call: TrpcCall): TrpcErrorClass {
+  return call.code !== undefined && TRPC_EXPECTED_CODES.includes(call.code) ? 'expected' : 'error';
 }
 
-function report(error: TrpcErrorLike, path: string | undefined, type: string | undefined, options: TrpcOptions): string | undefined {
-  // Adapter onError, the middleware and Next's hook may all see this error (or its cause):
-  // the first report wins and everyone shares its capture id.
-  const existing = getCaptureId(error) ?? causeChain(error).map(getCaptureId).find(Boolean);
-  if (existing) return existing;
-  const code = typeof error?.code === 'string' ? error.code : undefined;
-  let expected = code !== undefined && (options.expectedCodes ?? TRPC_EXPECTED_CODES).includes(code);
-  if (!expected && options.isExpected) {
-    try {
-      expected = options.isExpected(error) === true;
-    } catch {
-      expected = false;
-    }
-  }
-  if (expected && options.expected === 'ignore') return undefined;
-  const attributes: Record<string, unknown> = {
-    ...options.attributes?.({ path, type }),
-    procedure_path: path,
-    procedure_type: type,
-    trpc_code: code,
-    expected,
-  };
-  const opts: CaptureOptions = {
-    mechanism: 'trpc',
-    handled: expected,
-    level: expected ? (options.expectedLevel ?? 'warning') : 'error',
-    attributes,
-  };
-  if (path) opts.name = `trpc.${path}`;
-  if (code) opts.errorCode = code;
-  return captureException(error, opts);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the application's tRPC context type, inferred from `subject`
+type AnyContext = any;
+
+export interface TrpcOptions<Ctx = AnyContext> {
+  /**
+   * Classifies a failed call. Return `undefined` to keep the default (`defaultTrpcClass`: the
+   * codes in `TRPC_EXPECTED_CODES` are `expected`, the rest `error`). Examples:
+   *   classify: (err) => (err.cause instanceof DomainError ? 'expected' : undefined)
+   *   classify: (_, call) => (call.code === 'UNAUTHORIZED' ? 'ignore' : undefined)
+   * A throwing `classify` falls back to the default.
+   */
+  classify?: (error: TrpcErrorLike, call: TrpcCall) => TrpcErrorClass | undefined;
+  /**
+   * The user of a call, read from tRPC's context (`(ctx) => ctx.userId`): recorded as
+   * `subject_id` on the call's span and on everything recorded inside it. Use a pseudonymous id,
+   * never an e-mail address or a name.
+   */
+  subject?: (ctx: Ctx) => string | number | null | undefined;
+  /** Extra attributes per call (must not include input). */
+  attributes?: (call: { path: string | undefined; type: string | undefined }) => Record<string, unknown> | undefined;
 }
 
 /**
- * `onError` for any tRPC adapter (`fetchRequestHandler`, `createNextApiHandler`, …).
- * With HTTP batching tRPC calls it once per failing procedure; each call yields one capture.
- * The procedure input is never recorded.
+ * A procedure path as tRPC routers name them. Anything else is text the client chose (an unknown
+ * path in the URL) and is not used as an event name or attribute.
  */
-export function createTrpcOnError(options: TrpcOptions = {}): (args: TrpcOnErrorArgs) => void {
+const PROCEDURE_PATH = /^[A-Za-z0-9_$-]+(?:\.[A-Za-z0-9_$-]+){0,15}$/;
+
+function procedurePath(path: unknown): string | undefined {
+  return typeof path === 'string' && path.length <= 200 && PROCEDURE_PATH.test(path) ? path : undefined;
+}
+
+function classOf(error: TrpcErrorLike, call: TrpcCall, options: TrpcOptions): TrpcErrorClass {
+  if (options.classify) {
+    try {
+      const c = options.classify(error, call);
+      if (c === 'error' || c === 'expected' || c === 'ignore') return c;
+    } catch {
+      /* the default below */
+    }
+  }
+  return defaultTrpcClass(call);
+}
+
+function codeOf(error: TrpcErrorLike | undefined): string | undefined {
+  const code = error?.code;
+  return typeof code === 'string' ? code.slice(0, 64) : undefined;
+}
+
+function subjectOf(ctx: unknown, options: TrpcOptions): string | undefined {
+  if (!options.subject || ctx === undefined) return undefined;
+  try {
+    const v = options.subject(ctx);
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    return typeof v === 'string' && v !== '' ? v.slice(0, 128) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A call's attributes: what the span and the error both carry. */
+function callAttributes(path: string | undefined, type: string | undefined, batchIndex: number | undefined, options: TrpcOptions): Record<string, unknown> {
+  let extra: Record<string, unknown> | undefined;
+  try {
+    extra = options.attributes?.({ path, type });
+  } catch {
+    extra = undefined;
+  }
+  const out: Record<string, unknown> = { ...extra, procedure_path: path, procedure_type: type };
+  if (batchIndex !== undefined) out.batch_index = batchIndex;
+  return out;
+}
+
+/**
+ * Reports one failed call. Every layer that sees the error (the middleware, the adapter's
+ * `onError`, Next's hook, the application's own `captureException`) shares the first report's
+ * capture id: one thrown error is one event. Returns the class it was given.
+ */
+function report(error: TrpcErrorLike, call: TrpcCall, attributes: Record<string, unknown>, options: TrpcOptions): TrpcErrorClass {
+  const cls = classOf(error, call, options);
+  if (getCaptureId(error) ?? causeChain(error).map(getCaptureId).find(Boolean)) return cls;
+  if (cls === 'ignore') return cls;
+  const expected = cls === 'expected';
+  const opts: CaptureOptions = {
+    mechanism: 'trpc',
+    handled: expected,
+    level: expected ? 'warning' : 'error',
+    attributes: { ...attributes, trpc_code: call.code, expected },
+    name: `trpc.${call.path ?? 'unknown'}`,
+  };
+  if (call.code) opts.errorCode = call.code;
+  captureException(error, opts);
+  return cls;
+}
+
+/**
+ * `onError` for any tRPC adapter (`fetchRequestHandler`, `createNextApiHandler`, …). With HTTP
+ * batching tRPC calls it once per failing call. Pass the same options as to the middleware.
+ */
+export function createTrpcOnError<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}): (args: TrpcOnErrorArgs<Ctx>) => void {
   return (args) => {
     try {
       if (!getClient()?.enabled || !args?.error) return;
-      report(args.error, args.path, args.type, options);
+      const path = procedurePath(args.path);
+      const type = typeof args.type === 'string' ? args.type.slice(0, 32) : undefined;
+      const call: TrpcCall = { path, type, code: codeOf(args.error) };
+      const attributes = callAttributes(path, type, undefined, options);
+      const subject = subjectOf(args.ctx, options);
+      if (subject) runWithContext({ subject_id: subject }, () => report(args.error, call, attributes, options));
+      else report(args.error, call, attributes, options);
     } catch {
       /* never break error handling */
     }
@@ -113,46 +200,66 @@ interface MiddlewareResultLike {
   error?: TrpcErrorLike;
 }
 
+/** What the middleware reads of tRPC's middleware options. */
+export interface TrpcMiddlewareOptions<Ctx, R> {
+  path?: string;
+  type?: string;
+  ctx?: Ctx;
+  batchIndex?: number;
+  next: () => Promise<R>;
+}
+
 /**
- * Procedure boundary middleware: one child span per procedure (`trpc.<path>`, parented to the
- * request span of the current context — a batch shares the request trace but each procedure
- * has its own span and context) and capture inside that context. Usage: `t.procedure.use(mw)`.
+ * Procedure boundary middleware: one child span per call (`trpc.<path>`, parented to the request
+ * span of the current context), the call's own context (its span, its `subject`), and the call's
+ * error reported in it. Usage: `t.procedure.use(createTrpcMiddleware(options))` — put it first,
+ * so input validation and auth middlewares run inside it. Return values and throws pass through
+ * unchanged.
  */
-export function createTrpcMiddleware(options: TrpcOptions = {}) {
-  return async function argusTrpcMiddleware<R>(opts: { path?: string; type?: string; next: () => Promise<R> }): Promise<R> {
-    if (!getClient()?.enabled) return opts.next();
-    let span: ReturnType<typeof startSpan> | undefined;
+export function createTrpcMiddleware<Ctx = AnyContext>(options: TrpcOptions<Ctx> = {}) {
+  return async function argusTrpcMiddleware<R>(opts: TrpcMiddlewareOptions<Ctx, R>): Promise<R> {
+    // A subscription returns its stream at once; a span here would claim a lifecycle it does not see.
+    if (!getClient()?.enabled || opts.type === 'subscription') return opts.next();
+    let span: ReturnType<typeof startSpan>;
+    let ctx: ArgusContext;
+    let call: TrpcCall;
+    let attributes: Record<string, unknown>;
     try {
-      span = startSpan(`trpc.${opts.path ?? 'unknown'}`, { kind: 'internal', attributes: { procedure_path: opts.path, procedure_type: opts.type } });
+      const path = procedurePath(opts.path);
+      const type = typeof opts.type === 'string' ? opts.type.slice(0, 32) : undefined;
+      const batchIndex = typeof opts.batchIndex === 'number' && Number.isInteger(opts.batchIndex) && opts.batchIndex >= 0 ? opts.batchIndex : undefined;
+      call = { path, type, code: undefined };
+      attributes = callAttributes(path, type, batchIndex, options);
+      span = startSpan(`trpc.${path ?? 'unknown'}`, { kind: 'internal', attributes });
+      ctx = { ...getContext(), ...span.context };
+      const subject = subjectOf(opts.ctx, options);
+      if (subject) ctx.subject_id = subject;
     } catch {
       return opts.next();
     }
     const s = span;
-    return runWithContext({ ...getContext(), ...s.context }, async () => {
+    const failed = (error: TrpcErrorLike | undefined): void => {
+      try {
+        const c = { ...call, code: codeOf(error) };
+        s.setAttributes({ trpc_code: c.code });
+        const cls = error ? report(error, c, attributes, options) : 'error';
+        s.end(cls === 'error' ? 'error' : undefined);
+      } catch {
+        /* ignore */
+      }
+    };
+    return runWithContext(ctx, async () => {
       let result: R;
       try {
         result = await opts.next();
       } catch (e) {
         // tRPC normally returns { ok: false } instead of throwing; keep throw semantics intact.
-        try {
-          report(e as TrpcErrorLike, opts.path, opts.type, options);
-          s.end('error');
-        } catch {
-          /* ignore */
-        }
+        failed(e as TrpcErrorLike);
         throw e;
       }
-      try {
-        const r = result as MiddlewareResultLike | undefined;
-        if (r && r.ok === false && r.error) {
-          report(r.error, opts.path, opts.type, options);
-          s.end('error');
-        } else {
-          s.end('ok');
-        }
-      } catch {
-        /* ignore */
-      }
+      const r = result as MiddlewareResultLike | undefined;
+      if (r && r.ok === false) failed(r.error);
+      else s.end('ok');
       return result;
     });
   };

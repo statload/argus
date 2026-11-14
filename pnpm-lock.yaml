@@ -382,6 +382,12 @@ importers:
         specifier: workspace:*
         version: link:../sdk-core
     devDependencies:
+      '@trpc/client':
+        specifier: 11.28.0
+        version: 11.28.0(@trpc/server@11.28.0(next@15.5.29(@babel/core@7.29.13(supports-color@8.1.1))(@types/node@22.20.5)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3))(typescript@5.9.3)
+      '@trpc/server':
+        specifier: 11.28.0
+        version: 11.28.0(next@15.5.29(@babel/core@7.29.13(supports-color@8.1.1))(@types/node@22.20.5)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@5.9.3)
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
@@ -397,6 +403,9 @@ importers:
       postgres:
         specifier: 3.4.9
         version: 3.4.9
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/sdk-react-native:
     dependencies:

@@ -137,10 +137,13 @@
     "access": "public"
   },
   "devDependencies": {
+    "@trpc/client": "11.28.0",
+    "@trpc/server": "11.28.0",
     "@types/pg": "^8.23.1",
     "drizzle-orm": "0.45.2",
     "ioredis": "5.11.1",
     "pg": "^8.23.1",
-    "postgres": "3.4.9"
+    "postgres": "3.4.9",
+    "zod": "4.6.7"
   }
 }
