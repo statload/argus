@@ -2,7 +2,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { main } from '../src/cli';
-import { cspAllows, runDoctor, type DoctorReport } from '../src/setup/doctor';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromeSandboxUnavailable, cspAllows, pageDiagnostics, runDoctor, type DoctorReport } from '../src/setup/doctor';
 import { checkDsn, isAccessLogin } from '../src/setup/verify';
 import { cleanup, tree } from './util';
 
@@ -232,5 +234,51 @@ describe('two hostnames: public ingest, private dashboard behind Cloudflare Acce
     expect(ok.detail).toBe(`events go to ${ingest}, the API is ${api}; the DSN is well-formed`);
     expect(isAccessLogin({ status: 200, url: 'https://argusteam.cloudflareaccess.com/cdn-cgi/access/login/x' })).toBe(true);
     expect(isAccessLogin({ status: 302, headers: new Headers({ location: 'https://cloudflareaccess.com.evil.example/' }) })).toBe(false);
+  });
+});
+
+describe('doctor: headless Chrome that cannot start (Linux CI runners, containers)', () => {
+  afterEach(cleanup);
+  // A stand-in for Chrome: records its arguments, then dies the way Chrome does without a sandbox
+  // (Ubuntu 23.10+ restricts unprivileged user namespaces), or with another error.
+  const fakeChrome = (dir: string, mode: 'sandbox' | 'other'): string => {
+    const bin = join(dir, 'chrome');
+    const say =
+      mode === 'sandbox'
+        ? '[1:1:FATAL:zygote_host_impl_linux.cc(127)] No usable sandbox! If you are running on Ubuntu 23.10+ ...'
+        : '[1:1:ERROR:platform.cc] Missing X server or $DISPLAY';
+    writeFileSync(
+      bin,
+      [
+        '#!/usr/bin/env node',
+        `require('fs').appendFileSync(${JSON.stringify(join(dir, 'calls.txt'))}, process.argv.slice(2).join(' ') + '\\n');`,
+        `process.stderr.write(${JSON.stringify(`${say}\n`)});`,
+        'process.exit(1);',
+        '',
+      ].join('\n'),
+    );
+    chmodSync(bin, 0o755);
+    return bin;
+  };
+
+  it('a sandbox failure is retried once with --no-sandbox, and the reason is reported', async () => {
+    const dir = tree({});
+    const res = await pageDiagnostics(fakeChrome(dir, 'sandbox'), 'http://127.0.0.1:9/', dir, 0);
+    const calls = readFileSync(join(dir, 'calls.txt'), 'utf8').trim().split('\n');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).not.toContain('--no-sandbox');
+    expect(calls[1]).toContain('--no-sandbox');
+    expect('error' in res && res.error).toMatch(/No usable sandbox.*again with --no-sandbox/);
+    expect(chromeSandboxUnavailable('No usable sandbox!')).toBe(true);
+    expect(chromeSandboxUnavailable('Missing X server')).toBe(false);
+  });
+
+  it('another failure is not retried and names what Chrome said, without waiting the full timeout', async () => {
+    const dir = tree({});
+    const t0 = Date.now();
+    const res = await pageDiagnostics(fakeChrome(dir, 'other'), 'http://127.0.0.1:9/', dir, 0);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    expect(readFileSync(join(dir, 'calls.txt'), 'utf8').trim().split('\n')).toHaveLength(1);
+    expect('error' in res && res.error).toMatch(/exited before it opened a page: Missing X server/);
   });
 });

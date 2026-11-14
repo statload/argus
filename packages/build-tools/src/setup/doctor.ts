@@ -261,21 +261,80 @@ export function appChecks(d: SdkDiagnostics, source: string): DoctorCheck[] {
   return out;
 }
 
-/** Opens the app in headless Chrome and runs the SDK's fact collection inside the page. */
-export async function pageDiagnostics(chrome: string, appUrl: string, workDir: string, waitMs = 6000, click: string[] = []): Promise<SdkDiagnostics | { error: string }> {
+/** Chrome's own words when its sandbox cannot start (no unprivileged user namespaces, no SUID helper). */
+export function chromeSandboxUnavailable(stderr: string): boolean {
+  return /no usable sandbox|setuid sandbox|sandbox_host_linux|credentials\.cc|operation not permitted.*namespace/i.test(stderr);
+}
+
+interface LaunchedChrome {
+  proc: ReturnType<typeof spawn>;
+  target?: { webSocketDebuggerUrl: string };
+  stderr: string;
+  exited: boolean;
+}
+
+/** Starts headless Chrome and waits (at most 20 s, or until it exits) for its DevTools page target. */
+async function launchChrome(chrome: string, workDir: string, noSandbox: boolean): Promise<LaunchedChrome> {
   const port = 9400 + Math.floor(Math.random() * 400);
-  const proc = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(workDir, `chrome-doctor-${port}`)}`, 'about:blank'], { stdio: 'ignore' });
-  try {
-    let target: { webSocketDebuggerUrl: string } | undefined;
-    for (let i = 0; i < 50 && !target; i++) {
-      await sleep(200);
-      try {
-        target = ((await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === 'page');
-      } catch {
-        /* not up yet */
-      }
+  const args = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(workDir, `chrome-doctor-${port}`)}`];
+  if (noSandbox) args.push('--no-sandbox');
+  args.push('about:blank');
+  const proc = spawn(chrome, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const out: LaunchedChrome = { proc, stderr: '', exited: false };
+  proc.stderr?.on('data', (d: Buffer) => {
+    if (out.stderr.length < 8192) out.stderr += d.toString('utf8');
+  });
+  proc.on('exit', () => (out.exited = true));
+  proc.on('error', (e) => {
+    out.exited = true;
+    out.stderr += String(e.message);
+  });
+  for (let i = 0; i < 100 && !out.target && !out.exited; i++) {
+    await sleep(200);
+    try {
+      out.target = ((await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === 'page');
+    } catch {
+      /* not up yet */
     }
-    if (!target) return { error: `Chrome did not start (no DevTools endpoint on port ${port})` };
+  }
+  return out;
+}
+
+/** Last line Chrome wrote that says something (its stderr is mostly noise). */
+function chromeReason(stderr: string): string {
+  const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
+  const telling = lines.filter((l) => /error|fatal|sandbox|denied|not found|cannot/i.test(l));
+  return (telling[telling.length - 1] ?? lines[lines.length - 1] ?? 'no output').replace(/^\[[^\]]*\]\s*/, '').slice(0, 240);
+}
+
+/**
+ * Opens the app in headless Chrome and runs the SDK's fact collection inside the page. Where
+ * Chrome's sandbox cannot start (Ubuntu 23.10+ restricts unprivileged user namespaces; containers),
+ * Chrome exits at once; the page is then read with `--no-sandbox`, which the result says
+ * (`browserNote`): doctor only opens the URL it is given.
+ */
+export async function pageDiagnostics(
+  chrome: string,
+  appUrl: string,
+  workDir: string,
+  waitMs = 6000,
+  click: string[] = [],
+): Promise<(SdkDiagnostics & { browserNote?: string }) | { error: string }> {
+  let launched = await launchChrome(chrome, workDir, false);
+  let browserNote: string | undefined;
+  if (!launched.target && launched.exited && chromeSandboxUnavailable(launched.stderr)) {
+    const first = chromeReason(launched.stderr);
+    launched = await launchChrome(chrome, workDir, true);
+    browserNote = `Chrome's sandbox is not available on this machine (${first}); the page was read with --no-sandbox`;
+    if (!launched.target) {
+      launched.proc.kill();
+      return { error: `Chrome did not start: ${first}; again with --no-sandbox: ${chromeReason(launched.stderr)}` };
+    }
+  }
+  const proc = launched.proc;
+  try {
+    const target = launched.target;
+    if (!target) return { error: launched.exited ? `Chrome exited before it opened a page: ${chromeReason(launched.stderr)}` : 'Chrome did not open its DevTools endpoint within 20 s' };
     const WS = (globalThis as unknown as { WebSocket?: new (url: string) => WebSocket }).WebSocket;
     if (!WS) return { error: 'this Node has no WebSocket (Node 22+ needed)' };
     const ws = new WS(target.webSocketDebuggerUrl);
@@ -307,7 +366,9 @@ export async function pageDiagnostics(chrome: string, appUrl: string, workDir: s
     ws.close();
     const input = r.result?.result?.value;
     if (!input) return { error: `the page could not be read: ${r.result?.exceptionDetails?.text ?? 'no result'}` };
-    return diagnose(input);
+    const result: SdkDiagnostics & { browserNote?: string } = diagnose(input);
+    if (browserNote) result.browserNote = browserNote;
+    return result;
   } finally {
     proc.kill();
   }
@@ -408,7 +469,10 @@ export async function runDoctor(o: DoctorOptions): Promise<DoctorReport> {
   if (o.browser && o.appUrl) {
     const d = await pageDiagnostics(o.browser, o.appUrl, o.workDir ?? '.', o.pageWaitMs, o.click);
     if ('error' in d) checks.push(c('app', 'page', `SDK in ${o.appUrl}`, 'unknown', d.error));
-    else checks.push(...appChecks(d, o.appUrl));
+    else {
+      if (d.browserNote) checks.push(c('app', 'browser', 'headless Chrome', 'pass', d.browserNote));
+      checks.push(...appChecks(d, o.appUrl));
+    }
   } else if (!o.diagnostics) {
     checks.push(c('app', 'sdk', 'SDK in the running app', 'unknown', 'not read: pass --app-url with --browser <chrome> (web), or --diagnostics <file> with the JSON of getDiagnostics() (any SDK, e.g. React Native on a device)'));
   }
