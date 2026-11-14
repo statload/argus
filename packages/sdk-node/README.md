@@ -107,6 +107,8 @@ import { createTrpcOnError, createTrpcMiddleware, type TrpcOptions } from '@geta
 const argusTrpc: TrpcOptions<Context> = {
   subject: (ctx) => ctx.userId,                                        // the call's user, from tRPC's context
   classify: (err) => (err.cause instanceof DomainError ? 'expected' : undefined), // 'error' | 'expected' | 'ignore'
+  attributes: ({ error }) => (error?.cause instanceof DomainError ? { reason: error.cause.reason } : undefined),
+  expectedPerMinute: 60,                                               // per tRPC code; the rest counted as `throttled`
 };
 const procedure = t.procedure.use(createTrpcMiddleware(argusTrpc));   // first, before auth / input
 export const POST = wrapFetchHandler((req) => fetchRequestHandler({ …, req, onError: createTrpcOnError(argusTrpc) }));
@@ -132,9 +134,9 @@ import { instrumentPostgres } from '@getargus/node/postgres';
 import { instrumentRedis } from '@getargus/node/redis';
 import { instrumentHttp } from '@getargus/node/http';
 instrumentPg(pg);          // or a Pool / Client; { slowMs: 500, sampleRate: 0, maxSentPerMinute: 30 }
-instrumentPostgres(sql);   // one `postgres()` instance instruments them all; Drizzle's postgres-js driver included
-instrumentRedis(Redis);    // or one connection; { slowMs: 100, keyPattern: 'prefix' | 'hash' | (key) => string }
-instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ignoreUrls, host: (h) => string }
+instrumentPostgres(sql);   // where the client is created: covers every module that imports it; Drizzle included
+instrumentRedis(redis);    // the connection, where it is created (or the class outside Next); { slowMs, keyPattern }
+instrumentHttp();          // global fetch + http(s).request; { slowMs, ignoreUrls, host: (h) => …, route: (url, r) => … }
 ```
 
 * Next.js artifact set id: `register()` (`/next` and `/next-edge`) defaults `artifactSetId` to
@@ -183,8 +185,18 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   `fetch` / `http.request` are loaded.
 * Database error messages: Drizzle's `Failed query: <statement>\nparams: <values>` is captured as the
   statement's literal-free shape and the number of parameters; a PostgreSQL data exception (SQLSTATE class
-  22, `invalid input syntax for type uuid: "…"`) has its quoted input replaced by `"?"`. Other messages are
-  left to the scrubber.
+  22, `invalid input syntax for type uuid: "…"`) has its quoted input replaced by `"?"`. Both hold along the
+  whole cause chain: a wrapper that copies the message (tRPC's `TRPCError` for a failing procedure, your own
+  `new Error(\`save failed: ${err.message}\`)`) gets the rewritten text, and the `Failed query … params:` /
+  class-22 text is rewritten wherever it appears, with or without the driver's error. Other messages are left
+  to the scrubber.
+* Validation errors: a ZodError (Zod 3 or 4, or any error with Standard Schema `issues`; zod is not imported),
+  and a message that is its issues JSON, is sent as `Invalid input` plus one `path: code` line per issue — no
+  submitted value, no unrecognised key, no custom message text (an application code such as `PHONE_INVALID`
+  is kept). A tRPC input error groups per procedure (`TRPCError: Invalid input`, one issue whatever was sent).
+* Outgoing HTTP routes: ids become `:id` and opaque tokens `:token` (`/fcm/send/<token>`, a signed key:
+  16+ characters of the token alphabet that change character class often or hold three runs of digits; see
+  `isOpaqueSegment`); `route: (url, route) => string | undefined` sets the reported route yourself.
 * Routes: every `server` / `consumer` span carries `attributes.route` (the key of latency regressions): the path
   with ids → `:id` and no query, or the template you pass (`{ route: '/api/listings/[id]' }`); a tRPC call its
   procedure path, and it is the `server` span when no `wrapFetchHandler` request span encloses it; a BullMQ
@@ -194,7 +206,10 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   context are never read (`subject` reads the one id you return). `classify(error, { path, type, code })`
   returns `error` (unhandled, level error), `expected` (handled warning, span not failed), `ignore`
   (nothing recorded) or `undefined` for the default: the 4xx-like codes in `TRPC_EXPECTED_CODES` are
-  `expected`. One thrown error is one event whichever layer sees it (middleware, `onError`, Next's hook,
+  `expected`. `attributes` is asked again when a call fails, with `error` and `classification`: attach your
+  reason code there. `expectedPerMinute` caps `expected` events per code and minute (UNAUTHORIZED from expired
+  tokens); the rest stay on their spans and are counted in health as `throttled`. One thrown error is one
+  event whichever layer sees it (middleware, `onError`, Next's hook,
   your own `captureException`). The client error of a call names the call (`procedure_path`), so the
   server links it to that call of the batch, not to the others. Subscriptions (SSE, WebSocket) get no
   span; their errors reach `onError` and are captured (docs/adr/0025).
