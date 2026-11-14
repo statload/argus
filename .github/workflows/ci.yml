@@ -59,57 +59,10 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
 
-  # G8: the Next.js / browser matrix (scripts/next-matrix/matrix.json): real `next build`s of
-  # examples/next-matrix (webpack, Turbopack, standalone, serverExternalPackages), real servers, the
-  # three Playwright engines on Linux (WebKit here is Playwright's Linux WebKit, not Safari), a real
-  # argus server + worker on the Postgres service; every cell checked down to the source line.
+  # G8: the Next.js / browser matrix, in its own workflow so a branch can run it alone
+  # (workflow_dispatch with build / cell / engine filters, see next-matrix.yml).
   next-matrix:
-    runs-on: ubuntu-24.04
-    # Local full run: about 25 min on an M-series Mac shared with other work; not yet measured here.
-    timeout-minutes: 75
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: 1.99.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: next-matrix
-      - run: cargo build -p argus-cli --locked
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "./packages/*" build
-      # The browser builds are the ones of the Playwright version in pnpm-lock.yaml (1.64.1): a
-      # browser update reaches this job only through a lockfile change.
-      - run: pnpm --filter @argus-examples/next-matrix exec playwright install --with-deps chromium firefox webkit
-      - name: Matrix
-        env:
-          PG_URL: postgres://postgres:postgres@127.0.0.1:5432
-          MATRIX_CI: "1"
-          # Deadlines (not sleeps) stretched for a 4-vCPU runner; the timing cells compare medians.
-          ARGUS_WAIT_FACTOR: "2"
-          NEXT_MATRIX_OUT: ${{ runner.temp }}/next-matrix
-        run: scripts/next-matrix.sh
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: next-matrix
-          path: |
-            ${{ runner.temp }}/next-matrix/results.*
-            ${{ runner.temp }}/next-matrix/*/*.log
-          retention-days: 14
+    uses: ./.github/workflows/next-matrix.yml
 
   # Server installer, backup and release bundle: shellcheck + the tests of their pure parts.
   installer:

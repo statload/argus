@@ -220,8 +220,13 @@ arasına kayıt tutan bir proxy koyar (beacon mı fetch mi), sonra API'den her o
 mesajdaki `[motor]` etiketiyle), mekanizma, öznitelikler, build'in kendi artifact set id'si ve release'i, kaynak
 haritasıyla çözülmüş en üst uygulama frame'i (dosya, satır, fonksiyon); hiçbir hücrenin açıklamadığı issue olmamalı.
 Giriş noktası `scripts/next-matrix.sh` (kendi veritabanı, `argus server` + `argus worker` ayrı süreçler). CI:
-`ci.yml` işi `next-matrix` (ubuntu, Postgres servisi, Playwright `--with-deps`, `MATRIX_CI=1`) eklendi, **CI'da hiç
-koşmadı**; bütün hücreler CI'da koşabilir (Linux'taki WebKit de Playwright WebKit'i, Safari değil). Yalnız yerelde
+`.github/workflows/next-matrix.yml` (ci.yml her push'ta çağırıyor; elle de: `gh workflow run next-matrix.yml --ref <dal>
+-f builds=… -f cells=… -f engines=… -f repeat=…`). İlk CI koşusu (43605539661, ubuntu-24.04, 50 dk): 221 geçti, 8 kaldı —
+`static_page` beş build'de (doctor'un headless Chrome'u runner'da açılmadı: "no DevTools endpoint") ve `close` üç
+build'de (Playwright'ın Chromium sekme kapatması 240 sn yanıt vermedi). Doctor artık Chrome'un çıkış nedenini
+yazıyor ve sandbox açılamazsa (Ubuntu 23.10+ ayrıcalıksız user namespace kısıtı) bir kez `--no-sandbox` ile deniyor,
+bunu raporda söylüyor; `close` hücreleri gezinmeyen bir düğmeyle hata atıp sekmeyi sınırlı süreyle kapatıyor.
+Düzeltmeler runner'da henüz koşmadı; bütün hücreler CI'da koşabilir (Linux'taki WebKit de Playwright WebKit'i, Safari değil). Yalnız yerelde
 anlamlı olan: macOS WebKit'i (Safari'ye daha yakın), makine yükü altındaki zamanlama.
 
 Ortam: `examples/next-matrix` (Next 15.5.29, App Router, React 19.3.1), Node 24.22.2, Playwright 1.64.1 (Chromium
