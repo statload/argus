@@ -3,9 +3,9 @@
 Status: accepted · 2026-11-14 · Scope: P4 G17 (`docs/scope/p4-saglamlastirma-kapsam.md` §G17), owner decision of
 2026-11-14 ("do it as recommended") · Builds on wire-v1 §10, ADR 0009 (mobile Rust core)
 Code: `packages/sdk-core/src/shapes.ts` (`CREDENTIAL_RULES`, `maskCredentials`, `maskNamedSecrets`, `maskIbans`,
-`maskIps`), `packages/sdk-core/src/scrub.ts` (`isVersionKey`, the walk), `crates/mobile-core/src/shapes.rs` (the same
-rules), `crates/mobile-core/src/scrub.rs`, `crates/domain/src/scrub.rs` and `validate.rs` (the server calls the mobile
-core's functions), `scripts/sdk-release/content-scan.mjs` (imports `CREDENTIAL_RULES` and the IBAN rule)
+`maskIps`), `packages/sdk-core/src/scrub.ts` (`isVersionKey`, the walk), `crates/scrub-shapes` (`shapes.rs`, `keys.rs`: the
+same rules in Rust), `crates/mobile-core/src/scrub.rs`, `crates/domain/src/scrub.rs` and `validate.rs` (the server calls `argus-scrub-shapes`, not
+the mobile core), `scripts/sdk-release/content-scan.mjs` (imports `CREDENTIAL_RULES` and the IBAN rule)
 Proof: `packages/sdk-core/test/scrub-shapes.test.ts`, `fixtures/conformance/scrub.json` (replayed by
 `packages/sdk-core/test/conformance.test.ts` and `crates/mobile-core/tests/conformance.rs`), `crates/domain`
 `scrub::tests::ascii_text_is_scrubbed_exactly_as_the_sdks_scrub_it` and
@@ -51,9 +51,16 @@ always masked; IP addresses are never stored in full.
      (`release`, `dist`, `sdk.version`, `app.version` / `build`) are not scrubbed or are identifier positions.
      Private addresses are masked like public ones: on a phone they are the user's own network.
 2. **One implementation per language.** The TypeScript SDKs share `shapes.ts`; the tarball scan imports the same file
-   (Node strips its types). In Rust the mobile core has `shapes.rs`, and the server's scrubber calls it: `argus-domain`
-   now depends on `argus-mobile-core` (MIT, no dependency of its own beyond `regex-lite` and `unicode-properties`; the
-   reverse dependency stays forbidden by ADR 0009). The corpus proves TypeScript and the core give byte-identical
+   (Node strips its types). In Rust the rules and the key splitting live in their own crate,
+   `crates/scrub-shapes` (`argus-scrub-shapes`, MIT, no platform dependency, no `unsafe`), which both the mobile core
+   and the server's scrubber (`argus-domain`) depend on. The server does not depend on the mobile core: a first
+   version did, and pulled the core's Android JNI declarations (`jni-sys`) into the server's dependency tree (CI's
+   third-party record caught it); `cargo tree -p argus-cli -i jni-sys` now finds nothing. The crate keeps
+   `regex-lite` (the patterns are the ones wire-v1 §10 documents and TypeScript runs; hand-written matchers would
+   have to reproduce leftmost-first alternation, lazy repetition and ASCII `\b` for each rule and be proved equal
+   again) and `unicode-properties` (JavaScript's case rules of the key splitting) — both already linked into the core,
+   both exact pins. The core is built with fat LTO into one object, so `scripts/mobile-core-build.sh` ships the
+   crate's code inside the same `argus_core` object as before. The corpus proves TypeScript and the core give byte-identical
    answers; a server test replays the corpus' ASCII text cases against the server's own rules too (its `regex` reads
    `\d`, `\s`, `\b` as Unicode, so non-ASCII cases are left out there, as before).
 3. **The server scrubs regardless of the client.** Every position the server scrubs (attributes, `device`, `app`,

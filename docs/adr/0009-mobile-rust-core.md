@@ -69,7 +69,15 @@ shares no code with `crates/domain`: it was written against the MIT TypeScript, 
 semantics (byte limits without the `…` marker, no SDK options, serde's number model) and the two must be free to
 differ. `THIRD_PARTY.md` lists what is linked into the core in its own section.
 
-Dependencies, exact pins: `regex-lite =0.1.9` (MIT OR Apache-2.0), `unicode-properties =0.1.5` (general category
+Addendum (2026-11-14, ADR 0031): one shared crate exists now, `crates/scrub-shapes` (`argus-scrub-shapes`, **MIT**,
+no platform dependency): the scrubber's value shapes (credentials, secrets after their name, IBAN, IP addresses) and
+its key splitting, which the server must apply exactly as the SDKs do. The rule above still holds in its form that
+matters: nothing AGPL is linked into the core (`scripts/third-party.py` fails on any workspace crate in the core that
+is not MIT), and the server depends on the shared crate, never on the core. The rest of the server scrubber keeps its
+own semantics. The crate's code ends up in the same fat-LTO object as the core's (`scripts/mobile-core-build.sh`).
+
+Dependencies, exact pins (since ADR 0031 `unicode-properties` comes through `argus-scrub-shapes`, which pins it and
+`regex-lite` the same way): `regex-lite =0.1.9` (MIT OR Apache-2.0), `unicode-properties =0.1.5` (general category
 tables; (MIT OR Apache-2.0) AND Unicode-3.0), Android only `jni-sys =0.3.0` (declarations, no code). No serde, no
 allocator, no async runtime.
 
@@ -155,11 +163,11 @@ The core returns `{action: "send", body, …}` and is told the outcome; it never
 
 | Artefact | Size | Budget (CI fails above) |
 |---|---:|---:|
-| Android `arm64-v8a` `.so` | 584.9 KiB | 640 KiB |
-| Android `armeabi-v7a` `.so` | 453.8 KiB | 512 KiB |
-| Android `x86_64` `.so` | 637.1 KiB | 704 KiB |
+| Android `arm64-v8a` `.so` | 610.8 KiB (584.9 earlier) | 640 KiB |
+| Android `armeabi-v7a` `.so` | 470.3 KiB (453.8) | 512 KiB |
+| Android `x86_64` `.so` | 667.5 KiB (637.1) | 704 KiB |
 | iOS arm64, linked into an image (dead-stripped) | ≈ 550 KiB | (follows from the same code) |
-| iOS static archives in the package | 894 KiB device, 1764 KiB simulator (2 architectures) | |
+| iOS static archives in the package | 935 KiB device, 1847 KiB simulator (2 architectures; 894 / 1764 earlier) | |
 
 In the example app (`examples/rn-expo`, Release, same sources, core on vs off):
 
@@ -170,7 +178,10 @@ In the example app (`examples/rn-expo`, Release, same sources, core on vs off):
 
 Measured by `packages/expo-observability/scripts/native-core.js report --budget` after every build (the CI job
 prints the table). 270 KB of each binary is the Rust standard library's floor; the patterns cost 67 KB
-(`regex-lite`; the `regex` crate would be +1132 KB). `opt-level = "s"`: `"z"` saves 3 % and `3` costs 11 %.
+(`regex-lite`; the `regex` crate would be +1132 KB). Sizes measured 2026-11-14 on macOS (rustc 1.99.1) after the scrubbing
+scope of ADR 0031 (credential, named-secret, IBAN and IP rules in `crates/scrub-shapes`, linked into the same LTO
+object); the figures in parentheses are the table's earlier ones, before that and the other changes since — the
+difference is not split by cause. The arm64 `.so` has 29 KiB left in its budget. `opt-level = "s"`: `"z"` saves 3 % and `3` costs 11 %.
 **An app that does not opt in links none of it** (see "Opt-in").
 
 ## Platforms

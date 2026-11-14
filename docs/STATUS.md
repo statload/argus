@@ -130,8 +130,9 @@ Kurallar wire-v1 §10'da (3, 4, 7, 8 numaralı kurallar), gerekçeler ADR 0031'd
   adrese dayanmıyor (tekil kullanıcı `subject_id` ile sayılıyor).
 
 Nerede uygulanıyor: SDK (`packages/sdk-core`: tarayıcı, Node, React Native), Rust mobil çekirdek
-(`crates/mobile-core/src/shapes.rs`) ve sunucu (`crates/domain/src/scrub.rs` çekirdeğin fonksiyonlarını çağırıyor:
-Rust'ta tek uygulama). Sunucu, gelen istemci ne olursa olsun (0.6.0 öncesi SDK dahil) attributes, `device`, `app`, flag
+ve sunucu: ikisi de aynı küçük crate'i kullanıyor (`crates/scrub-shapes`, MIT, platform bağımlılığı yok; Rust'ta tek
+uygulama). Sunucu mobil çekirdeğe bağlı değil (ilk sürümde bağlıydı ve Android JNI bildirimlerini, `jni-sys`'i,
+sunucunun bağımlılık ağacına taşıyordu; CI'ın üçüncü taraf kaydı yakaladı). Sunucu, gelen istemci ne olursa olsun (0.6.0 öncesi SDK dahil) attributes, `device`, `app`, flag
 değerleri, mesaj, ham ve bileşen yığını ve rapor yükünde uyguluyor. Korpus TypeScript ile çekirdekte bayt bayt, ASCII
 metin vakaları sunucuda aynı cevabı veriyor; `security_scrub.rs` dört sınıfı her giriş alanından her çıktıya (API,
 MCP, bundle, handoff, repro, triage istemi, alarm, tablo, log) "sızmaz" diye doğruluyor (yerel Postgres 18, yeşil).
