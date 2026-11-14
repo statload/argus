@@ -54,8 +54,8 @@ hunter2`), Turkish suffixed forms (`şifreniz 1234`); a four-part version writte
 exception `type`, frame `function` / `module`, event `name`, `error_code`, `fingerprint`, commit subjects (never
 scrubbed positions, by any rule; `type` and `function` also reach alerts).
 
-Values stored before 2026-11-14 keep what they had (ADR 0031 §5): events until retention removes them, issue-level
-text (below) until the open decision on it.
+Values stored before 2026-11-14 keep what they had (ADR 0031 §5): events until retention removes them; issue-level
+text of a deleted subject is cleaned with the deletion (below, ADR 0034 §2).
 
 ## Deletion
 
@@ -65,6 +65,8 @@ text (below) until the open decision on it.
 | Late offline uploads, crash reports from before the deletion and retried batches of the subject are refused (`subject_deleted`); the tombstone (30 days) outlives the event age limit + skew and the dedup window | same |
 | An ingest in flight during the request, and events still being processed by the worker, cannot leave data behind (per-subject advisory lock; error rows deleted first) | same (failed before `1fba29e`) |
 | Restoring a backup taken before the deletion and replaying the installer's deletion SQL leaves only the ledger | same |
+| Issue-level text (ADR 0034 §2): issue titles, culprits and error types, fingerprint components and every string of stored alert payloads and flood alerts lose the subject id and its session ids; an issue whose title or culprit is what the subject's deleted events would give it is titled again from another person's remaining event, else `<type>: [deleted]`; a fingerprint only the subject's events carried keeps only its `type:` / `platform:` components. The scan also looks for a name the subject's events carried in free text; the fingerprint hash and the issue it maps to never change | `security_deletion.rs::a_deleted_subject_leaves_nothing_in_any_table_but_the_ledger`, `…::a_deleted_subject_is_cleaned_from_flood_alerts_and_counters`, `storage-postgres subject_text::tests` |
+| Messages already delivered (Slack, e-mail, webhooks) **cannot be recalled**: they may name the subject (a flood alert names the subject that tripped a cap) or quote an issue title built from their event. The deletion answer says so (`already_sent`, a warning); only the copies Argus stores are cleaned | `security_deletion.rs` (the answer is checked) |
 
 ## Hostile input and limits (defaults, per project and server process)
 
@@ -76,22 +78,25 @@ text (below) until the open decision on it.
 | Backpressure | 503 while more than 500 000 jobs are queued | `crates/server/src/ratelimit.rs` |
 | Flows per project | 200 | `e2e flows.rs` |
 | Artifact file / manifest / files per set | 512 MiB (after decompression) / 2 MiB / 2000; parsed in a separate `argus check-artifact` process, 120 s wall clock | `crates/domain/src/limits.rs`, `crates/server/src/artifacts.rs`; no test proves the size cap or the timeout (gap) |
+| New issues / alerts per project and UTC hour (flood caps, ADR 0034 §1) | 200 / 100; over a cap errors are still stored (with their fingerprint, no issue) and one `flood` alert per hour says which cap tripped; exact with several worker slots and processes | `e2e flood_caps.rs::an_anonymous_flood_stops_at_the_project_caps_exactly_under_concurrency`, `security_abuse.rs::distinct_fingerprints_from_a_public_key_stop_at_the_flood_caps` (300 distinct anonymous fingerprints → 200 issues, 100 alerts, 1 flood alert, 300 errors stored) |
+| New issues / alerts per subject (the app's user account) and hour | 50 / 50; other subjects of the project keep reporting; the flood alert names the subject | `flood_caps.rs::one_subject_stops_at_its_own_cap_and_the_others_keep_reporting` |
+| Artifact storage per project (ADR 0034 §3) | 20 GiB of distinct files; an upload that would pass it evicts the oldest builds first, builds of releases with events in the last 30 days last, never the one being uploaded; a file that cannot fit is refused (507) | `e2e artifact_quota.rs::the_quota_evicts_the_oldest_builds_first_and_active_releases_last` |
 | Triage spending | the project's monthly budget, reserved before every model call | `e2e triage.rs` |
 | Webhook targets | https only; every resolved address public (loopback, private, link-local, metadata, CGNAT, NAT64, 6to4 / Teredo forms, IPv4-compatible / mapped IPv6, site-local, decimal / octal / hex IPv4 encodings); the connection is pinned to the checked address, no redirects, no proxy from the environment | `worker alert::tests` |
 
 ## Known gaps
 
-* **Alert amplification from a public key (medium, open: needs a product decision).** Every distinct fingerprint is a
-  new issue and every new issue one delivery per matching `new_issue` rule: 300 events → 300 issues → 300 webhook
-  posts / e-mails (`security_abuse.rs::distinct_fingerprints_from_a_public_key_multiply_issues_and_alerts`). There
-  is no cap on issues, releases, dependency fingerprints or flag keys per project either; storage growth is bounded
-  only by the rate limit (≈ 200 × 32 KiB/s ≈ 550 GB/day per project and process at the default) and retention.
-* **Issue-level text survives a subject deletion (medium, open: needs a decision).** `issues.title` / `culprit`,
-  `issue_fingerprints.components` and `alert_deliveries.payload` are built from the first event's scrubbed message
-  and have no retention.
-* **Artifact parsing has a time limit but no memory limit and no concurrency cap**; there is no per-tenant storage
-  quota for artifacts (an upload key can fill the disk); the worker parses stored artifacts in-process under the
-  symbolication lane's time limit only.
+* ~~Alert amplification from a public key~~ — **closed 2026-11-14** (owner: per account; ADR 0034 §1): flood caps
+  per subject and per project (table above). Still uncapped: the number of releases, dependency fingerprints and flag
+  keys a key can create (their alerts count against the project's alert cap); storage growth is bounded by the rate
+  limit (≈ 200 × 32 KiB/s ≈ 550 GB/day per project and process at the default) and retention. The flood alert names a
+  subject id, which no other alert payload does (cleaned from storage by a deletion, not from a delivered message).
+* ~~Issue-level text survives a subject deletion~~ — **closed 2026-11-14** (ADR 0034 §2, table "Deletion"). Delivered
+  messages cannot be recalled.
+* **Artifact parsing has a time limit but no memory limit and no concurrency cap**; the worker parses stored artifacts
+  in-process under the symbolication lane's time limit only. ~~No storage quota for artifacts~~ — **closed 2026-11-14**
+  (ADR 0034 §3: 20 GiB per project, eviction of the oldest builds; an upload key can no longer fill the disk beyond
+  the quotas of its projects).
 * A deletion made after the last backup cannot be re-applied if the database is lost (no off-machine ledger).
 * New events of a deleted session that carry no `subject_id` are accepted as anonymous activity.
 * `argus jobs rerun` (CLI) and sign-in attempts are not in the audit log.
@@ -253,6 +258,7 @@ caddy and postgres containers keep default capabilities.
 | `events` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `fix_attempts` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `flag_exposure` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `flood_windows` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `flow_actors` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `flow_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `flow_runs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |

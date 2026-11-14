@@ -82,6 +82,8 @@ silent (`healthIntervalMs: 0` turns both off).
 | `ingest_rejections` | malformed / too old / deleted-subject events, refused requests (rate limit and backpressure only warn) |
 | `ingest_drops` | quota (fail for errors) and server-side sampling (warn), with the project's limits |
 | `duplicates` | never fails: how many events were answered `duplicate` |
+| `flood` | warns when a flood cap (ADR 0034 §1) held new issues or alerts in the window: errors stored without an issue, alerts not sent, which cap and the subject that tripped it; evidence: the caps in force and the hours (`GET …/stats/flood`) |
+| `artifact_storage` | warns at 80 % of the project's artifact storage quota or when builds were evicted in the window (ADR 0034 §3) |
 | `processing` | a due job of the project older than 60 s: no worker at all, no slots for the lane, or a backlog |
 | `dead_letters` | jobs of the project dead-lettered in the window, with the last error and the re-run step |
 | `issue_visibility` (with `event_id`) | the event's issue is resolved (and why the occurrence did not regress it) or merged |

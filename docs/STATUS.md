@@ -97,6 +97,44 @@ Bulunan ve düzeltilen: `ARGUS_TLS=internal` ile taze kurulumda `write_env`'in `
 umask'ı da systemd birimlerini 600 yapıyordu. **Koşmadı:** gerçek Cloudflare (API, Access girişi, tünelin `access.required`
 denetimi, claude.ai bağlayıcısı, 100 MB sınırı), AWS'de bölünmüş kurulum, Session Manager ile arıza erişimi.
 
+## G17: taşkın sınırları, silinen kişinin issue metni, artifact depolama kotası (2026-11-14)
+
+Sahibin 2026-11-14'teki üç kararı uygulandı; tasarım ve gerekçeler ADR 0034'te, migration 0027 (`flood_windows`,
+`error_events.flood_window`) ve 0028 (`evicted` artifact durumu).
+
+* **Taşkın sınırları** ("hesap başına limitleyelim"): worker'da, saatlik (olayın geliş saati, UTC) iki düzey — kişi
+  başına (`subject_id`) ve proje başına — yeni issue ve alarm sınırı. Varsayılanlar ölçümden: proje başına saatte 200
+  yeni issue / 100 alarm, kişi başına 50 / 50 (en yoğun gerçek koşular: G8 Next matrisinde bir projede ≤ 70 issue, G6
+  çökme bataryasında tek cihazdan 26 dakikada 44, tam yığın cihaz koşusunda 21 dakikada 26; ölçülen saldırı saniyeler
+  içinde 300). Sınırın üstünde olay yine saklanıyor ve sayılıyor: hata parmak iziyle, issue açmadan tutuluyor
+  (`stats/flood` ve Data intake sayfası, örnek olay kimliğiyle); parmak izi yer olan bir saatte tekrar gelince issue
+  açılıyor ve tutulan hatalar ona katılıyor. Saatte tek `flood` alarmı (hangi sınır, değeri, sınırı aşan kişi), proje
+  ayarı (`PUT …/settings/ingest` `flood`), geçmiş o saatteki sınırla değerlendiriliyor. Koşullu artırma + parmak izinin
+  oluşturma kilidi: üç worker süreci × altı yuva yarışırken 300 olay → tam 200 issue, 100 alarm, 1 taşkın alarmı, 300
+  hata saklı (`flood_caps.rs`, `security_abuse.rs`). `argus alarms` (`flood.<proje>`), teşhis (`flood`), kanıt sınırı
+  (`flood_cap_held`). Neden "taşkın issue'su" değil: ilgisiz hataları tek issue'da toplayıp sürüm kararını, triage'ı,
+  şüpheli commit'i ve etkiyi yanlış kanıtla beslerdi.
+* **Silinen kişinin issue metni:** silme, issue başlığı / culprit / hata türü, parmak izi bileşenleri, saklı alarm ve
+  taşkın yüklerinden kişinin kimliğini ve oturum kimliklerini siliyor; başlığı kişinin silinen olayından gelmiş issue
+  kalan başka bir olaydan yeniden adlandırılıyor, kalmamışsa `<tür>: [deleted]`; yalnız kişinin olaylarının taşıdığı
+  parmak izinin metin bileşenleri `[deleted]`. Parmak izi hash'i değişmiyor (gruplama aynı). `security_deletion.rs`
+  tüm şemayı kişinin serbest metindeki adıyla da tarıyor: defter dışında hiçbir tabloda yok. Gönderilmiş Slack /
+  e-posta / webhook mesajı geri alınamıyor: silme cevabında (`already_sent`) ve `docs/security.md`'de yazıyor.
+* **Artifact depolama kotası:** proje başına 20 GiB (ayarlanabilir); dolunca en eski build'ler önce, son 30 günde olay
+  alan release'lerin build'leri en son siliniyor; yükleme cevabı silinenleri sayıyor, sığmayan dosya 507. Silinen
+  build'in olayları "artifact missing", sebep "evicted by quota"; aynı set tekrar yüklenince geri geliyor
+  (`artifact_quota.rs`). `argus alarms` %80'de uyarıyor; Data intake sayfası kullanımı gösteriyor. `argus-build`
+  Android'de emülatör ABI'lerini (x86, x86_64) varsayılan olarak yüklemiyor ve kaç MB bıraktığını yazıyor
+  (`--include-emulator-abis`). Aynı dosya proje içinde tek kopya (blob deposu zaten içerik adresliydi; artık her tür
+  kayıtta yeniden kullanılıyor, projeler arası asla). Build başına (ölçülen dosya listelerinden hesap, ikinci gerçek
+  build koşulmadı): ilk build 713 → 377 MB (sahibin build'i), 671 → 357 MB (G7 kaydı); yerel bağımlılıkları değişmeyen
+  sonraki build ≈ 32 MB, derlenen kütüphaneler tekrarlanabilir değilse ≈ 75 MB.
+* **Bulunup düzeltilen:** iki worker süreci aynı dakikanın iş metriklerini yazarken birbirini kilitliyordu (satırlar hash
+  sırasıyla); tek anahtar sırası (`job_metrics.rs`).
+
+Kalan: release / bağımlılık parmak izi / flag anahtarı sayısında üst sınır yok (alarmları proje sınırına sayılıyor);
+artifact doğrulayıcıda bellek ve eşzamanlılık sınırı yok; ikinci gerçek Android build'iyle ölçüm yapılmadı.
+
 ## G17: temizleme kapsamı — kimlik bilgisi, adından sonra gelen sır, IBAN, IP (2026-11-14)
 
 Sahibin 2026-11-14 kararı ("önerildiği gibi yap") ve gerçek telefonla tam yığın koşusunun bulgusu (`scripts/fullstack-matrix`,
@@ -144,8 +182,8 @@ kontroller (kimlik bilgisi önekinden sonra `_` / `-`, rakamlar arasında üç n
 taramayı atlıyor; G16'nın anahtar karar önbelleği korunuyor (sürüm kararı aynı girdinin ikinci biti).
 
 Önceden saklanan veri: yeniden temizleme işi yok — olaylar saklama süresiyle gidiyor (zaman çizelgesi 14, hata 30,
-toplamlar 90 gün); issue başlığı / parmak izi bileşeni / alarm yükü gibi saklama süresi olmayan metin, `docs/security.md`
-"Known gaps" içindeki açık karar. Staging'de (yalnız test trafiği) temiz başlangıç için test projelerinin verisi silinmeli.
+toplamlar 90 gün); silinen kişinin issue başlığı / parmak izi bileşeni / alarm yükündeki metni silmeyle temizleniyor
+(ADR 0034 §2, yukarıdaki bölüm). Staging'de (yalnız test trafiği) temiz başlangıç için test projelerinin verisi silinmeli.
 
 ## G15: panelde inceleme — API çağrısı yazmadan (2026-11-14)
 

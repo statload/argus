@@ -57,8 +57,12 @@ Response `201` (or `200` when identical manifest already exists):
 
 ```jsonc
 { "artifact_set_id": "…", "status": "pending",
-  "files": [ { "sha256": "…", "name": "…", "state": "missing" } ] }  // missing | uploaded | invalid
+  "files": [ { "sha256": "…", "name": "…", "state": "missing" } ] }  // missing | uploaded | invalid | evicted
 ```
+
+A file whose exact bytes the project already stored and verified as the same kind (same declared JS debug id, every
+declared native debug id found in it then) is `uploaded` at once: the client sends nothing for it. Within one
+project only: another project's stored bytes are never reused (`security_isolation.rs` §0).
 
 ## 3. Blob — `PUT /v1/artifact-sets/{artifact_set_id}/files/{sha256}`
 
@@ -72,7 +76,25 @@ Limit 512 MiB decompressed per file. The server:
    * `proguard`: parses; must contain line info, unsupported mapping → `422 unsupported_mapping`;
 3. stores content-addressed (`sha256`) in the private blob store.
 
-Blobs already present for the project are deduplicated; the PUT is idempotent.
+Blobs already present for the project are deduplicated (one copy per sha256 and project); the PUT is idempotent.
+
+**Storage quota** (ADR 0034 §3). A project's distinct stored files take at most its quota (`artifact_storage.quota_bytes`
+in the project's ingest settings, default 20 GiB). A PUT whose new bytes would pass it first evicts whole builds
+(artifact sets), in this order: builds whose release received no event in the last `protect_active_days` (default 30)
+or that name no release, oldest first; then builds of active releases, oldest first. Never the set being uploaded,
+never a file another stored build still uses. The answer says what went:
+
+```jsonc
+{ "sha256": "…", "size": 1048576, "state": "uploaded",
+  "storage": { "quota_bytes": 21474836480, "used_bytes": 2098822, "added_bytes": 1048576 },
+  "evicted": [ { "artifact_set_id": "…", "platform": "web", "release": "web@1.0.0", "created_at": "…",
+                 "freed_bytes": 1048576, "release_active": false } ] }
+```
+
+A file that does not fit even with every other build evicted is refused with `507 artifact_quota_exceeded` and
+nothing is evicted for it. An evicted build's files are `evicted`; its events resolve as `missing_artifact` with the
+reason `evicted_by_quota` (§7) and are reprocessed when the same set is uploaded again (the manifest is accepted again,
+the evicted files are sent again, finalize makes it `ready`).
 
 ## 4. Finalize — `POST /v1/artifact-sets/{artifact_set_id}/finalize`
 
@@ -125,7 +147,7 @@ Also `…/issues/{issue}/symbolication` (the issue's newest event), MCP `get_sym
 ```
 
 `now.reason`: `resolved | not_uploaded | wrong_id | wrong_platform | not_ready | file_not_in_set | no_mapping | corrupt |
-too_large | timed_out | unsupported | blob_missing | no_artifact_set_id`. A candidate is shown, never used.
+too_large | timed_out | unsupported | blob_missing | evicted_by_quota | no_artifact_set_id`. A candidate is shown, never used.
 
 A Node error (`platform: "node"`) without an artifact set id whose stacks are not `premapped` gets no
 `no_artifact_set_id` lookup when its in-app frames are the process's own source files: TypeScript files run by a

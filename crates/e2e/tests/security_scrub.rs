@@ -625,6 +625,7 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/releases/web@1.0.0/flow-impact"),
         format!("{p}/health/sdk"),
         format!("{p}/stats/errors"),
+        format!("{p}/stats/flood"),
         format!("{p}/flows"),
         format!("{p}/flows/checkout"),
         format!("{p}/fix-verifications"),
