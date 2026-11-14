@@ -74,10 +74,13 @@ pub enum Signal {
     WebCls,
     MobileColdStart,
     MobileTransition,
+    /// Share of an outcome expectation's settled instances that were unmet or wrong (key: the
+    /// expectation's name; docs/adr/0039). Judged per release scope of the expecting side.
+    OutcomeUnmet,
 }
 
 impl Signal {
-    pub const ALL: [Signal; 10] = [
+    pub const ALL: [Signal; 11] = [
         Signal::FlowFailure,
         Signal::FlowAbandonment,
         Signal::FlowErrorCode,
@@ -88,6 +91,7 @@ impl Signal {
         Signal::WebCls,
         Signal::MobileColdStart,
         Signal::MobileTransition,
+        Signal::OutcomeUnmet,
     ];
     /// Duration signals with a histogram rollup of their own (flow durations ride with the flow).
     pub const PERF: [Signal; 6] = [Signal::SpanDuration, Signal::WebLcp, Signal::WebInp, Signal::WebCls, Signal::MobileColdStart, Signal::MobileTransition];
@@ -104,6 +108,7 @@ impl Signal {
             Signal::WebCls => "web_cls",
             Signal::MobileColdStart => "mobile_cold_start",
             Signal::MobileTransition => "mobile_transition",
+            Signal::OutcomeUnmet => "outcome_unmet",
         }
     }
 
@@ -112,7 +117,7 @@ impl Signal {
     }
 
     pub fn is_rate(self) -> bool {
-        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode)
+        matches!(self, Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode | Signal::OutcomeUnmet)
     }
 
     pub fn is_flow(self) -> bool {
@@ -134,6 +139,7 @@ impl Signal {
         match self {
             Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowDuration => "flow",
             Signal::FlowErrorCode => "flow_error_code",
+            Signal::OutcomeUnmet => "outcome",
             Signal::MobileColdStart => "app",
             _ => "route",
         }
@@ -154,7 +160,7 @@ impl Signal {
             Signal::WebLcp | Signal::MobileColdStart => 200.0,
             // 0.05 CLS, stored ×1000.
             Signal::SpanDuration | Signal::WebInp | Signal::WebCls | Signal::MobileTransition => 50.0,
-            Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode => 0.0,
+            Signal::FlowFailure | Signal::FlowAbandonment | Signal::FlowErrorCode | Signal::OutcomeUnmet => 0.0,
         }
     }
 
@@ -173,6 +179,7 @@ impl Signal {
             Signal::SpanDuration => "RouteDurationRegression",
             Signal::WebLcp | Signal::WebInp | Signal::WebCls => "WebVitalRegression",
             Signal::MobileColdStart | Signal::MobileTransition => "MobileVitalRegression",
+            Signal::OutcomeUnmet => "OutcomeUnmetRate",
         }
     }
 
@@ -189,6 +196,7 @@ impl Signal {
             Signal::WebCls => "CLS",
             Signal::MobileColdStart => "cold start",
             Signal::MobileTransition => "screen transition",
+            Signal::OutcomeUnmet => "unmet rate",
         }
     }
 }

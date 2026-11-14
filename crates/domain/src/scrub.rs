@@ -276,6 +276,10 @@ fn build_id_ok(s: &str) -> bool {
 
 const CHECK_IN_IDENTIFIERS: &[IdentifierKey] = &[("monitor", slug_ok), ("check_in_id", check_in_id_ok)];
 
+/// Outcome signals (docs/adr/0039): the expectation's name and the key digest ingest computed.
+/// The business key itself (`key`, kept only when the app asked) is scrubbed like any string.
+const OUTCOME_IDENTIFIERS: &[IdentifierKey] = &[("outcome", crate::outcome::name_ok), ("outcome_event", slug_ok), ("key_digest", crate::outcome::digest_ok)];
+
 /// Version and build identifiers of `app`. A build number is often a timestamp
 /// (`20261113120000`), and one in ten of those passes the card checksum. Server only: the SDKs
 /// take `app` from the platform and do not scrub it.
@@ -290,6 +294,7 @@ pub const APP_IDENTIFIERS: &[IdentifierKey] = &[("version", build_id_ok), ("buil
 pub fn identifier_attributes(kind: &str, name: Option<&str>) -> &'static [IdentifierKey] {
     match (kind, name) {
         ("health", Some("argus.monitor.checkin")) => CHECK_IN_IDENTIFIERS,
+        ("health", Some(crate::outcome::OUTCOME_EVENT_NAME)) => OUTCOME_IDENTIFIERS,
         _ => &[],
     }
 }

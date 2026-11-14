@@ -372,7 +372,25 @@ fn sanitize_recorder(recorder: &mut Map<String, Value>, stats: &mut ScrubStats) 
 }
 
 /// Validates + sanitizes one raw event. `now` is the server receive time.
-pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now: DateTime<Utc>) -> Result<Prepared, Reject> {
+pub fn prepare_event(raw: Value, defaults: Option<&Map<String, Value>>, now: DateTime<Utc>) -> Result<Prepared, Reject> {
+    prepare_event_with(raw, defaults, now, None)
+}
+
+/// Whether a raw event is an outcome signal (`health` / `argus.outcome`, docs/adr/0039): ingest
+/// then needs the project's digest key before it prepares the batch.
+pub fn is_outcome_signal(raw: &Value) -> bool {
+    raw.get("kind").and_then(Value::as_str) == Some("health") && raw.get("name").and_then(Value::as_str) == Some(crate::outcome::OUTCOME_EVENT_NAME)
+}
+
+/// [`prepare_event`], with the project's outcome digest key: the raw key and values of an
+/// outcome signal are replaced by their digests before the scrubber runs and before anything is
+/// stored. Without a key an outcome signal is refused (nothing else needs it).
+pub fn prepare_event_with(
+    mut raw: Value,
+    defaults: Option<&Map<String, Value>>,
+    now: DateTime<Utc>,
+    outcome_key: Option<&[u8; 32]>,
+) -> Result<Prepared, Reject> {
     let Some(obj) = raw.as_object_mut() else {
         return Err(reject(None, "invalid_schema", "event is not an object"));
     };
@@ -427,6 +445,13 @@ pub fn prepare_event(mut raw: Value, defaults: Option<&Map<String, Value>>, now:
         }
         Some(Value::Null) | None => {}
         Some(_) => return Err(reject(eid, "invalid_schema", "fingerprint must be an array of strings")),
+    }
+    if kind == EventKind::Health && obj.get("name").and_then(Value::as_str) == Some(crate::outcome::OUTCOME_EVENT_NAME) {
+        let key = outcome_key.ok_or_else(|| reject(eid, "invalid_schema", "outcome signal: this endpoint cannot seal outcome signals"))?;
+        match obj.get_mut("attributes") {
+            Some(Value::Object(attrs)) => crate::outcome::seal(attrs, key).map_err(|d| reject(eid, "invalid_schema", format!("outcome signal: {d}")))?,
+            _ => return Err(reject(eid, "invalid_schema", "outcome signal: attributes are required")),
+        }
     }
     let identifiers = scrub::identifier_attributes(kind.as_str(), obj.get("name").and_then(Value::as_str));
     match obj.get_mut("attributes") {
@@ -689,6 +714,37 @@ mod tests {
         let mut e = check_in(json!({"queue_depth": 3}));
         e["name"] = json!("sdk.health");
         assert!(prepare_event(e, None, now()).is_ok());
+    }
+
+    #[test]
+    fn outcome_signals_are_sealed_before_the_scrubber_and_stored_without_key_or_values() {
+        let key = [3u8; 32];
+        let signal = |attrs: Value| {
+            json!({ "event_id": "0193b2c4-7e1a-7c3e-9d2f-0a1b2c3d4e5f", "kind": "health", "name": crate::outcome::OUTCOME_EVENT_NAME,
+                    "occurred_at": "2026-11-12T10:00:00.000Z", "platform": "node", "attributes": attrs })
+        };
+        // A phone number as the key, a card number as a value: neither is stored, both compare.
+        let raw = signal(json!({ "outcome": "order.paid", "outcome_event": "expect", "key": "+905551234567", "within_ms": 120000,
+                                 "values": { "amount": "120.50", "card": "4111111111111111" } }));
+        let p = prepare_event_with(raw, None, now(), Some(&key)).unwrap();
+        let text = p.payload.to_string();
+        assert!(!text.contains("905551234567") && !text.contains("4111") && !text.contains("120.5"), "{text}");
+        let attrs = p.payload["attributes"].as_object().unwrap();
+        assert_eq!(attrs["key_digest"], json!(crate::outcome::key_digest(&key, "order.paid", "+905551234567")));
+        // The scrubber left the digests alone (no digit run, letters a–p only; a field called
+        // `card` is a value here, not a key the sensitive-key rule redacts).
+        let s = crate::outcome::Signal::from_stored(Some(attrs)).unwrap();
+        assert_eq!(s.facts.value_digests["amount"], crate::outcome::value_digest(&key, "order.paid", "amount", "n:120.5"));
+        assert_eq!(s.facts.value_digests["card"], crate::outcome::value_digest(&key, "order.paid", "card", "n:4111111111111111"));
+        // Shown on request — and then scrubbed like any other string.
+        let raw = signal(json!({ "outcome": "order.paid", "outcome_event": "fulfil", "key": "+905551234567", "show_key": true }));
+        let p = prepare_event_with(raw, None, now(), Some(&key)).unwrap();
+        assert_eq!(p.payload["attributes"]["key"], "[phone]");
+        // Malformed: refused with the reason. Without a digest key: refused.
+        let raw = signal(json!({ "outcome": "order.paid", "outcome_event": "expect", "key": "k" }));
+        assert!(prepare_event_with(raw.clone(), None, now(), Some(&key)).unwrap_err().detail.starts_with("outcome signal: attributes.within_ms"));
+        assert!(prepare_event(raw, None, now()).is_err());
+        assert!(is_outcome_signal(&signal(json!({}))));
     }
 
     #[test]
