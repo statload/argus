@@ -240,6 +240,26 @@ Pass the stored decision to `init` synchronously (e.g. from MMKV): that is what 
 launch and to the drain of the previous run's reports. With an older native module consent is applied to
 JavaScript events only (`setConsent` resolves `false`). Design: `docs/adr/0023-mobile-crash-matrix-consent-exits-native-delivery.md`.
 
+With consent withheld at `init` the SDK installs nothing in JavaScript (no ErrorUtils handler, rejection tracker,
+network or console hook, AppState listener, timer) and starts no native bridge (no `install`, context mirror or
+drain): the decision goes to native code, and the queue file the SDK created itself (`argus-spool.db`) is deleted
+without being opened — records in your MMKV instance or your own SQLite connection are deleted. `setConsent('withheld')`
+later removes all of it again (Hermes' rejection tracker cannot be switched off: its callbacks become no-ops);
+`setConsent('granted')` installs it again.
+
+## What the SDK stores on the device and when
+
+For the app's privacy text. Without a DSN or with `enabled: false` the JavaScript SDK **stores nothing** and calls
+no native function (no listener, hook, timer or request either). The native module of `@getargus/expo` is the one
+exception, by design: it starts at app launch, before JavaScript and whatever `init` gets, so that a crash before
+JavaScript is caught — switch it off with the config plugin's `enabled: false` (README of `@getargus/expo`).
+
+| What | Where | Content | Created | Removed |
+|---|---|---|---|---|
+| Event queue (JS) | SQLite `argus-spool.db` (table `argus_spool_v1`, or `databaseName`), the app's SQLite connection, or keys `argus.spool.v1/…` in the app's MMKV instance | events waiting to be sent, scrubbed; at most 10 MiB (`maxSpoolBytes`) | by the first delivery after `init` with a DSN and consent granted; not with `persist: false` | each event once the server confirmed it, after 72 h (errors 7 days), or over capacity; all of it when consent is withheld (`argus-spool.db` is deleted) |
+| Recorder mirror | SQLite `argus-recorder.db` (or the app's connection) / MMKV keys `argus.recorder.v1/…` | per run: the newest flight-recorder entries (scrubbed) and the flag set, for the report of a native crash of that run | by the first write of an active client, only with the native module and a store | when the run's crash report was sent, or by age; not when consent is withheld (open: entries of earlier runs stay until pruned) |
+| Native module (`@getargus/expo`) | iOS: `Application Support/argus/`; Android: `noBackupFilesDir/argus/` | `installation_id`, `identity_epoch`, `consent`, per run `runs/<id>/` (run info, the pre-crash context: session, subject id, release, operations), the crash collector's reports (`kscrash/`, Android exit info / tombstones), with the Rust core its queue (`core/queue.log`) | at every app launch (native capture), before JavaScript | reports after the server confirmed them, or unsent when consent is withheld now or was when their run ended; runs by age |
+
 ## Flight recorder across a native crash
 
 `breadcrumb()`, `mark()` and sampled-out telemetry are held in memory and sent only with an error (`@getargus/core`

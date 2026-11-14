@@ -76,6 +76,44 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## Devre dışı SDK cihaza hiçbir şey yazmıyor — DSN yok, `enabled: false`, izin esirgendi (2026-11-14)
+
+SNK web entegrasyonunda bulundu: `@getargus/browser`'ın `init`'i, istemcinin açık olup olmadığına bakmadan önce
+`indexedDB.open("argus-spool-default", 1)` çağırıyordu; DSN'siz her ziyaretçide hiçbir şey yazılmayan, gönderilmeyen
+boş bir veritabanı oluşuyordu (amacı olmayan cihaz depolaması: KVKK / GDPR ve çerez politikası sorunu). Sınıfın tamamı
+dört SDK'da tarandı; her bulgu, bu düzeltmeden önceki kodda kırılan bir testle kapandı (değişiklik kaydı
+`sdk-inert-when-disabled-or-consent-withheld`, yayın bekliyor):
+
+| SDK | Bulunan ihlal (eski kod) | Test |
+|---|---|---|
+| browser | DSN'siz / `enabled: false`: IndexedDB `argus-spool-default` açılıyor. İzin esirgendi: kuyruk veritabanı, `sessionStorage` `argus.session.v1`, fetch / XHR / history yaması, 16 dinleyici türü (window 13, document 3), sağlık zamanlayıcısı | `sdk-browser/test/inert.test.ts`; gerçek Chromium: `scripts/next-matrix/inert-check.mjs` (VERIFICATION INERT-BROWSER) |
+| react-native | Devre dışı: `argus-spool.db` ve `argus-recorder.db` açılıyor, native kuyruk talep ediliyor (JS'ten native yakalamayı başlatır), AppState dinleyicisi. İzin esirgendi: ErrorUtils, ret izleyicisi, ağ ve konsol yamaları, köprü (`install`, bağlam aynası, drain), iki zamanlayıcı | `sdk-react-native/test/inert.test.ts`, `consent.test.ts` |
+| node | `spoolDir` ile devre dışı: dizin oluşuyor. İzin esirgendi: `uncaughtExceptionMonitor`, acil durum dizini, zamanlayıcı. `instrument*` devre dışı SDK için yama yapıyordu | `sdk-node/test/inert.test.ts` |
+| core | İzin esirgenmiş `init`, önceki koşunun kuyruğunu **gönderiyordu**; esirgenmişken kaydedilen breadcrumb / mark izin geri verilince sonraki hatayla gidiyordu; bayrak zamanlayıcısı | `sdk-core/test/inert.test.ts` |
+| expo (native) | Tasarım gereği: native yakalama uygulama açılışında, JS'ten ve `init`'ten önce başlar (kapatmak: config plugin `enabled: false`); izin esirgenmişken raporlar cihazda silinir | değişmedi (açık madde, aşağıda) |
+
+Düzeltme: kuyruk, etkin bir istemcinin ilk teslimatında açılıyor (`FallbackSpool(() => open(), { discard })`);
+toplayıcılar / kancalar `client.whenActive(...)` ile yalnız istemci etkin ve izin verilmişken kuruluyor, izin geri
+alınınca ve `close()`'da kaldırılıyor (Hermes'in ret izleyicisi kapatılamaz: geri çağrıları etkisiz kalır). İzin
+esirgenince tarayıcı kuyruk veritabanını açmadan siliyor ve iki `sessionStorage` anahtarını kaldırıyor; React Native
+kendi `argus-spool.db`'sini açmadan siliyor, yalnız kararı native koda iletiyor. Devre dışı tarayıcı `init`'i eski
+sürümün bıraktığı boş `argus-spool-*` veritabanını siliyor (`indexedDB.databases()` olan tarayıcıda). Node'un
+`instrument*` fonksiyonları devre dışı `init`'ten sonra yama yapmıyor, öncesinde yaptıklarını o `init` kaldırıyor.
+`argus-build doctor --app-url` sayfanın içinden "SDK disabled: no DSN; nothing stored on this device" diyebiliyor.
+Tarayıcı ve RN README'lerinde "What the SDK stores on the device and when" bölümü (adlar, içerik, ne zaman oluşur
+ve silinir).
+
+Boyut: tarayıcı paketi (init + captureException) 32 090 → 32 716 bayt gzip (bütçe 32 768); büyüme izin
+esirgendiğinde kur / kaldır mantığından ve eski veritabanının silinmesinden. Paketler: sizes.md.
+
+Açık: izin esirgenmiş başlangıçta native modül yine KSCrash'i kurup koşu dizinleri yazıyor (raporlar gönderilmeden
+siliniyor) — native değişiklik ve G6 matrisi gerektirir, sahibinin kararı; React Native kayıt aynası
+(`argus-recorder.db`) önceki koşuların girdilerini izin esirgenince silmiyor (yaşla budanıyor); Rust çekirdek
+kuyruğunda önceki koşudan kalan JS olayları, izin esirgenmiş başlangıçta silinmiyor (native kuyruk talep edilmeden
+açılamaz); izin esirgenmiş Node'da `instrument*` yamaları duruyor (izin anlık değişebildiği için; kayıt yapmıyorlar);
+Firefox / WebKit'te gerçek tarayıcı kontrolü koşmadı; G6 matrisi ve cihaz koşusu tekrarlanmadı (sahibinin cihazları
+kullanılmadı). Rust değişmedi: yalnız `cargo fmt --check` koştu.
+
 ## Üretim: özel dashboard — herkese açık ingest, geri kalanı Cloudflare Tunnel + Access arkasında (2026-11-14)
 
 ADR 0032, `docs/operations.md` "Production with a private dashboard". İki hostname aynı makinede: `ARGUS_INGEST_DOMAIN`

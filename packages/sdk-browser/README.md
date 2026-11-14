@@ -61,6 +61,22 @@ Scrubbing: what is masked by default (credentials, secrets after their name, e-m
 IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s
 README, "Scrubbing". The same rules run in this SDK before anything is stored and again in the server.
 
+## What the SDK stores on the device and when
+
+For the app's privacy text. Everything is per origin; nothing is stored in `localStorage`, and the SDK sets no
+cookie. Without a DSN, with `enabled: false` or with consent withheld, **nothing at all is stored** (and no listener,
+patch, timer or request exists either); `argus-build doctor --app-url` checks this in a real browser.
+
+| What | Where | Content | Created | Removed |
+|---|---|---|---|---|
+| Event queue | IndexedDB database `argus-spool-<id>` (`<id>`: a hash of the DSN's host and key; `argus-spool-default` with a custom `transport`), object store `events` | events waiting to be sent, already scrubbed: errors, telemetry and their flight-recorder context; at most 10 000 events / 10 MiB | by the first delivery after `init` with a DSN and consent granted; not with `persist: false` (memory queue) | each event once the server confirmed it, after 72 h (errors 7 days), or over capacity; the whole database on `setConsent('withheld')` or `init({ consent: 'withheld' })`; an empty one an older SDK version created while disabled is deleted by a disabled `init` (where the browser can list databases) |
+| Session | `sessionStorage` `argus.session.v1` | `{ id, startedAt, lastActivityAt }`: a random session id and two times, nothing about the user | with the first event of a session; updated at most every 5 s of activity | when the tab closes; on consent withheld |
+| Recorder tail | `sessionStorage` `argus.recorder.v1` | the newest ≤ 50 flight-recorder entries (≤ 32 KiB, scrubbed) and the session id | once, on `pagehide`, so the next page of the same tab has the context (`recorderTail: false`: never) | read and removed by the next page load; on a back/forward-cache restore; on consent withheld |
+
+`setConsent('granted' | 'withheld')` (or `init({ consent })`) applies at run time: withheld removes the queue
+database, both `sessionStorage` keys and every listener, patch and timer; events captured while it is withheld are
+never sent, also not after consent is granted again.
+
 ## Web Vitals
 
 On by default: LCP, CLS, INP, TTFB and FCP plus page-load timing, read from `PerformanceObserver`

@@ -179,6 +179,14 @@ Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0
   entegrasyonunun ve gerçek telefon koşusunun SDK bulguları", VERIFICATION. Açık: tarayıcı / RN ağ rotalarında opak
   token kuralı (çekirdek `normalizePath` Rust'ta aynalanıyor), mobil vitals cihaz maliyeti ölçümü, Rust commit'lerinin
   derlenip koşulması
+- SNK web bulgusu (2026-11-14): DSN'siz tarayıcı SDK'sı her ziyaretçide boş `argus-spool-default` IndexedDB
+  veritabanı oluşturuyordu. Sınıf dört SDK'da tarandı ve kapandı: devre dışı veya izni esirgenmiş SDK hiçbir depolama
+  açmıyor / oluşturmuyor, dinleyici, yama, zamanlayıcı, gözlemci, istek yok; izin geri alınınca kurulan her şey
+  kaldırılıyor; izin esirgenmiş `init` önceki kuyruğu artık göndermiyor, esirgenmişken kaydedilenler sonra gitmiyor;
+  doctor "nothing stored on this device". Kanıt: STATUS "Devre dışı SDK cihaza hiçbir şey yazmıyor", VERIFICATION
+  INERT-BROWSER ve SNK bulguları tablosu. Açık: native modülün izin esirgenmiş açılışta yakalamayı kurması (sahibinin
+  kararı, native + G6), RN kayıt aynasının eski koşuları, Rust çekirdek kuyruğundaki eski JS olayları, Firefox /
+  WebKit, cihaz koşusu
 - [ ] G3. Paketleme ve SDK yayınları: uyumlu sürümler, gerçek `.tgz` ile temiz proje testleri, exports / tipler / Metro, Trusted Publisher, kısmi yayın kurtarma, aday sürüm, changelog ve uyumluluk tablosu
   - Yapıldı (2026-11-14, G3 dalı; yerelde yeşil, CI'da henüz koşmadı): paketlenmiş artefakt testleri `scripts/sdk-release/` (CI işi `packages`, her push): yayın işi gibi paketleme (Rust çekirdeği dahil); statik denetim (`workspace:` yok, iç bağımlılıklar tam sürüm, tek sürüm, koddaki sürüm sabitleri, MIT lisans, source map / test / yapılandırma / sır / makine yolu yok, `exports` / `types` / `bin` hedefleri, iOS dilimleri ve Android ABI'leri Mach-O / ELF başlıklarından, 16 KiB hizalama, boyut bütçesi); yerel registry'ye yayın ve npm ile temiz projelere kurulum: 20 giriş noktasının ESM import + CJS require'ı, `argus-build` bin'i, tek `@getargus/core`, Node SDK'nın monorepo build'iyle aynı batch'leri göndermesi (ESM + CJS), `tsc` strict + `skipLibCheck` kapalı bundler / node16 ve React tipleri olmadan, esbuild tarayıcı paketi 25,7 KiB gzip (bütçe 30) ve tree-shaking, `examples/rn-expo` Metro ile iki platform (isteğe bağlı modüller çözüldü — 0.3.0 kusurunun kalıcı testi), tip denetimi, `expo prebuild` çekirdek kapalı / açık + podspec değerlendirmesi
   - Testlerin bulduğu kusurlar (düzeltildi): her pakette source map (açılmış boyutun ~%60'ı); expo'da Swift / Kotlin / plugin testleri ve eski derleme çıktısı; expo'nun `main` / `types`'ı TypeScript kaynağına işaret ediyordu; RN'nin isteğe bağlı modülleri bildirilmemişti (pnpm / Yarn PnP çözemez) ve `react` "isteğe bağlı" ama giriş onu import ediyor; `argus-build verify` olaylarında `sdk.version` "1"; podspec, `Podfile.properties.json` yokken CocoaPods'ta düşüyordu

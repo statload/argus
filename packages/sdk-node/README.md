@@ -164,6 +164,10 @@ instrumentRedis(redis);    // the connection, where it is created (or the class 
 instrumentHttp();          // global fetch + http(s).request; { slowMs, ignoreUrls, host: (h) => …, route: (url, r) => … }
 ```
 
+* Disabled (no DSN, `enabled: false`): `init` creates no directory and adds no `process` listener, the
+  instrument functions above (and `/bullmq`'s) patch nothing after it, and it removes what they patched before it.
+  With consent withheld the process listeners and the spool directory wait for `setConsent('granted')`.
+
 * Next.js artifact set id: `register()` (`/next` and `/next-edge`) defaults `artifactSetId` to
   `ARGUS_SERVER_ARTIFACT_SET_ID`, which `withArgus` from `@getargus/build-tools/next` compiles
   into the server bundle — no `artifactSetId: process.env.…` in `instrumentation.ts`. With
