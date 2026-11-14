@@ -166,7 +166,8 @@ async function serverCheck(runs) {
       if (dep) {
         const call = (deps.on_causal_path ?? []).find((c) => c.system === dep.system && c.failed);
         if (!call) fails.push(`attempt ${a.attempt}: no failed ${dep.system} call on the causal path (status ${deps.status})`);
-        else if (!String(call.error_class ?? '').startsWith(dep.error_code === '57014' ? '57014' : dep.error_code === 'WRONGTYPE' ? 'WRONGTYPE' : dep.error_code)) fails.push(`error class ${call.error_class}`);
+        // The server names the class: `57014 query_canceled`, `wrongtype`.
+        else if (!String(call.error_class ?? '').toLowerCase().startsWith(dep.error_code.toLowerCase())) fails.push(`error class ${call.error_class}`);
       }
       if (JSON.stringify(got.json).includes('needle')) fails.push('a needle value is stored');
     }

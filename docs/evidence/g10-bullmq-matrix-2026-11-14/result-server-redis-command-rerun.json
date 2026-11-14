@@ -1,0 +1,49 @@
+{
+ "at": "2026-11-14T05:21:39.139Z",
+ "node": "v24.22.2",
+ "redis": "8.10.3",
+ "versions": {
+  "bullmq": "5.76.9",
+  "bullmq6": "6.7.5",
+  "ioredis": "5.11.1",
+  "postgres": "3.4.9",
+  "drizzle-orm": "0.45.2"
+ },
+ "results": [
+  {
+   "scenario": "redis_command",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  }
+ ],
+ "server": [
+  {
+   "scenario": "redis_command",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  }
+ ],
+ "monitors": []
+}

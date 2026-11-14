@@ -1,0 +1,724 @@
+{
+ "at": "2026-11-14T05:20:56.165Z",
+ "node": "v24.22.2",
+ "redis": "8.10.3",
+ "versions": {
+  "bullmq": "5.76.9",
+  "bullmq6": "6.7.5",
+  "ioredis": "5.11.1",
+  "postgres": "3.4.9",
+  "drizzle-orm": "0.45.2"
+ },
+ "results": [
+  {
+   "scenario": "retry_success",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 5
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 5
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 5
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 5
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "unrecoverable",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "unrecoverable",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 4
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "stalled_kill",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "stalled_kill",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "stalled_limit",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "stalled_limit",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 4
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "redis_outage_listener",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 2
+  },
+  {
+   "scenario": "redis_outage_listener",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 3
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 9
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 9
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 10
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "events": 10
+  },
+  {
+   "scenario": "scheduler_overlap",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 15
+  },
+  {
+   "scenario": "scheduler_overlap",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 16
+  },
+  {
+   "scenario": "scheduler_server",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 18
+  },
+  {
+   "scenario": "pg_timeout",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 11
+  },
+  {
+   "scenario": "pg_timeout",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 12
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 6
+  },
+  {
+   "scenario": "sigterm_graceful",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 1
+  },
+  {
+   "scenario": "sigterm_graceful",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 1
+  },
+  {
+   "scenario": "sigterm_default",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 0
+  },
+  {
+   "scenario": "sigterm_default",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "events": 0
+  },
+  {
+   "scenario": "manual_retry",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "report": [
+    {
+     "attempt": 1,
+     "status": "error",
+     "execution": "ex1iliepfpalehfmdjfaneembpljmojfpea"
+    },
+    {
+     "attempt": 2,
+     "status": "error",
+     "execution": "ex1iliepfpalehfmdjfaneembpljmojfpea"
+    },
+    {
+     "attempt": 3,
+     "status": "ok",
+     "execution": "ex1iliepfpalehfmdjfaneembpljmojfpea"
+    }
+   ],
+   "events": 6
+  },
+  {
+   "scenario": "manual_retry",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "report": [
+    {
+     "attempt": 1,
+     "status": "error",
+     "execution": "ex1dlbcdioohjacdalfhfnbnljpiolkmjlg"
+    },
+    {
+     "attempt": 2,
+     "status": "error",
+     "execution": "ex1dlbcdioohjacdalfhfnbnljpiolkmjlg"
+    },
+    {
+     "attempt": 3,
+     "status": "ok",
+     "execution": "ex1dlbcdioohjacdalfhfnbnljpiolkmjlg"
+    }
+   ],
+   "events": 7
+  }
+ ],
+ "server": [
+  {
+   "scenario": "retry_success",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "retry_success",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "exhausted",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "unrecoverable",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "unrecoverable",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "delayed",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "stalled_kill",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "stalled_kill",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "stalled_limit",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "stalled_limit",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "redis_outage",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "redis_outage_listener",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "redis_outage_listener",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "5",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler",
+   "bullmq": "6",
+   "mode": "explicit",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler_overlap",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler_overlap",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "scheduler_server",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "pg_timeout",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "pg_timeout",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "FAIL",
+   "detail": "error class wrongtype",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "redis_command",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "FAIL",
+   "detail": "error class wrongtype",
+   "checked_errors": 1
+  },
+  {
+   "scenario": "sigterm_graceful",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "sigterm_graceful",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "sigterm_default",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "sigterm_default",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 0
+  },
+  {
+   "scenario": "manual_retry",
+   "bullmq": "5",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  },
+  {
+   "scenario": "manual_retry",
+   "bullmq": "6",
+   "mode": "auto",
+   "result": "pass",
+   "detail": "",
+   "checked_errors": 2
+  }
+ ],
+ "monitors": [
+  {
+   "slug": "q-scheduler_server-52-tick",
+   "want": "missed",
+   "seen": [
+    "ok",
+    "missed"
+   ]
+  },
+  {
+   "slug": "q-scheduler_server-52-tick",
+   "want": "ok",
+   "seen": [
+    "missed",
+    "ok"
+   ]
+  }
+ ]
+}
