@@ -3,7 +3,11 @@
 Does Argus provably receive and understand a release's errors? Decision and reasons: docs/adr/0038. All routes are
 under `/api/v1`, answer the usual envelope (`schema_version, data, evidence_refs, coverage, truncated, next_cursor,
 warnings`) and accept a **read key** (Bearer; admin and fix keys too) or a dashboard session. Another tenant's or
-project's ids answer 404. In the split deployment (ADR 0032) they are `private` (behind the Access login).
+project's ids answer 404. The canary routes, `GET …/releases/{r}/monitoring` and resolve-check also accept the
+project's **upload key** (the one secret a build pipeline holds; it reaches nothing else of the API): deploy/routes.tsv
+class `pipeline`. In the split deployment (ADR 0032) they are behind the Access login on the private hostname, and
+served on the public ingest hostname too when the server sets `ARGUS_INGEST_PIPELINE=on` (ADR 0038 §6); the
+project-wide `GET …/monitoring` is `private`.
 
 ## Canaries
 

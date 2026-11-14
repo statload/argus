@@ -119,10 +119,25 @@ the app reaches Argus, lands where it should and can be read — or it fails the
 to do (ADR 0038).
 
 ```sh
-ARGUS_DSN=… ARGUS_API_KEY=<read key> npx argus-build verify --release "$RELEASE" --project shop \
+ARGUS_DSN=… ARGUS_UPLOAD_KEY=<upload key> npx argus-build verify --release "$RELEASE" --project shop \
   --app-url https://staging.shop.example --browser /usr/bin/google-chrome [--platform node,web] [--json]
-ARGUS_API_KEY=<read key> npx argus-build verify --release "$RELEASE" --project shop --platform ios   # after a mobile build
+ARGUS_UPLOAD_KEY=<upload key> npx argus-build verify --release "$RELEASE" --project shop --platform ios   # after a mobile build
 ```
+
+**One secret.** The key is the project's **upload key**, the one the build already holds for source maps and symbols
+(`ARGUS_UPLOAD_KEY`). It may register a canary, read it back, read the release's monitoring state and ask whether the
+uploaded symbols resolve a frame — and nothing else: it never reads issues or events (ADR 0038). A read key
+(`ARGUS_API_KEY`) works too, and is used when no upload key is set. Keys are never printed.
+
+**Which host.** The probe sends its calls to the **DSN host** (the host apps send events to). With one hostname that is
+the whole server, as before. With a private dashboard (docs/operations.md "Production with a private dashboard") it is
+the public ingest hostname: CI cannot pass the Cloudflare Access login of the dashboard hostname, so the server serves
+these few calls on the ingest hostname once the operator sets `ARGUS_INGEST_PIPELINE=on`; each call still checks its
+key. `ARGUS_URL` (the dashboard hostname) is only asked whether its read API answers; behind Access the two hints that
+need it are skipped (the ordinary issue an error of another release became, and the browser → backend trace check,
+which the server's own monitoring state covers as "trace_link"). Then name the project (`--project` /
+`ARGUS_PROJECT`): without the read API the tool cannot look it up. If the server switch is off, the probe fails at the
+first call and names it.
 
 What it does:
 
@@ -163,16 +178,18 @@ jobs:
       - run: ./deploy-staging.sh          # your deploy: the app runs with ARGUS_RELEASE=${{ github.sha }} and ARGUS_VERIFY=1
       - name: Prove Argus monitoring of this release
         env:
-          ARGUS_DSN: ${{ secrets.ARGUS_DSN }}
-          ARGUS_API_KEY: ${{ secrets.ARGUS_READ_KEY }}   # a read key, never the upload key
-          ARGUS_URL: https://argus.example.com           # the dashboard / API host
+          ARGUS_DSN: ${{ vars.ARGUS_DSN }}                 # https://<ingest key>@argus-in.example.com (public anyway)
+          ARGUS_UPLOAD_KEY: ${{ secrets.ARGUS_UPLOAD_KEY }} # the one secret: the same upload key as the source-map upload
+          ARGUS_URL: https://argus.example.com             # the dashboard host (behind Access: only asked, never needed)
+          ARGUS_PROJECT: shop
         run: >
-          npx argus-build verify --release "$GITHUB_SHA" --project shop --dir apps/web
+          npx argus-build verify --release "$GITHUB_SHA" --dir apps/web
           --app-url https://staging.shop.example --browser "$(command -v google-chrome)" --timeout 120
 ```
 
 The step fails the job when the release is not proven; the log says which part and what to do. With a private
-dashboard behind Cloudflare Access (docs/operations.md), run this step where the API is reachable.
+dashboard behind Cloudflare Access the server needs `ARGUS_INGEST_PIPELINE=on` once (docs/operations.md "Apps and
+builds"); nothing else changes in the job.
 
 ### EAS Build: after the build
 
@@ -187,9 +204,11 @@ sets `EAS_BUILD_PLATFORM`):
 }
 ```
 
-with `ARGUS_URL`, `ARGUS_RELEASE`, `EXPO_PUBLIC_ARGUS_DSN` and `ARGUS_API_KEY` (read key, secret visibility) as
-environment variables of the build profile. `eas-build-hook` first makes sure the symbols are on the server; `verify`
-then fails the build when the release, the DSN or the symbols of this build are wrong. After an OTA update
+with `ARGUS_URL`, `ARGUS_RELEASE`, `EXPO_PUBLIC_ARGUS_DSN`, `ARGUS_PROJECT` and `ARGUS_UPLOAD_KEY` (the upload key
+the build already has for its symbols, secret visibility: the only secret) as environment variables of the build
+profile. `eas-build-hook` first makes sure the symbols are on the server; `verify` then fails the build when the
+release, the DSN or the symbols of this build are wrong. Its calls go to the host of `EXPO_PUBLIC_ARGUS_DSN`; with a
+private dashboard that is the ingest hostname (server switch `ARGUS_INGEST_PIPELINE=on`). After an OTA update
 (`argus-build eas-update`, which records `.argus/builds/<platform>.json` too), run the same `verify --release <r>
 --platform ios` and `--platform android` in the same CI step.
 

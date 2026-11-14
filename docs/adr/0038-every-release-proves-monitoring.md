@@ -43,11 +43,11 @@ release, an expired token or the 11th copy is an ordinary error: it alerts, is t
 (`a_canary_stays_out_of_…`). The server stores only the token's hash; the token travels in the event, which is
 scrubbed like every event (32 hex digits are not touched by the scrubber's digit rules, as a trace id is not).
 
-**Credential.** The read key, as the contract fixed. `argus-build verify` already holds it (it reads `…/diagnose`), and
-the effect of a registration is bounded: it relabels at most 10 errors of one release that carry a server-generated
-secret, for at most an hour, and at most 50 canaries per project are live at once (429 beyond). The upload key was the
-alternative (CI holds it too); it was not taken because the query API never accepted it and the probe reads the
-outcome with the read key anyway. Ingest keys are refused (403): an app must never be able to register one.
+**Credential.** First the read key, as the contract fixed; since 2026-11-15 also the project's upload key, which is
+now the one a build pipeline uses ("The pipeline routes in the split deployment" below). The effect of a registration
+is bounded whoever registers it: it relabels at most 10 errors of one release that carry a server-generated secret,
+for at most an hour, and at most 50 canaries per project are live at once (429 beyond). Ingest keys are refused (403):
+an app must never be able to register one.
 
 **Where a canary goes.** Stored like every error, symbolicated with the build's artifacts, grouped into the project's
 **canary issue of its platform** (fingerprint `argus-canary:<platform>`, `issues.canary = true`, title "Argus test
@@ -113,11 +113,66 @@ planning, artifact lookups (`artifact_resolve`, moved out of the worker so there
 frame that resolves here resolves in a real error of the build. JS and Hermes source maps; native (dSYM / ELF) and Java
 (R8) frames answer "not supported yet" — their proof is a crash or error of that build (the `symbols` part).
 
+### 6. The pipeline routes in the split deployment (2026-11-15)
+
+In the split deployment (ADR 0032) the private hostname is behind the Cloudflare Access login, which CI (GitHub
+Actions) and EAS cannot pass, so `argus-build verify --release` could not reach the canary, the monitoring state or
+resolve-check from where it runs. Not answered with an Access service token: that would be a second secret in CI with
+more reach (it opens the whole private hostname at the edge) than the calls need. Instead the same pattern as the
+artifact uploads, which already went over the public ingest hostname behind a switch.
+
+**Which routes.** A new class in deploy/routes.tsv, `pipeline`: `POST …/canaries`, `GET …/canaries/{id}`,
+`GET …/releases/{r}/monitoring`, `POST …/artifact-sets/{set}/resolve-check`, and `POST …/fix-attempts/report` (the
+same problem: CI reports a merge or deploy, ADR 0036). On the private hostname they stay behind the Access login like
+any private route. The project-wide `GET …/monitoring` list stays `private`: a pipeline proves its own release.
+
+**One switch.** `ARGUS_INGEST_PIPELINE=on` makes Caddy serve on the ingest hostname exactly those routes, with their own
+method only, plus the machine routes under `/v1/` (the artifact and commit uploads), and nothing else: anchored,
+one-segment-per-parameter expressions that deploy/test/routes_test.py derives from routes.tsv; the real-Caddy test
+(deploy/test/split_caddy_test.sh) checks every route of every class with the switch on, off and under the old name,
+plus traversal and look-alike paths. One switch rather than two because they serve one purpose, "what CI needs";
+`ARGUS_INGEST_UPLOADS=on`, its old name, keeps working and now serves the same set. That is a widening for an
+installation that had turned uploads on: those five routes become reachable there too, each still checking its key.
+Off by default (the ingest hostname then serves events and `/health` only); compose passes both names, deploy.sh sets
+it with `ARGUS_INGEST_PIPELINE=on|off` and keeps it when unset.
+
+**One credential: the upload key.** CI already holds the project's upload key for source maps and symbols. It now also
+takes these five routes (`auth::authorize_pipeline`), so a pipeline needs one secret for upload, canary, read-back,
+monitoring state, resolve-check and fix-attempt report. Why it is safe to give it exactly this:
+
+* It reaches nothing else. Every other project route, the project list, the session and `/mcp` answer 403 to it
+  (`security_isolation.rs::the_upload_key_reaches_only_the_pipeline_routes`, which walks the whole inventory); it reads
+  no issue and no event. Another project's or tenant's upload key gets 404 on these routes, as in the isolation
+  probe matrix, which now sends every attacker's upload key to them too.
+* What it gets back is about its own release: the canary's arrival (event and issue ids, the top frame of the
+  canary's own throw site), the release's monitoring parts (aggregate evidence), the frames it asked to resolve. The
+  fix-attempt report with the upload key answers only what was reported (attempt and issue ids, state, change,
+  release), not the attempt's notes or its verification.
+* What it can change is bounded: the canary limits above hold for it (`ttl_seconds` ≤ 3600, ≤ 50 live per project,
+  tested with the upload key; ≤ 10 relabelled events per canary). A fix-attempt report can name the release that
+  carries a fix, which resolves the issue; a wrong report is undone by the next occurrence (ADR 0036), and an upload
+  key could already decide which source lines every event shows, which is the larger power.
+* The read key, fix key, admin key and dashboard session keep working on these routes where they did.
+
+An upload key is bound to one project, so the project in the path must be that project. On the ingest hostname there
+is no read API to look a project up, so the probe needs `--project` / `ARGUS_PROJECT` there.
+
+**The probe** (packages/build-tools/src/setup/release-proof.ts) sends the pipeline calls to the DSN host with
+`ARGUS_UPLOAD_KEY` (else `ARGUS_API_KEY`), and asks `ARGUS_URL` only whether its read API answers with a read key;
+behind Access (or with no read key) the two hints that need it are skipped (an ordinary issue that an error of another
+release became; the browser → backend trace, which the server's own `trace_link` part covers). With one host
+(`ARGUS_URL` unset or equal to the DSN host) every call goes there as before. A DSN host that answers its proxy 404
+hands the call to `ARGUS_URL`; when that is behind Access too, the probe fails at its first call and names
+`ARGUS_INGEST_PIPELINE=on`. A server that refuses the upload key here (older than this change) is asked again with the
+read key, if one is set. Keys are never printed. A release name with a `/` in it does not pass the ingest hostname's
+one-segment match (Caddy matches the decoded path, so `%2F` is a second segment): its monitoring state cannot be read
+from CI in the split deployment (the probe then names the switch); release names in Argus's own examples and tools
+have no `/`.
+
 ## Not decided here / open
 
-* In the split deployment (ADR 0032) the five routes are `private` (behind the Access login), like `…/diagnose`. A CI
-  probe from GitHub Actions / EAS reaches them only with an Access service token, or after the owner decides to class
-  the canary routes `machine` (they check their credential themselves). Owner's decision.
+* Whether `ARGUS_INGEST_PIPELINE` should be on by default on a split install: off keeps the ingest hostname at "events
+  only" unless the owner asks; on would make the release proof work in CI without a server step. Owner's decision.
 * A build that never sends anything is `not_proven` only once Argus knows the release exists (an uploaded build or a
   canary). A release nobody uploaded and that sends nothing is invisible to the server; the CI probe covers it.
 * The canary issue is shown in the default issue list (flagged). Hiding it there is a dashboard choice.

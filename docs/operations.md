@@ -289,6 +289,9 @@ For an installation nobody but you may open (ADR 0032). The server gets **two ho
 | `argus-in.example.com` (the **ingest** hostname, `ARGUS_INGEST_DOMAIN`) | your apps and websites: the DSN points here | everyone (phones must reach it). It answers only "store this event" (`/v1/events`) and `/health`; every other address is "404 not found" |
 | `argus.example.com` (the **private** hostname, `ARGUS_DOMAIN`) | you in the browser (dashboard); claude.ai's connector and Claude Code (`/mcp`); your builds uploading source maps and symbols (`ARGUS_URL`) | only through Cloudflare. A person logs in to **Cloudflare Access** first (a code sent to your e-mail), then to Argus as before. Machines with their own Argus credential (connector, upload key) pass Access without the code, on their few addresses only |
 
+With `ARGUS_INGEST_PIPELINE=on` the ingest hostname also serves the few addresses a build pipeline (CI, EAS) calls with
+the upload key: the uploads, and the release proof and fix-attempt report below ("Apps and builds").
+
 This machine does **not** serve the private hostname on its public ports at all: it is carried by a **Cloudflare
 Tunnel**, a connection the server opens outwards (`cloudflared`, part of the stack). Knowing the server's IP address
 gives nothing but the ingest hostname. `deploy/routes.tsv` lists which address belongs where; a test fails when the
@@ -343,8 +346,22 @@ Parameter.Value --output text`). One Access login lasts 24 hours (`--session` of
   names the ingest hostname. A web page's Content-Security-Policy needs `connect-src https://argus-in.example.com`.
 - **Uploads** (CI, EAS): `ARGUS_URL=https://argus.example.com` and `ARGUS_UPLOAD_KEY`; they pass Access without a
   login. Cloudflare refuses a single request body over **100 MB** (Free and Pro plans): if one file of a build is larger
-  (a big dSYM), set `ARGUS_INGEST_UPLOADS=on` in `/opt/argus/.env`, run `docker compose up -d caddy`, and use
-  `ARGUS_URL=https://argus-in.example.com` in that build environment; the upload key still decides.
+  (a big dSYM), turn on the pipeline switch below and use `ARGUS_URL=https://argus-in.example.com` in that build
+  environment; the upload key still decides.
+- **The build pipeline's switch**, `ARGUS_INGEST_PIPELINE=on`: put it in `/opt/argus/.env` and run `docker compose up -d
+  caddy` (with AWS: add `ARGUS_INGEST_PIPELINE=on` to the `deploy.sh` line above; `off` turns it off, leaving it out
+  keeps what the server has). The ingest hostname then also serves exactly what CI and EAS call with the **upload
+  key**, and nothing else of the API: the artifact and commit uploads; the release proof (`argus-build verify
+  --release`: registering and reading back a canary, the release's monitoring state, resolve-check); and the
+  fix-attempt report (`argus fix-attempt report`, with `ARGUS_URL=https://argus-in.example.com` and the upload key as
+  `ARGUS_API_KEY`). Each of them checks the key itself; the upload key reads no issues or events (ADR 0038). CI
+  cannot pass the Access login, so without the switch these calls fail there (the release proof says which switch to
+  turn on). `ARGUS_INGEST_UPLOADS=on`, the older name, still works and serves the same. Off by default: the ingest
+  hostname then serves events and `/health` only.
+- **Release proof** (CI after a deploy, EAS after a build): `ARGUS_UPLOAD_KEY` is the only secret (docs/setup.md "Prove
+  monitoring on every release"); the probe sends its calls to the DSN host, which is the ingest hostname here, and
+  needs the switch above. `ARGUS_URL` can stay the private hostname: it is only asked, and behind Access the two hints
+  that need the read API are skipped. Name the project (`ARGUS_PROJECT`).
 - `argus-build doctor --dsn … --url https://argus.example.com` checks the network path on the DSN host; its server
   part (read API) says "behind Cloudflare Access" from outside: use the project's Diagnose page in the dashboard.
 

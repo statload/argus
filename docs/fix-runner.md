@@ -159,7 +159,8 @@ later `→ verified` or `→ recurred in release …`.
 ### Reporting from CI
 
 A pipeline knows the pull request, the branch and the commits, not Argus's issue or attempt ids. `argus fix-attempt
-report` (`POST /api/v1/projects/{project}/fix-attempts/report`, a `fix` key) finds every attempt of the project that
+report` (`POST /api/v1/projects/{project}/fix-attempts/report`, a `fix` key, or the project's upload key that CI
+already holds for source maps) finds every attempt of the project that
 names the change — the same pull request URL, the same branch, or a commit id where one is a prefix of the other — and
 records what happened to each. Most merges fix nothing Argus tracks: matching nothing is a 200 with `matched: 0`, so
 the step can run on every merge. Repeating a report changes nothing; a report that contradicts what is recorded (a
@@ -181,9 +182,14 @@ jobs:
             --merge-commit-sha "${{ github.event.pull_request.merge_commit_sha }}"
         env:
           ARGUS_URL: ${{ vars.ARGUS_URL }}
-          ARGUS_API_KEY: ${{ secrets.ARGUS_FIX_KEY }}   # argus key --kind fix
+          ARGUS_API_KEY: ${{ secrets.ARGUS_UPLOAD_KEY }}   # the upload key CI already has (or a fix key: argus key --kind fix)
           ARGUS_PROJECT: web
 ```
+
+With the upload key the answer names only what was reported (attempt and issue ids, state, change, release), not the
+attempt's notes or its verification. With a private dashboard behind Cloudflare Access (docs/operations.md), CI cannot
+reach the dashboard hostname: set `ARGUS_URL` to the ingest hostname here, and the server needs
+`ARGUS_INGEST_PIPELINE=on`.
 
 and in the deploy job, once the release is live (the release string exactly as the SDK reports it):
 

@@ -89,6 +89,9 @@ entry when `ARGUS_TRUST_FORWARDED_FOR=true` (compose sets it; the server is reac
   and Pro plans; a single artifact file above that (a large dSYM) fails through the tunnel. `ARGUS_INGEST_UPLOADS=on`
   additionally serves the upload routes (only those) on the public hostname, where Caddy's 600 MB limit applies; the
   exposure is the same as through the bypass (anyone can reach them, the upload key decides). Off by default.
+  Later (2026-11-15) the switch was renamed `ARGUS_INGEST_PIPELINE=on` (the old name still works) and also serves the
+  build pipeline's other calls made with the upload key (canary, release monitoring state, resolve-check, fix-attempt
+  report), which CI cannot reach behind the Access login: ADR 0038 "The pipeline routes in the split deployment".
 - **argus-build doctor / verify** (`packages/build-tools`): network checks (health, key probe, CORS, CSP
   `connect-src`) use the DSN host; the read API uses `--url` / `ARGUS_URL`; an API host behind Access and an
   ingest-only DSN host are named as such instead of failing obscurely.
