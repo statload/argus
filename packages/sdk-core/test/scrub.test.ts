@@ -146,7 +146,7 @@ describe('scrubber (wire-v1 §10)', () => {
       }
       untouched(`ex1${Array.from({ length: 32 }, () => 'abcdefghijklmnop'[next() % 16]).join('')}`); // BullMQ execution id
       untouched(String(next())); // Next.js digest: a 32-bit hash in decimal
-      // What published SDKs before 0.6.0 (`@getargus/node` up to 0.3.0) sent as the execution id, for contrast: <job id>@<timestamp ms>.
+      // What published SDKs before 0.6.0-rc.2 (`@getargus/node` up to 0.3.0) sent as the execution id, for contrast: <job id>@<timestamp ms>.
       const old = `${next() % 100_000}@${1_600_000_000_000 + (next() % 400_000) * 1_000_000 + (next() % 1_000_000)}`;
       if (scrubText(old) !== old) legacyRewritten++;
     }

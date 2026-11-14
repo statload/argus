@@ -360,7 +360,7 @@ async fn a_job_enqueued_by_a_request_fails_later_and_keeps_its_own_cause() {
     assert_eq!(h.count("SELECT count(*) FROM causal_occurrences").await, 2);
     assert_eq!(h.count("SELECT count(*) FROM causal_links").await, 0);
 
-    // The attempts above carry the execution id of published SDKs before 0.6.0 (`@getargus/node`
+    // The attempts above carry the execution id of published SDKs before 0.6.0-rc.2 (`@getargus/node`
     // up to 0.3.0: `<job id>@<timestamp ms>`)
     // in a case where it survived the scrubber: such data keeps linking, as asserted.
     //

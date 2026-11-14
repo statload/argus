@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(p.payload["attributes"]["error_code"], "OFFER_LIMIT");
     }
 
-    /// What a client before 0.6.0 sends unmasked (G17: credentials, IBAN, IP addresses) is masked by
+    /// What a client before 0.7.0 sends unmasked (G17: credentials, IBAN, IP addresses) is masked by
     /// the server in every scrubbed position; versions under a version key are not addresses.
     #[test]
     fn credentials_ibans_and_ip_addresses_are_masked_whatever_the_client_sent() {

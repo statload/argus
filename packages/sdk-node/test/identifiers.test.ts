@@ -84,7 +84,7 @@ describe('SDK-generated identifiers survive both scrubbers', () => {
     // The scrubber was really at work on this data: application-chosen job ids are free text and
     // many were redacted — which is exactly why the execution id carries nothing of them.
     expect(jobIdsRewritten).toBeGreaterThan(300);
-    // And the format of published SDKs before 0.6.0 (`@getargus/node` up to 0.3.0) would have lost about one identity in ten of plain counters.
+    // And the format of published SDKs before 0.6.0-rc.2 (`@getargus/node` up to 0.3.0) would have lost about one identity in ten of plain counters.
     for (const j of jobs) if (/^\d{1,7}$/.test(j.id!) && scrubText(`${j.id}@${j.timestamp}`) !== `${j.id}@${j.timestamp}`) legacyRewritten++;
     expect(legacyRewritten).toBeGreaterThan(0);
   });
