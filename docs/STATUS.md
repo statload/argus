@@ -213,7 +213,7 @@ hatasının 269'u); kesin bağ için istemcinin çağrı sırasını bilmesi ger
 uygulamanın `errorFormatter`'ına çağrı kimliği ekleyen isteğe bağlı bir yardımcı). JSON olmayan yanıt gövdesi isteğe
 bağlanmıyor. `httpBatchStreamLink` ve WebSocket adaptörü test edilmedi. Gerçek tarayıcı SDK'sıyla yük koşusu yok
 (istemci süreci aynı çekirdeği kullanan Node SDK'sı; tarayıcı yolu `sdk-browser` testinde gerçek tRPC istemcisiyle).
-`scripts/p1-real-e2e.sh` bu dalda yeniden koşulmadı.
+`scripts/p1-real-e2e.sh` main'e (54588f2) dayalı dalda yeniden koşuldu: 16 yakalama yolu ve gerçek tarayıcı hatasının nedensellik zinciri geçti (zincirin son halkası artık `procedure_call`, kanıtlı); tek başarısız kontrol Web Vitals "tam yükleme, sekme kapandı" CLS'nin 0 ölçülmesi (G8 alanı, bu dalın değiştirmediği tarayıcı yolu; yüklü makinede).
 
 ## G7: mobil semboller build'in kendisinden, artifact teşhis raporu, doğruluk fixture'ları (2026-11-14)
 
