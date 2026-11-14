@@ -11,6 +11,9 @@ pub fn js(file: Option<&str>, collector_hint: Option<bool>) -> bool {
         || f == "native"
         || f.contains("[native code]")
         || f.contains("webpack/runtime")
+        // Turbopack's own runtime: `[turbopack]/browser/runtime/base/runtime-base.ts`
+        || f.starts_with("[turbopack]/")
+        || f.contains("turbopack:///[turbopack]/")
         || f.contains("(webpack)")
         || f.contains("/next/dist/")
         || f.contains("webpack-internal:///(")
@@ -76,6 +79,10 @@ mod tests {
         assert!(!js(Some("../../node_modules/@trpc/client/dist/index.mjs"), Some(true)));
         assert!(!js(Some("node:internal/process/task_queues"), None));
         assert!(!js(None, None));
+        // Turbopack names its runtime `[turbopack]/…` and the app `[project]/…` (G8 matrix).
+        assert!(!js(Some("[turbopack]/browser/runtime/base/runtime-base.ts"), Some(true)));
+        assert!(!js(Some("turbopack:///[turbopack]/shared/runtime-utils.ts"), None));
+        assert!(js(Some("examples/next-matrix/app/(app)/chunk/page.tsx"), None));
     }
 
     #[test]
