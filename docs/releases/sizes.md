@@ -35,3 +35,11 @@ Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 
 New budgets 480 / 1760 KiB (about 4 % / 5 % over the measurement). The browser bundle is unchanged in kind: init +
 capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnostics()` is not part of it.
 
+### Budget change 2026-11-14: `@getargus/core` tarball (G10)
+
+`addMessageRewriter` (Drizzle / PostgreSQL error messages, ADR 0024 §3) adds about 0.8 KiB to the packed core
+(`npm pack`: 136 622 → 137 397 bytes tarball, 473 588 → 476 206 unpacked). The `--no-native-core` pack of
+`0.5.0-rc.0` measured 135.5 KiB tarball / 465.1 KiB unpacked, over the 135 KiB tarball budget. New tarball budget
+138 KiB; the unpacked budget (470 KiB) is unchanged. In the same run `@getargus/expo` measured 102.1 KiB tarball, over
+its 100 KiB budget; G10 does not change that package.
+
