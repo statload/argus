@@ -57,6 +57,8 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/settings/ingest", get(get_ingest_settings).put(put_ingest_settings))
         .route("/projects/{project}/stats/ingest-drops", get(ingest_drops))
         .route("/projects/{project}/stats/flood", get(flood_windows))
+        // issue priority: counts per level, what changed since a time, the rule table (docs/adr/0037)
+        .route("/projects/{project}/priorities", get(priorities))
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
         .merge(crate::grouping::router())
@@ -176,6 +178,35 @@ struct IssueListParams {
     q: Option<String>,
     cursor: Option<String>,
     limit: Option<i64>,
+    /// `priority` (default) or `last_seen`.
+    order: Option<String>,
+    /// Comma-separated levels: `urgent,high`.
+    priority: Option<String>,
+    new_in_release: Option<bool>,
+    regressed: Option<bool>,
+    breaks_flow: Option<bool>,
+    platform: Option<String>,
+    has_suspect: Option<bool>,
+    has_triage: Option<bool>,
+    no_fix_attempt: Option<bool>,
+}
+
+/// Keyset cursor of the priority order: `rank!last_seen~id`.
+fn encode_priority_cursor(rank: i16, at: DateTime<Utc>, id: Uuid) -> String {
+    format!("{rank}!{}", encode_cursor(at, id))
+}
+
+fn decode_issue_cursor(c: Option<&str>, order: q::IssueOrder) -> ApiResult<Option<(i16, DateTime<Utc>, Uuid)>> {
+    let bad = || ApiError::bad_request("invalid_cursor", "cursor is not valid for this order; restart pagination");
+    let Some(c) = c.filter(|c| !c.is_empty()) else { return Ok(None) };
+    match (order, c.split_once('!')) {
+        (q::IssueOrder::Priority, Some((rank, rest))) => {
+            let rank: i16 = rank.parse().map_err(|_| bad())?;
+            Ok(decode_cursor(Some(rest))?.map(|(at, id)| (rank, at, id)))
+        }
+        (q::IssueOrder::LastSeen, None) => Ok(decode_cursor(Some(c))?.map(|(at, id)| (0, at, id))),
+        _ => Err(bad()),
+    }
 }
 
 async fn list_issues(
@@ -191,18 +222,53 @@ async fn list_issues(
         return Err(ApiError::bad_request("invalid_state", "state must be new|acknowledged|resolved|regressed"));
     }
     let limit = p.limit.unwrap_or(25).clamp(1, q::MAX_ISSUES);
+    let order = match p.order.as_deref() {
+        None | Some("") | Some("priority") => q::IssueOrder::Priority,
+        Some("last_seen") => q::IssueOrder::LastSeen,
+        Some(_) => return Err(ApiError::bad_request("invalid_order", "order must be priority|last_seen")),
+    };
+    let priorities = match p.priority.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(list) => {
+            let levels: Vec<String> = list.split(',').map(|l| l.trim().to_string()).collect();
+            if levels.iter().any(|l| argus_domain::priority::Level::parse(l).is_none()) {
+                return Err(ApiError::bad_request("invalid_priority", "priority must be a comma-separated list of urgent|high|medium|low"));
+            }
+            Some(levels)
+        }
+    };
     let filter = IssueFilter {
         state: p.state,
         release: p.release,
         from: p.from,
         to: p.to,
         query: p.q.filter(|s| !s.is_empty()).map(|s| s.chars().take(100).collect()),
-        cursor: decode_cursor(p.cursor.as_deref())?,
+        order,
+        cursor: decode_issue_cursor(p.cursor.as_deref(), order)?,
         limit,
+        priorities,
+        new_in_release: p.new_in_release.unwrap_or(false),
+        regressed: p.regressed.unwrap_or(false),
+        breaks_flow: p.breaks_flow.unwrap_or(false),
+        platform: p.platform.filter(|s| !s.is_empty()).map(|s| s.chars().take(64).collect()),
+        has_suspect: p.has_suspect.unwrap_or(false),
+        has_triage: p.has_triage.unwrap_or(false),
+        no_fix_attempt: p.no_fix_attempt.unwrap_or(false),
     };
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let rows = q::list_issues(&mut tx, access.project.id, &filter).await?;
-    let (issues, next) = page(rows, limit);
+    let more = rows.len() as i64 > limit;
+    let mut rows = rows;
+    rows.truncate(limit as usize);
+    let next = more
+        .then(|| {
+            rows.last().map(|(_, rank, at, id)| match order {
+                q::IssueOrder::Priority => encode_priority_cursor(*rank, *at, *id),
+                q::IssueOrder::LastSeen => encode_cursor(*at, *id),
+            })
+        })
+        .flatten();
+    let issues: Vec<Value> = rows.into_iter().map(|r| r.0).collect();
     let mut env = Envelope::new(json!(issues));
     env.evidence_refs = issues.iter().filter_map(|i| i["id"].as_str().map(|id| format!("issue:{id}"))).collect();
     env.truncated = next.is_some();
@@ -210,6 +276,12 @@ async fn list_issues(
     if issues.iter().any(|i| i["provisional"] == true) {
         env.warnings.push("Some issues are provisional: grouped from unsymbolicated frames; grouping may change when artifacts arrive.".into());
     }
+    if order == q::IssueOrder::Priority && issues.iter().any(|i| i["priority"]["level"].is_null() && i["state"] != "resolved") {
+        env.warnings.push("Some open issues have no priority yet: the worker assesses them moments after their events (docs/adr/0037); they are listed after the assessed ones.".into());
+    }
+    env.coverage = json!({ "order": match order { q::IssueOrder::Priority => "priority", q::IssueOrder::LastSeen => "last_seen" },
+                           "priority": "stored by the worker where its facts change (docs/adr/0037); `priority.assessed_at` says when, `priority.pending` that newer facts wait for the next assessment",
+                           "priority_rule_version": argus_domain::priority::RULE_VERSION });
     env.warnings.push(UNTRUSTED_NOTICE.into());
     Ok(env.into_json())
 }
@@ -294,6 +366,8 @@ async fn patch_issue(
     let (_, id) = load_issue(&mut tx, access.project.id, &issue).await?;
     let release = body.resolved_in_release.as_deref().filter(|_| body.state == "resolved");
     let previous = q::set_issue_state(&mut tx, access.project.id, id, &body.state, release).await?.ok_or_else(|| ApiError::not_found("issue"))?;
+    // Resolved issues have no priority; a reopened one is assessed again (docs/adr/0037).
+    argus_storage_postgres::priority::mark_changed(&mut tx, access.project.tenant_id, access.project.id, id, 0.0).await?;
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
     state
         .db
@@ -307,6 +381,26 @@ async fn patch_issue(
         )
         .await?;
     Ok(Envelope::new(json!({ "id": id, "state": body.state, "previous_state": previous })).into_json())
+}
+
+#[derive(Deserialize, Default)]
+struct SinceParams {
+    since: Option<DateTime<Utc>>,
+}
+
+/// The "today" header of the issue list: counts per priority, urgent and regressed issues since
+/// `since` (default: 24 hours ago), when the assessment last ran, and the rule table.
+async fn priorities(State(state): State<SharedState>, Path(project): Path<String>, Query(p): Query<SinceParams>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let since = p.since.unwrap_or_else(|| Utc::now() - Duration::hours(24)).max(Utc::now() - Duration::days(30));
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let data = crate::priority::summary(&mut tx, access.project.id, since).await?;
+    let mut env = Envelope::new(data);
+    env.coverage = json!({ "since_bounded_to_days": 30, "counts": "issues with at least one occurrence, merged ones excluded" });
+    if env.data["assessment"]["ran_at"].is_null() {
+        env.warnings.push("No priority assessment has run for this project yet: there are no priorities to show.".into());
+    }
+    Ok(env.into_json())
 }
 
 #[derive(Deserialize, Default)]
@@ -1118,6 +1212,8 @@ struct NewAlertRule {
     email_to: Option<Vec<String>>,
     environment: Option<String>,
     min_level: Option<String>,
+    /// Only issues at or above this priority: `urgent|high|medium|low` (docs/adr/0037).
+    min_priority: Option<String>,
     cooldown_secs: Option<i32>,
     /// `monitor` and `dependency` rules: also send one "recovered" message when an announced incident ends.
     notify_recovery: Option<bool>,
@@ -1273,8 +1369,12 @@ async fn create_alert_rule(
     if body.name.trim().is_empty() || body.name.len() > 100 {
         return Err(bad("name: 1..100 characters"));
     }
-    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency") {
-        return Err(bad("trigger must be new_issue|regression|monitor|dependency"));
+    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency" | "priority") {
+        return Err(bad("trigger must be new_issue|regression|monitor|dependency|priority"));
+    }
+    let min_priority = body.min_priority.as_deref().filter(|p| !p.is_empty());
+    if min_priority.is_some_and(|p| argus_domain::priority::Level::parse(p).is_none()) {
+        return Err(bad("min_priority must be urgent|high|medium|low"));
     }
     let dependency = dependency_thresholds(&body).map_err(|m| bad(&m))?;
     // A regression is a statistical verdict, not log noise: a slower route or flow is a
@@ -1317,6 +1417,7 @@ async fn create_alert_rule(
             trigger: &body.trigger,
             environment: body.environment.as_deref().filter(|e| !e.is_empty()),
             min_level,
+            min_priority,
             cooldown_secs: cooldown,
             channel,
             webhook_url: url,
@@ -1367,6 +1468,9 @@ struct AlertRulePatch {
     enabled: Option<bool>,
     name: Option<String>,
     min_level: Option<String>,
+    /// `null` (or "") removes the priority filter.
+    #[serde(default, deserialize_with = "nullable")]
+    min_priority: Option<Option<String>>,
     /// `null` (or "") removes the filter.
     #[serde(default, deserialize_with = "nullable")]
     environment: Option<Option<String>>,
@@ -1415,6 +1519,12 @@ fn plan_rule_patch(body: AlertRulePatch, kind: &alerts::RuleKind, allow_http: bo
         }
         u.min_level = Some(level);
     }
+    if let Some(p) = body.min_priority.as_ref().and_then(|p| p.as_deref()).filter(|p| !p.is_empty())
+        && argus_domain::priority::Level::parse(p).is_none()
+    {
+        return Err(bad("min_priority must be urgent|high|medium|low"));
+    }
+    u.min_priority = body.min_priority.map(|p| p.filter(|p| !p.is_empty()));
     u.environment = body.environment.map(|e| e.filter(|e| !e.is_empty()));
     if u.cooldown_secs.is_some_and(|c| !(60..=604_800).contains(&c)) {
         return Err(bad("cooldown_secs must be between 60 and 604800"));

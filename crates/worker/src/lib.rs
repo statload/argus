@@ -118,6 +118,9 @@ pub struct WorkerConfig {
     /// Wait between an issue transition and its automatic triage run, so the rest of the batch
     /// (timeline, trace, session rollup) is processed before the evidence is read. 0 in tests.
     pub triage_delay_secs: f64,
+    /// Debounce of the issue priority assessment (docs/adr/0037): a project's priorities are
+    /// assessed at most once per this many seconds however many events arrive. 0 in tests.
+    pub priority_delay_secs: f64,
     /// Wait between grouping an error and examining it for causal links to other errors
     /// (docs/adr/0011): the spans and the other runtimes' errors that prove a link arrive in
     /// other batches. 0 in tests.
@@ -156,6 +159,7 @@ impl Default for WorkerConfig {
             release_eval_delay_secs: 30.0,
             triage: None,
             triage_delay_secs: 30.0,
+            priority_delay_secs: 10.0,
             causal_link_delay_secs: 30.0,
             rollup_flush_interval: Duration::from_secs(1),
             recover_interval: Duration::from_secs(15),
@@ -579,6 +583,13 @@ impl Worker {
                     // Flow abandonment: armed when a tenant has open runs and no live sweeper.
                     if let Err(e) = self.db.ensure_flow_sweepers().await {
                         tracing::error!(error = %e, "could not arm the flow sweeper");
+                    }
+                    // Issue priorities (docs/adr/0037): projects with dirty issues no event queued a
+                    // job for (monitors, signals, state changes) and the hourly sweep.
+                    match self.db.ensure_priority_assessments(self.config.priority_delay_secs).await {
+                        Ok(n) if n > 0 => wakers.wake(&[Lane::Background]),
+                        Ok(_) => {}
+                        Err(e) => tracing::error!(error = %e, "could not queue the priority assessment"),
                     }
                 }
                 // Bucket deltas of buckets that went quiet: busy ones ride along with their events.

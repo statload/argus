@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, sqlx};
+use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, priority, sqlx};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -34,6 +34,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
         causal::KIND_LINK_CAUSAL => link_causal(worker, job).await,
         flows::KIND_SWEEP_FLOWS => sweep_flows(worker, job).await,
+        priority::KIND_ASSESS_PRIORITIES => assess_priorities(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -90,7 +91,7 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             requeue_native_wrappers_of_js_fatal(&mut tx, tenant_id, project_id, &p.kind, &event).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
-            let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, worker.config.triage_delay_secs).await?;
+            let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, &worker.config).await?;
             // Links to other errors are looked for once the rest of the request's telemetry had
             // time to arrive; a regrouped event is examined again under its new issue.
             causal::request_link(&mut tx, tenant_id, project_id, p.event_id, worker.config.causal_link_delay_secs).await?;
@@ -184,6 +185,10 @@ async fn rollup_signal_event(
         return Ok(false);
     }
     let deltas = flows::record(&mut tx, tenant_id, project_id, p.event_id, p.received_at, ev).await?;
+    // A run an issue's error happened in may just have failed: the issue's priority reads it.
+    if let Some(operation_id) = ev.operation_id {
+        priority::note_run(&mut tx, tenant_id, project_id, operation_id, worker.config.priority_delay_secs).await?;
+    }
     rollup_session(&mut tx, tenant_id, project_id, p.received_at, row).await?;
     if let Some(scope) = Scope::of(row.release.as_deref(), row.environment.as_deref(), row.platform.as_deref()) {
         // Verdicts follow the data without anyone asking: one debounced job per release scope.
@@ -289,7 +294,9 @@ async fn triage_issue(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let p: TriageIssue = serde_json::from_value(job.payload.clone()).context("triage_issue payload")?;
     let project_id = job.project_id.ok_or_else(|| anyhow!("triage_issue job without project"))?;
     argus_server::triage::run_job(&worker.db, worker.config.triage.as_ref(), job.tenant_id, project_id, p.run_id).await?;
-    let tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    // A stored result is a fact the priority's filters and the next steps read.
+    priority::mark_triaged(&mut tx, job.tenant_id, project_id, p.run_id, worker.config.priority_delay_secs).await?;
     finish(tx, worker, job).await
 }
 
@@ -336,6 +343,10 @@ async fn sweep_flows(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         tracing::info!(tenant = %job.tenant_id, abandoned, "open flow runs passed their deadline");
     }
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    if abandoned > 0 {
+        // A run an issue's error happened in may have been abandoned: a broken flow (docs/adr/0037).
+        priority::note_abandoned(&mut tx, job.tenant_id, worker.config.priority_delay_secs).await?;
+    }
     flows::refresh_timeouts(&mut tx, now).await?;
     let again = flows::any_open(&mut tx).await?;
     if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
@@ -345,6 +356,39 @@ async fn sweep_flows(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // After the delete above: the singleton index would reject a second live job.
     if again {
         jobs::enqueue(&mut tx, job.tenant_id, None, flows::KIND_SWEEP_FLOWS, serde_json::json!({}), Some(flows::next_sweep(now))).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Assesses a project's issue priorities (docs/adr/0037): the dirty issues, every open issue
+/// once an hour, and the evidence limits that are due. The queue flag is cleared first, in its
+/// own transaction, so what changes during the run queues the next one; the results are written
+/// in short transactions of their own, and the job completes with the run's counts.
+async fn assess_priorities(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let project_id = job.project_id.ok_or_else(|| anyhow!("assess_priorities job without project"))?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let begun = priority::begin(&mut tx, job.tenant_id, project_id).await?;
+    tx.commit().await?;
+    let Some(project) = worker.db.find_project(job.tenant_id, &project_id.to_string()).await? else {
+        let tx = worker.db.tenant_tx(job.tenant_id).await?;
+        return finish(tx, worker, job).await;
+    };
+    let c = argus_server::priority::assess_project(&worker.db, &project, &begun).await?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let counts =
+        serde_json::json!({ "assessed": c.assessed, "changed": c.changed, "evidence_read": c.expensive, "urgent_alerts": c.urgent_alerts, "more": c.more });
+    priority::finish(&mut tx, project_id, begun.sweep && !c.more, &counts).await?;
+    if c.changed > 0 || c.urgent_alerts > 0 {
+        tracing::info!(project = %project_id, assessed = c.assessed, changed = c.changed, urgent_alerts = c.urgent_alerts, more = c.more, "issue priorities updated");
+    }
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    // More than one batch: the next run follows (the queue flag was cleared when this one began).
+    if c.more {
+        priority::request(&mut tx, job.tenant_id, project_id, worker.config.priority_delay_secs.min(2.0)).await?;
     }
     tx.commit().await?;
     Ok(true)
@@ -380,7 +424,7 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         false => None,
     };
     tx.commit().await?;
-    if let Some(e) = signals
+    if let Some(e) = &signals
         && (e.opened > 0 || e.recovered > 0 || e.alerts > 0)
     {
         tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, judged = e.judged, regressed = e.regressed,
@@ -394,6 +438,12 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     {
         tracing::info!(release = %p.release, environment = %p.environment, platform = %p.platform, status = e.status, baseline = ?e.baseline_release,
                        verdicts_changed = e.verdicts_changed, alerts = e.alerts, "release regression verdicts updated");
+        // Verdicts are facts of the priority (docs/adr/0037): new in a release, escalated, an outage.
+        priority::mark_scope_dirty(&mut tx, job.tenant_id, project_id, scope.environment, scope.platform, scope.release, worker.config.priority_delay_secs)
+            .await?;
+    }
+    if signals.as_ref().is_some_and(|e| e.opened > 0 || e.recovered > 0) {
+        priority::mark_signals_dirty(&mut tx, job.tenant_id, project_id, worker.config.priority_delay_secs).await?;
     }
     finish(tx, worker, job).await
 }
@@ -459,7 +509,7 @@ async fn group(
     row: &ErrorEventRow,
     event: &Event,
     derived: &Derived,
-    triage_delay_secs: f64,
+    config: &crate::WorkerConfig,
 ) -> anyhow::Result<Grouped> {
     let classification = derived.crash.as_ref().map(|c| c.classification.as_str());
     let fatal = match classification {
@@ -525,6 +575,14 @@ async fn group(
     } else {
         None
     };
+    // Priority follows the occurrence (docs/adr/0037): a new or returning issue gets its level now,
+    // so an alert rule with `min_priority` hears the right one; every other occurrence marks the
+    // issue for the project's debounced assessment.
+    if trigger.is_some() {
+        argus_server::priority::assess_now(tx, tenant_id, project_id, assignment.issue_id, config.priority_delay_secs).await?;
+    } else {
+        priority::mark_dirty(tx, tenant_id, project_id, assignment.issue_id, config.priority_delay_secs).await?;
+    }
     if let Some(trigger) = trigger {
         // The one alert for a regression: the release summary records the same event
         // (`regressions::mark_regressed`) and never announces it again.
@@ -540,7 +598,7 @@ async fn group(
         alerts::fan_out_for_event(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref(), cause).await?;
         // The same two moments start a triage run, if the project turned triage on. Independent
         // of alert rules: triage stores hypotheses on the issue and notifies nobody.
-        argus_server::triage::request_automatic(tx, tenant_id, project_id, assignment.issue_id, trigger, level, triage_delay_secs).await?;
+        argus_server::triage::request_automatic(tx, tenant_id, project_id, assignment.issue_id, trigger, level, config.triage_delay_secs).await?;
     }
     Ok(Grouped { fatal, new_in_release: assignment.first_in_release.then_some(assignment.issue_id) })
 }

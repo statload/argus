@@ -128,6 +128,7 @@ static ROUTES: &[Route] = &[
     r("PUT", "/api/v1/projects/{project}/settings/ingest", Gate::Write),
     r("GET", "/api/v1/projects/{project}/stats/ingest-drops", Gate::Read),
     r("GET", "/api/v1/projects/{project}/stats/flood", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/priorities", Gate::Read),
     r("GET", "/api/v1/projects/{project}/settings/triage", Gate::Read),
     r("PUT", "/api/v1/projects/{project}/settings/triage", Gate::Write),
     r("GET", "/api/v1/projects/{project}/settings/grouping", Gate::Read),

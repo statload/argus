@@ -190,6 +190,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             Some("monitor") => "Monitor alert",
             Some("dependency") if recovered => "Dependency recovered",
             Some("dependency") => "Dependency alert",
+            Some("priority") => "Urgent issue",
             _ => "New issue",
         },
         recovered,

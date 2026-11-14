@@ -98,6 +98,8 @@ pub async fn find_by_change(tx: &mut Tx, project_id: Uuid, pr_url: Option<&str>,
 pub async fn register(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: Uuid, new: &NewAttempt<'_>) -> Result<Registered> {
     // Serializes registrations per issue so the limit cannot be passed by a burst.
     sqlx::query("SELECT 1 FROM issues WHERE project_id = $1 AND id = $2 FOR UPDATE").bind(project_id).bind(issue_id).execute(&mut **tx).await?;
+    // A fix attempt is a fact of the issue's priority and next steps (docs/adr/0037).
+    crate::priority::mark_changed(tx, tenant_id, project_id, issue_id, 0.0).await?;
     let existing: Option<Uuid> = sqlx::query(
         "SELECT id FROM fix_attempts
          WHERE project_id = $1 AND issue_id = $2
@@ -184,6 +186,11 @@ pub async fn update(tx: &mut Tx, project_id: Uuid, id: Uuid, actor: &str, change
         .fetch_optional(&mut **tx)
         .await?;
     let Some(row) = row else { return Ok(Updated::NotFound) };
+    sqlx::query("UPDATE issues SET priority_dirty = true, priority_marked_at = clock_timestamp() WHERE project_id = $1 AND id = $2")
+        .bind(project_id)
+        .bind(row.get::<Uuid, _>("issue_id"))
+        .execute(&mut **tx)
+        .await?;
     let Some(before) = find(tx, project_id, id).await? else { return Ok(Updated::NotFound) };
     let (reported_issue, current): (Uuid, String) = (row.get("issue_id"), row.get("state"));
     let (current_pr, current_release): (Option<String>, Option<String>) = (row.get("pr_url"), row.get("release"));

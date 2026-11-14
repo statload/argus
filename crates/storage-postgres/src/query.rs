@@ -64,6 +64,17 @@ pub async fn get_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<
     Ok(col(row))
 }
 
+/// Order of the issue list.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum IssueOrder {
+    /// Priority (urgent first), then newest activity (docs/adr/0037). Issues without a priority
+    /// (resolved, not assessed yet) come last, newest activity first.
+    #[default]
+    Priority,
+    /// Newest activity first.
+    LastSeen,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct IssueFilter {
     pub state: Option<String>,
@@ -71,8 +82,25 @@ pub struct IssueFilter {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub query: Option<String>,
-    pub cursor: Option<(DateTime<Utc>, Uuid)>,
+    pub order: IssueOrder,
+    /// Keyset position: `(priority rank, last seen, id)`; the rank is ignored in `LastSeen` order.
+    pub cursor: Option<(i16, DateTime<Utc>, Uuid)>,
     pub limit: i64,
+    /// Only these priorities (`urgent`, `high`, `medium`, `low`).
+    pub priorities: Option<Vec<String>>,
+    /// Only issues new (introduced / escalated) in the newest release of their scope.
+    pub new_in_release: bool,
+    /// Only regressed issues (resolved and back).
+    pub regressed: bool,
+    /// Only issues whose errors made runs of a flow fail or be abandoned (or a flow regression).
+    pub breaks_flow: bool,
+    pub platform: Option<String>,
+    /// Only issues with a suspect commit (as of the last priority assessment).
+    pub has_suspect: bool,
+    /// Only issues with a stored triage result (hypotheses).
+    pub has_triage: bool,
+    /// Only issues without a fix attempt (opened or merged).
+    pub no_fix_attempt: bool,
 }
 
 const ISSUE_JSON: &str = r#"
@@ -85,16 +113,35 @@ const ISSUE_JSON: &str = r#"
     'first_release', i.first_release, 'last_release', i.last_release,
     'resolved_at', i.resolved_at, 'resolved_in_release', i.resolved_in_release, 'merged_into', i.merged_into,
     'sessions_affected', (SELECT count(DISTINCT o.session_id) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id),
-    'subjects_affected', (SELECT count(DISTINCT o.subject_id) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id)
+    'subjects_affected', (SELECT count(DISTINCT o.subject_id) FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id),
+    'priority', jsonb_build_object(
+      'level', i.priority, 'summary', i.priority_summary, 'reasons', i.priority_reasons, 'since', i.priority_since,
+      'assessed_at', i.priority_assessed_at, 'rule_version', i.priority_rule, 'pending', i.priority_dirty,
+      'facts', jsonb_build_object(
+        'kind', i.priority_facts->'kind', 'users', i.priority_facts->'users', 'basis', i.priority_facts->'basis',
+        'breaks_flow', COALESCE(i.priority_facts->'breaks_flow', 'false'), 'breaks_critical_flow', COALESCE(i.priority_facts->'breaks_critical_flow', 'false'),
+        'new_in_release', i.priority_facts->'new_in_release', 'regressed', i.state = 'regressed',
+        'has_suspect', COALESCE(i.priority_facts->'has_suspect', 'false'), 'suspect_owner', i.priority_facts #> '{expensive,suspect_owner}',
+        'evidence_limit', i.priority_facts #> '{expensive,evidence_limit}',
+        'has_triage', COALESCE(i.priority_facts->'has_triage', 'false'), 'fix_attempts', COALESCE(i.priority_facts->'fix_attempts', '0'),
+        'growth', i.priority_facts->'growth', 'uncertain', COALESCE(i.priority_facts->'uncertain', 'false')))
   )"#;
 
-/// Issue list, newest activity first. Returns up to `limit + 1` rows (the extra row tells the
-/// caller there is a next page).
-pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Result<Vec<(Value, DateTime<Utc>, Uuid)>> {
+/// Issue list, by priority (default) or newest activity. Returns up to `limit + 1` rows (the
+/// extra row tells the caller there is a next page), each with its sort key `(rank, last seen, id)`.
+/// The priority is read from the issue row (written by the worker, docs/adr/0037): ordering and
+/// filtering by it cost one index, no per-issue query.
+pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Result<Vec<(Value, i16, DateTime<Utc>, Uuid)>> {
     let limit = f.limit.clamp(1, MAX_ISSUES);
+    let (keyset, order) = match f.order {
+        IssueOrder::Priority => {
+            ("($7::timestamptz IS NULL OR (i.priority_rank, i.last_seen_at, i.id) < ($10, $7, $8))", "i.priority_rank DESC, i.last_seen_at DESC, i.id DESC")
+        }
+        IssueOrder::LastSeen => ("($7::timestamptz IS NULL OR (i.last_seen_at, i.id) < ($7, $8))", "i.last_seen_at DESC, i.id DESC"),
+    };
     let sql = format!(
         r#"
-        SELECT {ISSUE_JSON}, i.last_seen_at, i.id
+        SELECT {ISSUE_JSON}, i.priority_rank, i.last_seen_at, i.id
         FROM issues i
         WHERE i.project_id = $1 AND i.merged_into IS NULL AND i.occurrence_count > 0
           AND ($2::text IS NULL OR i.state = $2)
@@ -103,8 +150,16 @@ pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Resu
           AND ($5::text IS NULL OR EXISTS (
                 SELECT 1 FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id AND o.release = $5))
           AND ($6::text IS NULL OR i.title ILIKE '%' || $6 || '%' OR i.culprit ILIKE '%' || $6 || '%')
-          AND ($7::timestamptz IS NULL OR (i.last_seen_at, i.id) < ($7, $8))
-        ORDER BY i.last_seen_at DESC, i.id DESC
+          AND {keyset}
+          AND ($11::text[] IS NULL OR i.priority = ANY($11))
+          AND (NOT $12 OR i.priority_facts->>'new_in_release' IS NOT NULL)
+          AND (NOT $13 OR i.state = 'regressed')
+          AND (NOT $14 OR i.priority_facts->>'breaks_flow' = 'true')
+          AND ($15::text IS NULL OR i.platform = $15)
+          AND (NOT $16 OR i.priority_facts->>'has_suspect' = 'true')
+          AND (NOT $17 OR EXISTS (SELECT 1 FROM triage_runs t WHERE t.project_id = i.project_id AND t.issue_id = i.id AND t.outcome = 'hypotheses'))
+          AND (NOT $18 OR NOT EXISTS (SELECT 1 FROM fix_attempts fa WHERE fa.project_id = i.project_id AND fa.issue_id = i.id AND fa.state <> 'abandoned'))
+        ORDER BY {order}
         LIMIT $9
         "#
     );
@@ -116,12 +171,21 @@ pub async fn list_issues(tx: &mut Tx, project_id: Uuid, f: &IssueFilter) -> Resu
         .bind(f.to)
         .bind(&f.release)
         .bind(like)
-        .bind(f.cursor.map(|c| c.0))
         .bind(f.cursor.map(|c| c.1))
+        .bind(f.cursor.map(|c| c.2))
         .bind(limit + 1)
+        .bind(f.cursor.map_or(0, |c| c.0))
+        .bind(&f.priorities)
+        .bind(f.new_in_release)
+        .bind(f.regressed)
+        .bind(f.breaks_flow)
+        .bind(&f.platform)
+        .bind(f.has_suspect)
+        .bind(f.has_triage)
+        .bind(f.no_fix_attempt)
         .fetch_all(&mut **tx)
         .await?;
-    Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3))).collect())
 }
 
 /// Issue detail with fingerprints, release distribution and sample event ids. Follows merge

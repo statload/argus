@@ -17,6 +17,7 @@ pub mod insight;
 pub mod jobs;
 pub mod mcp;
 pub mod metrics;
+pub mod priority;
 pub mod query;
 pub mod quota;
 pub mod ratelimit;

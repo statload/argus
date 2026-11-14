@@ -12,6 +12,8 @@ pub struct NewRule<'a> {
     pub trigger: &'a str,
     pub environment: Option<&'a str>,
     pub min_level: &'a str,
+    /// Only issues at or above this priority (docs/adr/0037); `None`: any.
+    pub min_priority: Option<&'a str>,
     pub cooldown_secs: i32,
     /// `webhook` | `slack` | `email`.
     pub channel: &'a str,
@@ -44,8 +46,8 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO alert_rules (id, tenant_id, project_id, name, trigger, environment, min_level, cooldown_secs, webhook_url, signing_secret, created_by,
-                                  channel, email_to, notify_recovery, dep_error_rate, dep_p95_ms, dep_min_calls, dep_window_secs, dep_system)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
+                                  channel, email_to, notify_recovery, dep_error_rate, dep_p95_ms, dep_min_calls, dep_window_secs, dep_system, min_priority)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -66,6 +68,7 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     .bind(r.dependency.as_ref().map(|d| d.min_calls))
     .bind(r.dependency.as_ref().map(|d| d.window_secs))
     .bind(r.dependency.as_ref().and_then(|d| d.system.as_deref()))
+    .bind(r.min_priority)
     .execute(&mut **tx)
     .await?;
     if r.dependency.is_some() {
@@ -100,6 +103,8 @@ pub struct RuleUpdate {
     pub enabled: Option<bool>,
     pub name: Option<String>,
     pub min_level: Option<String>,
+    /// `Some(None)` clears the priority filter (any priority).
+    pub min_priority: Option<Option<String>>,
     /// `Some(None)` clears the filter (any environment).
     pub environment: Option<Option<String>>,
     pub cooldown_secs: Option<i32>,
@@ -124,6 +129,7 @@ impl RuleUpdate {
             ("enabled", self.enabled.is_some()),
             ("name", self.name.is_some()),
             ("min_level", self.min_level.is_some()),
+            ("min_priority", self.min_priority.is_some()),
             ("environment", self.environment.is_some()),
             ("cooldown_secs", self.cooldown_secs.is_some()),
             ("email_to", self.email_to.is_some()),
@@ -150,7 +156,8 @@ pub async fn update_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid, u: &RuleU
                 webhook_url = COALESCE($11, webhook_url), signing_secret = COALESCE($12, signing_secret),
                 dep_error_rate = CASE WHEN $13 THEN $14 ELSE dep_error_rate END, dep_p95_ms = CASE WHEN $15 THEN $16 ELSE dep_p95_ms END,
                 dep_min_calls = COALESCE($17, dep_min_calls), dep_window_secs = COALESCE($18, dep_window_secs),
-                dep_system = CASE WHEN $19 THEN $20 ELSE dep_system END
+                dep_system = CASE WHEN $19 THEN $20 ELSE dep_system END,
+                min_priority = CASE WHEN $21 THEN $22 ELSE min_priority END
          WHERE project_id = $1 AND id = $2",
     )
     .bind(project_id)
@@ -173,6 +180,8 @@ pub async fn update_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid, u: &RuleU
     .bind(u.dep_window_secs)
     .bind(u.dep_system.is_some())
     .bind(u.dep_system.as_ref().and_then(|s| s.as_deref()))
+    .bind(u.min_priority.is_some())
+    .bind(u.min_priority.as_ref().and_then(|p| p.as_deref()))
     .execute(&mut **tx)
     .await?
     .rows_affected();
@@ -195,7 +204,7 @@ async fn rules(tx: &mut Tx, project_id: Uuid, rule_id: Option<Uuid>) -> Result<V
         r#"
         SELECT jsonb_build_object(
           'id', r.id, 'name', r.name, 'trigger', r.trigger, 'environment', r.environment, 'min_level', r.min_level,
-          'cooldown_secs', r.cooldown_secs, 'enabled', r.enabled, 'created_by', r.created_by, 'created_at', r.created_at,
+          'min_priority', r.min_priority, 'cooldown_secs', r.cooldown_secs, 'enabled', r.enabled, 'created_by', r.created_by, 'created_at', r.created_at,
           'channel', r.channel, 'notify_recovery', r.notify_recovery,
           'dep_error_rate', r.dep_error_rate, 'dep_p95_ms', r.dep_p95_ms, 'dep_min_calls', r.dep_min_calls,
           'dep_window_secs', r.dep_window_secs, 'dep_system', r.dep_system,
@@ -239,7 +248,8 @@ pub const TRIGGER_MONITOR_RECOVERY: &str = "monitor_recovery";
 const ISSUE_SUMMARY: &str = "jsonb_build_object('id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'level', i.level,
                                              'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
                                              'first_release', i.first_release, 'last_release', i.last_release,
-                                             'occurrence_count', i.occurrence_count)";
+                                             'occurrence_count', i.occurrence_count,
+                                             'priority', i.priority, 'priority_summary', i.priority_summary)";
 
 /// Creates one delivery per matching rule and queues it. The dedup key includes the rule's
 /// cooldown window, so an error storm yields one message per rule/issue/window, not one per
@@ -326,6 +336,7 @@ async fn fan_out_inner(
                AND (r.environment IS NULL OR r.environment = $4)
                AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
                    >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
+               AND (r.min_priority IS NULL OR i.priority_rank >= array_position(ARRAY['low','medium','high','urgent'], r.min_priority) - 1)
                AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.project_id = $1
                                  AND d.dedup_key = r.id::text || ':' || i.id::text || ':' || $3 || ':' || floor(extract(epoch FROM now()) / r.cooldown_secs)::bigint))"#,
     )
@@ -353,7 +364,7 @@ async fn fan_out_inner(
                  'project', jsonb_build_object('id', p.id, 'slug', p.slug),
                  'issue', {ISSUE_SUMMARY},
                  'environment', $5::text,
-                 'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' WHEN 'dependency' THEN 'Dependency alert' ELSE 'New issue' END
+                 'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' WHEN 'dependency' THEN 'Dependency alert' WHEN 'priority' THEN 'Urgent issue' ELSE 'New issue' END
                          || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
                || COALESCE($6::jsonb, '{{}}'::jsonb)
         FROM alert_rules r
@@ -363,6 +374,7 @@ async fn fan_out_inner(
           AND (r.environment IS NULL OR r.environment = $5)
           AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
               >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
+          AND (r.min_priority IS NULL OR i.priority_rank >= array_position(ARRAY['low','medium','high','urgent'], r.min_priority) - 1)
         ON CONFLICT (project_id, dedup_key) DO NOTHING
         RETURNING id
         "#
