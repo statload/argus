@@ -81,6 +81,25 @@ describe('Next: browser and server chunks never share a namespace', () => {
     expect(() => planNext({ projectDir: root, artifactSetId: 'same', serverArtifactSetId: 'same' })).toThrow(/different artifact set ids/);
   });
 
+  it('Turbopack output: empty maps are skipped, percent-encoded map references are followed', () => {
+    // As `next build --turbopack` (15.5) writes them: a chunk that only re-exports externals has a
+    // map with no mappings (the server refuses it, which failed the whole set), and an Edge chunk of
+    // an `(app)` route group names its map `%28app%29` in sourceMappingURL, under another prefix.
+    const empty = '{"version":3,"sources":[],"names":[],"mappings":""}';
+    const root = tree({
+      '.next/static/chunks/a.js': 'a',
+      '.next/static/chunks/a.js.map': MAP,
+      '.next/server/chunks/[root-of-the-server]__45032dd8._.js': 'module.exports=[]\n//# sourceMappingURL=%5Broot-of-the-server%5D__45032dd8._.js.map',
+      '.next/server/chunks/[root-of-the-server]__45032dd8._.js.map': empty,
+      '.next/server/edge/chunks/ssr/98346_app_(app)_edge-rsc_page_a3c1.js': 'x()\n//# sourceMappingURL=e660a_app_%28app%29_edge-rsc_page_a3c1.js.map',
+      '.next/server/edge/chunks/ssr/e660a_app_(app)_edge-rsc_page_a3c1.js.map': MAP,
+    });
+    const [, server] = planNext({ projectDir: root, artifactSetId: 'w' });
+    expect(names(server!, root)).toEqual(['.next/server/edge/chunks/ssr/98346_app_(app)_edge-rsc_page_a3c1.js', '.next/server/edge/chunks/ssr/e660a_app_(app)_edge-rsc_page_a3c1.js.map']);
+    expect(server!.generatedFor).toEqual({ [join(root, '.next/server/edge/chunks/ssr/e660a_app_(app)_edge-rsc_page_a3c1.js.map')]: join(root, '.next/server/edge/chunks/ssr/98346_app_(app)_edge-rsc_page_a3c1.js') });
+    expect(server!.warnings).toEqual(['next:server: 1 source map(s) without any mapping were skipped (nothing in them resolves a frame)']);
+  });
+
   it('a build without server maps yields only the browser plan and says why; no maps at all is an error', () => {
     const root = tree({ '.next/static/chunks/a.js': 'a', '.next/static/chunks/a.js.map': MAP, '.next/server/app/page.js': 'e' });
     const plans = planNext({ projectDir: root, artifactSetId: 'w' });

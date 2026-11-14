@@ -123,7 +123,30 @@ function referencedMap(file: string): string | undefined {
   }
   const ref = /\/\/[#@] sourceMappingURL=([^\s'"]+)\s*$/.exec(tail)?.[1];
   if (!ref || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return undefined; // data: or absolute URL
-  return resolve(dirname(file), ref.split(/[?#]/)[0]!);
+  // A URL: Turbopack writes `%28app%29` for the `(app)` of a route group, `%5B` for `[`.
+  const path = ref.split(/[?#]/)[0]!;
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    /* not valid percent-encoding: take it literally */
+  }
+  return resolve(dirname(file), decoded);
+}
+
+/**
+ * A source map that maps nothing (`"mappings": ""`, no sections): Turbopack writes one for chunks
+ * that only re-export externals. It cannot resolve a frame and the server refuses it as invalid,
+ * which would fail the whole set. Only small files are read: a map with content is never this small.
+ */
+function isEmptyMap(file: string): boolean {
+  try {
+    if (statSync(file).size > 4096) return false;
+    const map = JSON.parse(readFileSync(file, 'utf8')) as { mappings?: unknown; sections?: unknown };
+    return map.mappings === '' && !Array.isArray(map.sections);
+  } catch {
+    return false; // unreadable or not JSON: the server's check reports it
+  }
 }
 
 interface JsPairs {
@@ -156,9 +179,14 @@ function jsPairs(dir: string, includeBundles: boolean, warnings: string[], label
   }
   const out: string[] = [];
   let unmapped = 0;
+  let empty = 0;
   for (const f of files) {
     const lower = f.toLowerCase();
     if (RE_JS_MAP.test(lower)) {
+      if (isEmptyMap(f)) {
+        empty++;
+        continue;
+      }
       const generated = generatedFor[f] ?? (set.has(f.slice(0, -4)) ? f.slice(0, -4) : undefined);
       if (!generated) warnings.push(`${label}: ${f} has no generated file next to it`);
       out.push(f);
@@ -166,6 +194,7 @@ function jsPairs(dir: string, includeBundles: boolean, warnings: string[], label
     } else if (RE_JS.test(lower) && !set.has(`${f}.map`) && !referenced.has(f)) unmapped++;
   }
   if (unmapped > 0) warnings.push(`${label}: ${unmapped} JS file(s) without a source map were skipped`);
+  if (empty > 0) warnings.push(`${label}: ${empty} source map(s) without any mapping were skipped (nothing in them resolves a frame)`);
   return { paths: [...new Set(out)].sort(), generatedFor };
 }
 

@@ -167,4 +167,26 @@ describe('Turbopack output', () => {
     expect(files.find((f) => f.name === 'static/chunks/4b861d6c67a788ca.js.map')!.bundle_name).toBe('/_next/static/chunks/21179925ee9e7080.js');
     expect(files.some((f) => f.kind === 'js_bundle' && f.name === '/_next/static/chunks/21179925ee9e7080.js')).toBe(true);
   });
+
+  it("'auto' uploads such a plan over HTTP even when ARGUS_BIN names the CLI (which cannot pair them)", async () => {
+    const srv = fakeServer();
+    const url = await srv.start();
+    try {
+      const root = tree({
+        '.next/static/chunks/21179925ee9e7080.js': 'console.log(1)\n\n//# sourceMappingURL=4b861d6c67a788ca.js.map',
+        '.next/static/chunks/4b861d6c67a788ca.js.map': MAP,
+        '.next/server/app/page.js': 'e',
+        '.next/server/app/page.js.map': MAP,
+      });
+      const { runUploads } = await import('../src/index');
+      const exec = vi.fn(async () => 0);
+      const results = await runUploads(planNext({ projectDir: root, artifactSetId: 'w' }), { env: { ARGUS_URL: url, ARGUS_UPLOAD_KEY: 'argus_up_test', ARGUS_BIN: '/opt/argus' }, exec, log: () => {} });
+      // The browser plan (renamed maps) went over HTTP; the server plan (plain pairs) to the CLI.
+      expect(results.map((r) => r.command.startsWith('http upload'))).toEqual([true, false]);
+      expect(srv.sets.has('w')).toBe(true);
+      expect(exec).toHaveBeenCalledTimes(1);
+    } finally {
+      await srv.stop();
+    }
+  });
 });

@@ -71,7 +71,10 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
     const command = formatCommand(bin, args, cwd);
     for (const w of plan.warnings) log(`[argus] warning: ${w}`);
     log(`[argus] ${plan.label}: ${plan.files.length} file(s) → set ${plan.artifactSetId}`);
-    const viaHttp = transport === 'http' || (transport === 'auto' && !options.exec && !env.ARGUS_BIN);
+    const renamedMaps = Object.keys(plan.generatedFor ?? {}).length;
+    // `auto` never picks the CLI for a plan it cannot express: maps tied to their chunk only by
+    // the sourceMappingURL comment (Turbopack) would be named after the map file and never resolve.
+    const viaHttp = transport === 'http' || (transport === 'auto' && ((!options.exec && !env.ARGUS_BIN) || renamedMaps > 0));
     if (viaHttp) {
       const url = options.url ?? env.ARGUS_URL;
       if (!url) throw new Error('Argus: ARGUS_URL is not set (the server base URL, e.g. https://argus.example.com)');
@@ -92,7 +95,6 @@ export async function runUploads(plans: UploadPlan[], options: RunOptions = {}):
       if (code !== 0) break;
       continue;
     }
-    const renamedMaps = Object.keys(plan.generatedFor ?? {}).length;
     if (renamedMaps > 0) log(`[argus] warning: ${plan.label}: ${renamedMaps} source map(s) are tied to their chunk only by its sourceMappingURL comment (Turbopack); the argus CLI names them after the map file, so their frames will not resolve — use the http transport`);
     const code = await exec(bin, args, { env, cwd });
     results.push({ plan, command, code });
