@@ -101,7 +101,8 @@ async fn shed(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<U
 fn timeout_json(registry: Option<&Value>) -> Value {
     let (setting, derived) = registry.map_or((None, None), |r| (r["timeout_secs"].as_i64(), r["derived_timeout_secs"].as_i64()));
     let (seconds, source) = flow::effective_timeout(setting, derived);
-    json!({ "seconds": seconds, "source": source.as_str(), "setting_seconds": setting, "derived_seconds": derived })
+    json!({ "seconds": seconds, "source": source.as_str(), "setting_seconds": setting, "derived_seconds": derived,
+            "explanation": flow::explain_timeout(seconds, source, derived) })
 }
 
 fn signal_refs(signals: &[Value], refs: &mut Vec<String>) {
@@ -822,6 +823,7 @@ pub(crate) async fn attach_release_signals(
         let class = |r: &&Value| match r["signal"].as_str().and_then(Signal::parse) {
             Some(Signal::FlowFailure) => "flow_failure",
             Some(Signal::FlowAbandonment) => "flow_abandonment",
+            Some(Signal::FlowErrorCode) => "flow_error_code",
             _ => "latency",
         };
         let regressed = of("regressed");
@@ -834,7 +836,7 @@ pub(crate) async fn attach_release_signals(
             "superseded": of("superseded"),
             "keys_not_compared_over_limit": summary.is_some_and(|s| s["keys_not_compared_over_limit"] == true),
         });
-        for name in ["flow_failure", "flow_abandonment", "latency"] {
+        for name in ["flow_failure", "flow_abandonment", "flow_error_code", "latency"] {
             signals[name] = json!(regressed.iter().filter(|r| class(r) == name).collect::<Vec<_>>());
         }
         for r in rows {
@@ -860,9 +862,53 @@ pub(crate) async fn attach_release_signals(
                 env.warnings.push(format!("{label}: flow and latency signals have not been evaluated yet."));
             }
         }
+        scope["health"] = scope_health(Some(scope), summary, Some(regressed.len() as i64));
         scope["signals"] = signals;
     }
     Ok(())
+}
+
+/// Release health of one scope (docs/adr/0030) from its two persisted evaluations: the error
+/// verdicts (`status`, `summary`) and the signal summary. `regressed` / `not_release_specific`
+/// signal counts come from the rows (`signals_regressed`), split as the summary attributes them.
+pub(crate) fn scope_health(errors: Option<&Value>, signals: Option<&Value>, signals_regressed: Option<i64>) -> Value {
+    let n = |v: Option<&Value>| v.and_then(Value::as_i64).unwrap_or(0);
+    let counts = signals.map(|s| &s["counts"]);
+    let sum_of = |label: &str| -> i64 { counts.and_then(Value::as_object).map_or(0, |o| o.values().map(|c| n(c.get(label))).sum()) };
+    let judged = ["worse", "elevated", "not_worse"].iter().map(|l| sum_of(l)).sum::<i64>();
+    let incident = signals.map_or(0, |s| n(s.pointer("/attribution/not_release_specific")));
+    let regressed_rows = signals_regressed.unwrap_or_else(|| signals.map_or(0, |s| n(s.get("regressed"))));
+    let telemetry = signals.map(|s| &s["telemetry"]);
+    let error_counts = errors.map(|e| &e["summary"]["counts"]);
+    let inputs = argus_domain::health::HealthInputs {
+        signals_evaluated: signals.is_some(),
+        signals_regressed: (regressed_rows - incident).max(0),
+        signals_incident: incident.min(regressed_rows),
+        signals_shared_incident: signals.map_or(0, |s| n(s.get("shared_incident"))),
+        signals_judged: judged,
+        signals_low_traffic: sum_of("insufficient_data") + sum_of("awaiting_adoption"),
+        signals_unreliable: sum_of("unreliable_coverage"),
+        signals_no_baseline: sum_of("no_baseline"),
+        errors_status: errors.and_then(|e| e["status"].as_str()).unwrap_or("pending").to_string(),
+        errors_regressed: n(error_counts.and_then(|c| c.get("regressed"))),
+        errors_escalated: n(error_counts.and_then(|c| c.get("escalated"))),
+        errors_introduced: errors.map_or(0, |e| n(e["summary"].get("introduced_material"))),
+        errors_not_release_specific: n(error_counts.and_then(|c| c.get("not_release_specific"))),
+        sdk_dropped: telemetry.map_or(0, |t| n(t.get("sdk_dropped"))),
+        ingest_refused: telemetry.map_or(0, |t| n(t.get("ingest_refused"))),
+        lost_share: telemetry.and_then(|t| t["lost_share"].as_f64()),
+    };
+    let h = argus_domain::health::health(&inputs);
+    json!({
+        "state": h.state.as_str(), "reasons": h.reasons, "summary": h.summary,
+        "counts": {
+            "signals_regressed": inputs.signals_regressed, "signals_not_release_specific": inputs.signals_incident,
+            "signals_shared_incident": inputs.signals_shared_incident, "signals_awaiting_confirmation": signals.map_or(0, |s| n(s.get("awaiting_confirmation"))),
+            "errors_regressed": inputs.errors_regressed, "errors_escalated": inputs.errors_escalated, "errors_introduced": inputs.errors_introduced,
+            "errors_not_release_specific": inputs.errors_not_release_specific,
+        },
+        "telemetry": { "sdk_dropped": inputs.sdk_dropped, "ingest_refused": inputs.ingest_refused, "lost_share": inputs.lost_share },
+    })
 }
 
 fn warnings_unreliable(label: &str, flows: i64, warnings: &mut Vec<String>) {

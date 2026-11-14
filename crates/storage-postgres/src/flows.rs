@@ -105,6 +105,9 @@ pub struct SignalEvent {
     /// `attributes.operation_event` (wire-v1 "Operations"): `start` | `result` on the run's own
     /// events from SDKs that mark them; absent on steps and from older SDKs.
     pub operation_event: Option<String>,
+    /// `attributes.operation_started_at` (wire-v1 "Operations"): the run's own start time on
+    /// its result event, from SDKs that send it; anything that is not RFC 3339 is unknown.
+    pub operation_started_at: Option<DateTime<Utc>>,
 }
 
 impl SignalEvent {
@@ -144,7 +147,8 @@ pub async fn load_signal_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid, re
                CASE WHEN jsonb_typeof(a #> '{cold_start,value}') = 'number' THEN (a #>> '{cold_start,value}')::double precision END AS cold_start,
                CASE WHEN jsonb_typeof(a #> '{transition,value}') = 'number' THEN (a #>> '{transition,value}')::double precision END AS transition,
                (kind = 'crash' OR COALESCE((payload #>> '{exception,fatal}')::boolean, false)) AS fatal,
-               CASE WHEN jsonb_typeof(a -> 'operation_event') = 'string' THEN a ->> 'operation_event' END AS operation_event
+               CASE WHEN jsonb_typeof(a -> 'operation_event') = 'string' THEN a ->> 'operation_event' END AS operation_event,
+               CASE WHEN jsonb_typeof(a -> 'operation_started_at') = 'string' THEN left(a ->> 'operation_started_at', 40) END AS operation_started_at
         FROM (SELECT e.*, COALESCE(e.payload -> 'attributes', '{}'::jsonb) AS a
               FROM events e WHERE e.received_at = $3 AND e.project_id = $1 AND e.event_id = $2) s
         "#,
@@ -179,6 +183,10 @@ pub async fn load_signal_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid, re
         transition: r.get("transition"),
         fatal: r.get("fatal"),
         operation_event: r.get("operation_event"),
+        operation_started_at: r
+            .get::<Option<String>, _>("operation_started_at")
+            .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
+            .map(|t| t.with_timezone(&Utc)),
     }))
 }
 
@@ -958,7 +966,12 @@ async fn apply_fact(tx: &mut Tx, o: &Origin<'_>, run: &mut RunRow, fact: &Fact<'
         run.late = delta.late > 0;
         run.deadline_at = None;
         if run.started_at.is_none() {
-            run.started_at = Some(fact.occurred_at - Duration::milliseconds(duration.unwrap_or(0.0).min(86_400_000.0) as i64));
+            // The SDK's own start time when the result carries it (its start event may never
+            // arrive); else derived from the duration.
+            run.started_at =
+                o.ev.operation_started_at
+                    .filter(|t| *t <= fact.occurred_at)
+                    .or_else(|| Some(fact.occurred_at - Duration::milliseconds(duration.unwrap_or(0.0).min(86_400_000.0) as i64)));
         }
         changed = true;
     }
@@ -1731,6 +1744,7 @@ mod tests {
             transition: None,
             fatal: false,
             operation_event: None,
+            operation_started_at: None,
         }
     }
 

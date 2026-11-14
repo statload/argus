@@ -614,6 +614,19 @@ async fn list_releases(State(state): State<SharedState>, Path(project): Path<Str
         let scopes = row["release"].as_str().and_then(|r| summaries.get(r)).cloned();
         row["regressions"] = scopes.unwrap_or_else(|| json!([]));
         row["signals"] = row["release"].as_str().and_then(|r| signals.get(r)).cloned().unwrap_or_else(|| json!([]));
+        // One word per scope (docs/adr/0030): regressed | incident | telemetry_loss | low_traffic | no_baseline | healthy | pending.
+        let same = |a: &Value, b: &Value| a["environment"] == b["environment"] && a["platform"] == b["platform"];
+        let mut health = Vec::new();
+        for e in row["regressions"].as_array().cloned().unwrap_or_default() {
+            let s = row["signals"].as_array().and_then(|list| list.iter().find(|s| same(s, &e)).cloned());
+            let h = crate::flows::api::scope_health(
+                Some(&e),
+                s.as_ref().map(|s| &s["summary"]).filter(|v| v.is_object()),
+                s.as_ref().and_then(|s| s["regressed"].as_i64()),
+            );
+            health.push(json!({ "environment": e["environment"], "platform": e["platform"], "health": h }));
+        }
+        row["health"] = json!(health);
     }
     let mut env = Envelope::new(json!(rows));
     env.warnings.push("`release` is human context reported by clients; artifact identity is `artifact_set_id`.".into());
@@ -1185,6 +1198,9 @@ fn alert_target(
     }
 }
 
+/// Said wherever a regression rule cannot hear a performance regression (docs/adr/0030).
+const PERFORMANCE_UNHEARD: &str = "This regression rule has min_level error or above: performance regressions (slower routes, flows and vitals) are `warning` issues and will NOT be announced by it. Set min_level to warning to hear them.";
+
 async fn create_alert_rule(
     State(state): State<SharedState>,
     Path(project): Path<String>,
@@ -1200,7 +1216,9 @@ async fn create_alert_rule(
         return Err(bad("trigger must be new_issue|regression|monitor|dependency"));
     }
     let dependency = dependency_thresholds(&body).map_err(|m| bad(&m))?;
-    let min_level = body.min_level.as_deref().unwrap_or("error");
+    // A regression is a statistical verdict, not log noise: a slower route or flow is a
+    // `warning` issue and must reach a regression rule that nobody narrowed (docs/adr/0030).
+    let min_level = body.min_level.as_deref().unwrap_or(if body.trigger == "regression" { "warning" } else { "error" });
     if !matches!(min_level, "debug" | "info" | "warning" | "error" | "fatal") {
         return Err(bad("min_level must be debug|info|warning|error|fatal"));
     }
@@ -1269,6 +1287,9 @@ async fn create_alert_rule(
             env.warnings.push("The signing secret is shown once. Verify X-Argus-Signature = sha256 HMAC of \"{X-Argus-Timestamp}.{body}\" and dedupe on X-Argus-Delivery (delivery is at-least-once).".into());
         }
         None => env.warnings.push("Delivery is at-least-once: a retry after a lost acknowledgement can repeat a message.".into()),
+    }
+    if body.trigger == "regression" && matches!(min_level, "error" | "fatal") {
+        env.warnings.push(PERFORMANCE_UNHEARD.into());
     }
     env.data = data;
     Ok(env.into_json())
@@ -1461,7 +1482,22 @@ async fn test_alert_rule(State(state): State<SharedState>, Path((project, rule_i
 async fn list_alert_rules(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let access = auth::authorize_project(&state, &headers, &project, false).await?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
-    Ok(Envelope::new(json!(alerts::list_rules(&mut tx, access.project.id).await?)).into_json())
+    let mut rules = alerts::list_rules(&mut tx, access.project.id).await?;
+    let mut env = Envelope::new(Value::Null);
+    // Every regression rule says whether it hears performance regressions (`warning` issues).
+    let mut deaf = 0;
+    for r in rules.iter_mut() {
+        if r["trigger"] == "regression" {
+            let hears = matches!(r["min_level"].as_str(), Some("debug" | "info" | "warning"));
+            r["notifies_performance_regressions"] = json!(hears);
+            deaf += usize::from(!hears);
+        }
+    }
+    if deaf > 0 {
+        env.warnings.push(format!("{deaf} regression rule(s): {PERFORMANCE_UNHEARD}"));
+    }
+    env.data = json!(rules);
+    Ok(env.into_json())
 }
 
 async fn delete_alert_rule(State(state): State<SharedState>, Path((project, rule_id)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {

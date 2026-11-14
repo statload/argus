@@ -237,6 +237,31 @@ pub fn effective_timeout(setting_secs: Option<i64>, derived_secs: Option<i64>) -
     }
 }
 
+/// Why a flow has the timeout it has, in one sentence for a person (docs/adr/0030). Every value
+/// in it is a constant above, so the answer and the rule cannot drift apart.
+pub fn explain_timeout(seconds: i64, source: TimeoutSource, derived_secs: Option<i64>) -> String {
+    match source {
+        TimeoutSource::Setting => format!(
+            "{seconds} s: set for this flow by a project admin (allowed {MIN_EXPLICIT_TIMEOUT_SECS} s – {MAX_EXPLICIT_TIMEOUT_SECS} s). It applies to runs started after the change; {}.",
+            match derived_secs {
+                Some(d) => format!("the flow's own history would give {d} s"),
+                None => "the flow has too little history for a derived value".to_string(),
+            }
+        ),
+        TimeoutSource::DerivedFromP99 => format!(
+            "{seconds} s: {TIMEOUT_P99_FACTOR} × the p99 of the flow's completed runs over 14 days, kept within {MIN_DERIVED_TIMEOUT_SECS} s – {MAX_DERIVED_TIMEOUT_SECS} s and refreshed hourly. \
+             A completed run took longer than its p99 only once in a hundred times, and three times that is far beyond what a working run needs, \
+             so a run without a result by then was given up; the floor keeps a fast flow's slow network from counting as abandonment, \
+             the ceiling keeps one stuck outlier from hiding abandonment for hours."
+        ),
+        TimeoutSource::Default => format!(
+            "{seconds} s: the flow has fewer than {MIN_RUNS_FOR_DERIVED_TIMEOUT} completed runs to learn from, so the session inactivity timeout of wire-v1 applies: \
+             a user idle that long is not coming back to the run. Set a timeout for the flow if it should be judged sooner (a payment that must answer in seconds) \
+             or later (a run that waits for a person)."
+        ),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Duration histogram
 // ---------------------------------------------------------------------------------------------

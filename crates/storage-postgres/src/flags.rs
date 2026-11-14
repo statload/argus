@@ -300,6 +300,79 @@ pub async fn issue_flags(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, release:
     Ok(out)
 }
 
+/// Affected sessions that declared their flags, per (flag, variant, UTC day of the occurrence)
+/// — the strata of a day-by-day comparison (docs/adr/0030). A session affected on two days is
+/// counted on each.
+pub async fn affected_by_day(
+    tx: &mut Tx,
+    project_id: Uuid,
+    issue_id: Uuid,
+    release: Option<&str>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<(String, String, NaiveDate, i64)>> {
+    let rows = sqlx::query(
+        r#"
+        WITH occ AS (
+          SELECT o.event_id, o.session_id, (o.occurred_at AT TIME ZONE 'UTC')::date AS day
+          FROM issue_occurrences o
+          WHERE o.project_id = $1 AND o.issue_id = $2 AND o.occurred_at >= $3 AND o.occurred_at <= $4
+            AND ($5::text IS NULL OR o.release = $5)
+          ORDER BY o.occurred_at DESC LIMIT $6
+        )
+        SELECT kv.key, kv.value AS variant, occ.day, count(DISTINCT occ.session_id) AS sessions
+        FROM occ
+        JOIN occurrence_flags f ON f.project_id = $1 AND f.event_id = occ.event_id
+        JOIN session_flags s ON s.project_id = $1 AND s.session_id = occ.session_id AND s.declared
+        CROSS JOIN LATERAL jsonb_each_text(f.flags) AS kv
+        GROUP BY kv.key, kv.value, occ.day
+        LIMIT 20000
+        "#,
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .bind(from)
+    .bind(to)
+    .bind(release)
+    .bind(MAX_OCCURRENCES)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get("key"), r.get("variant"), r.get("day"), r.get("sessions"))).collect())
+}
+
+/// Declared sessions per (flag, variant, day) in the given scopes and days.
+pub async fn exposure_by_day(
+    tx: &mut Tx,
+    project_id: Uuid,
+    scopes: &[(String, String)],
+    keys: &[String],
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Vec<(String, String, NaiveDate, i64)>> {
+    if scopes.is_empty() || keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (environments, releases): (Vec<&str>, Vec<&str>) = scopes.iter().map(|(e, r)| (e.as_str(), r.as_str())).unzip();
+    let rows = sqlx::query(
+        "SELECT flag_key, variant, day, sum(sessions_declared)::bigint AS declared
+         FROM flag_exposure
+         WHERE project_id = $1 AND day >= $2 AND day <= $3 AND flag_key = ANY($4)
+           AND (environment, release) IN (SELECT e, r FROM unnest($5::text[], $6::text[]) AS s(e, r))
+         GROUP BY flag_key, variant, day
+         LIMIT $7",
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .bind(keys)
+    .bind(&environments)
+    .bind(&releases)
+    .bind(MAX_EXPOSURE_ROWS * 31)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get("flag_key"), r.get("variant"), r.get("day"), r.get("declared"))).collect())
+}
+
 /// Sessions per (flag, variant) in the given scopes and days: `(key, variant, sessions, sessions_declared)`.
 pub async fn exposure(
     tx: &mut Tx,

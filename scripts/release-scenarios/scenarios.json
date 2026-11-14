@@ -1,0 +1,57 @@
+{
+  "comment": "G13 (docs/adr/0030): the four look-alikes of a regression plus a healthy control. Each situation is its own project. `history` is sent first and then moved 30 hours back (rollup rows only, as crates/e2e/tests/flows.rs `age` does); `now` runs in the current hour. `expect` is what release health, the signal / error verdicts and fix verification must say. PRICE_STALE is the issue resolved in app@1.1.0 before the `now` phase.",
+  "environment": "production",
+  "platform": "ios",
+  "flow": "offer.submit",
+  "old": "app@1.0.0",
+  "new": "app@1.1.0",
+  "fixed_code": "PRICE_STALE",
+  "history": [{ "release": "app@1.0.0", "users": 150, "failed": 5, "code": "PRICE_STALE" }],
+  "situations": {
+    "healthy": {
+      "now": [
+        { "release": "app@1.0.0", "users": 90, "failed": 3, "code": "SERVER_ERROR", "capture": false },
+        { "release": "app@1.1.0", "users": 120, "failed": 4, "code": "SERVER_ERROR", "capture": false }
+      ],
+      "expect": { "new": "healthy", "old": "healthy", "fix": "verified" }
+    },
+    "regression": {
+      "now": [
+        { "release": "app@1.0.0", "users": 90, "failed": 3, "code": "SERVER_ERROR", "capture": false },
+        { "release": "app@1.1.0", "users": 120, "failed": 36, "code": "PRICE_STALE" }
+      ],
+      "expect": { "new": "regressed", "old": "healthy", "fix": "recurred" }
+    },
+    "outage": {
+      "now": [
+        { "release": "app@1.0.0", "users": 270, "failed": 81, "code": "UPSTREAM_UNAVAILABLE" },
+        { "release": "app@1.1.0", "users": 120, "failed": 36, "code": "UPSTREAM_UNAVAILABLE" }
+      ],
+      "expect": { "new": "incident", "old": "incident", "fix": null }
+    },
+    "low_traffic": {
+      "now": [
+        { "release": "app@1.0.0", "users": 90, "failed": 3, "code": "SERVER_ERROR", "capture": false },
+        { "release": "app@1.1.0", "users": 8, "failed": 3, "code": "SERVER_ERROR", "capture": false }
+      ],
+      "expect": { "new": "low_traffic", "old": "healthy", "fix": "awaiting_traffic" }
+    },
+    "ingest_loss": {
+      "settings": { "flow_timeout_seconds": 5, "max_per_kind_per_minute": { "domain": 300, "error": 1 } },
+      "now": [
+        { "release": "app@1.0.0", "users": 60, "failed": 2, "code": "SERVER_ERROR", "capture": false },
+        { "release": "app@1.1.0", "users": 120, "failed": 4, "code": "SERVER_ERROR", "capture": false,
+          "extra_errors": [{ "code": "AVATAR_UPLOAD" }, { "code": "AVATAR_UPLOAD" }, { "code": "AVATAR_UPLOAD" }] }
+      ],
+      "expect": { "new": "telemetry_loss", "old": null, "fix": "awaiting_traffic", "fix_held_back_by": "telemetry_loss" }
+    },
+    "sdk_loss": {
+      "settings": { "flow_timeout_seconds": 5 },
+      "now": [
+        { "release": "app@1.0.0", "users": 90, "failed": 3, "code": "SERVER_ERROR", "capture": false },
+        { "release": "app@1.1.0", "users": 120, "failed": 4, "code": "SERVER_ERROR", "capture": false, "sdk_loss": { "spool": 120 } }
+      ],
+      "expect": { "new": "telemetry_loss", "old": "healthy", "fix": "awaiting_traffic", "fix_held_back_by": "telemetry_loss" }
+    }
+  }
+}

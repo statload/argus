@@ -47,10 +47,88 @@ pub struct VariantCounts {
     pub affected_any: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FlagCounts {
     pub key: String,
     pub variants: Vec<VariantCounts>,
+    /// The same counts per day (docs/adr/0030), when the caller has them: the comparison is then
+    /// stratified by day, so a rollout whose share changed inside the window is compared day
+    /// by day instead of mixing periods. Empty = one stratum.
+    pub by_day: Vec<Vec<VariantDay>>,
+}
+
+/// One variant on one day: affected sessions (declared) and sessions exposed that day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantDay {
+    pub variant: String,
+    pub affected: i64,
+    pub exposed: i64,
+}
+
+/// The stratified test of one variant (docs/adr/0030): under "no difference" an affected
+/// session of day `d` has the variant with probability `n_d / N_d` of that day, so the number
+/// with the variant is a sum of binomials (Poisson-binomial). Returns the upper-tail p-value,
+/// the Mantel–Haenszel rate ratio, and the affected sessions of days without any exposure
+/// (left out: nothing to compare them with).
+pub fn stratified(variant: &str, days: &[Vec<VariantDay>]) -> (f64, Option<f64>, i64) {
+    let mut probs: Vec<(i64, f64)> = Vec::new();
+    let (mut observed, mut without, mut num, mut den) = (0i64, 0i64, 0f64, 0f64);
+    for day in days {
+        let total_affected: i64 = day.iter().map(|v| v.affected).sum();
+        let total_exposed: i64 = day.iter().map(|v| v.exposed.max(v.affected)).sum();
+        let (a, n) = day.iter().find(|v| v.variant == variant).map_or((0, 0), |v| (v.affected, v.exposed.max(v.affected)));
+        if total_exposed == 0 {
+            without += total_affected;
+            continue;
+        }
+        observed += a;
+        probs.push((total_affected, n as f64 / total_exposed as f64));
+        let (b, m) = (total_affected - a, total_exposed - n);
+        num += a as f64 * m as f64 / total_exposed as f64;
+        den += b as f64 * n as f64 / total_exposed as f64;
+    }
+    let ratio = (den > 0.0).then(|| num / den);
+    (poisson_binomial_upper(observed, &probs), ratio, without)
+}
+
+/// P(X ≥ k) for X a sum of independent Binomial(n_i, p_i). Exact by convolution up to 4000
+/// trials, a normal approximation with continuity correction beyond.
+pub fn poisson_binomial_upper(k: i64, parts: &[(i64, f64)]) -> f64 {
+    if k <= 0 {
+        return 1.0;
+    }
+    let total: i64 = parts.iter().map(|(n, _)| *n).sum();
+    if k > total {
+        return 0.0;
+    }
+    if total > 4000 {
+        let mean: f64 = parts.iter().map(|(n, p)| *n as f64 * p).sum();
+        let var: f64 = parts.iter().map(|(n, p)| *n as f64 * p * (1.0 - p)).sum();
+        if var <= 0.0 {
+            return if (k as f64) <= mean { 1.0 } else { 0.0 };
+        }
+        let z = (k as f64 - 0.5 - mean) / var.sqrt();
+        return 0.5 * erfc_approx(z / std::f64::consts::SQRT_2);
+    }
+    let mut dist = vec![1.0f64];
+    for (n, p) in parts {
+        for _ in 0..*n {
+            let mut next = vec![0.0; dist.len() + 1];
+            for (i, q) in dist.iter().enumerate() {
+                next[i] += q * (1.0 - p);
+                next[i + 1] += q * p;
+            }
+            dist = next;
+        }
+    }
+    dist.iter().skip(k as usize).sum::<f64>().clamp(0.0, 1.0)
+}
+
+/// Complementary error function (Abramowitz–Stegun 7.1.26 on |x|, mirrored).
+fn erfc_approx(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let y = t * (0.254_829_592 + t * (-0.284_496_736 + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429)))) * (-x * x).exp();
+    if x >= 0.0 { y } else { 2.0 - y }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -194,7 +272,14 @@ pub fn evaluate(flags: &[FlagCounts]) -> Evaluation {
             } else if other_exposed < MIN_EXPOSED_SESSIONS {
                 out.reason = Some("fewer than the minimum sessions had another variant");
             } else {
-                let p = split_p_value(v.affected, other_affected, n, other_exposed);
+                let p = if flag.by_day.is_empty() {
+                    split_p_value(v.affected, other_affected, n, other_exposed)
+                } else {
+                    // Day by day: a share that changed inside the window is not mixed (docs/adr/0030).
+                    let (p, ratio, _) = stratified(&v.variant, &flag.by_day);
+                    out.rate_ratio = ratio;
+                    p
+                };
                 out.p_value = Some(p);
                 family.push((fi, vi, p));
                 any_tested = true;
@@ -248,6 +333,7 @@ mod tests {
         FlagCounts {
             key: key.into(),
             variants: variants.iter().map(|(v, a, n)| VariantCounts { variant: (*v).into(), affected: *a, exposed: *n, affected_any: *a }).collect(),
+            by_day: Vec::new(),
         }
     }
 
@@ -308,7 +394,11 @@ mod tests {
     #[test]
     fn flags_reported_only_with_errors_have_unknown_exposure() {
         // 9 affected sessions reported `on` — on the error event only. No session declared anything.
-        let undeclared = FlagCounts { key: "f".into(), variants: vec![VariantCounts { variant: "on".into(), affected: 0, exposed: 0, affected_any: 9 }] };
+        let undeclared = FlagCounts {
+            key: "f".into(),
+            variants: vec![VariantCounts { variant: "on".into(), affected: 0, exposed: 0, affected_any: 9 }],
+            by_day: Vec::new(),
+        };
         let e = evaluate(&[undeclared]);
         assert_eq!((e.flags[0].status, e.comparisons), (FlagStatus::ExposureUnknown, 0));
         assert!(e.flags[0].reason.as_deref().unwrap().contains("not known"));
@@ -321,6 +411,7 @@ mod tests {
                 VariantCounts { variant: "on".into(), affected: 2, exposed: 50, affected_any: 30 },
                 VariantCounts { variant: "off".into(), affected: 0, exposed: 50, affected_any: 2 },
             ],
+            by_day: Vec::new(),
         };
         assert_eq!(evaluate(&[mixed]).flags[0].status, FlagStatus::ExposureUnknown);
     }
@@ -395,6 +486,7 @@ mod tests {
                         .enumerate()
                         .map(|(i, (a, n))| VariantCounts { variant: format!("v{i}"), affected: *a, exposed: *n, affected_any: *a })
                         .collect(),
+                    by_day: Vec::new(),
                 });
             }
             let e = evaluate(&flags);
@@ -432,5 +524,41 @@ mod tests {
             found += usize::from(!named.is_empty());
         }
         assert!(found >= 45, "the planted association was found in only {found} of 50 runs");
+    }
+
+    #[test]
+    fn a_rollout_that_changed_inside_the_window_is_compared_day_by_day() {
+        // Day 1: `on` reaches 10 % of 1 000 sessions; day 2: 90 % of 1 000. The issue happens at
+        // 2 % of sessions on day 2 only — with or without the flag (an outage that day).
+        // Pooled over both days `on` has 50 % of the exposure and 90 % of the affected sessions:
+        // the unstratified test names it; day by day there is nothing.
+        let pooled = flag("new_checkout", &[("on", 18, 1000), ("off", 2, 1000)]);
+        let named = evaluate(std::slice::from_ref(&pooled));
+        assert_eq!(named.flags[0].variants[0].verdict, Verdict::Mostly, "the confound this test is about");
+        let day = |on: (i64, i64), off: (i64, i64)| {
+            vec![VariantDay { variant: "on".into(), affected: on.0, exposed: on.1 }, VariantDay { variant: "off".into(), affected: off.0, exposed: off.1 }]
+        };
+        let by_day = FlagCounts { by_day: vec![day((0, 100), (0, 900)), day((18, 900), (2, 100))], ..pooled };
+        let e = evaluate(&[by_day]);
+        let on = &e.flags[0].variants[0];
+        assert_eq!(on.verdict, Verdict::NotAssociated);
+        assert!(on.p_value.unwrap() > 0.3 && (on.rate_ratio.unwrap() - 1.0).abs() < 1e-9, "{on:?}");
+
+        // A real association survives stratification: day 2, 18 of 900 with `on`, 0 of 100 without… and day 1 too.
+        let real = FlagCounts {
+            key: "f".into(),
+            variants: vec![
+                VariantCounts { variant: "on".into(), affected: 30, exposed: 1000, affected_any: 30 },
+                VariantCounts { variant: "off".into(), affected: 1, exposed: 1000, affected_any: 1 },
+            ],
+            by_day: vec![day((10, 100), (1, 900)), day((20, 900), (0, 100))],
+        };
+        let v = &evaluate(&[real]).flags[0].variants[0];
+        assert!(matches!(v.verdict, Verdict::Mostly | Verdict::Only) && v.p_value.unwrap() < 1e-6, "{v:?}");
+        // The exact tail and its normal approximation agree on a large case.
+        let parts = [(3000, 0.1), (2000, 0.5)];
+        let exact_small = poisson_binomial_upper(5, &[(10, 0.5)]);
+        assert!((exact_small - 638.0 / 1024.0).abs() < 1e-12);
+        assert!(poisson_binomial_upper(1400, &parts) < 0.01);
     }
 }

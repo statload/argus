@@ -845,6 +845,30 @@ pub async fn fix_baseline(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, fix_rel
     };
     let (environments, platforms): (Vec<String>, Vec<String>) = scopes.iter().cloned().unzip();
     let eligible = eligible_exposure(tx, project_id, &environments, &platforms, fix_release).await?;
+    // Relevant traffic (docs/adr/0030): when most of the issue's occurrences happened inside one
+    // flow, sessions that never ran that flow say nothing about the fix — its runs must be there.
+    let flow = sqlx::query(
+        "SELECT r.flow, count(DISTINCT o.operation_id) AS runs, (SELECT count(*) FROM issue_occurrences x WHERE x.project_id = $1 AND x.issue_id = $2) AS total
+         FROM issue_occurrences o JOIN flow_runs r ON r.project_id = o.project_id AND r.operation_id = o.operation_id AND r.platform = COALESCE(o.platform, '')
+         WHERE o.project_id = $1 AND o.issue_id = $2 AND o.operation_id IS NOT NULL AND r.flow IS NOT NULL
+         GROUP BY r.flow ORDER BY count(*) DESC LIMIT 1",
+    )
+    .bind(project_id)
+    .bind(issue_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let mut relevant = Value::Null;
+    if let Some(f) = flow {
+        let (name, affected_runs, total): (String, i64, i64) = (f.get("flow"), f.get("runs"), f.get("total"));
+        let (runs_before, _) = flow_runs_of(tx, project_id, &environments, &platforms, None, &name, Some(issue_id)).await?;
+        let (runs_at_resolve, _) = flow_runs_of(tx, project_id, &environments, &platforms, fix_release, &name, None).await?;
+        if affected_runs * 2 >= total && runs_before > 0 {
+            relevant = json!({
+                "flow": name, "affected_runs_before": affected_runs, "runs_before": runs_before, "eligible_runs_at_resolve": runs_at_resolve,
+                "required_runs": rules::required_exposure(Basis::Sessions, affected_runs, runs_before),
+            });
+        }
+    }
     Ok(json!({
         "fix_release": fix_release,
         "basis": basis.map(Basis::as_str),
@@ -853,7 +877,70 @@ pub async fn fix_baseline(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, fix_rel
         "exposure_before": exposure,
         "eligible_at_resolve": { "sessions": eligible.sessions, "events": eligible.events },
         "required_exposure": basis.and_then(|b| rules::required_exposure(b, units, exposure)),
+        "relevant_flow": relevant,
     }))
+}
+
+/// Settled runs of one flow (completed, failed or cancelled — a run that reached the code that
+/// could fail) in the given scopes: in the fix-carrying releases (`fix_release` as in
+/// [`eligible_exposure`]), or with `issue` in the releases that showed that issue. Also returns
+/// the abandoned runs, which are not counted.
+async fn flow_runs_of(
+    tx: &mut Tx,
+    project_id: Uuid,
+    environments: &[String],
+    platforms: &[String],
+    fix_release: Option<&str>,
+    flow: &str,
+    issue: Option<Uuid>,
+) -> Result<(i64, i64)> {
+    let r = sqlx::query(
+        r#"
+        SELECT COALESCE(sum(b.completed + b.failed + b.cancelled), 0)::bigint AS settled, COALESCE(sum(b.abandoned), 0)::bigint AS abandoned
+        FROM flow_buckets b
+        WHERE b.project_id = $1 AND b.flow = $5
+          AND (b.environment, b.platform) IN (SELECT * FROM unnest($2::text[], $3::text[]))
+          AND CASE WHEN $6::uuid IS NOT NULL
+                   THEN EXISTS (SELECT 1 FROM release_issues ri WHERE ri.project_id = $1 AND ri.issue_id = $6 AND ri.release = b.release
+                                  AND ri.environment = b.environment AND ri.platform = b.platform AND ri.occurrences > 0)
+                   ELSE ($4::text IS NULL OR b.release = $4
+                         OR (SELECT r.first_seen_at FROM releases r WHERE r.project_id = $1 AND r.release = b.release)
+                            >= (SELECT r.first_seen_at FROM releases r WHERE r.project_id = $1 AND r.release = $4)) END
+        "#,
+    )
+    .bind(project_id)
+    .bind(environments)
+    .bind(platforms)
+    .bind(fix_release)
+    .bind(flow)
+    .bind(issue)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((r.get("settled"), r.get("abandoned")))
+}
+
+/// Telemetry lost since a fix in the fix-carrying scopes (docs/adr/0030): errors the server
+/// refused (quota), and drops the SDKs reported in sessions active since then. A recurrence
+/// may be among them, so a fix is not `verified` while they are material.
+async fn lost_since(tx: &mut Tx, project_id: Uuid, environments: &[String], platforms: &[String], since: DateTime<Utc>) -> Result<(i64, i64)> {
+    let refused: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(count), 0)::bigint FROM ingest_drops WHERE project_id = $1 AND reason = 'quota_exceeded' AND kind IN ('error', 'crash') AND bucket >= date_trunc('minute', $2::timestamptz)",
+    )
+    .bind(project_id)
+    .bind(since)
+    .fetch_one(&mut **tx)
+    .await?;
+    let sdk: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(sdk_dropped), 0)::bigint FROM sessions
+         WHERE project_id = $1 AND last_seen_at >= $4 AND (COALESCE(environment, ''), COALESCE(platform, '')) IN (SELECT * FROM unnest($2::text[], $3::text[]))",
+    )
+    .bind(project_id)
+    .bind(environments)
+    .bind(platforms)
+    .bind(since)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((refused, sdk))
 }
 
 /// Where a fix stands: `awaiting_traffic`, `verified`, `recurred` or `not_tracked`. `None` for
@@ -909,8 +996,33 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
         };
         (now.of(b) - at_resolve.of(b)).max(0)
     });
-    let fix_state = rules::fix_state(recurred, required, since.unwrap_or(0));
+    let mut fix_state = rules::fix_state(recurred, required, since.unwrap_or(0));
+    // `verified` needs relevant traffic and no lost telemetry as well (docs/adr/0030).
+    let mut held_back: Option<&'static str> = None;
+    let relevant = &baseline["relevant_flow"];
+    if let (Some(flow), Some(required_runs)) = (relevant["flow"].as_str(), relevant["required_runs"].as_i64()) {
+        let (runs_now, abandoned) = flow_runs_of(tx, project_id, &environments, &platforms, fix_release.as_deref(), flow, None).await?;
+        let runs_since = (runs_now - relevant["eligible_runs_at_resolve"].as_i64().unwrap_or(0)).max(0);
+        out["relevant_traffic"] = json!({ "flow": flow, "required_runs": required_runs, "runs_since_fix": runs_since,
+                                          "remaining_runs": (required_runs - runs_since).max(0), "abandoned_runs_not_counted": abandoned,
+                                          "affected_runs_before": relevant["affected_runs_before"], "runs_before": relevant["runs_before"] });
+        if fix_state == rules::FixState::Verified && runs_since < required_runs {
+            fix_state = rules::FixState::AwaitingTraffic;
+            held_back = Some("relevant_traffic");
+        }
+    }
+    if let Some(at) = resolved_at {
+        let (refused, sdk) = lost_since(tx, project_id, &environments, &platforms, at).await?;
+        let events_since = (now.events - baseline["eligible_at_resolve"]["events"].as_i64().unwrap_or(0)).max(0);
+        let material = refused > 0 || (sdk > 0 && sdk as f64 >= argus_domain::health::MATERIAL_LOSS_SHARE * (events_since + sdk) as f64);
+        out["coverage"] = json!({ "errors_refused_since_fix": refused, "sdk_dropped_since_fix": sdk, "telemetry_loss": material });
+        if fix_state == rules::FixState::Verified && material {
+            fix_state = rules::FixState::AwaitingTraffic;
+            held_back = Some("telemetry_loss");
+        }
+    }
     out["state"] = json!(fix_state.as_str());
+    out["held_back_by"] = json!(held_back);
     out["basis"] = baseline["basis"].clone();
     out["scopes"] = json!(
         environments
@@ -925,6 +1037,10 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
     out["remaining_exposure"] = json!(required.zip(since).map(|(r, s)| (r - s).max(0)));
     out["recurrence"] = Value::Null;
     out["reason"] = json!(match fix_state {
+        _ if held_back == Some("relevant_traffic") =>
+            "Enough sessions since the fix, but too few runs of the flow the issue happened in: traffic that never ran that flow cannot show the fix works.",
+        _ if held_back == Some("telemetry_loss") =>
+            "Enough traffic since the fix, but telemetry was lost since then (errors refused by a quota, or dropped by SDKs): a recurrence may be among what was lost.",
         rules::FixState::Recurred => "The issue occurred again after it was resolved, in the fixed release or a later one.",
         rules::FixState::Verified => "The fixed release (and later ones) carried the required traffic since the fix without a single recurrence.",
         _ if required.is_none() =>
@@ -980,7 +1096,7 @@ pub async fn release_summaries(tx: &mut Tx, project_id: Uuid) -> Result<Value> {
         SELECT COALESCE(jsonb_object_agg(s.release, s.j), '{}'::jsonb) FROM (
           SELECT rs.release, jsonb_agg(jsonb_build_object(
                    'environment', NULLIF(rs.environment, ''), 'platform', NULLIF(rs.platform, ''), 'status', rs.status,
-                   'baseline_release', rs.baseline_release, 'counts', rs.summary -> 'counts') ORDER BY rs.environment, rs.platform) AS j
+                   'baseline_release', rs.baseline_release, 'counts', rs.summary -> 'counts', 'summary', rs.summary) ORDER BY rs.environment, rs.platform) AS j
           FROM release_scopes rs WHERE rs.project_id = $1 GROUP BY rs.release) s
         "#,
     )

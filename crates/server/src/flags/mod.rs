@@ -65,7 +65,7 @@ fn thresholds() -> Value {
         "multiple_comparisons": "holm-bonferroni over every comparison of this answer",
         "min_rate_ratio": rules::MIN_RATE_RATIO,
         "max_variants_per_flag": rules::MAX_VARIANTS_PER_FLAG,
-        "test": "one-sided binomial: share of affected sessions with the variant against the variant's share of exposed sessions (docs/adr/0007)",
+        "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)",
     })
 }
 
@@ -119,16 +119,52 @@ pub(crate) async fn analyze(
         c.exposed = *declared;
         c.exposed_any = *sessions;
     }
+    // Day by day (docs/adr/0030): a rollout whose share changed inside the window is not mixed.
+    // Exposure is counted on the day a session first reported a pair, affected sessions on the
+    // day of the occurrence; an affected day without any exposure is left out and counted.
+    let affected_days = store::affected_by_day(tx, project_id, issue_id, release, from, to).await?;
+    let exposure_days = store::exposure_by_day(tx, project_id, &affected.scopes, &keys, (from - Duration::days(1)).date_naive(), to.date_naive()).await?;
+    let mut days: BTreeMap<&str, BTreeMap<chrono::NaiveDate, BTreeMap<&str, (i64, i64)>>> = BTreeMap::new();
+    for (key, variant, day, n) in &affected_days {
+        days.entry(key).or_default().entry(*day).or_default().entry(variant).or_default().0 += n;
+    }
+    for (key, variant, day, n) in &exposure_days {
+        if let Some(by_day) = days.get_mut(key.as_str()) {
+            by_day.entry(*day).or_default().entry(variant).or_default().1 += n;
+        }
+    }
+    let mut days_without_exposure: BTreeMap<String, i64> = BTreeMap::new();
     let counts: Vec<FlagCounts> = table
         .iter()
-        .map(|(key, variants)| FlagCounts {
-            key: key.clone(),
-            variants: variants
-                .iter()
-                .map(|(variant, c)| VariantCounts { variant: variant.clone(), affected: c.affected, exposed: c.exposed, affected_any: c.affected_any })
-                .collect(),
+        .map(|(key, variants)| {
+            let by_day: Vec<Vec<rules::VariantDay>> = days
+                .get(key.as_str())
+                .map(|d| {
+                    d.values()
+                        .map(|vs| vs.iter().map(|(v, (a, n))| rules::VariantDay { variant: (*v).to_string(), affected: *a, exposed: *n }).collect())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let without: i64 =
+                by_day.iter().filter(|d: &&Vec<rules::VariantDay>| d.iter().all(|v| v.exposed == 0)).flat_map(|d| d.iter().map(|v| v.affected)).sum();
+            if without > 0 {
+                days_without_exposure.insert(key.clone(), without);
+            }
+            FlagCounts {
+                key: key.clone(),
+                variants: variants
+                    .iter()
+                    .map(|(variant, c)| VariantCounts { variant: variant.clone(), affected: c.affected, exposed: c.exposed, affected_any: c.affected_any })
+                    .collect(),
+                by_day,
+            }
         })
         .collect();
+    for (key, n) in &days_without_exposure {
+        warnings.push(format!(
+            "Flag `{key}`: {n} affected session(s) fell on days without any declared exposure of the flag; they are left out of the day-by-day comparison."
+        ));
+    }
     let evaluation = rules::evaluate(&counts);
 
     let mut findings: Vec<Value> = Vec::new();

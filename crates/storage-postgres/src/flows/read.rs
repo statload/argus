@@ -220,7 +220,7 @@ pub async fn release_signal_summaries(tx: &mut Tx, project_id: Uuid) -> Result<V
         SELECT COALESCE(jsonb_object_agg(s.release, s.j), '{}'::jsonb) FROM (
           SELECT e.release, jsonb_agg(jsonb_build_object(
                    'environment', NULLIF(e.environment, ''), 'platform', NULLIF(e.platform, ''), 'evaluated_at', e.evaluated_at,
-                   'adoption', e.summary -> 'adoption', 'counts', e.summary -> 'counts',
+                   'adoption', e.summary -> 'adoption', 'counts', e.summary -> 'counts', 'summary', e.summary,
                    -- From the rows, not the summary: a later release can end this one's regressions without re-evaluating it.
                    'regressed', (SELECT count(*) FROM release_signals v
                                  WHERE v.project_id = e.project_id AND v.environment = e.environment AND v.platform = e.platform
