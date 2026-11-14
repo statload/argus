@@ -89,6 +89,11 @@ before and after.
 `runWithContext({ subject_id, request_id, … }, fn)` uses `AsyncLocalStorage`; there is no
 process-global user or session. `setContext()` updates the current request only.
 
+`withOperation(name, fn, options)` (`@getargus/core` README, "Operations") runs `fn` in
+`runWithContext({ operation_id })`, so errors and spans inside carry the id. A worker job that is a business step:
+`wrapProcessor((job) => withOperation('offer.notify', () => notify(job.data)))` — one run per attempt, the error
+re-thrown, BullMQ's retries unchanged.
+
 ## Integrations (no dependency on the libraries; structurally typed)
 
 ```ts
@@ -168,7 +173,11 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   statement's literal-free shape and the number of parameters; a PostgreSQL data exception (SQLSTATE class
   22, `invalid input syntax for type uuid: "…"`) has its quoted input replaced by `"?"`. Other messages are
   left to the scrubber.
-* tRPC: every call gets its own span (`trpc.<path>`, `procedure_path`, `batch_index`) under the request
+* Routes: every `server` / `consumer` span carries `attributes.route` (the key of latency regressions): the path
+  with ids → `:id` and no query, or the template you pass (`{ route: '/api/listings/[id]' }`); a tRPC call its
+  procedure path, and it is the `server` span when no `wrapFetchHandler` request span encloses it; a BullMQ
+  attempt `<queue>/<job name>`.
+* tRPC: every call gets its own span (`trpc.<path>`, `procedure_path`, `batch_index`, `route`) under the request
   span, its own context (its `subject`) and its error reported in it; the input, the output and the
   context are never read (`subject` reads the one id you return). `classify(error, { path, type, code })`
   returns `error` (unhandled, level error), `expected` (handled warning, span not failed), `ignore`

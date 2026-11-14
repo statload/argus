@@ -41,6 +41,7 @@ entry imports it for `ArgusErrorBoundary`.
 | `identify(subjectId): Promise<boolean>` | sets the subject; resolves `true` once durable in the native pre-crash context |
 | `reset(): Promise<void>` | logout: native identity epoch bump is issued first, then the JS scope is cleared synchronously |
 | `startOperation(name, attrs?, { critical? })` | core operation handle + `persisted: Promise<boolean>`; `critical` makes the native write durable and marks the operation's events (`attributes.critical`) so impact analysis lists the flow by name |
+| `withOperation(name, fn, { critical?, attributes?, errorCode?, expected? })` | `startOperation` around `fn` (sync or async): completed / failed with `error_code` (error captured once unless `expected`) / cancelled on an `AbortError`; value and error reach the caller unchanged. `fn` gets the handle — `await op.persisted` before work that must not be lost (`withOperation` never waits itself). The user's action is the run: `withOperation('offer.submit', () => api.createOffer(input), { critical: true })` — see the `@getargus/core` README, "Operations" |
 | `track`, `captureException`, `flush`, `emit`, `getClient` | from core |
 | `setConsent('granted' \| 'withheld'): Promise<boolean>` | the user's telemetry consent (also `init({ consent })`); see "Consent" |
 | `getHealth()` | core health with freshly merged native capture health (`capabilities.native_*`) |

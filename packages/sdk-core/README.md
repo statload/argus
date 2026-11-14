@@ -17,6 +17,48 @@ reset();                                          // logout: new identity epoch,
 await flush(2000);                                // bounded awaited flush
 ```
 
+## Operations (business flows)
+
+An operation is one run of a flow a user or a job cares about: *submit an offer*, *publish a listing*. The server
+counts its runs, failures by `error_code`, abandonment and duration (`GET …/flows`, docs/adr/0013) and lists the
+flows an error hurt. `withOperation` is the form to reach for; `startOperation` is the handle for a run that does not
+fit one function (it starts on one screen and ends on another).
+
+```ts
+const offer = await withOperation('offer.submit', async (op) => {
+  op.track('offer.validated');                    // a step: where a stuck run stopped
+  return api.createOffer(input);                  // value or error reaches the caller unchanged
+}, {
+  critical: true,                                 // listed by name in impact analysis
+  errorCode: (e) => codeOf(e),                    // default: the error's own string `code` (`ECONNREFUSED`)
+  expected: (e) => BUSINESS_RULES.has(codeOf(e)), // failed with its code, but no error event (no issue)
+});
+```
+
+* Resolve / return → `offer.submit.completed`; throw / reject → `offer.submit.failed` with `error_code` and the error
+  captured once (linked by `operation_id`), unless `expected`; an `AbortError` → `offer.submit.cancelled`. A
+  synchronous `fn` stays synchronous; the same error object is re-thrown; no rejection is added or swallowed. A
+  throwing `errorCode` / `expected` falls back to the defaults. Without a client, `fn` just runs.
+* A failure that is *returned* rather than thrown: call `op.fail('CODE')` inside `fn` — the first result wins.
+* Every start and result event carries `attributes.operation_started_at` (the run's start), so a run whose start
+  event was lost still has an exact window.
+
+### Recipe: one flow across device → API → worker
+
+| Where | What to record | Name |
+|---|---|---|
+| Device (the user's action) | `withOperation` around the whole action, `critical: true` for money / sign-up / the core flow | `offer.submit`, `listing.publish` |
+| API (tRPC / HTTP) | nothing extra: the request / procedure span measures it, keyed by `route` (`offers.create`); classify business rejections `expected` | — |
+| API, a business step it owns | `withOperation` only where the server decides something the device never sees (a balance debit, a payout) | `balance.debit` |
+| Worker (BullMQ job) | `withOperation` in the processor when the job *is* a business step; one run per attempt | `offer.notify` |
+
+Rules: a name is a flow, never an instance — no ids, no user text (`offer.submit`, not `offer.submit.8812`); a code
+goes in `error_code`, not the name; a business rejection (insufficient balance, expired listing, already sent) is
+`expected` on the device and `expected` in the tRPC `classify`; each tier has its own name, because a run is one
+`operation_id` on one platform. Do not: start an operation per request or per function (spans already measure
+those); catch the error inside `fn` to report it (let it throw — `withOperation` reports and re-throws); use an error
+*message* as `error_code` unless the message is a code; name steps `*.started | completed | failed | cancelled`.
+
 ## Flight recorder
 
 What happened before an error, kept in memory and sent **only** if an error follows (wire-v1 §9.1).
