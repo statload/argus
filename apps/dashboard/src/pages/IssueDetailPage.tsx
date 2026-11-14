@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError, api, type IssueDetail, type IssueOccurrence } from '../api';
 import { EventView } from '../components/EventView';
 import { NextSteps, PriorityPanel } from '../components/NextSteps';
+import { OutcomePanel } from '../components/OutcomePanel';
 import {
   ArtifactReport, CausalPanel, DependencyFindings, Findings, FixPanel, FlagsPanel, HandOver, ImpactOperations, MissingEvidence, SuspectCommitsPanel, useInvestigation,
 } from '../components/Investigation';
@@ -219,6 +220,7 @@ export function IssueDetailPage() {
       </section>
 
       <PriorityPanel issue={issue} />
+      <OutcomePanel project={project} issue={issue} />
 
       <Notices warnings={env.warnings} truncated={env.truncated} title="About this issue" />
 

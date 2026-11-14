@@ -5,7 +5,7 @@ import { IS_MOCK } from '../env';
 import { paths } from '../lib/paths';
 import { ArgusMark, NAV_ICONS } from './icons';
 
-const SECTIONS = ['issues', 'flows', 'sessions', 'releases', 'vitals', 'dependencies', 'monitors', 'alerts', 'health', 'intake', 'processing'] as const;
+const SECTIONS = ['issues', 'flows', 'outcomes', 'sessions', 'releases', 'vitals', 'dependencies', 'monitors', 'alerts', 'health', 'intake', 'processing'] as const;
 
 export function useProject(): string {
   return useParams().project ?? '';
@@ -49,6 +49,7 @@ export function Shell() {
         <nav className="nav" aria-label="Sections">
           <NavLink to={paths.issues(project)}>{NAV_ICONS.issues} Issues</NavLink>
           <NavLink to={paths.flows(project)}>{NAV_ICONS.flows} Flows</NavLink>
+          <NavLink to={paths.outcomes(project)}>{NAV_ICONS.outcomes} Outcomes</NavLink>
           <NavLink to={paths.sessions(project)}>{NAV_ICONS.sessions} Sessions</NavLink>
           <NavLink to={paths.releases(project)}>{NAV_ICONS.releases} Releases</NavLink>
           <NavLink to={paths.vitals(project)}>{NAV_ICONS.vitals} Web Vitals</NavLink>

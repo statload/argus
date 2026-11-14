@@ -42,7 +42,7 @@ describe('shell', () => {
     open('/');
     await heading('Issues');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Flows', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health', 'Data intake', 'Processing']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Flows', 'Outcomes', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health', 'Data intake', 'Processing']);
     expect(within(nav).getByRole('link', { name: 'Issues' }).getAttribute('aria-current')).toBe('page');
     expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('atlas');
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
@@ -74,7 +74,7 @@ describe('issues list', () => {
     expect(within(row).getByText('318')).toBeTruthy();
     expect(within(row).getByText('141')).toBeTruthy();
     expect(within(row).getByText('iOS')).toBeTruthy();
-    expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('.issue-title'))).toHaveLength(10);
+    expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('.issue-title'))).toHaveLength(11);
     await screen.findByText(/Some issues are provisional/);
     expect(screen.getByText(/untrusted data captured from applications/)).toBeTruthy();
     await screen.findByRole('img', { name: /Error occurrences per hour/ });

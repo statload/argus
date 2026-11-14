@@ -150,6 +150,55 @@ export const COMPARISON_STATUS: Record<string, string> = {
   not_judged: 'Not judged',
 };
 
+// ---- outcome expectations (ADR 0039) --------------------------------------------------------
+
+export const OUTCOME_HEALTH: Record<string, string> = {
+  failing: 'Some did not happen',
+  unknown: 'Some could not be judged',
+  ok: 'Everything followed',
+  no_data: 'Nothing to judge in the window',
+  disabled: 'Turned off',
+};
+export const OUTCOME_HEALTH_HELP: Record<string, string> = {
+  failing: 'At least one expected result did not follow in time, or followed with the wrong values.',
+  unknown: 'Nothing failed, but telemetry that could have carried a result was lost, so some were not judged.',
+  ok: 'Every expected result followed, with the expected values.',
+  no_data: 'No expectation reached its deadline in this window.',
+  disabled: 'An administrator turned this expectation off; nothing is judged.',
+};
+export const outcomeHealthTone = (h: string): Tone => (h === 'failing' ? 'bad' : h === 'unknown' ? 'warn' : h === 'ok' ? 'good' : 'neutral');
+export const VERDICT_OF_OUTCOME: Record<string, string> = {
+  met: 'In time',
+  late: 'Late',
+  unmet: 'Did not happen',
+  wrong: 'Wrong result',
+  unknown: 'Unknown',
+  pending: 'Waiting',
+  orphan: 'Result without expectation',
+};
+export const VERDICT_OF_OUTCOME_HELP: Record<string, string> = {
+  met: 'Followed by the deadline with every declared value and state as expected.',
+  late: 'Followed with the right result, but after the deadline.',
+  unmet: 'Nothing followed by the deadline, and no telemetry that could have carried it was lost.',
+  wrong: 'Followed, with a value or state the expectation does not allow.',
+  unknown: 'Nothing arrived, but telemetry that could have carried it was lost. Not counted as broken.',
+};
+export const outcomeVerdictTone = (v: string): Tone => (v === 'met' ? 'good' : v === 'late' ? 'warn' : v === 'unmet' || v === 'wrong' ? 'bad' : 'neutral');
+export const PATH_KIND: Record<string, string> = {
+  completed_without_fulfilment: 'Job completed, wrote nothing',
+  worker_failed: 'Job failed',
+  worker_silent: 'Worker did not run',
+  never_enqueued_likely: 'Job most likely never queued',
+  no_follow_up: 'Nothing followed',
+  not_traced: 'Path not known (no trace)',
+  failed_in_request: 'Errors in the same request',
+};
+export const pathKindLabel = (k: string | null | undefined) => pick(PATH_KIND, k, 'Path not recorded');
+export const OUTCOME_SOURCE: Record<string, string> = { sdk: 'Declared in the app', rule: 'Rule over existing events' };
+export const OUTCOME_MODE: Record<string, string> = { unmet: 'Did not happen', wrong: 'Wrong result' };
+export const SIGNAL_VERDICT: Record<string, string> = { regressed: 'Worse in this release', recovered: 'Back to normal', superseded: 'Fine again in a later release' };
+export const signalVerdictTone = (v: string): Tone => (v === 'regressed' ? 'bad' : v === 'recovered' || v === 'superseded' ? 'good' : 'neutral');
+
 // ---- releases -------------------------------------------------------------------------------
 
 /** Release health (docs/adr/0030): a regression and its four look-alikes, each named for what it is. */

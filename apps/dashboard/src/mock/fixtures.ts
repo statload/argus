@@ -109,6 +109,7 @@ export const ISSUE = {
   timeout: '0193b2c4-5000-7000-8000-000000000331',
   monitorMissed: '0193b2c4-5000-7000-8000-000000000420',
   monitorFailed: '0193b2c4-5000-7000-8000-000000000421',
+  outcomeUnmet: '0193b2c4-5000-7000-8000-000000000430',
 } as const;
 
 const mobileDefaults = (platform: 'ios' | 'android', runtime: string, session: string): Partial<RawEvent> => ({
@@ -559,6 +560,15 @@ export const ISSUES: IssueSeed[] = [
     first_release: null, last_release: null, resolved_at: null, resolved_in_release: null, merged_into: null, sessions_affected: 0, subjects_affected: 0,
     fingerprints: [fp('5a81f3c2d94b0e67', ['monitor:mail-digest'])],
     releases: [], environments: ['production'], symbolication: { not_applicable: 2 }, primary_event: null,
+  },
+  // An outcome issue (docs/adr/0039): payment.captured did not follow order.paid in time (see mock/outcomes.ts).
+  {
+    id: ISSUE.outcomeUnmet, short_id: 430, title: 'Outcome payment.captured not met: no fulfilment within 2m', culprit: 'payment.captured', error_type: 'OutcomeUnmet', level: 'error', platform: 'node',
+    state: 'new', provisional: false, occurrence_count: 14, first_seen_at: ago(20 * HOUR), last_seen_at: ago(25 * MIN), first_occurred_at: ago(20 * HOUR), last_occurred_at: ago(25 * MIN),
+    first_release: 'api@2.4.1', last_release: 'api@2.4.1', resolved_at: null, resolved_in_release: null, merged_into: null, sessions_affected: 0, subjects_affected: 12,
+    fingerprints: [fp('7c3e91a0b5d24f68', ['outcome:payment.captured', 'mode:unmet', 'environment:production'])],
+    releases: [{ release: 'api@2.4.1', count: 11, first: ago(20 * HOUR), last: ago(25 * MIN) }, { release: 'api@2.4.0', count: 3, first: ago(22 * HOUR), last: ago(21 * HOUR) }],
+    environments: ['production'], symbolication: { not_applicable: 14 }, primary_event: null,
   },
 ];
 

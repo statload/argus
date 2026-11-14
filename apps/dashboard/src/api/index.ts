@@ -43,9 +43,11 @@ import type {
   IngestSettingsValue, IssueCoverage, IssueDependencies, IssueFlags, JobMetrics, ProjectAlarms, ReleaseCommits, ReleaseFlowImpact, ReleaseRegressions,
   SuspectCommits, SymbolicationReport, TriageState,
 } from './investigation';
+import type { IssueOutcome, OutcomeDetail, OutcomeList, OutcomeSettings } from './outcomes';
 
 export * from './types';
 export * from './investigation';
+export * from './outcomes';
 export { ApiError, onUnauthorized, setTransport, setCsrfToken } from './client';
 
 const p = (project: string) => `/projects/${seg(project)}`;
@@ -162,6 +164,15 @@ export const api = {
   /** Admin: the flow's abandonment timeout in seconds, or `null` to go back to the derived value. */
   putFlowTimeout: (project: string, name: string, seconds: number | null) =>
     envelope<{ flow: string; timeout: FlowTimeout }>('PUT', `${p(project)}/flows/${seg(name)}/settings`, { body: { timeout_seconds: seconds } }),
+
+  // ---- outcome expectations (docs/adr/0039) ----
+  listOutcomes: (project: string, params: { hours?: number; environment?: string } = {}, o: Opt = {}) =>
+    envelope<OutcomeList>('GET', `${p(project)}/outcomes`, { query: params, ...o }),
+  getOutcome: (project: string, name: string, params: { hours?: number; environment?: string; limit?: number } = {}, o: Opt = {}) =>
+    envelope<OutcomeDetail>('GET', `${p(project)}/outcomes/${seg(name)}`, { query: params, ...o }),
+  /** Admin: only the fields given change; answers with the expectation as the detail does. */
+  putOutcome: (project: string, name: string, body: OutcomeSettings) => envelope<OutcomeDetail>('PUT', `${p(project)}/outcomes/${seg(name)}`, { body }),
+  issueOutcome: (project: string, issue: string, o: Opt = {}) => envelope<IssueOutcome>('GET', `${p(project)}/issues/${seg(issue)}/outcome`, o),
 
   // ---- releases: verdicts, commits, fixes ----
   releaseRegressions: (project: string, release: string, o: Opt = {}) => envelope<ReleaseRegressions>('GET', `${p(project)}/releases/${seg(release)}/regressions`, o),
