@@ -163,7 +163,9 @@ export function monitoringRoutes(h: Helpers, empty = false): Route[] {
       const apps = (hit?.apps ?? []).filter((a) => !platform || a.platform === platform);
       return h.env({ schema: 'argus.release_monitoring', schema_version: 1, release, apps }, { warnings: [WARNING] });
     })],
-    ['GET', /^\/monitoring$/, () => guard(() => h.env({ schema: 'argus.project_monitoring', schema_version: 1, window: { from: ago(7 * 24 * HOUR), to: ago(0) }, releases: data() }, { warnings: [WARNING] }))],
+    // As crates/server/src/monitoring sends it: the apps flat, each with its release, newest first.
+    ['GET', /^\/monitoring$/, () => guard(() => h.env({ schema: 'argus.release_monitoring', schema_version: 1,
+      apps: data().flatMap((r) => r.apps.map((a) => ({ ...a, release: r.release }))) }, { warnings: [WARNING] }))],
     ['GET', /^\/canaries\/([^/]+)$/, ({ m }) => guard(() => (!empty && decodeURIComponent(m[1]!) === CANARY.id ? h.env(CANARY) : h.fail(404, 'not_found', 'canary not found')))],
   ];
 }

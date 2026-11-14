@@ -15,6 +15,7 @@ import { setTransport } from '../api/client';
 import { mockFetch, mockState, resetMock } from '../mock/handler';
 import { MISSING, allMissingApp, monitoringFixture, monitoringMock } from '../mock/monitoring';
 import { PART_LABEL, liveFor } from '../lib/monitoring';
+import recordedRaw from '../mock/recorded/monitoring.json?raw';
 
 function open(path: string) {
   return render(
@@ -158,7 +159,7 @@ describe('data intake: the live releases', () => {
     expect(rows).toEqual(['not_proven', 'proven', 'partly', 'no_traffic', 'proven']);
     const first = panel.querySelector('li[data-state="not_proven"]') as HTMLElement;
     expect(within(first).getByRole('link', { name: REL.mobile }).getAttribute('href')).toBe(`${release(REL.mobile)}#monitoring`);
-    expect(first.textContent).toContain('not proven: the argus sdk in the app reports that it works; stack traces');
+    expect(first.textContent).toContain('not proven: the Argus SDK in the app reports that it works; stack traces');
     expect(within(panel).getAllByText('Monitoring proven')).toHaveLength(2);
   });
 
@@ -192,6 +193,14 @@ describe('today header: a release live without proof (admins only)', () => {
     expect(within(line).getByRole('link', { name: REL.mobile }).getAttribute('href')).toBe(`${release(REL.mobile)}#monitoring`);
     // The partly proven web release is the second one: counted, on Data intake.
     expect(within(today).getByRole('link', { name: '1 more on Data intake' })).toBeTruthy();
+  });
+
+  it('names a not proven release before a partly proven one, whatever the server order', async () => {
+    monitoringMock.releases = [...monitoringFixture()].reverse();
+    open('/p/atlas/issues');
+    const today = await screen.findByRole('region', { name: 'Today' });
+    const line = await within(today).findByText(/has been live for/);
+    expect(line.textContent).toMatch(new RegExp(`^Release ${REL.mobile.replace(/[.+]/g, '\\$&')} \\(ios, production\\) has been live for 40 minutes`));
   });
 
   it('says "only partly proven" when only some proof is missing', async () => {
@@ -261,5 +270,42 @@ describe('alert rule: monitoring of a release is not proven', () => {
     const row = (await screen.findByText('Unproven releases')).closest('tr')!;
     expect(within(row).getByText('Monitoring of a release is not proven')).toBeTruthy();
     expect(row.textContent).not.toContain('level error and above');
+  });
+});
+
+// The real server's answers (scripts/dashboard-check/record.py --monitoring-only against the seeded shop
+// project): the screens read exactly what crates/server/src/monitoring sends.
+describe('recorded answers of the real server', () => {
+  type Rec = { data: { apps: Array<{ release?: string; state: string; parts: Array<{ id: string; status: string }> }> } };
+  const recorded = JSON.parse(recordedRaw) as Record<string, Rec>;
+  function serveRecorded() {
+    setTransport(async (input, init) => {
+      const path = new URL(input, 'http://argus.mock').pathname.replace(/^\/api\/v1\/projects\/atlas/, '');
+      const rel = /^\/releases\/([^/]+)\/monitoring$/.exec(path);
+      const hit = path === '/monitoring' ? recorded.monitoring : rel ? recorded[`monitoring_${decodeURIComponent(rel[1]!)}`] : undefined;
+      return hit ? new Response(JSON.stringify(hit), { status: 200, headers: { 'Content-Type': 'application/json' } }) : mockFetch(input, init);
+    });
+  }
+  const releases = Object.keys(recorded).filter((k) => k.startsWith('monitoring_')).map((k) => k.slice('monitoring_'.length));
+
+  it.each(releases)('release page of %s: every app in its state, every part not proven listed with what to do', async (rel) => {
+    serveRecorded();
+    open(release(rel));
+    await screen.findByRole('heading', { name: 'Does Argus receive this release’s errors?' });
+    const apps = recorded[`monitoring_${rel}`]!.data.apps;
+    await waitFor(() => expect(document.querySelectorAll('.monitoring-app')).toHaveLength(apps.length));
+    expect([...document.querySelectorAll('.monitoring-app')].map((e) => e.getAttribute('data-state'))).toEqual(apps.map((a) => a.state));
+    const notProven = apps.flatMap((a) => a.parts.filter((p) => p.status !== 'proven' && p.status !== 'not_applicable').map((p) => p.id)).sort();
+    expect([...document.querySelectorAll('.monitoring-app [data-part]')].map((e) => e.getAttribute('data-part')).sort()).toEqual(notProven);
+    expect(document.querySelectorAll('.monitoring-app [data-part] .fix')).toHaveLength(notProven.length);
+  });
+
+  it('Data intake lists every recorded app with a link to its release', async () => {
+    serveRecorded();
+    open('/p/atlas/intake');
+    const panel = await screen.findByRole('region', { name: /Monitoring of live releases/ });
+    const apps = recorded.monitoring!.data.apps;
+    await waitFor(() => expect(panel.querySelectorAll('li[data-state]')).toHaveLength(apps.length));
+    expect([...panel.querySelectorAll('li[data-state] a.strong-link')].map((a) => a.textContent)).toEqual(apps.map((a) => a.release));
   });
 });

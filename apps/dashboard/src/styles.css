@@ -684,6 +684,8 @@ details.disclose > .panel-body { padding-top: 0; }
 
 /* ---- release monitoring check (docs/adr/0038) ---- */
 .today-monitoring { margin-top: 7px; }
+.monitoring-app .check-list > li { grid-template-columns: 116px minmax(0, 1fr); }
+@media (max-width: 560px) { .monitoring-app .check-list > li { grid-template-columns: minmax(0, 1fr); } }
 .monitoring-proven > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13px; }
 .monitoring-rows > li { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
 .monitoring-rows > li:last-child { border-bottom: 0; }

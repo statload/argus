@@ -16,6 +16,9 @@ import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
 import { Badge, Disclosure, Empty, ErrorPanel, JsonTree, Loading, Notices, Panel, PlatformTag, Time } from './ui';
 
+/** "The Argus SDK…" → "the Argus SDK…": only the first letter, names keep their capitals. */
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
 export function MonitoringBadge({ state }: { state: string | null | undefined }) {
   return <Badge tone={monitoringTone(state ?? '')} title={state ? MONITORING_STATE_HELP[state] : undefined}>{monitoringStateLabel(state)}</Badge>;
 }
@@ -73,7 +76,7 @@ export function AppMonitoring({ a, title }: { a: MonitoringApp; title?: boolean 
               </ul>
             </details>
           )}
-          {notNeeded.length > 0 && <p className="cell-sub">Not needed for this app: {notNeeded.map((p) => partLabel(p.id).toLowerCase()).join('; ')}.</p>}
+          {notNeeded.length > 0 && <p className="cell-sub">Not needed for this app: {notNeeded.map((p) => lowerFirst(partLabel(p.id))).join('; ')}.</p>}
         </div>
       )}
     </section>
@@ -109,7 +112,7 @@ export function ReleaseMonitoringSection({ project, release }: { project: string
 }
 
 function missingNames(a: MonitoringApp): string {
-  return splitParts(a.parts ?? []).open.map((p) => partLabel(p.id).toLowerCase()).join('; ');
+  return splitParts(a.parts ?? []).open.map((p) => lowerFirst(partLabel(p.id))).join('; ');
 }
 
 /** "Data intake": the check for every live release, one row per app, each linking to its release page. */
@@ -158,7 +161,8 @@ function LiveRow({ project, r }: { project: string; r: MonitoringRow }) {
 export function MonitoringTodayLine({ project, enabled }: { project: string; enabled: boolean }) {
   const q = useQuery((s) => api.projectMonitoring(project, { signal: s }), [project], enabled);
   if (!enabled || !q.data) return null;
-  const rows = monitoringRows(q.data.data).filter(isUnprovenLive);
+  // Not proven before partly proven; within each the server's order (newest first).
+  const rows = monitoringRows(q.data.data).filter(isUnprovenLive).sort((a, b) => Number(b.state === 'not_proven') - Number(a.state === 'not_proven'));
   const first = rows[0];
   if (!first) return null;
   const reason = splitParts(first.parts ?? []).open[0];
