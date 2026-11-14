@@ -164,6 +164,24 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs, ignoreUr
   escaped string form, `argusBrowserConfig()` the plain object, `argusConnectSrc()` the Argus
   origin for a CSP `connect-src`. Pure functions, no React. On a statically prerendered page the
   values are those of the build — see the `@getargus/browser` README for the trade-off.
+* Next.js: where to instrument dependencies. A package that is not external is bundled twice, once into
+  `instrumentation.ts` and once into the route handlers. Next's built-in `serverExternalPackages` list has
+  `pg`, not `ioredis`, `bullmq` or `postgres`. Measured with Next 15.5.29, `next build` + `next start`,
+  webpack and `--turbopack` alike: `instrumentRedis(Redis)`, `instrumentBullmq(bullmq)` and
+  `instrumentPostgres(sql)` in `register()` patched only the instrumentation copy. The routes'
+  `Redis.prototype`, `Worker.prototype` and postgres.js `Query` were other, unpatched objects, and no route
+  command or statement was recorded; clients and workers created inside `register()` were. What reached
+  the routes:
+  - instrument where the client is created, in the module the routes import:
+    `export const sql = instrumentPostgres(postgres(url))` (patches that bundle's `Query` class: a second
+    route's own `postgres()` instance was covered too) and `export const redis = instrumentRedis(new Redis(url))`
+    (that connection only; instrument each connection you create);
+  - BullMQ: `instrumentWorker(worker)` / `wrapProcessor` where the worker is created, or
+    `instrumentBullmq(bullmq)` in the module that creates the workers (a worker created in `register()` was
+    patched by the call in `register()`);
+  - or put `ioredis`, `bullmq`, `postgres` in `serverExternalPackages`: one copy, and the class-level calls
+    in `register()` reached the routes (same prototypes, route commands and statements recorded).
+    `instrumentPg(pg)` in `register()` patched the routes' `pg` with the default list.
 * Dependencies: one span per PostgreSQL statement / Redis command, one `http.client` event per outgoing
   request, each a child of the request or job span it ran in — so a failed call is, to the server, the proven
   cause of the error that surfaced there. **Statements are sent as a literal-free shape and a fingerprint**
