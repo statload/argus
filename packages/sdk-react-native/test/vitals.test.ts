@@ -501,8 +501,8 @@ describe('reporting and sampling', () => {
     expect(flush).toHaveBeenCalled();
   });
 
-  it('mobileVitals: false installs nothing and says so', async () => {
-    const t = setup({ mobileVitals: false });
+  it.each([['false', { mobileVitals: false }], ['left out (the default: opt-in until its device cost is measured)', { mobileVitals: undefined }]])('mobileVitals %s installs nothing and says so', async (_, over) => {
+    const t = setup(over as Partial<ReactNativeOptions>);
     trackRoute('/a');
     markNavigationStart();
     trackRoute('/b');

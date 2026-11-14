@@ -113,7 +113,9 @@ export interface ReactNativeOptions extends ArgusOptions {
   /**
    * Mobile vitals: app start, screen transitions, JS-thread stalls and (with `@getargus/expo`)
    * main-thread hangs — one `app_start` event per start, one `screen_vitals` event per screen
-   * view. Default on; `{ sampleRate }` limits it to a share of sessions.
+   * view. Off by default until its cost on a device is measured (since 0.6.0 change record
+   * `react-native-mobile-vitals-opt-in`): `true` turns it on, `{ sampleRate }` for a share of
+   * sessions.
    */
   mobileVitals?: boolean | MobileVitalsOptions;
 
@@ -464,7 +466,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
   }
 
   // After lifecycle: its listeners are registered, and its first event creates the session.
-  const vitals = options.mobileVitals ?? true;
+  const vitals = options.mobileVitals ?? false;
   if (vitals === false) cap('mobile_vitals', false);
   else {
     safely('mobile_vitals', undefined, () => {

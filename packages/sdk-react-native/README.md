@@ -261,14 +261,15 @@ against a fake MMKV.
 
 ## Mobile vitals
 
-The mobile counterpart of the browser SDK's Web Vitals, on by default: app start, screen
+The mobile counterpart of the browser SDK's Web Vitals, **off by default** (opt-in with `mobileVitals: true`)
+until its cost on a device is measured: app start, screen
 transitions, JS-thread stalls and (with `@getargus/expo`) main-thread hangs. Two compact
 `navigation` events — `app_start`, one per start, and `screen_vitals`, one per screen view, sent
 when the route changes or the app goes to the background. Every metric is `{ value, rating }`,
 tagged with the route name the navigation tracker records (`/offers/[id]`, never ids or params).
 
 ```ts
-init({ dsn, mobileVitals: { sampleRate: 0.25 } }); // a quarter of sessions; `mobileVitals: false` turns it off
+init({ dsn, mobileVitals: true }); // or { sampleRate: 0.25 }: a quarter of sessions. Off when left out
 
 // React Navigation: the container ref gives both ends of a transition.
 const ref = createNavigationContainerRef();
