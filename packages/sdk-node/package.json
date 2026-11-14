@@ -23,6 +23,16 @@
       }
     },
     "./next": {
+      "edge-light": {
+        "import": {
+          "types": "./dist/next.d.ts",
+          "default": "./dist/next-edge.js"
+        },
+        "require": {
+          "types": "./dist/next.d.cts",
+          "default": "./dist/next-edge.cjs"
+        }
+      },
       "import": {
         "types": "./dist/next.d.ts",
         "default": "./dist/next.js"

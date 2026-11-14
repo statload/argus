@@ -139,9 +139,21 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
 
 * Next.js artifact set id: `register()` (`/next` and `/next-edge`) defaults `artifactSetId` to
   `ARGUS_SERVER_ARTIFACT_SET_ID`, which `withArgus` from `@getargus/build-tools/next` compiles
-  into the server bundle — no `artifactSetId: process.env.…` in `instrumentation.ts`. If you list
-  `@getargus/node` in `serverExternalPackages`, Next does not compile the SDK: pass the option
-  yourself or set the variable in the server's environment (the build warns about it).
+  into the server bundle — no `artifactSetId: process.env.…` in `instrumentation.ts`. With
+  `@getargus/node` in `serverExternalPackages`, Next 15.5.29 still compiles the instrumentation's
+  `@getargus/node/next`, so the id is inlined (verified, `scripts/next-matrix.sh` build `external`);
+  a setup that loads the SDK uncompiled must pass the option or set the variable in the server's
+  environment (the build prints a note).
+* Next.js Edge runtime: `@getargus/node/next` resolves to the Edge entry (`/next-edge`) under
+  Next's `edge-light` condition, so a root layout that imports `argusMetaTags` from it still builds
+  when a page below it sets `runtime = 'edge'`. `onRequestError` in `instrumentation.ts` must
+  forward on both runtimes (`NEXT_RUNTIME === 'edge'` → `/next-edge`), as the file `argus-build
+  setup` writes does; otherwise render errors of Edge pages are dropped (`argus-build doctor` shows
+  the gap `next:edge-errors`). On Edge there is no process or file system: no uncaught-exception /
+  unhandled-rejection capture, no durable spool, no fatal delivery — reported in `sdk.health`
+  capabilities. Self-hosted (`next start`, `standalone`), Next reports an Edge **route handler's**
+  error to the Node runtime's hook (attribute `runtime: nodejs`, route `/api/x/route`); Edge pages
+  report from Edge. Verified per build by `scripts/next-matrix.sh` (docs/VERIFICATION.md G8-MATRIX).
 * Next.js runtime browser config: `argusMetaTags()` returns `{ name, content }[]` for
   `<meta name="argus-dsn | argus-environment | argus-release">` in the root layout, read from
   `ARGUS_BROWSER_DSN`, `ARGUS_ENVIRONMENT` and `ARGUS_RELEASE` each time it is called;
