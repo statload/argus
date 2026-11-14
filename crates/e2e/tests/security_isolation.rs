@@ -746,6 +746,55 @@ async fn drain_all(h: &Harness) {
     }
 }
 
+/// Runs the worker until no project job is queued or running, waiting for jobs scheduled a
+/// little ahead (retry backoff, debounced evaluations) instead of guessing with a sleep. The
+/// tenant-wide monitor evaluator (no project) re-queues itself forever and is not waited for; the
+/// only monitor here is due an hour after it was created, so its evaluation changes nothing.
+async fn quiesce(h: &Harness) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    loop {
+        drain_all(h).await;
+        let pending: Vec<(String, f64)> = sqlx::query(
+            "SELECT kind, GREATEST(extract(epoch FROM run_at - now()), 0)::float8 FROM jobs
+             WHERE project_id IS NOT NULL AND state IN ('queued', 'running') ORDER BY run_at",
+        )
+        .fetch_all(h.db.pool())
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+        let Some((_, wait)) = pending.first() else { return };
+        assert!(std::time::Instant::now() < deadline, "project jobs still pending after 120 s: {pending:?}");
+        tokio::time::sleep(std::time::Duration::from_secs_f64(wait.clamp(0.05, 5.0))).await;
+    }
+}
+
+/// Several victim views are anchored to the current UTC hour or day, not to the data:
+/// `stats/errors` (hourly buckets of the last 24 h, ending at this hour), `flows/{name}` (series
+/// points at whole hours), `releases/{release}/flow-impact` (observation / recent / previous-release
+/// windows floored to the hour, adoption by UTC day; no window parameter). Across an hour boundary
+/// every bucket shifts and the recent window moves past the victim's own runs, so a before / after
+/// comparison of those views says nothing about isolation. Both snapshots therefore lie in one UTC
+/// hour: the baseline is taken only with `HOUR_MARGIN_SECS` left in the hour (else after the next
+/// boundary), and the comparison refuses to run when the phase took longer than that.
+const HOUR_MARGIN_SECS: i64 = 300;
+
+fn utc_hour(at: chrono::DateTime<chrono::Utc>) -> i64 {
+    at.timestamp().div_euclid(3600)
+}
+
+async fn room_in_this_hour() {
+    // Reproduction hook: `ARGUS_ISOLATION_HOUR_GUARD=off` skips the wait.
+    if std::env::var("ARGUS_ISOLATION_HOUR_GUARD").is_ok_and(|v| v == "off") {
+        return;
+    }
+    let left = 3600 - chrono::Utc::now().timestamp().rem_euclid(3600);
+    if left < HOUR_MARGIN_SECS {
+        tokio::time::sleep(std::time::Duration::from_secs(left as u64 + 2)).await;
+    }
+}
+
 /// Every GET the victim can make, answered for the victim: what the attackers must not change.
 async fn victim_view(h: &Harness, victim: &Cred, upload: &Cred, ids: &Ids) -> BTreeMap<String, BTreeMap<String, Value>> {
     let mut out = BTreeMap::new();
@@ -873,12 +922,22 @@ async fn isolation_scenario(plain_owner: bool) {
     .unwrap()
     .get(0);
     ids.job = job.to_string();
-    drain_all(&h).await;
+    quiesce(&h).await;
 
     let secrets = Secrets { ids: ids.clone(), project_id: a.project_id.to_string() };
+    room_in_this_hour().await;
+    let baseline_at = chrono::Utc::now();
     let before = victim_view(&h, &a_admin, &a_upload, &ids).await;
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     let before2 = victim_view(&h, &a_admin, &a_upload, &ids).await;
+    // Reproduction hook: `ARGUS_ISOLATION_HOLD_UNTIL=<unix seconds>` stretches the attack phase
+    // to that moment (e.g. across an hour boundary), as a slow, loaded machine would.
+    if let Some(until) = std::env::var("ARGUS_ISOLATION_HOLD_UNTIL").ok().and_then(|v| v.parse::<i64>().ok()) {
+        let wait = until - chrono::Utc::now().timestamp();
+        if wait > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
+        }
+    }
 
     // ---- the attackers ----------------------------------------------------------------------
     let b = Harness::make_tenant(&h.db, "tenant-b", "app").await;
@@ -1058,10 +1117,18 @@ async fn isolation_scenario(plain_owner: bool) {
         .await;
         assert_eq!(status, 200, "{body}");
     }
-    drain_all(&h).await;
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    drain_all(&h).await;
+    quiesce(&h).await;
     let after = victim_view(&h, &a_admin, &a_upload, &ids).await;
+    let after_at = chrono::Utc::now();
+    let guard_off = std::env::var("ARGUS_ISOLATION_HOUR_GUARD").is_ok_and(|v| v == "off");
+    assert!(
+        guard_off || utc_hour(baseline_at) == utc_hour(after_at),
+        "the victim's snapshots straddle a UTC hour boundary ({baseline_at} → {after_at}, longer than the {HOUR_MARGIN_SECS} s margin): hour-anchored views cannot be compared; this is not an isolation result"
+    );
+    if let Ok(dir) = std::env::var("ARGUS_ISOLATION_DUMP") {
+        let dump = json!({ "before": before, "before2": before2, "after": after });
+        std::fs::write(Path::new(&dir).join(format!("views-{plain_owner}.json")), dump.to_string()).unwrap();
+    }
     for (route, view) in &after {
         let volatile = differing(&before[route], &before2[route]);
         // Query windows are relative to now and move with the clock (a minute boundary may fall
