@@ -227,6 +227,7 @@ impl Harness {
                 triage_delay_secs: 0.0,
                 priority_delay_secs: 0.0,
                 causal_link_delay_secs: 0.0,
+                outcome_settle_secs: 0.0,
                 ..worker_config
             },
         );

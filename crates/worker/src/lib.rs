@@ -140,6 +140,9 @@ pub struct WorkerConfig {
     /// How often the job metrics folded in memory are written (docs/adr/0027). A hard kill loses
     /// at most this much of them.
     pub metrics_flush_interval: Duration,
+    /// How long after its deadline an outcome expectation without a fulfilment waits for
+    /// evidence of lost telemetry before it is judged (docs/adr/0039). 0 in tests.
+    pub outcome_settle_secs: f64,
 }
 
 impl Default for WorkerConfig {
@@ -167,6 +170,7 @@ impl Default for WorkerConfig {
             shutdown_grace: Duration::from_secs(8),
             retry_base_secs: 5.0,
             metrics_flush_interval: Duration::from_secs(10),
+            outcome_settle_secs: argus_domain::outcome::DEFAULT_SETTLE_SECS,
         }
     }
 }
@@ -583,6 +587,10 @@ impl Worker {
                     // Flow abandonment: armed when a tenant has open runs and no live sweeper.
                     if let Err(e) = self.db.ensure_flow_sweepers().await {
                         tracing::error!(error = %e, "could not arm the flow sweeper");
+                    }
+                    // Outcome expectations (docs/adr/0039): the same repair for their sweeper.
+                    if let Err(e) = self.db.ensure_outcome_sweepers().await {
+                        tracing::error!(error = %e, "could not arm the outcome sweeper");
                     }
                     // Issue priorities (docs/adr/0037): projects with dirty issues no event queued a
                     // job for (monitors, signals, state changes) and the hourly sweep.

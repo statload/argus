@@ -826,6 +826,10 @@ fn baseline_scopes(baseline: &Value) -> (Vec<String>, Vec<String>) {
 /// Snapshot taken when an issue is resolved: how often it happened before, and how much traffic
 /// the fix-carrying releases had already seen (later traffic is measured from there).
 pub async fn fix_baseline(tx: &mut Tx, project_id: Uuid, issue_id: Uuid, fix_release: Option<&str>) -> Result<Value> {
+    // An outcome issue is verified on its expectation's own instances (docs/adr/0039).
+    if let Some(b) = crate::outcomes::fix_baseline(tx, project_id, issue_id, fix_release).await? {
+        return Ok(b);
+    }
     let rows = sqlx::query(
         "SELECT ri.environment, ri.platform, ri.occurrences, ri.sessions, rs.sessions AS scope_sessions, rs.events AS scope_events
          FROM release_issues ri
@@ -994,6 +998,15 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
         );
         return Ok(Some(out));
     };
+    if baseline["outcome"].is_object() {
+        let state = crate::outcomes::fix_state(tx, project_id, &baseline, recurred, fix_release.as_deref(), resolved_at).await?;
+        if let (Some(o), Some(s)) = (out.as_object_mut(), state.as_object()) {
+            o.extend(s.clone());
+        }
+        out["pre_fix"] = json!({ "affected": baseline["affected_before"], "exposure": baseline["exposure_before"] });
+        out["recurrence"] = Value::Null;
+        return Ok(Some(out));
+    }
     let basis = baseline["basis"].as_str().and_then(Basis::parse);
     let required = baseline["required_exposure"].as_i64();
     let (environments, platforms) = baseline_scopes(&baseline);

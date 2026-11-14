@@ -380,7 +380,15 @@ pub async fn facts(tx: &mut Tx, project_id: Uuid, ids: &[Uuid]) -> Result<Vec<Fa
                COALESCE(c.sessions_before, 0) AS sessions_before, COALESCE(c.occurrences_before, 0) AS occurrences_before,
                COALESCE((SELECT jsonb_agg(jsonb_build_object('flow', r.flow, 'critical', r.critical, 'users', r.users, 'runs', r.runs)
                                           ORDER BY r.critical DESC, r.users DESC)
-                         FROM runs r WHERE r.issue_id = i.id), '[]'::jsonb) AS flows,
+                         FROM runs r WHERE r.issue_id = i.id), '[]'::jsonb)
+               -- An outcome issue (docs/adr/0039) is a chain that did not finish: its expectation
+               -- ranks like a flow, critical when the app or the rule said so.
+               || COALESCE((SELECT jsonb_build_array(jsonb_build_object('flow', o.name, 'critical', COALESCE(e.critical, false), 'outcome', true,
+                                     'users', CASE WHEN COALESCE(c.subjects, 0) > 0 THEN c.subjects WHEN COALESCE(c.sessions, 0) > 0 THEN c.sessions
+                                                   ELSE COALESCE(c.occurrences, 0) END,
+                                     'runs', COALESCE(c.occurrences, 0)))
+                            FROM outcome_issues o LEFT JOIN outcome_expectations e ON e.project_id = o.project_id AND e.name = o.name
+                            WHERE o.project_id = i.project_id AND o.issue_id = i.id), '[]'::jsonb) AS flows,
                (SELECT jsonb_build_object('release', ri.release, 'environment', NULLIF(ri.environment, ''), 'platform', NULLIF(ri.platform, ''),
                                           'verdict', ri.verdict, 'fixed_in_release', ri.fixed_in_release,
                                           'latest', l.release IS NOT NULL, 'scope_status', ls.status, 'latest_release', ls.release)

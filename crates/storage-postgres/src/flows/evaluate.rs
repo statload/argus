@@ -479,6 +479,7 @@ fn quantity(signal: Signal, value: Option<f64>) -> String {
 fn subject_of(signal: Signal, key: &str) -> String {
     match signal.key_kind() {
         "flow" => format!("Flow {key}"),
+        "outcome" => format!("Outcome {key}"),
         "app" => "App".to_string(),
         _ => format!("Route {key}"),
     }
@@ -1144,6 +1145,51 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
             comparisons.push(judge_duration(&ctx, sig, key, false, &target_keys[key], &earlier, is_regressed(scope.release, sig, key)));
         }
     }
+    // Outcome expectations (docs/adr/0039): the share of settled instances that were unmet or
+    // wrong, on the expecting side's release scope. Instances count as runs (`unknown` is not
+    // settled, so lost telemetry never raises the rate); the engine, baselines and the
+    // repeated-looks gate are the flows'.
+    let mut outcomes: Sliced<FlowStats> = HashMap::new();
+    let sql = format!(
+        "SELECT s.release, s.name, s.slice, sum(s.met + s.late)::bigint AS completed, sum(s.unmet + s.wrong)::bigint AS failed
+         FROM (SELECT b.*, {SLICE_SQL} AS slice FROM outcome_buckets b WHERE {RANGE_SQL}) s
+         GROUP BY s.release, s.name, s.slice"
+    );
+    for r in bind_range!(sqlx::query(sqlx::AssertSqlSafe(sql))).fetch_all(&mut **tx).await? {
+        let Some(s) = slot(&mut outcomes, r.get("release"), r.get("name"), r.get("slice")) else { continue };
+        s.completed = r.get("completed");
+        s.failed = r.get("failed");
+        s.started = s.completed + s.failed;
+    }
+    let critical_outcomes: std::collections::HashSet<String> = sqlx::query("SELECT name FROM outcome_expectations WHERE project_id = $1 AND critical")
+        .bind(project_id)
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(|r| r.get("name"))
+        .collect();
+    let empty_outcomes = BTreeMap::new();
+    let target_outcomes = outcomes.get(scope.release).unwrap_or(&empty_outcomes);
+    let mut names: Vec<&String> = target_outcomes.keys().collect();
+    truncated |= names.len() > MAX_EVALUATED_KEYS;
+    names.truncate(MAX_EVALUATED_KEYS);
+    for name in names {
+        let sig = Signal::OutcomeUnmet;
+        let earlier: Vec<Earlier<'_, FlowStats>> = row
+            .earlier
+            .iter()
+            .map(|rel| Earlier { release: rel, slices: outcomes.get(rel).and_then(|m| m.get(name)), regressed: is_regressed(rel, sig, name) })
+            .collect();
+        comparisons.push(judge_rate(
+            &ctx,
+            sig,
+            name,
+            critical_outcomes.contains(name),
+            &target_outcomes[name],
+            &earlier,
+            is_regressed(scope.release, sig, name),
+        ));
+    }
     // A key that was regressed and has no data in range any more keeps its state (silence is not recovery).
     Ok(Some(ScopeView {
         first_seen_at: row.first_seen_at,
@@ -1238,6 +1284,7 @@ fn alert_reason(sig: Signal) -> &'static str {
         Signal::FlowFailure => "flow_failure_rate",
         Signal::FlowAbandonment => "flow_abandonment_rate",
         Signal::FlowErrorCode => "flow_error_code",
+        Signal::OutcomeUnmet => "outcome_unmet_rate",
         _ => "latency_regressed",
     }
 }
@@ -1264,6 +1311,39 @@ async fn raise(
     .fetch_optional(&mut **tx)
     .await?;
     let occurrences = c.affected.max(1);
+    // An outcome expectation's rate (docs/adr/0039) is about the issue its unmet instances
+    // already opened: the signal joins that issue instead of opening a second one.
+    let outcome_issue: Option<Uuid> = match c.signal {
+        Signal::OutcomeUnmet => {
+            sqlx::query_scalar(
+                "SELECT issue_id FROM outcome_issues WHERE project_id = $1 AND environment = $2 AND name = $3 ORDER BY (mode = 'unmet') DESC LIMIT 1",
+            )
+            .bind(project_id)
+            .bind(scope.environment)
+            .bind(&c.key)
+            .fetch_optional(&mut **tx)
+            .await?
+        }
+        _ => None,
+    };
+    if let (None, Some(id)) = (&known, outcome_issue) {
+        sqlx::query(
+            "INSERT INTO signal_issues (tenant_id, project_id, environment, platform, signal, key, issue_id, state, release, opened_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $9) ON CONFLICT DO NOTHING",
+        )
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(scope.environment)
+        .bind(scope.platform)
+        .bind(c.signal.as_str())
+        .bind(&c.key)
+        .bind(id)
+        .bind(scope.release)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
+        return Ok((id, true));
+    }
     let Some(known) = known else {
         let short_id: i64 = sqlx::query("UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = $1 RETURNING issue_counter")
             .bind(project_id)
@@ -1313,7 +1393,24 @@ async fn raise(
     // The numbers of the newest regressed release are what the issue shows. An incident that
     // is open for a LATER release is not overwritten by an older release that is also regressed.
     let owns = new_incident || open.is_none_or(|i| i.earlier || i.release == scope.release);
-    if owns {
+    // The outcome issue's title and counts are its instances' (`outcomes::raise`), not the rate's.
+    if owns && c.signal == Signal::OutcomeUnmet {
+        sqlx::query(
+            "UPDATE signal_issues SET state = 'open', release = $6, updated_at = $7, recovered_at = NULL,
+                    incidents = incidents + CASE WHEN $8 THEN 1 ELSE 0 END, opened_at = CASE WHEN $8 THEN $7 ELSE opened_at END
+             WHERE project_id = $1 AND environment = $2 AND platform = $3 AND signal = $4 AND key = $5",
+        )
+        .bind(project_id)
+        .bind(scope.environment)
+        .bind(scope.platform)
+        .bind(c.signal.as_str())
+        .bind(&c.key)
+        .bind(scope.release)
+        .bind(now)
+        .bind(new_incident)
+        .execute(&mut **tx)
+        .await?;
+    } else if owns {
         sqlx::query(
             "UPDATE issues SET title = $2, occurrence_count = $3, last_seen_at = $4, last_occurred_at = $4, last_release = $5,
                     -- A new incident, or one more release that is regressed, reopens the issue; a
@@ -1384,12 +1481,18 @@ async fn resolve(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, c: &Compariso
         .await?;
         return Ok(false);
     }
-    sqlx::query("UPDATE issues SET state = 'resolved', resolved_at = $2, resolved_in_release = $3, fix_baseline = NULL WHERE id = $1 AND state <> 'resolved'")
+    // An outcome issue is resolved by a person (and verified by met expectations), not by the
+    // rate going back down: its failures are facts about single instances.
+    if c.signal != Signal::OutcomeUnmet {
+        sqlx::query(
+            "UPDATE issues SET state = 'resolved', resolved_at = $2, resolved_in_release = $3, fix_baseline = NULL WHERE id = $1 AND state <> 'resolved'",
+        )
         .bind(issue_id)
         .bind(now)
         .bind(scope.release)
         .execute(&mut **tx)
         .await?;
+    }
     sqlx::query(
         "UPDATE signal_issues SET state = 'recovered', recovered_at = $6, updated_at = $6
          WHERE project_id = $1 AND environment = $2 AND platform = $3 AND signal = $4 AND key = $5",

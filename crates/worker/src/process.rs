@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, priority, sqlx};
+use argus_storage_postgres::{Tx, alerts, causal, dependency_alerts, flood, flows, maintenance, monitors, outcomes, priority, sqlx};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -22,6 +22,7 @@ use crate::Worker;
 
 const TIMELINE_PROCESSOR: &str = "timeline";
 const MONITOR_PROCESSOR: &str = "monitor";
+const OUTCOME_PROCESSOR: &str = "outcome";
 
 pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     match job.kind.as_str() {
@@ -34,6 +35,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
         causal::KIND_LINK_CAUSAL => link_causal(worker, job).await,
         flows::KIND_SWEEP_FLOWS => sweep_flows(worker, job).await,
+        outcomes::KIND_SWEEP_OUTCOMES => sweep_outcomes(worker, job).await,
         priority::KIND_ASSESS_PRIORITIES => assess_priorities(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
@@ -109,6 +111,12 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         if n > 0 {
             tracing::debug!(event = %p.event_id, occurrences = n, "late trace evidence: error occurrences queued for re-examination");
         }
+    }
+    // Outcome expectations (docs/adr/0039): the explicit signal, or a side of a project's rule
+    // over its existing events. Once per event (its own ledger mark), before the rollups below
+    // take the session and release-scope rows.
+    if matches!(p.kind.as_str(), "health" | "domain" | "span") {
+        outcome_sides(&mut tx, tenant_id, project_id, &p).await?;
     }
     // Operations, backend spans and vitals also feed the flow and performance rollups
     // (docs/adr/0013): for those kinds the event is read once, with what both rollups need.
@@ -336,6 +344,61 @@ struct EvaluateRelease {
 /// like `evaluate_monitors`: it re-queues itself, in the transaction that completes it, while
 /// any run is open. The marking itself commits in batches of its own — each is idempotent, so
 /// a worker that loses its lease mid-way has done nothing a retry would repeat.
+/// Applies the outcome sides an event is. The signal is a `health` event; a rule's sides are
+/// `domain` / `span` events of names a rule of the project names (a cache lookup otherwise).
+async fn outcome_sides(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, p: &ProcessEvent) -> anyhow::Result<()> {
+    let sides = if p.kind == "health" {
+        outcomes::load_signal(tx, project_id, p.event_id, p.received_at).await?.into_iter().collect::<Vec<_>>()
+    } else if !outcomes::has_rules(tx, project_id).await? {
+        return Ok(());
+    } else {
+        let name: Option<String> = sqlx::query_scalar("SELECT name FROM events WHERE received_at = $3 AND project_id = $1 AND event_id = $2")
+            .bind(project_id)
+            .bind(p.event_id)
+            .bind(p.received_at)
+            .fetch_optional(&mut **tx)
+            .await?
+            .flatten();
+        outcomes::rule_observations(tx, tenant_id, project_id, p.event_id, p.received_at, &p.kind, name.as_deref()).await?
+    };
+    if sides.is_empty() || !errors::ledger_mark(tx, tenant_id, project_id, p.event_id, OUTCOME_PROCESSOR, 1).await? {
+        return Ok(());
+    }
+    let now = Utc::now();
+    let mut waiting = false;
+    for o in &sides {
+        let a = outcomes::apply(tx, tenant_id, project_id, o, now).await?;
+        waiting |= a.waiting;
+        if a.verdict != a.before.unwrap_or(a.verdict) || a.issue.is_some() {
+            tracing::debug!(outcome = %o.name, side = o.side.as_str(), before = ?a.before, verdict = a.verdict.as_str(), "outcome instance changed");
+        }
+    }
+    if waiting {
+        outcomes::ensure_sweeper(tx, tenant_id).await?;
+    }
+    Ok(())
+}
+
+/// Judges the expectations whose deadline passed without a fulfilment (docs/adr/0039).
+async fn sweep_outcomes(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let now = Utc::now();
+    let judged = worker.db.sweep_outcomes(job.tenant_id, now, worker.config.outcome_settle_secs, worker.config.release_eval_delay_secs).await?;
+    if judged > 0 {
+        tracing::info!(tenant = %job.tenant_id, judged, "outcome expectations past their deadline judged");
+    }
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let again = outcomes::any_open(&mut tx).await?;
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    if again {
+        jobs::enqueue(&mut tx, job.tenant_id, None, outcomes::KIND_SWEEP_OUTCOMES, serde_json::json!({}), Some(outcomes::next_sweep(now))).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 async fn sweep_flows(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let now = Utc::now();
     let abandoned = worker.db.sweep_flows(job.tenant_id, now, worker.config.release_eval_delay_secs).await?;

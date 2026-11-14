@@ -93,6 +93,10 @@ struct WorkerArgs {
     retention_timeline_days: i64,
     #[arg(long, env = "ARGUS_RETENTION_ERROR_DAYS", default_value_t = 30)]
     retention_error_days: i64,
+    /// Seconds an outcome expectation without a fulfilment waits after its deadline for evidence
+    /// of lost telemetry before it is judged unmet or unknown (docs/adr/0039).
+    #[arg(long, env = "ARGUS_OUTCOME_SETTLE_SECS", default_value_t = argus_domain::outcome::DEFAULT_SETTLE_SECS)]
+    outcome_settle_secs: f64,
     /// Do not run retention/partition maintenance in this worker.
     #[arg(long)]
     no_maintenance: bool,
@@ -736,6 +740,7 @@ fn worker_config(a: &WorkerArgs, alerts: &AlertArgs, triage: &TriageArgs) -> any
         maintenance: !a.no_maintenance,
         public_url: alerts.public_url.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string),
         smtp: alerts.smtp()?,
+        outcome_settle_secs: a.outcome_settle_secs.max(0.0),
         ..Default::default()
     };
     c.retention.timeline_days = a.retention_timeline_days;
