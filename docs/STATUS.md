@@ -520,7 +520,7 @@ monitörler, `argus-build doctor`, `argus diagnose`; sonunda tüm proje üzerind
    (pg `57014` + `23505` + `57P01` hep "statement timeout" başlığıyla; `flaky.ping` ile `cache.read`); (c) aynı
    fonksiyonda atılan farklı `new Error(...)`'lar tek issue (satır imzaya girmiyor, mesaj ancak frame yoksa giriyor).
    Öneri: frame imzası ayırt edici değilken (yalnız kütüphane / anonim) `procedure_path` / `call` ve mesaj şablonu
-   bileşene girsin. Ayrıca Zod hatalarında issue başlığı "TRPCError: [" (mesajın ilk satırı).
+   bileşene girsin. **Gruplama v2 ile düzeltildi** (b, c; ADR 0035, aşağıda "Gruplama v2"); (a) SDK'da düzeltilmişti. Ayrıca Zod hatalarında issue başlığı "TRPCError: [" (mesajın ilk satırı).
 4. *Teşhis*: (a) proje genelinde `argus diagnose` düz Node backend hatalarını (build adımı yok, frame'ler zaten kaynak)
    "symbolication: no_artifact_set_id" diye **fail** sayıyor — sağlıklı projede yanlış neden; `--platform android` ile
    kapsanınca doğru; (b) `trace_link` yalnız tarayıcıya bakıyor: mobil → backend bağı "unknown"; (c) saat kayması
@@ -537,6 +537,51 @@ the anthropic-workspace-id header". Argus'ta bu başlık için ayar yok; 12 issu
 0 USD**, token 0. Kaydedilen ilk tur prompt'larından: 12'nin 2'sinde yukarıdaki parola ve token (aynı saklı mesajdan);
 e-posta, telefon, TCKN, kart, Bearer hiçbirinde yok. Sahibin işi: workspace'e bağlı bir anahtar, ya da workspace id
 (ayar eklemek küçük bir değişiklik, `ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID` önerisi).
+
+## Gruplama v2: hangi hata olduğu, yalnız nerede olduğu değil (2026-11-14)
+
+Sahibin kararı (2026-11-14), ADR 0035, migration 0029, `docs/protocol/grouping-v2.md`. Yukarıdaki "Full-stack" açık bulgu 3'ün
+(b) ve (c)'si ile SNK'de görülen birleşmeler. (a) — telefondaki `TRPCClientError`'lar — SDK tarafında zaten düzeltilmişti
+(`['trpc', path, code]`); yeniden oynatmada 10 prosedür 10 issue, v1'de de v2'de de.
+
+**Ölçüm** (`cargo test -p argus-symbolication --test grouping_replay -- --nocapture`; her olay ingest doğrulaması + temizleme,
+normalizasyon, artifact'sız symbolication ve iki kural setinden geçiyor, gerçekte hangi hata olduğuyla karşılaştırılıyor; sayılar
+testte sabit):
+
+| Set | Kaynak | Olay | Hata | Issue v1 → v2 | Yanlış birleşme v1 → v2 | Yanlış bölünme v1 → v2 |
+|---|---|---|---|---|---|---|
+| full-stack backend + BullMQ worker (pg, redis, partner HTTP) | kaydedildi | 53 | 17 | 12 → 17 | 5 → 0 | 0 → 0 |
+| telefon tRPC istemci hataları, SDK düzeltmesinden önce | yeniden kuruldu | 20 | 10 | 1 → 10 | 9 → 0 | 0 → 0 |
+| telefon tRPC istemci hataları, bugünkü SDK | yeniden kuruldu | 20 | 10 | 10 → 10 | 0 → 0 | 0 → 0 |
+| telefon: tek fonksiyonda farklı uygulama hataları | yeniden kuruldu | 9 | 4 | 1 → 4 | 3 → 0 | 0 → 0 |
+| web: üç tarayıcının TypeError metni | yeniden kuruldu | 5 | 2 | 2 → 2 | 0 → 0 | 0 → 0 |
+| ios: OS mesajı üç cihaz dilinde | yeniden kuruldu | 4 | 2 | 1 → 4 | 1 → 0 | 0 → 2 |
+| node: mesajda id, sayı, tırnaklı değer | yeniden kuruldu | 12 | 4 | 2 → 5 | 2 → 0 | 0 → 1 |
+| node: tek çağrı yerinden HTTP 503 / 404 | yeniden kuruldu | 3 | 2 | 1 → 1 | 1 → 1 | 0 → 0 |
+| android: iki release'te aynı Java crash (satır 25 / 31) | yeniden kuruldu | 2 | 1 | 1 → 1 | 0 → 0 | 0 → 0 |
+| ios: üstte sistem frame'leri, farklı adres | yeniden kuruldu | 3 | 1 | 1 → 1 | 0 → 0 | 0 → 0 |
+| ios: iki farklı JS çökmesinin native sarmalayıcısı | yeniden kuruldu | 3 | 2 | 2 → 2 | 0 → 0 | 0 → 0 |
+| node: stack'li `captureMessage`, tek fonksiyondan iki metin | yeniden kuruldu | 3 | 2 | 1 → 2 | 1 → 0 | 0 → 0 |
+| Hermes: iki OTA güncellemesinde tek hata, sembolsüz | kaydedildi | 2 | 1 | 2 → 1 | 0 → 0 | 1 → 0 |
+| Hermes: aynısı sembollü | yeniden kuruldu | 2 | 1 | 1 → 1 | 0 → 0 | 0 → 0 |
+| wire-compat SDK batch'lerinin tüm hata / crash'leri | kaydedildi | 17 | 8 | 8 → 8 | 0 → 0 | 0 → 0 |
+| **toplam** | | **158** | **67** | **46 → 69** | **22 → 1** | **1 → 3** |
+
+Kaydedilen backend olayları: `scripts/grouping-replay/capture-backend.mjs` full-stack backend'ini (`backend.mjs`) ve BullMQ
+worker'ını (`jobs.mjs`) Argus yerine bir ingest taklidine karşı çalıştırdı (kendi Postgres 18'i 54497, iki redis-server, partner
+taklidi, BullMQ; portlar 57501–57505), her çağrı 2–3 kez, her çağrıdan sonra flush — etiket gerçek. Cihaz koşularının ham batch'i
+saklanmamıştı (matris yalnız id kaydediyor); o setler kanıttaki başlık, tip ve frame'lerden yeniden kuruldu
+(`fixtures/grouping/cases.json`). Crash / BullMQ / Next / kapasite kanıtlarında ham olay yok.
+
+**Geçiş, uçtan uca** (`crates/e2e/tests/grouping.rs`, kaydedilmiş backend olaylarıyla): v1'de üç Postgres hatası tek issue P ve
+tek fonksiyonun iki hatası tek issue Q; v2'ye geçince timeout P'de devam ediyor (P'yi o açmıştı), unique ve kopan bağlantı P'den
+bölünen iki issue, Q'nun ilk hatası Q'da, ikincisi bölünüyor — webhook'a **ikinci `new_issue` gitmiyor**; `reprocess` olayları
+taşımıyor ve sürümlerini koruyor; çözülmüş P'nin hatası v2'de dönünce bölünen issue `regressed`, P de `regressed`, tek `regression`
+uyarısı `split_from` ile; custom parmak izi, stack'siz hata ve kodsuz `TypeError` issue'larında kalıyor; migration v1 issue'su
+olan projeye v1 yazıyor, boş projeye hiçbir şey (v2).
+
+**Koşulmadı:** gerçek telefonla full-stack `grouping` senaryosu v2 ile (telefon bu işte kullanılmadı); staging'de sürüm değişimi
+(sunucuya dokunulmadı). Ölçülen kalan hatalar ve diğer özelliklere etkisi ADR 0035'te.
 
 ## G9: tRPC — eşzamanlı çok batch, çağrı başına neden, sınıflandırma (2026-11-14)
 
