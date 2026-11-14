@@ -715,9 +715,85 @@ testiydi, sürekli yük değil.
 Çıkarımlar (yalnız bu makine için): ingest kabulü işlemeden çok hızlı (12.700/sn'ye karşı ≈ 680/sn), yani bir patlamayı kuyruk
 emiyor ve sınırlayan worker; ACK gecikmesi bu yükte makine yükünden geliyor (aynı adımda kuyruk büyümedi). Disk için bağlayıcı olan
 WAL değil saklı olay başına ≈ 2,4 KB; staging ölçümündeki 1,5 KB'tan büyük, çünkü burada indeksler dolu tabloyla ve hataların
-symbolication / gruplama satırlarıyla. **Üretim biçimindeki rakam** `scripts/capacity-load/aws.sh run` ile alınacak (t4g.small, yük
-ayrı makineden, ≈ 7 saat, ≈ $1): koşulmadı, sahibin onayı gerekiyor (`aws.sh plan` ne oluşturduğunu ve maliyetini yazıyor).
+symbolication / gruplama satırlarıyla. **Üretim biçimindeki rakam** aşağıda (AWS t4g.small, 2026-11-14).
 Staging'in CPU kredi kipi `unlimited` (koordinatör kontrol etti): `aws.sh`'in varsayılanı (`CREDITS=unlimited`) ona uyuyor.
+
+### G16: üretim biçiminde kapasite — AWS t4g.small, `fsync` açık, yük ayrı makineden (2026-11-14)
+
+`scripts/capacity-load/aws.sh` (sahibin onayıyla), eu-central-1. Ölçülen makine: **t4g.small** (2 vCPU Graviton2, 2 GiB, swap yok),
+CPU kredisi **unlimited** (staging'in kipi), 30 GB gp3, Ubuntu 24.04 arm64; `argus-0.0.0-dev.1354eba` sürüm paketi
+`deploy/install.sh --install-docker` ile kuruldu (Lite: Caddy `tls internal`, server, worker `ARGUS_WORKER_CONCURRENCY=2`, Postgres
+18.7 **`fsync=on`**, gece yedeği + alarmlar açık), triage için sahte model (3 sn) worker'ın ağında. Yük: aynı alt ağda bir t4g.medium
+(`run.py`, 16 istemci, 8 proje, `mix.json`: span %30, network %20, domain %15, navigation %10, session %10, lifecycle %8, hata %6, iOS
+crash %1; dakikada 2 yeni issue + otomatik triage, okuma 4 istek/sn, dakikada bir web yapısı her projeye, 3 dk'da bir Hermes haritası,
+5 dk'da bir 25 MiB kaynak haritası). Staging (Amazon Linux 2023, aynı tip) kullanılmadı. Kanıt:
+`docs/evidence/g16-capacity-aws-2026-11-14/` (`run1-full/`, `run2-ladder/`, okuma notları README'de). İki koşu, ikisi de ayrı, yeni
+makine çiftinde; sonunda hiçbir kaynak kalmadı.
+
+**Koşu 1 — tanımlı tam koşu** (seed, tür başına boyut, merdiven ADR 0027 ölçütüyle, 120 dk soak, yedek, rapor):
+
+| Aşama | Sonuç |
+|---|---|
+| Doldurma (seed) | 535.600 olay 391 sn'de kabul edildi (≈ 1.369/sn — proje başına 200/sn sınırı × 8; 23.697 istek 429, 5.818 istek 503 ile yük atıldı), ACK p50 43 / p95 92 ms; kuyruk ingest bittikten **2.006 sn sonra** boşaldı: ingest yokken worker **≈ 195–280 olay/sn** işledi (5 dk'lık aralıklar; raporun en yoğun dakikası 335 olay/sn) |
+| Doldurma sonrası | 552.400 olay; veritabanı 13 → 1.211 MiB |
+| 50 olay/sn adımı (180 sn, tam karışım) | kabul 49,4/sn, **işlenen 49,4/sn**, kuyruk büyümesi 0, gecikme 0 sn; ACK p50 114 / **p95 228** / p99 307 ms → ölçütte (p95 < 200 ms) sürdürülebilir sayılmadı, merdiven burada durdu; okuma p95: issue listesi 26, zaman çizelgesi 57, issue 55, issue olayları 40, olay 27, istatistik 27, bundle 220 ms; 25/25 yükleme |
+| Soak (120 dk, 25 olay/sn, tam karışım) | 180.000 olay, hepsi 200; ACK p95 155 ms, en kötü kuyruk gecikmesi 3,0 sn; okuma p95 ≤ 27 ms (bundle 146 ms); 1.014 yükleme, hepsi başarılı (784 MB) |
+| Bellek, soak (docker stats; ilk → son, en çok, ikinci yarının eğimi) | Postgres 513,6 → 444,5 MiB (597,3), −42,8 MiB/sa; server 19,4 → 26,3 MiB (76,5), −0,6 MiB/sa; worker 63,4 → 64,5 MiB (65,8), +1,3 MiB/sa; Caddy 31,6 → 36,5 MiB (41,2), +0,2 MiB/sa — 2 saatte büyüme yok |
+| Koşu sonu | 777.000 olay (56.005 hata); veritabanı 1.480 MiB → **1.997 bayt / saklı olay (her şey dahil)**; büyüme 1.980 B/olay, indeksler 768 B/olay; **WAL 8.921 B/olay**; artifact 610 MiB (57 blob); disk 29 GB'ın 7,0 GB'ı dolu |
+| Yedek (`install.sh backup`) | 789,5 MB, 47 sn; 639,7 MB'ı artifact blob'ları, kalan döküm + yapılandırma ≈ 150 MB ≈ **193 B/olay** (çıkarmayla; profilin "1.016 B/olay"ı blob'ları da içeriyor) |
+| Alarmlar (`install.sh alarm-check`, koşu sonu) | alarm yok |
+
+Tür başına bayt (tek tür, 5.000 olay, kuyruk boşaldıktan sonra; Δ veritabanı / Δ indeks / Δ WAL): span 1.620 / 595 / 12.665, navigation
+1.244 / 474 / 5.530, domain 1.909 / 790 / 7.027, lifecycle 1.117 / 485 / 4.913, session 1.147 / 462 / 4.016, Node hatası 4.830 / 1.121 /
+20.551 bayt; **network −4.668** (ölçü değil: o pencerede veritabanı küçüldü — seed'in boşalmasından sonra autovacuum / boş alan yeniden
+kullanımı; raporun network için negatif "örnekleme tasarrufu" satırı bu yüzden yanlış).
+
+**Koşu 2 — yalnız merdiven, ACK ölçülüyor ama durdurmuyor** (`--ack-p95-limit 1000`; yeni makine çifti, aynı kurulum, seed 500.800
+olay 339 sn'de, 1.918 sn'de boşaldı; tür başına boyut, soak, yedek atlandı):
+
+| Hedef/sn | Kabul/sn | İşlenen/sn | ACK p50 / p95 / p99 ms | Kuyruk | Gecikme sn | Issue listesi / zaman çizelgesi / bundle p95 ms | Sonuç |
+|---:|---:|---:|---|---:|---:|---|---|
+| 50 | 49,5 | 49,5 | 121 / 384 / 423 | 0 | 0 | 30 / 54 / 329 | yetişti |
+| 75 | 74,7 | 74,7 | 99 / 173 / 239 | 0 | 0 | 26 / 54 / 193 | yetişti |
+| 112 | 107,2 | 107,2 | 99 / 158 / 272 | 0 | 0 | 28 / 60 / 207 | yetişti |
+| **169** | **167,0** | **167,0** | 103 / **151** / 183 | 0 | 0 | 34 / 56 / 293 | **sürdürüldü** (200 ms ölçütüne de uyuyor) |
+| 253 | 250,1 | 235,9 | 94 / 145 / 193 | +2.584 | 14,9 | 43 / 61 / 351 | **geride kaldı** |
+
+169/sn adımında şeritler (`job_metrics`): event 32.672 iş, ort. 5,8 ms, en uzun bekleme 4,0 sn; symbolication 2.528, ort. 27,5 ms, en
+uzun bekleme 1,1 sn; background 3.159 (1 başarısız); triage 37 koşu, ort. 6,3 sn, en uzun bekleme 2.947 sn (tek yuva, seed'de açılan
+issue'ların koşuları); dead / lease kaybı 0. Bellek (adım sonu): Postgres 548 MiB, worker 58, server 21, Caddy 41 MiB. Koşu sonundaki
+tek alarm `worker_lag.triage` (aynı birikim: 356 koşu bekliyordu).
+
+`argus capacity --profile` (koşu 2'nin profiliyle, makinenin kendisinde): "measured sustained on this machine shape: **167 events/s**
+… Grow (CPU, then a separate worker) before peaks reach **117 events/s**" (sürdürülenin %70'i); koşu 1'in raporu aynı makinede
+throughput'u *not measured* dedi (sürdürülen adım yok). İki rapor da disk için **act**: koşunun son 24 saatindeki trafikle (koşu 1:
+777 bin olay/gün, ortalama ≈ 9 olay/sn) timeline 14 gün / hatalar 30 gün saklamada denge 22,5 GiB; 30 GB disk %85 alarmına 12 günde
+ulaşır ("diski en az 4,9 GiB büyüt ya da timeline saklamayı 11 güne indir"); gece yedeği o dengede ≈ 10,3 GiB + artifact. Şeritler:
+symbolication en yoğun dakikasında 2 yuvanın %86'sı, triage 1 yuvanın %104'ü (act; seed patlaması), event %64, background %61–69.
+
+**Kapasite cümlesi (ölçümün taşıdığı kadar):** Bu sunucu — t4g.small, unlimited kredi, Lite yığın tek makinede, `fsync` açık, dolu
+tablo (≈ 0,5 M olay), yukarıdaki karışımla — sürekli **≈ 167 olay/sn** taşır (≈ 14 M olay/gün); 236 olay/sn'de işleme geride kaldı,
+sınır 167 ile 236 arasında (merdiven adımı ×1,5). ACK p95 bu aralıkta 145–173 ms, okumalar p95 ≤ 61 ms (bundle ≤ 351 ms); 2 saatlik
+25 olay/sn soak'ta bellek büyümedi. **Ne zaman büyütmeli:** CPU için yoğun dakika 117 olay/sn'yi geçince (önce CPU, sonra ayrı worker
+makinesi); ama 30 GB disk çok daha önce bağlar: saklı olay başına ≈ 2,0 KB (her şey dahil) ve 14 günlük timeline ile rapor ortalama
+≈ 9 olay/sn'de 12 günde disk alarmı veriyor — bu diskle sınır ortalama **≈ 7 olay/sn** civarı (raporun kendi sayılarından türetildi:
+denge 22,5 GiB, "en az 4,9 GiB büyüt" → 17,6 GiB sığıyor, 9 × 17,6 / 22,5 ≈ 7; aynı diske alınan yerel yedek kopyaları hariç). Yani bu makinede önce disk ya da
+saklama süresi, CPU ancak ortalama trafiğin yaklaşık 20 katında.
+
+Sınırlar ve açıklar: (1) ADR 0027 ölçütüyle (ACK p95 < 200 ms) koşu 1 hiçbir adımı sürdürülebilir saymadı, çünkü **en düşük adımda**
+(50/sn) ACK p95 iki koşuda da yüksekti (228 / 384 ms), 75–253/sn'de ise 145–173 ms — gecikme hızla artmıyor, merdivenin "ilk
+başarısız adımda dur" kuralı tek bir düşük hız sapmasını "hiçbir şey sürdürülemiyor"a çeviriyor; ayrıca adımlardaki ACK p50
+(94–121 ms) seed patlamasındakinden (42 ms) yüksek — nedeni incelenmedi. (2) Seed 2 M olmalıydı: `run.py` 2 M *gönderilen*de durdu
+(429'la reddedilenler sayıldı), koşu 1 535.600, koşu 2 (düzeltmeden sonra) 500.800 kabul edilmiş olayla doldu. (3) Tablolar ≈ 0,5–0,8 M
+olay; staging'in 14 günlük denge hacmi (milyonlarca olay) ölçülmedi. (4) Sahte model: gerçek triage maliyeti yok. (5) Ölçülen makine
+Ubuntu 24.04, staging Amazon Linux 2023 (aynı tip, aynı kredi kipi). (6) Yalnız t4g.small; büyük makineye taşınmaz (rapor da taşımıyor).
+
+Koşuda bulunanlar: **`deploy/install.sh`** `ARGUS_TLS=internal` ile ilk kurulumda doğrulamada düşüyor — `write_env`'in `umask 077`'si
+kabukta kalıyor, `caddy-root.crt` 600 izinle yazılıyor ve selftest konteyneri (uid 10001) okuyamıyor ("No CA certificates were
+loaded"); düzenek dosyayı 644 yapıp `install.sh verify`'ı yeniden koşuyor, kurulum betiği **düzeltilmedi** (bu işin kapsamı dışında).
+`install.sh status` `docker compose run migrate`'i bağımlılıklarıyla koşup Postgres'i yalnız `compose.yaml`'dan yeniden yaratıyor (bir
+override'ın yayınladığı port kayboldu); Caddy `/ready`'yi dışarıya 404 veriyor (düzenek `/health` kullanıyor). Düzeneğin kendi hataları
+(`aws.sh` ilk kez AWS'de koştu): düzeltildi, commit'ler `de4cbdb`, `eef2674`, `f6efd1c`, `e99fb49`, `4025134`.
 
 ### G16: SDK maliyeti (2026-11-14, geliştirme makinesi)
 
@@ -796,7 +872,8 @@ sırasında makinenin yük ortalaması 12–26 idi, aynı ifadenin tek koşular�
 Akış / performans rollup'ları (ADR 0013): `fsync` açıkken, dolu tablolarla ve gerçek trafik karışımıyla **ölçülmedi**; `issue_occurrences_operation`
 kısmi indeksinin yazma maliyeti ayrıca ölçülmedi; sinyal değerlendirmesi yalnız sentetik kova satırlarıyla ölçüldü; birden çok worker
 sürecinin katlamayla birlikte üretim hacmindeki davranışı ölçülmedi (iki süreçli doğruluk e2e testli).
-Kapasite (üretim biçiminde): **ölçülmedi** — `scripts/capacity-load/aws.sh` hazır, koşulmadı. Bytes/event, WAL/index büyümesi: G16 yerel koşusu (yukarıda, yüklü makine). Mobil frame süresi, batarya, mobil bellek: **ölçülmedi** (cihaz gerekiyor).
+Kapasite (üretim biçiminde): t4g.small için ölçüldü (yukarıda, AWS 2026-11-14: ≈ 167 olay/sn sürekli); 14 günlük denge hacminde
+(milyonlarca olay) ve başka makine tiplerinde **ölçülmedi**; ADR 0027'nin ACK ölçütüyle sürdürülen adım yok (en düşük hızdaki ACK sapması, incelenmedi). Mobil frame süresi, batarya, mobil bellek: **ölçülmedi** (cihaz gerekiyor).
 Docker image'ı ve Compose profili: her push'ta CI (`image.yml`) amd64 + arm64 için build edip profili (Postgres 18, migrate,
 server, worker, bootstrap) ayağa kaldırıyor; staging bu profille çalışıyor. `deploy/install.sh` boş makinede denenmedi.
 Lisans kaydı metadata düzeyinde; hukuki inceleme değil.
