@@ -15,7 +15,9 @@ one project and can change nothing; every tool call is in the audit log. Design 
    `"resource": "https://<your-argus>/mcp"`. `curl -si -X POST https://<your-argus>/mcp` answers `401` with
    `WWW-Authenticate: Bearer resource_metadata="…"`.
 4. claude.ai calls from Anthropic's network (`160.79.104.0/21`): the host must be reachable from the internet. A
-   private Argus needs a tunnel (claude.com/docs/connectors/mcp-tunnels/overview).
+   private Argus needs a tunnel (claude.com/docs/connectors/mcp-tunnels/overview). The split deployment of
+   `docs/operations.md` ("Production with a private dashboard", ADR 0032) is one: `/mcp` and the OAuth endpoints
+   claude.ai's servers call pass Cloudflare Access without its login, the approval page in your browser does not.
 5. You need a dashboard user to approve connections (`docker compose run --rm bootstrap` with `ARGUS_ADMIN_EMAIL`). Viewers
    may approve too: the connection is read-only either way.
 

@@ -92,6 +92,15 @@ alerts).
   diagnosis still tells "no worker runs anywhere" from "behind", one bit about the installation.
 * Supply side: see [Supply side](#supply-side).
 
+## Network exposure (split deployment)
+
+With two hostnames (ADR 0032, `docs/operations.md` "Production with a private dashboard") the public ingest hostname
+serves only the ingest routes and the private hostname is reachable only through a Cloudflare Tunnel behind Cloudflare
+Access; each route's class is `deploy/routes.tsv`, kept equal to the route inventory below by
+`deploy/test/routes_test.py`. The threat model (anonymous user, public ingest key, known origin IP, stolen read key
+outside Access, stolen tunnel token) is in ADR 0032. Open there: a project-bound read key still reads its project over
+`/mcp` (a machine route) from anywhere; the Cloudflare side has not been run against Cloudflare yet.
+
 ## Supply side
 
 Checked 2026-11-14: npm tarballs scanned for forbidden files, credential shapes and personal-data shapes with a

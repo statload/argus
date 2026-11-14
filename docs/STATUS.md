@@ -76,6 +76,27 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## Üretim: özel dashboard — herkese açık ingest, geri kalanı Cloudflare Tunnel + Access arkasında (2026-11-14)
+
+ADR 0032, `docs/operations.md` "Production with a private dashboard". İki hostname aynı makinede: `ARGUS_INGEST_DOMAIN`
+(DNS only, Caddy + Let's Encrypt, yalnız ingest rotaları) ve `ARGUS_DOMAIN` (proxied CNAME → tünel; Access; makine yolları
+bypass). Seçim gerekçesi ADR'de: Cloudflare IP listesi + JWT eklentisi ve Authenticated Origin Pulls yerine tünel, çünkü
+özel adın sunucuya hiç gelen yolu kalmıyor ve sunucuda güncel tutulacak bir şey yok.
+
+| Denetim | Sonuç |
+|---|---|
+| `deploy/test/split_caddy_test.sh` — `Caddyfile.split` gerçek Caddy 2.11.8'de (compose'un sürümü), sahte upstream | 227 / 227: ingest adında 3 ingest yolu geçiyor, 13 makine + 78 özel + 2 iç yol 404; `/health/../api/…`, `%2e%2e`, yanlış metot 404; sahte `X-Forwarded-For` / `Cf-Connecting-Ip` yok sayılıyor (sunucu TCP eşini görüyor); 443'te özel ad için TLS el sıkışması yok, çıplak IP'ye de yok, ingest SNI + özel `Host` upstream'e gitmiyor; `ARGUS_INGEST_UPLOADS=on` yalnız yükleme yollarını açıyor; özel dinleyicide istemci adresi `Cf-Connecting-Ip`'den |
+| `deploy/test/routes_test.py` | sunucudaki her `.route(…)` `routes.tsv`'de tek sınıfta, envanterle eşit; bypass önekleri tam makine yolları; Caddy'nin `@ingest` eşleyicisi = ingest sınıfı; yalnız Caddy 80/443 yayımlıyor. Bir satır silinince test düşüyor (denendi) |
+| `deploy/test/cloudflare_test.py` — `setup.sh` Cloudflare API taklidine karşı | plan hiçbir şey yazmıyor; apply 9 yazma (OTP, tünel, 2 politika, 2 uygulama, tünel yapılandırması, 2 DNS); ikinci apply 0; ikinci e-posta yalnız politikayı güncelliyor; teardown yalnız kendi kayıtlarını siliyor; tünelin açık yol regex'i her makine yolunu tutuyor, hiçbir özel / ingest / iç yolu tutmuyor; API token'ı ve tünel token'ı çıktıda yok; token dosyası 600 |
+| `deploy/test/deploy_remote_test.sh` — `deploy.sh`'ın sunucu betiği, docker / aws stub'lı | 24 / 24: tek ad kipinde `.env` anahtarları ve bootstrap çağrısı öncekinin aynısı; bölünmüş kipte ayarlar, token basılmadan, DSN ingest adından; `ARGUS_INGEST_DOMAIN`'siz tekrar koşu reddediliyor ve hiçbir şey değişmiyor |
+| `deploy/test/install_test.sh` | 107 / 107 (yeni: umask kapsamı, `caddy-root.crt` 644, bölünmüş kip yardımcıları, Access cevabı sınıflaması, `tunnel` profili, saklama ayarları) |
+| `packages/build-tools` vitest | 138 / 138 (yeni: doctor / verify iki hostname, Access arkasındaki API) |
+
+Bulunan ve düzeltilen: `ARGUS_TLS=internal` ile taze kurulumda `write_env`'in `umask 077`'si kabukta kalıyor,
+`caddy-root.crt` 600 yazılıyor, selftest konteyneri (uid 10001) okuyamıyordu (ilk AWS kurulumu buldu); `enable-backups`'ın
+umask'ı da systemd birimlerini 600 yapıyordu. **Koşmadı:** gerçek Cloudflare (API, Access girişi, tünelin `access.required`
+denetimi, claude.ai bağlayıcısı, 100 MB sınırı), AWS'de bölünmüş kurulum, Session Manager ile arıza erişimi.
+
 ## G15: panelde inceleme — API çağrısı yazmadan (2026-11-14)
 
 Kanıt: `docs/evidence/g15-dashboard-2026-11-14/` (68 ekran görüntüsü, `checks.json`; VERIFICATION anahtarı G15-DASHBOARD),

@@ -67,7 +67,8 @@ It all happens in `argus-selftest`, never in your project. Output ends with `sel
 | `.env` | secrets (database passwords, `ARGUS_ADMIN_PASSWORD`), domain, `ARGUS_IMAGE`, `ARGUS_VERSION`, `ARGUS_MCP_REMOTE` |
 | `bootstrap.json` | DSN and the project's ingest / upload / read / admin keys (shown nowhere else) |
 | `selftest.json` | keys of the `argus-selftest` project |
-| `compose.yaml`, `Caddyfile`, `release.env`, `install.sh`, `backup.sh`, `restore-drill.sh` | the installed release |
+| `compose.yaml`, `Caddyfile`, `Caddyfile.split`, `release.env`, `install.sh`, `backup.sh`, `restore-drill.sh` | the installed release (`Caddyfile.split` is used only with two hostnames, "Production with a private dashboard") |
+| `caddy-root.crt` | only with `ARGUS_TLS=internal`: Caddy's public root certificate, mode 644 |
 | `state/` | the previous release's files and the record of the last upgrade (for `rollback`) |
 
 **Running the installer again changes nothing** when that version is installed and healthy: same containers (not
@@ -278,3 +279,148 @@ A's backup). Drivers:
 The staging host is not installed by `install.sh`: `deploy/aws/provision.sh` + `deploy.sh` push the CI image to the
 account's ECR and deploy it with the same `compose.yaml` (`deploy.sh` pulls the image by digest itself, since compose
 does not). `deploy/aws/backup.sh` sets up its nightly S3 backups.
+
+## Production with a private dashboard
+
+For an installation nobody but you may open (ADR 0032). The server gets **two hostnames**:
+
+| Hostname | Who uses it | Who can reach it |
+|---|---|---|
+| `argus-in.example.com` (the **ingest** hostname, `ARGUS_INGEST_DOMAIN`) | your apps and websites: the DSN points here | everyone (phones must reach it). It answers only "store this event" (`/v1/events`) and `/health`; every other address is "404 not found" |
+| `argus.example.com` (the **private** hostname, `ARGUS_DOMAIN`) | you in the browser (dashboard); claude.ai's connector and Claude Code (`/mcp`); your builds uploading source maps and symbols (`ARGUS_URL`) | only through Cloudflare. A person logs in to **Cloudflare Access** first (a code sent to your e-mail), then to Argus as before. Machines with their own Argus credential (connector, upload key) pass Access without the code, on their few addresses only |
+
+This machine does **not** serve the private hostname on its public ports at all: it is carried by a **Cloudflare
+Tunnel**, a connection the server opens outwards (`cloudflared`, part of the stack). Knowing the server's IP address
+gives nothing but the ingest hostname. `deploy/routes.tsv` lists which address belongs where; a test fails when the
+server gains an address that is not listed there.
+
+### What you need
+
+- The domain's DNS on Cloudflare (the zone, e.g. `example.com`).
+- Zero Trust enabled once on the Cloudflare account: dashboard → Zero Trust → choose a team name → Free plan.
+- A Cloudflare API token (dashboard → My Profile → API Tokens → Create Token → Custom) with: Zone · Zone · Read and
+  Zone · DNS · Edit (your zone); Account · Cloudflare Tunnel · Edit; Account · Access: Apps and Policies · Edit;
+  Account · Access: Organizations, Identity Providers, and Groups · Edit. It is only needed while
+  `deploy/cloudflare/setup.sh` runs; delete it afterwards if you like.
+- The server's public IP (on AWS: the Elastic IP `provision.sh` printed).
+
+### Setting it up (AWS)
+
+```bash
+read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN     # paste the token: not echoed, not saved
+CF=(--zone example.com --domain argus.example.com --ingest-domain argus-in.example.com --origin-ip 203.0.113.10
+    --email you@example.com --tunnel-token-ssm /argus/argus-prod/tunnel-token --aws-profile you --aws-region eu-central-1)
+deploy/cloudflare/setup.sh plan "${CF[@]}"     # reads only: says what it would create
+deploy/cloudflare/setup.sh apply "${CF[@]}"    # creates it; running it again changes nothing
+AWS_PROFILE=you AWS_REGION=eu-central-1 ARGUS_DOMAIN=argus.example.com ARGUS_INGEST_DOMAIN=argus-in.example.com \
+  ARGUS_ADMIN_EMAIL=you@example.com ARGUS_MCP_REMOTE=true deploy/aws/deploy.sh argus-prod
+```
+
+`setup.sh apply` creates the tunnel; the DNS records (private hostname → tunnel, proxied; ingest hostname → the IP,
+"DNS only", so Caddy gets its own certificate); the one-time PIN login; the Access application for the private
+hostname that lets in only the listed e-mail addresses; a second application with a "bypass" rule for the machine
+addresses; and it puts the tunnel token into AWS Parameter Store, where the server reads it. It prints what it did,
+never the API token or the tunnel token. `deploy.sh` then installs with Caddy serving only ingest on 80/443 and checks
+from outside that the ingest hostname refuses everything else, that the IP does not serve the private hostname, and
+that the private hostname asks for the Access login. Once a server is split, `deploy.sh` refuses to run without
+`ARGUS_INGEST_DOMAIN` (it never quietly makes the dashboard public again).
+
+Without AWS: `setup.sh apply … --tunnel-token-file ./tunnel-token` (instead of `--tunnel-token-ssm`), copy the file to
+the server, install with `sudo ARGUS_DOMAIN=… ARGUS_INGEST_DOMAIN=… ARGUS_TUNNEL_TOKEN_FILE=/root/tunnel-token
+ARGUS_ADMIN_EMAIL=… ./install.sh`, then delete the file (the token is now in `/opt/argus/.env`, mode 600).
+`install.sh verify` checks the same things as `deploy.sh` and runs the selftest through the tunnel's internal
+listener (Access stops it outside).
+
+### Logging in
+
+Open `https://argus.example.com`. Cloudflare asks for your e-mail and sends a code; then comes the Argus sign-in
+(e-mail + admin password: `aws ssm get-parameter --with-decryption --name /argus/argus-prod/admin-password --query
+Parameter.Value --output text`). One Access login lasts 24 hours (`--session` of `setup.sh`).
+
+### Apps and builds
+
+- **DSN** (in the app): `https://<ingest key>@argus-in.example.com`. The `dsn` in `/argus/argus-prod/bootstrap` already
+  names the ingest hostname. A web page's Content-Security-Policy needs `connect-src https://argus-in.example.com`.
+- **Uploads** (CI, EAS): `ARGUS_URL=https://argus.example.com` and `ARGUS_UPLOAD_KEY`; they pass Access without a
+  login. Cloudflare refuses a single request body over **100 MB** (Free and Pro plans): if one file of a build is larger
+  (a big dSYM), set `ARGUS_INGEST_UPLOADS=on` in `/opt/argus/.env`, run `docker compose up -d caddy`, and use
+  `ARGUS_URL=https://argus-in.example.com` in that build environment; the upload key still decides.
+- `argus-build doctor --dsn … --url https://argus.example.com` checks the network path on the DSN host; its server
+  part (read API) says "behind Cloudflare Access" from outside: use the project's Diagnose page in the dashboard.
+
+### claude.ai connector and Claude Code
+
+Turn remote MCP on (`ARGUS_MCP_REMOTE=true`, above). claude.ai: Settings → Connectors → Add custom connector →
+`https://argus.example.com/mcp`. claude.ai's servers fetch the discovery documents, register and exchange tokens on
+the bypass addresses; the approval page opens in **your browser**, which asks for the Access code once, then for the
+Argus sign-in and the project. Claude Code: `claude mcp add --transport http argus https://argus.example.com/mcp` (same
+approval in the browser). Keep Cloudflare's "Bot Fight Mode" off for the zone: it can challenge claude.ai's calls.
+
+### A second person
+
+Add their e-mail to Access (all `--email` values together are the list) and give them an Argus login:
+
+```bash
+deploy/cloudflare/setup.sh apply "${CF[@]}" --email second@example.com
+```
+
+On the server (`aws ssm start-session --target <instance id>`, then `cd /opt/argus`):
+`sudo docker compose run --rm -e ARGUS_ADMIN_PASSWORD='<their password, 12+ characters>' bootstrap bootstrap --project
+app --admin-email second@example.com`. That also prints a fresh set of project keys you do not need (`sudo docker
+compose run --rm bootstrap keys list`, `keys revoke <prefix>`). Removing a person: `apply` without their `--email`, and
+`sudo docker compose run --rm bootstrap users remove second@example.com`.
+
+### Rotating the admin password and keys
+
+- Admin password: put the new one into `ARGUS_ADMIN_PASSWORD` in `/opt/argus/.env`, run `sudo docker compose run --rm
+  bootstrap bootstrap --project app --admin-email you@example.com` (it sets the password of the existing user, and
+  prints new keys as above), then `sudo docker compose run --rm bootstrap users revoke-sessions you@example.com` (signs
+  out everywhere), and update `/argus/argus-prod/admin-password` in Parameter Store.
+- Project keys: `sudo docker compose run --rm bootstrap keys rotate <prefix> --grace-hours 24` (ADR 0021: an ingest key
+  in shipped apps keeps working for the grace period). Upload and read keys: create a new one (`key --project app
+  --kind upload`), switch CI to it, `keys revoke` the old one.
+- Tunnel token: `setup.sh teardown` then `apply` (new tunnel, new token), then `deploy.sh` again.
+- Cloudflare API token: delete it in the Cloudflare dashboard; nothing on the server uses it.
+
+### When Cloudflare Access (or Cloudflare) is down
+
+Apps keep sending: ingest does not go through Cloudflare. The dashboard, uploads and the connector are unreachable
+until Cloudflare is back — on purpose: there is no other way in from the internet. If you need the dashboard
+meanwhile, use AWS Session Manager (your AWS login, no public port opens): on the host, `sudo docker inspect -f
+'{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' argus-caddy-1` gives Caddy's address; then on your machine
+
+```bash
+aws ssm start-session --target <instance id> --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters host=<caddy address>,portNumber=8080,localPortNumber=8080
+```
+
+and open `http://localhost:8080` (the Argus sign-in as usual; browsers accept its secure cookie on `localhost`). Close
+the session when done. This path has not been tried on the production host yet.
+
+### Undoing it
+
+`deploy/cloudflare/setup.sh teardown-plan "${CF[@]}"` shows and `teardown` removes the records, tunnel, applications and
+policies it created (the one-time PIN login and the Zero Trust team stay). The private hostname then does not resolve.
+
+## Disk and retention
+
+The disk, not the CPU, is the first limit of the Lite profile. Measured (docs/STATUS.md, G16 capacity run on a
+t4g.small): about 2 KB per retained event including indexes; with the default retention (session timelines 14 days,
+errors 30 days) a **30 GB disk reaches the 85 % alarm at about 7 events/s on average** (≈ 600 000 events a day), long
+before the CPU limit (≈ 167 events/s sustained). Decide both numbers at install:
+
+- Retention: `ARGUS_RETENTION_TIMELINE_DAYS` (everything that is not an error) and `ARGUS_RETENTION_ERROR_DAYS`.
+  `deploy.sh` takes them from the environment (`ARGUS_RETENTION_TIMELINE_DAYS=7 … deploy.sh argus-prod`; unset keeps
+  the server's); with `install.sh`, put them into `/opt/argus/.env` and run `install.sh install` again. Shorter
+  timelines free the most.
+- Disk: `ARGUS_DISK_GB=60 deploy/aws/provision.sh argus-prod` for a new host. A running host grows online, without a
+  restart: the volume id is `aws ec2 describe-instances --filters Name=tag:Name,Values=argus-prod --query
+  'Reservations[0].Instances[0].BlockDeviceMappings[0].Ebs.VolumeId' --output text`; `aws ec2 modify-volume
+  --volume-id <id> --size 60`; wait until `aws ec2 describe-volumes-modifications --volume-ids <id>` says `optimizing`
+  or `completed`; then on the host (Session Manager) `sudo growpart /dev/nvme0n1 1 && sudo xfs_growfs -d /` (Amazon
+  Linux's root is XFS; `df -h /` shows the new size). A volume only grows, at most once every six hours.
+
+Read `docker compose exec worker argus capacity` weekly at first: its **disk** lines give the size the database settles
+at for the current traffic and these retention values, what one retention day costs, and the date the disk alarm would
+be reached. If that date is near, shorten retention or grow the disk before it. Local backups in `/var/backups/argus`
+sit on the same disk; `deploy/aws/backup.sh argus-prod` keeps nightly copies in S3.
