@@ -1,0 +1,535 @@
+{
+  "$comment": "G10 fault matrix: BullMQ / Redis / PostgreSQL faults injected into a real application (examples/node-jobs/app.mjs) against a real redis-server (and PostgreSQL for pg_*). Each scenario runs once WITHOUT Argus (baseline) and once per instrumentation mode WITH Argus; the application's own observations (job events, attempt counters, final states, listener counts, exit status, BullMQ's stderr) must be identical, and the events Argus received must form the chain in `expect`. Driver: scripts/bullmq-matrix/run.mjs.",
+  "version": 1,
+  "bullmq": [
+    "5",
+    "6"
+  ],
+  "scenarios": [
+    {
+      "id": "retry_success",
+      "title": "enqueue → attempt 1 fails → retry → attempt 2 fails → attempt 3 completes",
+      "modes": [
+        "auto",
+        "explicit"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            1
+          ],
+          [
+            "bullmq.job.attempt_failed",
+            2
+          ]
+        ],
+        "attempt_spans": [
+          "error",
+          "error",
+          "ok"
+        ],
+        "same_execution": true,
+        "job_id": "job-retry",
+        "domain": {
+          "bullmq.job.retries_exhausted": 0
+        },
+        "absent": [
+          "needle-data"
+        ]
+      }
+    },
+    {
+      "id": "exhausted",
+      "title": "every attempt fails: retries exhausted names the last attempt's capture",
+      "modes": [
+        "auto",
+        "explicit"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            1
+          ],
+          [
+            "bullmq.job.attempt_failed",
+            2
+          ]
+        ],
+        "attempt_spans": [
+          "error",
+          "error"
+        ],
+        "same_execution": true,
+        "domain": {
+          "bullmq.job.retries_exhausted": 1
+        },
+        "exhausted": {
+          "attempt": 2,
+          "final_state_source": "finished_on",
+          "capture_of_error": 2,
+          "backoff_type": "exponential"
+        },
+        "absent": [
+          "needle-data"
+        ]
+      }
+    },
+    {
+      "id": "unrecoverable",
+      "title": "UnrecoverableError on attempt 1 of 3: terminal at once",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            1
+          ]
+        ],
+        "attempt_spans": [
+          "error"
+        ],
+        "domain": {
+          "bullmq.job.retries_exhausted": 1
+        },
+        "exhausted": {
+          "attempt": 1,
+          "final_state_source": "finished_on",
+          "capture_of_error": 1
+        }
+      }
+    },
+    {
+      "id": "delayed",
+      "title": "delayed job that postpones itself once (moveToDelayed + DelayedError): no failure",
+      "modes": [
+        "auto",
+        "explicit"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [],
+        "attempt_spans": [
+          "ok",
+          "ok"
+        ],
+        "same_execution": true,
+        "domain": {
+          "bullmq.job.retries_exhausted": 0
+        }
+      }
+    },
+    {
+      "id": "stalled_kill",
+      "app": "stalled",
+      "title": "worker process SIGKILLed while the job is active; a second worker finds it stalled and completes it",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "worker",
+          "as": "w1",
+          "until": "listeners"
+        },
+        {
+          "run": "producer",
+          "until": "done"
+        },
+        {
+          "await": "w1",
+          "until": "active"
+        },
+        {
+          "kill": "w1",
+          "signal": "SIGKILL"
+        },
+        {
+          "run": "worker",
+          "as": "w2",
+          "until": "done",
+          "env": {
+            "JOB_MS": "100"
+          }
+        }
+      ],
+      "expect": {
+        "errors": [],
+        "domain": {
+          "bullmq.job.stalled": 1
+        },
+        "attempt_spans": [
+          "ok"
+        ],
+        "stalled_attempt": {
+          "attempt": 2,
+          "stalled_count": 1
+        },
+        "exit": {
+          "w1": {
+            "signal": "SIGKILL"
+          }
+        }
+      }
+    },
+    {
+      "id": "stalled_limit",
+      "app": "stalled",
+      "title": "maxStalledCount 0: the second worker finds the job stalled and BullMQ fails it (\"stalled more than allowable limit\") outside the processor",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "worker",
+          "as": "w1",
+          "until": "listeners",
+          "env": {
+            "MAX_STALLED": "0"
+          }
+        },
+        {
+          "run": "producer",
+          "until": "done"
+        },
+        {
+          "await": "w1",
+          "until": "active"
+        },
+        {
+          "kill": "w1",
+          "signal": "SIGKILL"
+        },
+        {
+          "run": "worker",
+          "as": "w2",
+          "until": "done",
+          "env": {
+            "MAX_STALLED": "0"
+          }
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            2
+          ]
+        ],
+        "domain": {
+          "bullmq.job.stalled": 1,
+          "bullmq.job.retries_exhausted": 1
+        },
+        "exhausted": {
+          "attempt": 2,
+          "final_state_source": "finished_on",
+          "capture_of_error": 1
+        },
+        "attempt_spans": [],
+        "outside_boundary": true
+      }
+    },
+    {
+      "id": "redis_outage",
+      "title": "Redis stops under a running worker (no app error listener), restarts, a job is then processed",
+      "modes": [
+        "auto",
+        "explicit"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "ready"
+        },
+        {
+          "redis": "stop"
+        },
+        {
+          "await": "main",
+          "stderr": "ECONNREFUSED"
+        },
+        {
+          "redis": "start"
+        },
+        {
+          "signal": "main",
+          "sig": "SIGUSR2",
+          "retry_until": "completed"
+        },
+        {
+          "await": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "worker_errors": {
+          "min": 1,
+          "max": 3
+        },
+        "stderr_same": "ECONNREFUSED",
+        "app_compare": "set"
+      }
+    },
+    {
+      "id": "redis_outage_listener",
+      "app": "redis_outage",
+      "title": "the same outage with the application's own error listener: both see it",
+      "modes": [
+        "auto"
+      ],
+      "env": {
+        "APP_ERROR_LISTENER": "1"
+      },
+      "steps": [
+        {
+          "run": "main",
+          "until": "ready"
+        },
+        {
+          "redis": "stop"
+        },
+        {
+          "await": "main",
+          "until": "app_error_listener"
+        },
+        {
+          "redis": "start"
+        },
+        {
+          "signal": "main",
+          "sig": "SIGUSR2",
+          "retry_until": "completed"
+        },
+        {
+          "await": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "worker_errors": {
+          "min": 1,
+          "max": 3
+        },
+        "app_compare": "set"
+      }
+    },
+    {
+      "id": "scheduler",
+      "title": "job scheduler every 1 s with monitor check-ins: one run id per run, in_progress then ok",
+      "modes": [
+        "auto",
+        "explicit"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "checkins": {
+          "runs": 3,
+          "every_seconds": 1,
+          "overlap": false
+        },
+        "app_compare": "count"
+      }
+    },
+    {
+      "id": "scheduler_overlap",
+      "title": "runs every 1 s that take 2.5 s (concurrency 3): overlapping runs keep their own ids",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "checkins": {
+          "runs": 3,
+          "overlap": true
+        },
+        "app_compare": "count"
+      }
+    },
+    {
+      "id": "pg_timeout",
+      "title": "PostgreSQL statement timeout inside a job (Drizzle on postgres.js): attempt → query → error",
+      "modes": [
+        "auto"
+      ],
+      "needs": "postgres",
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            1
+          ],
+          [
+            "bullmq.job.attempt_failed",
+            2
+          ]
+        ],
+        "dependency": {
+          "system": "postgresql",
+          "error_code": "57014",
+          "outcome": "timeout",
+          "parent": "attempt",
+          "per_attempt": true
+        },
+        "absent": [
+          "needle-param"
+        ]
+      }
+    },
+    {
+      "id": "redis_command",
+      "title": "Redis WRONGTYPE inside a job on the app's own connection: attempt → command → error",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "errors": [
+          [
+            "bullmq.job.attempt_failed",
+            1
+          ]
+        ],
+        "dependency": {
+          "system": "redis",
+          "error_code": "WRONGTYPE",
+          "outcome": "error",
+          "parent": "attempt"
+        },
+        "absent": [
+          "needle-key-42"
+        ]
+      }
+    },
+    {
+      "id": "sigterm_graceful",
+      "app": "sigterm",
+      "title": "SIGTERM during a job, the app closes the worker gracefully: same exit status, job completed",
+      "modes": [
+        "auto"
+      ],
+      "env": {
+        "SIGTERM_HANDLER": "1"
+      },
+      "steps": [
+        {
+          "run": "main",
+          "until": "processing"
+        },
+        {
+          "signal": "main",
+          "sig": "SIGTERM"
+        },
+        {
+          "await": "main",
+          "exit": true
+        }
+      ],
+      "expect": {
+        "attempt_spans": [
+          "ok"
+        ],
+        "exit": {
+          "main": {
+            "status": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "sigterm_default",
+      "app": "sigterm",
+      "title": "SIGTERM during a job without a handler: terminated by the signal, as without Argus",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "processing"
+        },
+        {
+          "signal": "main",
+          "sig": "SIGTERM"
+        },
+        {
+          "await": "main",
+          "exit": true
+        }
+      ],
+      "expect": {
+        "exit": {
+          "main": {
+            "signal": "SIGTERM"
+          }
+        }
+      }
+    },
+    {
+      "id": "manual_retry",
+      "title": "a failed job retried by hand (job.retry): attempt numbering of the re-run",
+      "modes": [
+        "auto"
+      ],
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        }
+      ],
+      "expect": {
+        "same_execution": true,
+        "domain": {
+          "bullmq.job.retries_exhausted": 1
+        },
+        "report_attempts": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "argus-example-node-jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BullMQ worker / producer application driven by the G10 fault matrix (scripts/bullmq-matrix): real Redis, real PostgreSQL through postgres.js + Drizzle, two BullMQ majors.",
+  "scripts": {
+    "matrix": "node ../../scripts/bullmq-matrix/run.mjs"
+  },
+  "dependencies": {
+    "@getargus/node": "workspace:*",
+    "bullmq": "5.76.9",
+    "bullmq6": "npm:bullmq@6.7.5",
+    "drizzle-orm": "0.45.2",
+    "ioredis": "5.11.1",
+    "postgres": "3.4.9"
+  }
+}
