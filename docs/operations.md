@@ -402,6 +402,12 @@ the session when done. This path has not been tried on the production host yet.
 `deploy/cloudflare/setup.sh teardown-plan "${CF[@]}"` shows and `teardown` removes the records, tunnel, applications and
 policies it created (the one-time PIN login and the Zero Trust team stay). The private hostname then does not resolve.
 
+
+**Reproduction runs (ADR 0040).** `argus repro run` in CI calls `GET …/issues/{issue}/repro/tests`, `POST …/issues/{issue}/repro/runs`
+and, for queued "run again" requests, `GET …/repro/run-requests`. They are `private` in `deploy/routes.tsv` for now: a runner
+outside Cloudflare Access cannot reach them. When the pipeline switch (CI traffic on the ingest hostname with the pipeline's own
+key) lands, these three move to it the way the fix-attempt report does; run them from inside Access until then.
+
 ## Disk and retention
 
 The disk, not the CPU, is the first limit of the Lite profile. Measured (docs/STATUS.md, G16 capacity run on a
