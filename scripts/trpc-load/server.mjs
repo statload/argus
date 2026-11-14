@@ -83,9 +83,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
     if (url.pathname === '/__flush') {
-      await argus.flush({ timeoutMs: 30_000 });
-      const h = await argus.getHealth();
-      res.end(JSON.stringify({ queue_depth: h?.queue_depth, dropped: h?.dropped }));
+      // A cycle can end early (the server's rate limit answers 429 and the SDK backs off): repeat
+      // until the queue is empty, bounded.
+      const end = Date.now() + 120_000;
+      let h = await argus.getHealth();
+      while (h && h.queue_depth > 0 && Date.now() < end) {
+        await argus.flush({ timeoutMs: 30_000, ignoreBackoff: true });
+        h = await argus.getHealth();
+        if (h && h.queue_depth > 0) await new Promise((r) => setTimeout(r, 250));
+      }
+      res.end(JSON.stringify({ queue_depth: h?.queue_depth, delivered: h?.delivered, dropped: h?.dropped }));
       return;
     }
     const chunks = [];
