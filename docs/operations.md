@@ -155,9 +155,14 @@ sudo /opt/argus/install.sh enable-backups --webhook https://hooks.example/… --
   (the host's aws CLI, else the pinned `amazon/aws-cli` image, with the host's credentials — on EC2 the instance
   role) and local copies are kept 2 days; otherwise 14 (`KEEP_DAYS`). Settings: `/opt/argus/backup.env`.
   The first backup is followed by `restore-drill.sh`.
-- `argus-disk-check.timer` — every 10 minutes: when the filesystem of Docker's data root, `/opt/argus` or the backup
-  directory is at or above the threshold (85 %), a warning in the journal (`journalctl -t argus`), a POST to the
-  webhook if set, and a failed unit (`systemctl --failed`).
+- `argus-alarm-check.timer` — every 10 minutes, `install.sh alarm-check` (ADR 0027): the filesystem of Docker's data
+  root, `/opt/argus` or the backup directory at or above the threshold (85 %, `--disk-alarm-pct`); the backup (the
+  last run failed, none ever succeeded, or the newest success is older than 26 h, `ARGUS_BACKUP_MAX_AGE_HOURS`); the
+  worker container not running; and `argus alarms` inside the worker (below). An alarm is a warning in the journal
+  (`journalctl -t argus`), a failed unit (`systemctl --failed`) and, with `--webhook`, a POST
+  `{"text", "host", "kind": "argus.alarm", "firing"}` — sent when the set of firing checks changes, again every 6 h
+  while it persists (`ARGUS_ALARM_REPEAT_HOURS`), and once when everything is clear. Installations from before this
+  timer had `argus-disk-check.timer`; running `enable-backups` again replaces it.
 
 `sudo /opt/argus/install.sh backup` takes one backup now. `/opt/argus/restore-drill.sh <backup dir>` restores a backup
 into a scratch database beside the live one and checks checksums, the row counts against `MANIFEST` and that every
@@ -210,6 +215,35 @@ A project admin sees the project's dead jobs at `GET /api/v1/projects/{p}/jobs/d
 `argus_lane_oldest_due_age_seconds{lane}`: a lane whose due backlog grows while the others drain is short of slots or
 stuck. On `docker compose stop` the worker finishes jobs in flight for 8 s, then gives the rest back (queued at once);
 after a hard kill their leases expire within 2 min and another worker takes them.
+
+### Job metrics, alarms, capacity (ADR 0027)
+
+```sh
+docker compose exec worker argus jobs metrics --minutes 60    # per lane and kind: wait / run p50 p95 p99 max, throughput,
+                                                              # failed, timed out, lease lost / expired, dead, busy slots
+docker compose exec worker argus alarms                       # every check, ALARM / WARN / ok, with a fix; exit 1 on an alarm
+docker compose exec worker argus capacity                     # Markdown; --format json; --profile results.json (below)
+```
+
+`argus alarms` checks, over 15 minutes: each lane's oldest due job (event 60 s, symbolication 5 min, alert 2 min,
+triage 30 min, background 15 min); failed attempts above 10 % of at least 20; expired or lost leases; jobs
+dead-lettered; per project, errors whose symbolication failed or hit an invalid artifact (above 5 %), errors waiting
+for an artifact never uploaded (above 50 %, a warning) and artifact files refused at upload; the data directory's
+disk. `/metrics` carries the same job numbers for the last five minutes as `argus_job_*_5m{lane,kind}`. A project's
+admin sees that project's own job numbers at `GET /api/v1/projects/{p}/jobs/metrics?minutes=60`; installation-wide
+numbers are never in a project's answer.
+
+`argus capacity` answers "how much traffic does this server carry and when must it grow" from this installation's own
+numbers — events per day and kind, bytes per retained event, the steady state at the configured retention and what
+each retention day costs, the date the disk alarm would be reached, each worker lane's busiest minute against its
+slots — and, with `--profile`, from a load measurement of the machine shape (`scripts/capacity-load`, below): the
+sustained ingest rate and the bytes per event of each kind (what sampling saves). Every statement lists the numbers
+it rests on; what was not measured says so.
+
+The measurement itself: `scripts/capacity-load/aws.sh plan` prints what a production-shape run creates (a fresh
+t4g.small with the Lite stack and a load generator beside it) and what it costs; `CONFIRM=yes … aws.sh run
+<bundle-dir>` runs it and brings back `results.md` and the capacity report. `scripts/capacity-load/local.sh` runs the
+same harness on one machine (numbers of that machine only).
 
 ## Why does a project not show an error?
 

@@ -285,8 +285,8 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 | MCP tools | 23 | `#[tool]` in `crates/mcp/src/lib.rs` |
 | Triage lookups | 11 | `tool_specs()` in `crates/server/src/triage/evidence.rs` |
 | Triage `PROMPT_VERSION` | 7 | `crates/server/src/triage/mod.rs` |
-| Migrations embedded | 21 | `crates/storage-postgres/migrations` (there is no 0013) |
-| Highest migration | 22 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019); 0020 is ingest diagnosis (ADR 0022), 0021 the key lifecycle (ADR 0021), 0022 dependency alerts (ADR 0024) |
+| Migrations embedded | 22 | `crates/storage-postgres/migrations` (there is no 0013) |
+| Highest migration | 23 | same; server, worker, `doctor` and `/ready` compare the applied set and checksums with the embedded set (ADR 0017, 0019); 0020 is ingest diagnosis (ADR 0022), 0021 the key lifecycle (ADR 0021), 0022 dependency alerts (ADR 0024), 0023 job metrics (ADR 0027) |
 <!-- /doc-facts:counts -->
 
 `scripts/doc_facts_check.py` (run by `ci.yml` job `js`) fails when:

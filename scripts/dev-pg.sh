@@ -4,7 +4,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PGBIN="${PGBIN:-$(dirname "$(command -v pg_ctl 2>/dev/null || echo /opt/homebrew/opt/postgresql@18/bin/pg_ctl)")}"
-DATA="$ROOT/.dev/pg"
+# ARGUS_DEV_PG_DATA / ARGUS_DEV_PG_FSYNC: a second cluster for measurements (scripts/capacity-load/local.sh
+# runs one with fsync on); the default stays the fast throwaway one with fsync off.
+DATA="${ARGUS_DEV_PG_DATA:-$ROOT/.dev/pg}"
+FSYNC="${ARGUS_DEV_PG_FSYNC:-off}"
 PORT="${ARGUS_DEV_PG_PORT:-54329}"
 case "${1:-start}" in
   start)
@@ -13,7 +16,7 @@ case "${1:-start}" in
       "$PGBIN/initdb" -D "$DATA" -U postgres --auth=trust -E UTF8 --locale=C >/dev/null
     fi
     "$PGBIN/pg_isready" -q -h 127.0.0.1 -p "$PORT" || \
-      "$PGBIN/pg_ctl" -D "$DATA" -o "-p $PORT -c listen_addresses=127.0.0.1 -c fsync=off -c max_connections=200" -l "$ROOT/.dev/pg.log" -w start >/dev/null
+      "$PGBIN/pg_ctl" -D "$DATA" -o "-p $PORT -c listen_addresses=127.0.0.1 -c fsync=$FSYNC -c max_connections=200" -l "$DATA.log" -w start >/dev/null
     "$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='argus'" | grep -q 1 || \
       "$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres argus
     echo "postgres://postgres@127.0.0.1:$PORT/argus"

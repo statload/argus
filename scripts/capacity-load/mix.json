@@ -1,0 +1,39 @@
+{
+  "_comment": "Traffic mix of the capacity load run (docs/adr/0027). Weights are shares of ingested events. 'variants' is how many distinct error groups exist per error source; 'new_issues_per_minute' adds that many never-seen error groups per minute (each opens an issue and, with triage configured, a triage run). Driver: run.py.",
+  "batch_size": 50,
+  "sessions": { "pool": 2000, "long_sessions": 20, "long_session_events": 200 },
+  "events": [
+    { "source": "span", "weight": 30 },
+    { "source": "network", "weight": 20 },
+    { "source": "navigation", "weight": 10 },
+    { "source": "domain", "weight": 15 },
+    { "source": "lifecycle", "weight": 8 },
+    { "source": "session", "weight": 10 },
+    { "source": "error_web_symbolicated", "weight": 3, "variants": 40 },
+    { "source": "error_node", "weight": 2, "variants": 60 },
+    { "source": "error_hermes", "weight": 1, "variants": 10 },
+    { "source": "crash_ios_dsym", "weight": 1, "variants": 5 }
+  ],
+  "new_issues_per_minute": 2,
+  "artifacts": {
+    "_comment": "During the load phases: a new web build (bundle + source map) every 'web_set_every_secs', a Hermes OTA map every 'hermes_set_every_secs', and a synthetic large source map of 'large_map_mib' every 'large_map_every_secs'. The dSYM is uploaded once at the start.",
+    "web_set_every_secs": 60,
+    "hermes_set_every_secs": 180,
+    "large_map_every_secs": 300,
+    "large_map_mib": 25
+  },
+  "queries": {
+    "_comment": "Read traffic at 'per_sec' requests per second while ingest runs, weighted.",
+    "per_sec": 4,
+    "mix": [
+      { "query": "issue_list", "weight": 4 },
+      { "query": "issue_detail", "weight": 3 },
+      { "query": "issue_events", "weight": 2 },
+      { "query": "session_timeline", "weight": 3 },
+      { "query": "event_detail", "weight": 2 },
+      { "query": "stats_errors", "weight": 1 },
+      { "query": "issue_bundle", "weight": 1 }
+    ]
+  },
+  "per_kind_sizing": { "events_per_kind": 5000, "kinds": ["span", "network", "navigation", "domain", "lifecycle", "session", "error_node"] }
+}
