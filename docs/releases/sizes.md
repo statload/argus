@@ -145,6 +145,16 @@ the 32 KiB budget main had left 52 bytes under. Smaller than a first version (33
 budget 33 KiB (33 792 bytes), about 2 % over the measurement. The reason the budget moves instead of the feature:
 locale, time zone and browser are what a reproduction recipe asked for and every browser exposes without a prompt.
 
+### Budget change after the 0.7.0 cut, 2026-11-14: `@getargus/build-tools` (ADR 0038, the release proof)
+
+`argus-build verify --release <r>` (`src/setup/release-proof.ts`, change record `build-tools-release-proof`): the
+canary registration and wait, the arrival / grouping / release / source-line judgement, the check page kept open in
+headless Chrome, the mobile build check (compiled-in DSN, a source-map frame decoder, the resolve-check) and the
+monitoring read, each with its plain-language cause and fix. `index` re-exports the CLI, so the code is in all four
+dist files (about 37 KiB each). `test-packages.mjs --no-native-core` (a pack of `0.7.0-rc.0`): tarball 537.5 KiB over
+the 500 KiB budget, unpacked 1934.5 KiB over 1800 KiB. New budgets 560 / 2000 KiB (573 440 / 2 048 000 bytes), about
+4 % over the measurement. The SDKs an app ships are unchanged: build-tools runs at build time and in CI only.
+
 ### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/build-tools` unpacked (G8, doctor's headless Chrome on Linux)
 
 `argus-build doctor --browser` now waits for Chrome's exit or its page, reads Chrome's stderr for the reason and retries
