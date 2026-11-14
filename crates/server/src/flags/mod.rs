@@ -124,7 +124,9 @@ pub(crate) async fn analyze(
     // day of the occurrence; an affected day without any exposure is left out and counted.
     let affected_days = store::affected_by_day(tx, project_id, issue_id, release, from, to).await?;
     let exposure_days = store::exposure_by_day(tx, project_id, &affected.scopes, &keys, (from - Duration::days(1)).date_naive(), to.date_naive()).await?;
-    let mut days: BTreeMap<&str, BTreeMap<chrono::NaiveDate, BTreeMap<&str, (i64, i64)>>> = BTreeMap::new();
+    // flag → day → variant → (affected, exposed)
+    type Days<'a> = BTreeMap<&'a str, BTreeMap<chrono::NaiveDate, BTreeMap<&'a str, (i64, i64)>>>;
+    let mut days: Days<'_> = BTreeMap::new();
     for (key, variant, day, n) in &affected_days {
         days.entry(key).or_default().entry(*day).or_default().entry(variant).or_default().0 += n;
     }

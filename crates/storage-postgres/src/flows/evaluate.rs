@@ -1449,8 +1449,11 @@ async fn gate(
             }
         }
     }
-    if c.regressed && !candidate.is_some_and(|k| k.quiet_at(now) || k.waiting()) {
-        if let Some(confirm) = &c.confirm {
+    if c.regressed
+        && !candidate.is_some_and(|k| k.quiet_at(now) || k.waiting())
+        && let Some(confirm) = &c.confirm
+    {
+        {
             let evidence = json!({ "p_value": c.p_value, "finding": c.finding.map(Finding::as_str), "title": c.title });
             let mut snapshot = confirm.snapshot();
             snapshot["need"] = json!(signal::confirmation_units(signal::MIN_RATE_UNITS, c.evidence["target"]["rate"].as_f64()));
@@ -1706,7 +1709,7 @@ mod tests {
 
     fn context(adoption: Adoption, quota_dropped: (i64, i64)) -> Context<'static> {
         let now = "2026-11-13T10:30:00Z".parse().unwrap();
-        Context { release: "app@2.0.0", windows: Windows::new(now, "2026-11-13T08:10:00Z".parse().unwrap()), adoption, quota_dropped }
+        Context { release: "app@2.0.0", windows: Windows::new(now, "2026-11-13T08:10:00Z".parse().unwrap()), adoption, quota_dropped, sdk_dropped: (0, 0) }
     }
 
     fn full() -> Adoption {

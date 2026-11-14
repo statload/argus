@@ -61,7 +61,7 @@ import {
   type Span,
 } from './wire';
 
-export const CORE_SDK_VERSION = '0.6.0';
+export const CORE_SDK_VERSION = '0.6.0-rc.0';
 
 /** Session event that declares a flag set which changed after the session started (wire-v1 §3.2). */
 export const SESSION_FLAGS_EVENT = 'session.flags';
