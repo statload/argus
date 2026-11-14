@@ -3,6 +3,7 @@
 //! docs/adr/0010), so the binary that serves data never contains code that drives a repository.
 
 mod client;
+mod repro_run;
 mod selftest;
 mod triage_eval;
 mod upload;
@@ -367,14 +368,18 @@ enum Command {
         issue: String,
     },
     /// Print the reproduction recipe of an issue: the steps one failing session took, with
-    /// evidence (docs/protocol/repro-v1.md). A recipe, not a replay.
+    /// evidence (docs/protocol/repro-v1.md). A recipe, not a replay. `repro tests` writes the
+    /// generated tests, `repro run` runs the browser reproduction and reports it (docs/adr/0040).
+    #[command(args_conflicts_with_subcommands = true)]
     Repro {
+        #[command(subcommand)]
+        command: Option<ReproCommand>,
         #[command(flatten)]
         api: ApiArgs,
         #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
-        api_key: String,
+        api_key: Option<String>,
         #[arg(long, env = "ARGUS_PROJECT")]
-        project: String,
+        project: Option<String>,
         /// Distil from this failing session of the issue instead of the one Argus picks.
         #[arg(long)]
         session: Option<String>,
@@ -382,7 +387,7 @@ enum Command {
         #[arg(long, default_value = "markdown")]
         format: String,
         /// Issue UUID or short numeric id.
-        issue: String,
+        issue: Option<String>,
     },
     /// Report a fix attempt for an issue, or move it on (merged, release named, abandoned).
     /// Needs a `fix` or admin key.
@@ -601,6 +606,88 @@ enum JobsCommand {
         #[arg(long, conflicts_with = "ids")]
         kind: Option<String>,
     },
+}
+
+#[derive(Args)]
+struct ReproTarget {
+    #[command(flatten)]
+    api: ApiArgs,
+    #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
+    api_key: String,
+    #[arg(long, env = "ARGUS_PROJECT")]
+    project: String,
+}
+
+#[derive(Subcommand)]
+enum ReproCommand {
+    /// Write the tests Argus generated for an issue (Playwright regression test, steps module,
+    /// runtime, manifest, config example) into a directory.
+    Tests {
+        #[command(flatten)]
+        target: ReproTarget,
+        /// Directory to write into (created).
+        #[arg(long, default_value = "argus-repro")]
+        out: PathBuf,
+        /// Generate from this failing session of the issue (default: the one the recipe picks).
+        #[arg(long)]
+        session: Option<String>,
+        /// Issue UUID or short numeric id.
+        issue: String,
+    },
+    /// Run an issue's browser reproduction in a fresh, sandboxed Chromium against a base URL and
+    /// report what it observed. Argus groups the observed failure like an occurrence: `reproduced`
+    /// only on this issue's fingerprint. Exit 0 when the verdict is what the run was for
+    /// (`reproduced`; with --verify-fix `passed`), 1 when it is not, 2 when the run could not report.
+    /// Needs a `fix` or admin key.
+    Run(Box<ReproRunArgs>),
+}
+
+#[derive(Args)]
+struct ReproRunArgs {
+    #[command(flatten)]
+    target: ReproTarget,
+    /// Base URL of the build under test (wins over the config file's `baseUrl`).
+    #[arg(long)]
+    base_url: Option<String>,
+    /// The app-specific config (routes, values, targets, storageState). Default:
+    /// argus-repro.config.json in --project-dir, when there is one.
+    #[arg(long)]
+    config: Option<PathBuf>,
+    /// The app's project: Playwright is resolved from its node_modules.
+    #[arg(long, default_value = ".")]
+    project_dir: PathBuf,
+    /// Keep the generated files and the result here (default: a temporary directory).
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// Chromium / Chrome executable (default: Playwright's own).
+    #[arg(long, env = "ARGUS_REPRO_BROWSER")]
+    browser: Option<String>,
+    #[arg(long, default_value = "node")]
+    node: String,
+    /// Seconds the whole run may take.
+    #[arg(long, default_value_t = 180)]
+    timeout: u64,
+    /// A fix check: the run is against the build that carries the fix, and `passed` is what it is for.
+    #[arg(long)]
+    verify_fix: bool,
+    #[arg(long)]
+    fix_attempt: Option<String>,
+    /// What is under test, as the build reports it (recorded with the run).
+    #[arg(long)]
+    release: Option<String>,
+    #[arg(long)]
+    artifact_set: Option<String>,
+    #[arg(long)]
+    commit: Option<String>,
+    /// Generate from this failing session of the issue (default: the one the recipe picks).
+    #[arg(long)]
+    session: Option<String>,
+    /// Run the project's queued "run again" requests (each names its base URL) instead of an issue.
+    #[arg(long, conflicts_with = "issue")]
+    queued: bool,
+    /// Issue UUID or short numeric id.
+    #[arg(required_unless_present = "queued")]
+    issue: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -1049,7 +1136,11 @@ async fn main() -> anyhow::Result<()> {
                 _ => bail!("--format must be json or markdown"),
             }
         }
-        Command::Repro { api, api_key, project, session, format, issue } => {
+        Command::Repro { command: Some(command), .. } => return repro_command(command).await,
+        Command::Repro { command: None, api, api_key, project, session, format, issue } => {
+            let (Some(api_key), Some(project), Some(issue)) = (api_key, project, issue) else {
+                bail!("argus repro <issue> needs --api-key (ARGUS_API_KEY), --project (ARGUS_PROJECT) and the issue");
+            };
             let path = format!("/api/v1/projects/{project}/issues/{issue}/repro");
             let mut query: Vec<(&str, String)> = session.into_iter().map(|s| ("session", s)).collect();
             match format.as_str() {
@@ -1314,6 +1405,92 @@ async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
         bail!("doctor found problems");
     }
     Ok(())
+}
+
+/// `argus repro tests` / `argus repro run` (docs/adr/0040). Exits 1 when a run's verdict is not
+/// what it was for, 2 when a run could not be reported.
+async fn repro_command(command: ReproCommand) -> anyhow::Result<()> {
+    match command {
+        ReproCommand::Tests { target, out, session, issue } => {
+            let generated = repro_run::fetch_tests(&target.api.url, &target.api_key, &target.project, &issue, session.as_deref()).await?;
+            if generated["manifest"]["status"] != "generated" {
+                bail!("no test generated for issue {issue}: {}", generated["manifest"]["reason"].as_str().unwrap_or("no reason given"));
+            }
+            repro_run::write_files(&out, &generated)?;
+            for f in generated["files"].as_array().into_iter().flatten() {
+                println!("{}", out.join(f["path"].as_str().unwrap_or_default()).display());
+            }
+            Ok(())
+        }
+        ReproCommand::Run(run) => {
+            let ReproRunArgs {
+                target,
+                base_url,
+                config,
+                project_dir,
+                out,
+                browser,
+                node,
+                timeout,
+                verify_fix,
+                fix_attempt,
+                release,
+                artifact_set,
+                commit,
+                session,
+                queued,
+                issue,
+            } = *run;
+            let args = repro_run::RunArgs {
+                url: target.api.url,
+                key: target.api_key,
+                project: target.project,
+                base_url,
+                config,
+                project_dir,
+                out,
+                browser,
+                node,
+                timeout: Duration::from_secs(timeout.max(10)),
+                verify_fix,
+                fix_attempt,
+                release,
+                artifact_set,
+                commit,
+                session,
+            };
+            let mut all_as_meant = true;
+            let jobs: Vec<(String, Option<String>, Option<String>)> = if queued {
+                let v = client::get_json(&args.url, &args.key, &format!("/api/v1/projects/{}/repro/run-requests", args.project), &[]).await?;
+                v["data"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|r| {
+                        Some((r["issue_id"].as_str()?.to_string(), r["id"].as_str().map(str::to_string), r["base_url"].as_str().map(str::to_string)))
+                    })
+                    .collect()
+            } else {
+                vec![(issue.unwrap_or_default(), None, None)]
+            };
+            if queued && jobs.is_empty() {
+                println!("no queued run requests");
+            }
+            for (issue, request, base) in jobs {
+                match repro_run::run_issue(&args, &issue, request.as_deref(), base.as_deref()).await {
+                    Ok(stored) => all_as_meant &= repro_run::print_verdict(&stored, args.verify_fix),
+                    Err(e) => {
+                        eprintln!("argus repro run {issue}: {e:#}");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            if !all_as_meant {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+    }
 }
 
 #[cfg(test)]
