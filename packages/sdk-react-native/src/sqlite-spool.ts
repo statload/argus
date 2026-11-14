@@ -43,6 +43,16 @@ export interface ExpoSqliteModuleLike {
   openDatabaseAsync(name: string): Promise<ExpoSqliteDatabaseLike>;
 }
 
+/** The count goes to health; a failing callback must never break the queue. */
+function reportCorrupt(onCorrupt: ((n: number) => void) | undefined, n: number): void {
+  if (!onCorrupt || n <= 0) return;
+  try {
+    onCorrupt(n);
+  } catch {
+    /* health accounting only */
+  }
+}
+
 /** Adapts an opened expo-sqlite database (async API). Give the spool its own database file. */
 export function expoSqliteDriver(db: ExpoSqliteDatabaseLike): SqlDriver {
   const driver: SqlDriver = {
@@ -74,6 +84,8 @@ const ID_CHUNK = 200;
 export interface SqliteSpoolOptions {
   /** `PRAGMA journal_mode = WAL`. Default true. */
   wal?: boolean;
+  /** Told how many unreadable rows were removed (the SDK counts them as drop `spool_corrupt`). */
+  onCorrupt?: (n: number) => void;
 }
 
 /**
@@ -86,7 +98,10 @@ export class SqliteSpool implements Spool {
   private queue: Promise<unknown> = Promise.resolve();
   private cache: SpoolSize | undefined;
 
-  private constructor(private readonly db: SqlDriver) {}
+  private constructor(
+    private readonly db: SqlDriver,
+    private readonly onCorrupt?: (n: number) => void,
+  ) {}
 
   static async open(driver: SqlDriver | Promise<SqlDriver>, opts: SqliteSpoolOptions = {}): Promise<SqliteSpool> {
     const db = await driver;
@@ -106,7 +121,7 @@ export class SqliteSpool implements Spool {
         'event TEXT NOT NULL)',
     );
     await db.exec(`CREATE INDEX IF NOT EXISTS ${TABLE}_expires ON ${TABLE} (expires_at)`);
-    return new SqliteSpool(db);
+    return new SqliteSpool(db, opts.onCorrupt);
   }
 
   /** Serialises work on the connection. A failed job never poisons the queue. */
@@ -203,6 +218,7 @@ export class SqliteSpool implements Spool {
         await this.deleteIds(corrupt);
         this.cache = undefined;
         this.corruptDropped += corrupt.length;
+        reportCorrupt(this.onCorrupt, corrupt.length);
       }
       return out;
     });

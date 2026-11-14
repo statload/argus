@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemorySpool, type ArgusEvent } from '@getargus/core';
 import { close, getHealth, identify, ready, reset, startOperation, toCrashEvent, SqliteSpool } from '../src/index';
+import { nativeLossReason } from '../src/native';
 import { FakeNative, FakeTransport, crashReport, networkError, nodeSqliteDriver, respond, start, tick } from './util';
 
 const ID_A = '7b0c1c1e-6f0a-5c1e-9a55-0d5a3c1f2a10';
@@ -352,5 +353,48 @@ describe('native module unavailable', () => {
     client.track('still.fine');
     expect((await events()).some((e) => e.name === 'still.fine')).toBe(true);
     expect((await getHealth())!.capabilities.native_bridge_errors).toBeGreaterThan(0);
+  });
+});
+
+describe('native losses reach sdk.health dropped', () => {
+  it('reports removed without sending are drops, counted once per increase; bookkeeping counters are not', async () => {
+    const native = new FakeNative();
+    native.counters = {
+      'core_report_dropped:too_large': 2,
+      exit_report_dropped_quota: 1,
+      exit_report_corrupt: 1,
+      uncaught_record_corrupt: 1,
+      consent_report_deleted: 3,
+      runs_pruned: 4,
+      'exit_ignored:USER_REQUESTED': 2,
+      ack_unknown_id: 1,
+      'error:core_call': 1,
+    };
+    const { client } = start({ native });
+    await settle(client);
+    let dropped = (await getHealth())!.dropped;
+    expect(dropped).toMatchObject({
+      'native_report_dropped:too_large': 2,
+      'native_report_dropped:quota': 1,
+      'native_report_dropped:corrupt': 1,
+      'native_report_dropped:uncaught_corrupt': 1,
+      consent: 3,
+    });
+    expect(Object.keys(dropped).filter((k) => /pruned|ignored|ack|error/.test(k))).toEqual([]);
+    // A second refresh with unchanged counters adds nothing; an increase adds the difference.
+    dropped = (await getHealth())!.dropped;
+    expect(dropped['native_report_dropped:quota']).toBe(1);
+    native.counters.exit_report_dropped_quota = 3;
+    dropped = (await getHealth())!.dropped;
+    expect(dropped['native_report_dropped:quota']).toBe(3);
+  });
+
+  it('maps every loss counter and bounds the reason a native side passes through', () => {
+    expect(nativeLossReason('core_report_dropped:invalid_event')).toBe('native_report_dropped:invalid_event');
+    expect(nativeLossReason('core_report_dropped:We!rd Reason')).toBe('native_report_dropped:we_rd_reason');
+    expect(nativeLossReason('core_report_kept:spool_error')).toBeUndefined();
+    expect(nativeLossReason('uncaught_record_oversized')).toBe('native_report_dropped:uncaught_oversized');
+    expect(nativeLossReason('tombstone_unavailable')).toBeUndefined();
+    expect(nativeLossReason('context_write_skipped')).toBeUndefined();
   });
 });

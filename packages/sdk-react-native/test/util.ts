@@ -72,6 +72,8 @@ export class FakeNative implements NativeModuleLike {
   /** Hook invoked inside resetIdentity, to observe JS state at that moment. */
   onReset?: () => void;
   failAck = false;
+  /** `getCaptureHealth().counters`: monotonic per process, like the native ones. */
+  counters: Record<string, number> = {};
 
   /** The device report store: survives "restarts" as long as the same instance is reused. */
   constructor(public reports: FakeReport[] = []) {}
@@ -115,7 +117,7 @@ export class FakeNative implements NativeModuleLike {
       installed_before_js: true,
       pending_report_count: this.reports.length,
       crash_store_bytes: { collector: 10, context_sidecars: 5, total: 15 },
-      counters: {},
+      counters: { ...this.counters },
       last_errors: [],
       collector: { name: 'kscrash', version: '2.0.0' },
     };

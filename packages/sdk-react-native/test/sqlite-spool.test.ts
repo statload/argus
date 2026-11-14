@@ -137,13 +137,15 @@ describe('SqliteSpool (node:sqlite through the driver interface)', () => {
     await second.close();
   });
 
-  it('drops an unreadable row instead of blocking the queue head', async () => {
+  it('drops an unreadable row instead of blocking the queue head, and says so (spool_corrupt)', async () => {
     const driver = nodeSqliteDriver();
-    const spool = await SqliteSpool.open(driver);
+    const told: number[] = [];
+    const spool = await SqliteSpool.open(driver, { onCorrupt: (n) => told.push(n) });
     await spool.put([rec({ id: 'bad' }), rec({ id: 'good' })]);
     await driver.exec("UPDATE argus_spool_v1 SET event = '{not json' WHERE id = 'bad'");
     expect((await spool.peekBatch({ maxEvents: 10, maxBytes: 10_000 })).map((r) => r.id)).toEqual(['good']);
     expect(spool.corruptDropped).toBe(1);
+    expect(told).toEqual([1]);
     expect(await spool.size()).toEqual({ count: 1, bytes: 100 });
   });
 

@@ -196,6 +196,8 @@ export class NativeBridge {
   private readonly activeOperations: string[] = [];
   private readonly pending = new Set<string>();
   private readonly acked = new Set<string>();
+  /** Native loss counters as last turned into drops (they are monotonic per process). */
+  private readonly nativeLosses = new Map<string, number>();
   /** Crash event id → the run whose stored recorder travelled with it; forgotten once the server has both. */
   private readonly contextRuns = new Map<string, string>();
   private errors = 0;
@@ -560,6 +562,7 @@ export class NativeBridge {
     cap('native_error_count', Array.isArray(h.last_errors) ? h.last_errors.length : undefined);
     if (h.collector?.name) cap('native_collector', `${h.collector.name}@${h.collector.version ?? '?'}`);
     cap('native_api_level', h.api_level);
+    this.countNativeLosses(h.counters);
     if (h.core) {
       // The Rust mobile core (ADR 0009): whether this binary has it, and what it did on this launch.
       cap('native_core', h.core.available === true);
@@ -568,9 +571,42 @@ export class NativeBridge {
     }
   }
 
+  /**
+   * Reports native code removed without sending them count as drops: the server's coverage reads
+   * only `dropped`, so a loss known here and missing there would read as complete data. Only the
+   * increase since the last refresh is added. Everything else in `counters` is bookkeeping (pruned
+   * runs, ignored exit reasons, ACKs of unknown ids), not a lost event.
+   */
+  private countNativeLosses(counters: unknown): void {
+    if (!counters || typeof counters !== 'object') return;
+    for (const [key, value] of Object.entries(counters as Record<string, unknown>)) {
+      const reason = nativeLossReason(key);
+      if (!reason || typeof value !== 'number' || !Number.isFinite(value)) continue;
+      const before = this.nativeLosses.get(key) ?? 0;
+      if (value > before) this.client.health.drop(reason, Math.floor(value - before));
+      this.nativeLosses.set(key, Math.max(before, value));
+    }
+  }
+
   stop(): void {
     this.stopped = true;
     this.unsubscribeAck?.();
     this.unsubscribeAck = undefined;
   }
+}
+
+/**
+ * The drop reason of a native capture counter that means a report was lost, else undefined:
+ * `core_report_dropped:<reason>` (the core refused a report for good), the Android exit-info store
+ * over its quota or unreadable, an uncaught-exception record quarantined as unreadable, and
+ * reports deleted because consent was withheld.
+ */
+export function nativeLossReason(counter: string): string | undefined {
+  const token = (s: string): string => s.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40) || 'unknown';
+  if (counter.startsWith('core_report_dropped:')) return `native_report_dropped:${token(counter.slice('core_report_dropped:'.length))}`;
+  if (counter === 'exit_report_dropped_quota') return 'native_report_dropped:quota';
+  if (counter === 'exit_report_corrupt') return 'native_report_dropped:corrupt';
+  if (counter.startsWith('uncaught_record_')) return `native_report_dropped:uncaught_${token(counter.slice('uncaught_record_'.length))}`;
+  if (counter === 'consent_report_deleted') return 'consent';
+  return undefined;
 }

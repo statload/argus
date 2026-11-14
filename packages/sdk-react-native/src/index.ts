@@ -228,6 +228,15 @@ export function init(options: ReactNativeOptions): ArgusClient {
       if (original) opts.fetch = markOwnRequests(original);
     }
 
+    // Unreadable queue entries are removed so they cannot block the queue: each is an event lost,
+    // and the server's coverage only knows what `sdk.health` `dropped` says (`spool_corrupt`).
+    // A spool may find them while opening, before the client exists.
+    let corruptBeforeClient = 0;
+    const onSpoolCorrupt = (n: number): void => {
+      const c = getCurrentClient();
+      if (c) c.health.drop('spool_corrupt', n);
+      else corruptBeforeClient += n;
+    };
     const onDegrade = (): void => {
       storageError = true;
       getCurrentClient()?.setCapability('durable_spool', false);
@@ -282,7 +291,9 @@ export function init(options: ReactNativeOptions): ArgusClient {
       spool = new FallbackSpool(new NativeQueueSpool(nativeQueue), { onDegrade });
     } else if (options.spool) spool = options.spool;
     else if (durableWanted) {
-      const durable = options.mmkv ? MmkvSpool.open(options.mmkv) : SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME));
+      const durable = options.mmkv
+        ? MmkvSpool.open(options.mmkv, { onCorrupt: onSpoolCorrupt })
+        : SqliteSpool.open(resolveDriver(options.sqlite, options.databaseName ?? DEFAULT_DATABASE_NAME), { onCorrupt: onSpoolCorrupt });
       spool = new FallbackSpool(durable, { onDegrade });
     } else spool = new MemorySpool();
     ackSpool = new AckObservingSpool(spool);
@@ -327,6 +338,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
 
     client = coreInit(opts);
     clientRef = client;
+    if (corruptBeforeClient > 0) client.health.drop('spool_corrupt', corruptBeforeClient);
     initMonotonic = client.clock.monotonic();
   } catch {
     appState?.dispose();

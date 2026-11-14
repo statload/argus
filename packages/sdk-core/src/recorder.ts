@@ -323,12 +323,33 @@ export function resolveBudgets(base: RecorderBudgets, options: RecorderOptions |
   return { budgets, maxEntries };
 }
 
+/** Over the total cap, the class that gives way first: the chattiest, then the least telling. */
+const EVICTION_ORDER: readonly RecorderClass[] = ['console', 'dependency', 'network', 'breadcrumb', 'operation', 'navigation', 'state'];
+
+/**
+ * A key step is a failure: an `outcome` of `error` / `timeout`, a span with status `error`, a
+ * level `error` / `fatal`, or an HTTP status of 500 or more. It is evicted after the ordinary
+ * entries of its class. A console line is never one: `console.error` output is noise this
+ * ordering exists to shed.
+ */
+function isKeyStep(e: ArgusEvent): boolean {
+  if (e.outcome === 'error' || e.outcome === 'timeout' || e.level === 'error' || e.level === 'fatal' || e.span?.status === 'error') return true;
+  const status = e.attributes?.status_code;
+  return typeof status === 'number' && status >= 500;
+}
+
+function keyEntry(e: RecorderEntry): boolean {
+  return e.cls !== 'console' && isKeyStep(e.event);
+}
+
 /** The data structure. No clock, no scrubber, no I/O: client.ts owns those. */
 export class FlightRecorder {
   readonly budgets: RecorderBudgets;
   readonly maxEntries: number;
   private readonly rings: Record<RecorderClass, RecorderEntry[]>;
   private readonly bytes: Record<RecorderClass, number>;
+  /** Key steps held per class: with none (the usual case) the oldest entry goes, without a scan. */
+  private readonly keys: Record<RecorderClass, number>;
   private evicted: Counts = {};
   /** Scope `trace`: evictions per trace (`''` = entries without a trace). */
   private readonly evictedByTrace = new Map<string, Counts>();
@@ -341,9 +362,11 @@ export class FlightRecorder {
     this.maxEntries = maxEntries;
     this.rings = {} as Record<RecorderClass, RecorderEntry[]>;
     this.bytes = {} as Record<RecorderClass, number>;
+    this.keys = {} as Record<RecorderClass, number>;
     for (const cls of RECORDER_CLASSES) {
       this.rings[cls] = [];
       this.bytes[cls] = 0;
+      this.keys[cls] = 0;
     }
   }
 
@@ -365,7 +388,12 @@ export class FlightRecorder {
     return ++this.seq;
   }
 
-  /** Adds an entry and returns what had to leave for it: oldest of its class first. */
+  /**
+   * Adds an entry and returns what had to leave for it. Within a class the oldest entry that is not
+   * a key step leaves first (the oldest one when all are); over the total cap the chatty classes
+   * give way first (`EVICTION_ORDER`), so a flood of console lines or polls cannot push out the
+   * last navigation, a state mark or the failed request.
+   */
   add(entry: RecorderEntry): RecorderEntry[] {
     const out: RecorderEntry[] = [];
     if (!this.accepts(entry.cls, entry.bytes)) {
@@ -377,24 +405,39 @@ export class FlightRecorder {
     const budget = this.budgets[entry.cls];
     ring.push(entry);
     this.bytes[entry.cls] += entry.bytes;
+    if (keyEntry(entry)) this.keys[entry.cls]++;
     this.total++;
-    while (ring.length > budget.maxEntries || this.bytes[entry.cls] > budget.maxBytes) out.push(this.evictOldest(entry.cls));
+    while (ring.length > budget.maxEntries || this.bytes[entry.cls] > budget.maxBytes) out.push(this.evictFrom(entry.cls, Math.max(0, this.ordinary(entry.cls))));
     while (this.total > this.maxEntries) {
-      // Over the total cap: the oldest entry of any class goes.
-      let oldest: RecorderClass | undefined;
-      for (const cls of RECORDER_CLASSES) {
-        const head = this.rings[cls][0];
-        if (head && (oldest === undefined || head.seq < this.rings[oldest][0]!.seq)) oldest = cls;
+      let cls: RecorderClass | undefined;
+      let at = -1;
+      for (const c of EVICTION_ORDER) {
+        if (this.rings[c].length === 0) continue;
+        cls ??= c; // the first non-empty class, should every class hold only key steps
+        at = this.ordinary(c);
+        if (at >= 0) {
+          cls = c;
+          break;
+        }
       }
-      if (oldest === undefined) break;
-      out.push(this.evictOldest(oldest));
+      if (cls === undefined) break;
+      out.push(this.evictFrom(cls, Math.max(0, at)));
     }
     return out;
   }
 
-  private evictOldest(cls: RecorderClass): RecorderEntry {
-    const gone = this.rings[cls].shift()!;
+  /** Index of the oldest entry of a class that is not a key step; -1 when there is none. */
+  private ordinary(cls: RecorderClass): number {
+    const ring = this.rings[cls];
+    if (this.keys[cls] === 0) return ring.length > 0 ? 0 : -1;
+    if (this.keys[cls] >= ring.length) return -1;
+    return ring.findIndex((e) => !keyEntry(e));
+  }
+
+  private evictFrom(cls: RecorderClass, index: number): RecorderEntry {
+    const gone = this.rings[cls].splice(index, 1)[0]!;
     this.bytes[cls] -= gone.bytes;
+    if (keyEntry(gone)) this.keys[cls]--;
     this.total--;
     this.countEviction(gone);
     return gone;
@@ -448,6 +491,7 @@ export class FlightRecorder {
           } else keep.push(e);
         }
         this.rings[cls] = keep;
+        this.keys[cls] = keep.filter(keyEntry).length;
       } else {
         const s = stat(cls);
         s.count = ring.length;
@@ -456,6 +500,7 @@ export class FlightRecorder {
         this.total -= ring.length;
         this.rings[cls] = [];
         this.bytes[cls] = 0;
+        this.keys[cls] = 0;
       }
     }
     entries.sort((a, b) => a.seq - b.seq);
@@ -495,6 +540,7 @@ export class FlightRecorder {
     for (const cls of RECORDER_CLASSES) {
       this.rings[cls] = [];
       this.bytes[cls] = 0;
+      this.keys[cls] = 0;
     }
     this.total = 0;
     this.evicted = {};

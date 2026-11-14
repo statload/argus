@@ -157,9 +157,10 @@ describe('MmkvSpool (fake MMKV)', () => {
     expect(m.map.size).toBe(0);
   });
 
-  it('an unreadable entry is dropped instead of blocking the queue head', async () => {
+  it('an unreadable entry is dropped instead of blocking the queue head, and reported', async () => {
     const m = fakeMmkv();
-    const spool = await MmkvSpool.open(m.storage);
+    const told: number[] = [];
+    const spool = await MmkvSpool.open(m.storage, { onCorrupt: (n) => told.push(n) });
     await spool.put([rec({ id: 'a' }), rec({ id: 'b' }), rec({ id: 'c' }), rec({ id: 'd' })]);
     const keyOf = (id: string) => [...m.map.keys()].find((k) => k.endsWith(`|${id}`))!;
     m.map.set(keyOf('a'), '{"event_id":"a","kind":'); // torn JSON
@@ -167,6 +168,7 @@ describe('MmkvSpool (fake MMKV)', () => {
     m.map.delete(keyOf('c')); // value vanished
     expect(await ids(spool)).toEqual(['d']);
     expect(spool.corruptDropped).toBe(3);
+    expect(told).toEqual([3]);
     expect(await spool.size()).toEqual({ count: 1, bytes: 100 });
     expect([...m.map.keys()]).toEqual([keyOf('d')]);
   });
@@ -182,8 +184,11 @@ describe('MmkvSpool (fake MMKV)', () => {
     m.map.set(`${p}00000000000x|1|100|1000|9000|domain|d2`, 'x');
     m.map.set(`${p}000000000009|1|-5|1000|9000|domain|d3`, 'x');
     m.map.set('app.theme', 'dark'); // the app's own entry in a shared instance
-    const spool = await MmkvSpool.open(m.storage);
+    const told: number[] = [];
+    const spool = await MmkvSpool.open(m.storage, { onCorrupt: (n) => told.push(n) });
     expect(spool.corruptDropped).toBe(3);
+    // Malformed keys are lost events; the overwrite twin is not (its newer half is kept).
+    expect(told).toEqual([3]);
     expect(await spool.size()).toEqual({ count: 2, bytes: 750 });
     const batch = await spool.peekBatch({ maxEvents: 10, maxBytes: 1e9 });
     expect(batch.map((r) => [r.id, r.event.name])).toEqual([

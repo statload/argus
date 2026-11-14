@@ -270,10 +270,11 @@ describe('client', () => {
     let h = await un.client.getHealth();
     expect(h).toMatchObject({ sampled: false, sample_rate: 0.5, ring_depth: 3 });
     expect(h.dropped).toEqual({ sampled_out: 2 });
-    // an error is always sent and promotes the ring, in order, before itself
+    // an error is always sent and promotes the ring, in order, before itself; over the shared
+    // ring a successful request gives way before the operation steps
     un.client.captureException(new Error('boom'));
     await un.client.flush();
-    expect(un.transport.events.map((e) => e.name ?? e.kind)).toEqual(['session.start', 'c', 'd', 'http.client', 'error']);
+    expect(un.transport.events.map((e) => e.name ?? e.kind)).toEqual(['session.start', 'b', 'c', 'd', 'error']);
     h = await un.client.getHealth();
     expect(h.ring_depth).toBe(0);
     const seqs = un.transport.events.map((e) => e.sequence!);

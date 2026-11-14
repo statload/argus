@@ -70,6 +70,8 @@ export interface MmkvSpoolOptions {
    * else, and `getAllKeys()` at start lists only the queue.
    */
   prefix?: string;
+  /** Told how many unreadable entries were removed (the SDK counts them as drop `spool_corrupt`). */
+  onCorrupt?: (n: number) => void;
 }
 
 export const DEFAULT_MMKV_PREFIX = 'argus.spool.v1/';
@@ -87,6 +89,16 @@ interface Entry {
 }
 
 const int = (s: string | undefined): number | undefined => (s !== undefined && /^\d{1,16}$/.test(s) ? Number(s) : undefined);
+
+/** The count goes to health; a failing callback must never break the queue. */
+function reportCorrupt(onCorrupt: ((n: number) => void) | undefined, n: number): void {
+  if (!onCorrupt || n <= 0) return;
+  try {
+    onCorrupt(n);
+  } catch {
+    /* health accounting only */
+  }
+}
 
 function parseKey(key: string, prefix: string): Entry | undefined {
   // The event id is last, so it may contain the separator; the six fields before it may not.
@@ -113,13 +125,14 @@ export class MmkvSpool implements Spool {
   private constructor(
     private readonly storage: MmkvLike,
     private readonly prefix: string,
+    private readonly onCorrupt?: (n: number) => void,
   ) {}
 
   /** Reads the index from the keys. Rejects when the instance is unusable. */
   static async open(storage: MmkvLike | Promise<MmkvLike>, opts: MmkvSpoolOptions = {}): Promise<MmkvSpool> {
     const s = await storage;
     if (!isMmkvLike(s)) throw new Error('Argus: `mmkv` is not an MMKV instance (set, getString, getAllKeys, delete/remove)');
-    const spool = new MmkvSpool(s, opts.prefix ?? DEFAULT_MMKV_PREFIX);
+    const spool = new MmkvSpool(s, opts.prefix ?? DEFAULT_MMKV_PREFIX, opts.onCorrupt);
     spool.load();
     return spool;
   }
@@ -130,6 +143,7 @@ export class MmkvSpool implements Spool {
   }
 
   private load(): void {
+    const before = this.corruptDropped;
     const found: Entry[] = [];
     for (const key of this.storage.getAllKeys()) {
       if (!key.startsWith(this.prefix)) continue; // someone else's entry in a shared instance
@@ -155,6 +169,7 @@ export class MmkvSpool implements Spool {
       this.bytes += entry.bytes;
       if (entry.seq > this.seq) this.seq = entry.seq;
     }
+    reportCorrupt(this.onCorrupt, this.corruptDropped - before);
   }
 
   private keyFor(seq: number, r: SpoolRecord): string {
@@ -216,6 +231,7 @@ export class MmkvSpool implements Spool {
     if (corrupt.length > 0) {
       this.removeEntries(corrupt);
       this.corruptDropped += corrupt.length;
+      reportCorrupt(this.onCorrupt, corrupt.length);
     }
     return out;
   }

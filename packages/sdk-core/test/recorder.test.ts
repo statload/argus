@@ -193,8 +193,9 @@ describe('flight recorder', () => {
     expect(one.client.getRecorder()).toMatchObject({ entries: 2, maxEntries: 2 });
     one.client.captureException(new Error('boom'));
     await one.client.flush();
-    expect(names(one.transport.events)).toEqual(['b', 'c', 'error']);
-    expect(one.transport.events.at(-1)!.recorder!.classes).toMatchObject({ state: { count: 0, evicted: 1 }, breadcrumb: { count: 2 } });
+    // Over the shared cap the chattier class gives way: the state mark outlives a breadcrumb.
+    expect(names(one.transport.events)).toEqual(['a', 'c', 'error']);
+    expect(one.transport.events.at(-1)!.recorder!.classes).toMatchObject({ state: { count: 1, evicted: 0 }, breadcrumb: { count: 1, evicted: 1 } });
 
     const off = make({ ringSize: 0 });
     off.client.breadcrumb('x');
@@ -205,6 +206,55 @@ describe('flight recorder', () => {
     const off2 = make({ recorder: { enabled: false } });
     off2.client.breadcrumb('x');
     expect(off2.client.getRecorder().enabled).toBe(false);
+  });
+
+  describe('key steps survive heavy console and network traffic', () => {
+    const flood = (client: ArgusClient) => {
+      const target = { error: (..._args: unknown[]) => {}, warn: (..._args: unknown[]) => {} };
+      client.captureConsole(target);
+      client.emit({ kind: 'navigation', name: 'navigation', attributes: { to: '/checkout' } });
+      client.mark('network.offline');
+      client.emit({ kind: 'network', name: 'http.client', outcome: 'error', attributes: { status_code: 503, path: '/pay' } });
+      for (let i = 0; i < 500; i++) target.error(`noise ${i}`);
+      for (let i = 0; i < 500; i++) client.emit({ kind: 'network', name: 'http.client', attributes: { status_code: 200, i } });
+    };
+    const kept = async (made: ReturnType<typeof make>) => {
+      made.client.captureException(new Error('boom'));
+      await made.client.flush();
+      return made.transport.events.filter((e) => e.attributes?.argus_recorder !== undefined);
+    };
+
+    it('per-class budgets: the navigation, the state mark and the failed request are flushed', async () => {
+      const made = unsampled();
+      flood(made.client);
+      const sent = await kept(made);
+      expect(sent.find((e) => e.kind === 'navigation')).toMatchObject({ attributes: { to: '/checkout' } });
+      expect(sent.find((e) => e.name === 'network.offline')).toBeDefined();
+      expect(sent.find((e) => e.attributes?.status_code === 503)).toMatchObject({ outcome: 'error', attributes: { path: '/pay' } });
+      const account = made.transport.events.at(-1)!.recorder!.classes;
+      // Evictions are counted exactly as before: the failed request's class shed 461 successes.
+      expect(account.network).toMatchObject({ count: DEFAULT_RECORDER_BUDGETS.network.maxEntries, evicted: 501 - DEFAULT_RECORDER_BUDGETS.network.maxEntries });
+      expect(account.console).toMatchObject({ count: DEFAULT_RECORDER_BUDGETS.console.maxEntries, evicted: 500 - DEFAULT_RECORDER_BUDGETS.console.maxEntries });
+      // In creation order still.
+      const seqs = sent.map((e) => e.sequence!);
+      expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    });
+
+    it('legacy ringSize (one shared cap): console and successful requests give way first', async () => {
+      const made = unsampled({ ringSize: 50 });
+      flood(made.client);
+      const sent = await kept(made);
+      expect(sent).toHaveLength(50);
+      expect(sent.slice(0, 3).map((e) => e.name)).toEqual(['navigation', 'network.offline', 'http.client']);
+      expect(sent[2]!.attributes).toMatchObject({ status_code: 503 });
+      expect(sent.some((e) => e.attributes?.argus_recorder === 'console')).toBe(false);
+    });
+
+    it('a class of nothing but failures still evicts its oldest', () => {
+      const { client } = unsampled({ recorder: { classes: { network: { maxEntries: 2 } } } });
+      for (let i = 0; i < 4; i++) client.emit({ kind: 'network', name: 'http.client', outcome: 'error', attributes: { status_code: 500, i } });
+      expect(client.getRecorderEntries().filter((e) => e.kind === 'network').map((e) => e.attributes?.i)).toEqual([2, 3]);
+    });
   });
 
   it('server defaults are larger and only apply with ringScope trace', () => {

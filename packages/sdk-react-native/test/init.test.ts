@@ -40,6 +40,15 @@ describe('init', () => {
     expect(health.capabilities.durable_spool).toBe(false);
   });
 
+  it('queue entries found unreadable are reported as dropped spool_corrupt (also those found while opening)', async () => {
+    const map = new Map<string, string>([['argus.spool.v1/garbage', 'x']]);
+    const mmkv = { set: (k: string, v: string) => void map.set(k, v), getString: (k: string) => map.get(k), getAllKeys: () => [...map.keys()], delete: (k: string) => map.delete(k) };
+    const { client } = start({ persist: true, mmkv });
+    client.track('x');
+    await client.flush();
+    expect((await getHealth())!.dropped.spool_corrupt).toBe(1);
+  });
+
   it('accepts an opened expo-sqlite database', async () => {
     const d = nodeSqliteDriver();
     const { client } = start({ persist: true, sqlite: { runAsync: (sql, p) => d.exec(sql, p), getAllAsync: (sql, p) => d.query(sql, p) } });
