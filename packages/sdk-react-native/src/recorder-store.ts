@@ -192,24 +192,36 @@ export class MmkvRecorderStore implements RecorderStore {
  * client is created; calls wait for the open and fail with it, which switches persistence off.
  */
 export class LazyRecorderStore implements RecorderStore {
+  private opened: Promise<RecorderStore> | undefined;
+
+  /** `open` as a function runs on the first use: a client that never writes never creates the store. */
   constructor(
     readonly kind: string,
-    private readonly opening: Promise<RecorderStore>,
+    private readonly open: Promise<RecorderStore> | (() => Promise<RecorderStore>),
   ) {
-    // An open that fails is reported by the first write; it must not be an unhandled rejection.
-    opening.catch(() => undefined);
+    if (typeof open !== 'function') this.store();
+  }
+
+  private store(): Promise<RecorderStore> {
+    if (!this.opened) {
+      const open = this.open;
+      this.opened = typeof open === 'function' ? new Promise<RecorderStore>((resolve) => resolve(open())) : open;
+      // An open that fails is reported by the first write; it must not be an unhandled rejection.
+      this.opened.catch(() => undefined);
+    }
+    return this.opened;
   }
 
   async write(run: string, batch: Batch): Promise<void> {
-    await (await this.opening).write(run, batch);
+    await (await this.store()).write(run, batch);
   }
   async list(): Promise<string[]> {
-    return (await this.opening).list();
+    return (await this.store()).list();
   }
   async read(run: string): Promise<PersistedRecorderRun | undefined> {
-    return (await this.opening).read(run);
+    return (await this.store()).read(run);
   }
   async delete(run: string): Promise<void> {
-    await (await this.opening).delete(run);
+    await (await this.store()).delete(run);
   }
 }

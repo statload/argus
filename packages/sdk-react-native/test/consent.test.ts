@@ -52,13 +52,13 @@ describe('consent', () => {
     expect(transport.events.filter((e) => e.kind === 'crash').map((e) => e.event_id)).toEqual([ID_A]);
   });
 
-  it('withheld at init: native code learns it BEFORE the drain, reports are deleted unsent, JS events are dropped', async () => {
+  it('withheld at init: native code learns it, reports are deleted unsent, JS events are dropped; no bridge runs (no install, context mirror or drain)', async () => {
     const native = new ConsentNative([crashReport(ID_A)]);
     const { client, transport } = start({ native, consent: 'withheld' });
     captureException(new Error('while consent is withheld'));
     await settle(client);
-    expect(native.calls.indexOf('setConsent')).toBeGreaterThan(-1);
-    expect(native.calls.indexOf('setConsent')).toBeLessThan(native.calls.indexOf('drainReports'));
+    expect(native.calls).toEqual(['setConsent']);
+    expect(native.consentCalls).toEqual([false]);
     expect(native.deleted).toEqual([ID_A]);
     expect(transport.events).toEqual([]);
     const h = await getHealth();

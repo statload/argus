@@ -90,6 +90,11 @@ export class AckObservingSpool implements Spool {
   prune(opts: PruneOptions): Promise<PruneResult> {
     return this.inner.prune(opts);
   }
+  async clear(): Promise<number> {
+    if (this.inner.clear) return this.inner.clear();
+    const res = await this.inner.prune({ now: Date.now(), maxBytes: 0, maxEvents: 0 });
+    return Object.values(res.evicted).reduce((n, v) => n + v, res.expired);
+  }
   async close(): Promise<void> {
     await this.inner.close?.();
   }

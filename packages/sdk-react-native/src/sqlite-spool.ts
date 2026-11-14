@@ -41,6 +41,8 @@ export interface ExpoSqliteDatabaseLike {
 /** The part of the `expo-sqlite` module that is used to open the spool database. */
 export interface ExpoSqliteModuleLike {
   openDatabaseAsync(name: string): Promise<ExpoSqliteDatabaseLike>;
+  /** Deletes a database file (expo-sqlite); rejects when it does not exist. */
+  deleteDatabaseAsync?(name: string): Promise<void>;
 }
 
 /** The count goes to health; a failing callback must never break the queue. */

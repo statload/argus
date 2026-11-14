@@ -12,18 +12,22 @@ type Listener = (state: 'foreground' | 'background') => void;
 /**
  * One AppState subscription shared by the delivery engine (flush on background, resume on
  * foreground) and the lifecycle events. iOS `inactive` is transient (app switcher, system
- * dialogs) and is not treated as background.
+ * dialogs) and is not treated as background. Subscribed only while something listens: a disabled
+ * SDK, or one whose consent is withheld, has no AppState listener.
  */
 export class AppStateTracker {
   /** Event emitters run first so that `app.background` is part of the flush it triggers. */
   private readonly early_ = new Set<Listener>();
   private readonly listeners = new Set<Listener>();
   private subscription: { remove(): void } | void = undefined;
-  private state: 'foreground' | 'background';
+  private state: 'foreground' | 'background' = 'foreground';
 
-  constructor(appState: AppStateLike) {
-    this.state = appState.currentState === 'background' ? 'background' : 'foreground';
-    this.subscription = appState.addEventListener('change', (next) => this.onChange(next));
+  constructor(private readonly appState: AppStateLike) {
+    this.read();
+  }
+
+  private read(): void {
+    this.state = this.appState.currentState === 'background' ? 'background' : 'foreground';
   }
 
   private onChange(next: string): void {
@@ -39,18 +43,38 @@ export class AppStateTracker {
     }
   }
 
+  private add(set: Set<Listener>, listener: Listener): Unsubscribe {
+    set.add(listener);
+    if (!this.subscription) {
+      this.read();
+      this.subscription = this.appState.addEventListener('change', (next) => this.onChange(next)) ?? { remove() {} };
+    }
+    return () => {
+      set.delete(listener);
+      if (this.listeners.size + this.early_.size === 0) this.unsubscribe();
+    };
+  }
+
+  private unsubscribe(): void {
+    try {
+      (this.subscription as { remove?: () => void } | undefined)?.remove?.();
+    } catch {
+      /* ignore */
+    }
+    this.subscription = undefined;
+  }
+
   on(listener: Listener): Unsubscribe {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return this.add(this.listeners, listener);
   }
 
   /** Like `on`, but runs before the delivery engine's flush: for collectors whose report must be part of it. */
   early(listener: Listener): Unsubscribe {
-    this.early_.add(listener);
-    return () => void this.early_.delete(listener);
+    return this.add(this.early_, listener);
   }
 
   current(): 'foreground' | 'background' {
+    if (!this.subscription) this.read();
     return this.state;
   }
 
@@ -73,11 +97,6 @@ export class AppStateTracker {
   dispose(): void {
     this.listeners.clear();
     this.early_.clear();
-    try {
-      (this.subscription as { remove?: () => void } | undefined)?.remove?.();
-    } catch {
-      /* ignore */
-    }
-    this.subscription = undefined;
+    this.unsubscribe();
   }
 }
