@@ -48,6 +48,11 @@ const ONLY_BUILDS = only('MATRIX_BUILDS');
 const ONLY_ENGINES = only('MATRIX_ENGINES');
 const ONLY_CELLS = only('MATRIX_CELLS');
 const CI = process.env.MATRIX_CI === '1';
+/** Repetitions of the cells marked "repeat" (the delivery cells): MATRIX_REPEAT=100 is the acceptance bar. */
+const REPEAT = Math.max(1, Number(process.env.MATRIX_REPEAT || 1));
+const repeatsOf = (cell) => (cell.repeat ? Math.min(REPEAT, cell.repeat_max ?? REPEAT) : 1);
+/** Letters only: a run of digits in a message can look like a card number to the scrubber. */
+const letters = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]).join('');
 mkdirSync(OUT, { recursive: true });
 
 function must(name) {
@@ -116,7 +121,8 @@ class IngestProxy {
         const body = Buffer.concat(chunks);
         const url = new URL(req.url, 'http://x');
         if (req.method === 'POST') {
-          this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length });
+          // The body stays in memory only (labels of the delivery cells are looked up in it).
+          this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length, text: body.toString('utf8') });
         }
         const entry = req.method === 'POST' ? this.entries[this.entries.length - 1] : undefined;
         const headers = { ...req.headers, host: this.upstream.host };
@@ -328,26 +334,46 @@ const DRIVES = {
     await ctx.settle(page);
     return { problems: [] };
   },
+  /**
+   * The delivery cells, each repetition with its own label in the message (`{label}` in the path).
+   * After the page is gone the browser (profile) stays open for a few seconds, as a real one does
+   * after a navigation or a tab close; `quit` closes the whole profile at once instead.
+   */
   async leave(cell, ctx) {
-    const page = await ctx.newPage(cell);
-    const before = ctx.proxy.entries.length;
-    await page.click('#leave', { noWaitAfter: true });
-    await page.waitForURL('**/work/next', { timeout: 15_000 * WAIT });
-    const sent = await until(() => ctx.proxy.entries.slice(before).find((e) => e.bytes > 0), 15_000);
-    await page.close();
-    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`), first: sent?.transport };
+    return repeatDelivery(cell, ctx, async (page) => {
+      await page.click('#leave', { noWaitAfter: true });
+      await page.waitForURL('**/work/next', { timeout: 15_000 * WAIT });
+      await sleep(3000);
+      await page.close();
+    });
   },
   async leave_close(cell, ctx) {
-    const page = await ctx.newPage(cell);
-    const before = ctx.proxy.entries.length;
-    // The error and the close in one go: no timer of the page runs in between.
-    await page.evaluate(() => {
-      setTimeout(() => document.getElementById('leave')?.click(), 0);
+    return repeatDelivery(cell, ctx, async (page) => {
+      // The error and the close in one go: no timer of the page runs in between.
+      await page.evaluate(() => {
+        setTimeout(() => document.getElementById('leave')?.click(), 0);
+      });
+      await sleep(30);
+      await page.close({ runBeforeUnload: false });
+      if (!cell.quit) await sleep(3000);
+      else await page.context().close(); // the browser goes away with the tab: no pagehide work survives
     });
-    await sleep(30);
-    await page.close({ runBeforeUnload: false });
-    await until(() => ctx.proxy.entries.length > before, 10_000);
-    return { problems: [], transports: ctx.proxy.entries.slice(before).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`) };
+  },
+  /** Offline, the error, the tab closes at once; back online, the site is opened again in the same profile. */
+  async revisit(cell, ctx) {
+    return repeatDelivery(cell, ctx, async (page) => {
+      const context = page.context();
+      await context.setOffline(true);
+      await page.evaluate(() => {
+        setTimeout(() => document.getElementById('leave')?.click(), 0);
+      });
+      await sleep(30);
+      await page.close({ runBeforeUnload: false });
+      await context.setOffline(false);
+      const again = await context.newPage();
+      await again.goto(`http://127.0.0.1:${APP_PORT}/work?e=${ctx.engineName}`);
+      await ctx.settle(again);
+    });
   },
   async storage_blocked(cell, ctx) {
     const page = await ctx.newPage(cell, { initScript: BLOCK_STORAGE });
@@ -434,6 +460,20 @@ const DRIVES = {
     return { problems: compareBehaviour(off, on, cell.expect), off, on };
   },
 };
+
+async function repeatDelivery(cell, ctx, act) {
+  const labels = [];
+  for (let n = 0; n < repeatsOf(cell); n++) {
+    const label = `${cell.label}-${letters()}`;
+    const page = await ctx.newPage({ ...cell, path: cell.path.replace('{label}', label) });
+    await page.waitForLoadState('networkidle');
+    await act(page);
+    labels.push(label);
+  }
+  await sleep(1500);
+  const copies = labels.map((l) => ctx.proxy.entries.filter((e) => e.text.includes(`(${l})`)).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`));
+  return { problems: [], labels, copies, transports: [...new Set(copies.flat())] };
+}
 
 function median(xs) {
   const s = [...xs].sort((a, b) => a - b);
@@ -721,8 +761,8 @@ async function main() {
           }
           try {
             log(`   … ${engineName} ${cell.id}`);
-            const o = await bounded(cell.id, withContext(eng.browser, engineName, { proxy, dir, browserDsn, sessions: browserSessions }, (c) => DRIVES[cell.drive](cell, c)), cell.drive === 'behaviour' ? 240_000 : 120_000);
-            if (cell.expect.site) bump(cell.expect.site, cell.expect.platform, engineName, cell.expect.count ?? 1, cell.expect.message);
+            const o = await bounded(cell.id, withContext(eng.browser, engineName, { proxy, dir, browserDsn, sessions: browserSessions }, (c) => DRIVES[cell.drive](cell, c)), (cell.drive === 'behaviour' ? 240_000 : 120_000) * repeatsOf(cell));
+            if (cell.expect.site) bump(cell.expect.site, cell.expect.platform, engineName, (cell.expect.count ?? 1) * repeatsOf(cell), cell.expect.message);
             for (const s of cell.expect.sites ?? []) bump(s, 'web', engineName, cell.expect.count ?? 1);
             observations.push({ cell, engineName, o });
           } catch (e) {
@@ -762,6 +802,25 @@ async function main() {
           problems.push(...(Array.isArray(r) ? r : r.problems).map((p) => `${s}: ${p}`));
         }
         let open;
+        if (o.labels) {
+          // One occurrence per repetition, whatever reached the server how many times.
+          const stored = await projectEvents(api, 'web');
+          const msgs = stored.map((e) => (e.raw?.exception?.values ?? []).map((v) => v.message ?? '').join(' '));
+          const per = o.labels.map((l) => msgs.filter((m) => m.includes(`(${l})`)).length);
+          const lost = per.filter((n) => n === 0).length;
+          const doubled = per.filter((n) => n > 1).length;
+          const resent = o.copies.filter((c) => c.length > 1).length;
+          if (lost) problems.push(`${lost} of ${per.length} repetition(s) not delivered`);
+          if (doubled) problems.push(`${doubled} of ${per.length} repetition(s) stored more than once`);
+          if (exp.dedup && resent === 0) problems.push('no repetition reached the server twice: deduplication was not exercised');
+          if (exp.from_storage) {
+            // Offline, nothing of it may leave the closed tab (a keepalive or beacon copy is plain
+            // JSON the proxy can read; the next visit's spool drain is gzip): it came from storage.
+            const early = o.copies.filter((c) => c.length > 0).length;
+            if (early) problems.push(`${early} repetition(s) left the offline tab: not a storage delivery`);
+            where = `${per.length} repetition(s), each stored once, each sent by the next visit from storage`;
+          } else where = `${per.length} repetition(s), each stored once; ${resent} reached the server more than once (${o.transports.join(', ')})`;
+        }
         if (exp.transport) {
           const gap = exp.open?.[engineName];
           if (!o.transports?.length) problems.push('the proxy saw no ingest request after the page left');
@@ -770,7 +829,7 @@ async function main() {
             if (gap) open = `sent by ${o.transports.join(', ')}, not ${exp.transport}: ${gap}`;
             else problems.push(`sent by ${o.transports.join(', ')}, expected ${exp.transport}`);
           }
-          where = `sent by ${o.transports?.join(', ')}`;
+          if (!o.labels) where = `sent by ${o.transports?.join(', ')}`;
         }
         for (const code of exp.diagnose ?? []) {
           const codes = (o.diagnose?.problems ?? []).map((p) => p.code);
