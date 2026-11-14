@@ -127,24 +127,34 @@ server acknowledged them. "Flush + health" shows `pending_reports` and the queue
 For every row check the event in Argus **and** its symbolication status separately: an accepted
 event (ACK) only proves durable receipt.
 
-## Automated run (iOS simulator)
+## Automated run: the crash matrix (G6)
+
+The scenarios and the expected result of every cell are data: `scripts/crash-matrix/matrix.json` (scenarios ×
+configurations; ADR 0021). `scripts/crash-matrix/run.py` drives the app, runs its own network proxy (online,
+offline, ACK dropped after commit, response held while the app is killed, every second upload reset) and checks
+what Argus stored; `scripts/ios-crash-matrix.sh` / `scripts/android-crash-matrix.sh` are its entry points.
 
 ```sh
 scripts/ios-setup-example.sh                     # pack local SDKs, npm install
-export EXPO_PUBLIC_ARGUS_DSN=… ARGUS_URL=… ARGUS_UPLOAD_KEY=… ARGUS_API_KEY=<read key> ARGUS_PROJECT=… ARGUS_BIN=…/argus
-scripts/ios-build-example.sh                     # new artifact set id → prebuild → Release build → upload dSYMs + Hermes map → install
-scripts/ios-crash-matrix.sh                      # runs the scenarios, relaunching after each crash, then asserts in Argus
+export EXPO_PUBLIC_ARGUS_DSN=… ARGUS_URL=… ARGUS_UPLOAD_KEY=… ARGUS_API_KEY=<read key> ARGUS_PROJECT=… ARGUS_DATABASE_URL=…
+SIM_UDID=<your simulator> scripts/ios-build-example.sh   # Release build; the build uploads its own symbols (ADR 0020)
+SIM_UDID=<your simulator> scripts/ios-crash-matrix.sh    # every cell of the installed build (Rust core off / on)
+scripts/ios-crash-matrix.sh --plan                       # what would run, and which cells are "not supported" and why
 ```
 
-The app reads the `ARGUS_SCENARIO` launch environment variable (`SIMCTL_CHILD_ARGUS_SCENARIO=native xcrun simctl launch …`)
-and runs one row of the matrix through the same code as the buttons: `handled`, `rejection`, `render`, `js_fatal`,
-`native`, `prejs_arm`, `op_native`, `logout_identify`, `idle`.
+The DSN's port is the proxy's (the driver listens there and forwards to `ARGUS_URL`). One Release build serves
+several configurations: the app reads `ARGUS_CONFIG` (launch environment on iOS, intent extra on Android) before
+`init` — `storage=sqlite|mmkv`, `hook=1|0|drop` (the `beforeSend` of `src/argus.ts`), `consent=granted|withheld`,
+`fault=full` (a deterministic "disk full" of the JS queue: SQLite `max_page_count` / an MMKV instance that throws),
+`env=…`. Only the Rust core needs its own build (`ARGUS_RUST_CORE=1`). Each configuration reinstalls the app.
+Scenarios are `ARGUS_SCENARIO` values handled in `App.tsx` (`handled`, `rejection`, `render`, `js_fatal`, `native`,
+`prejs_arm`, `op_native`, `logout_identify`, `logout_crash`, `identify_next`, `native_pii`, `consent_withdraw_crash`,
+`native_then_corrupt`, `corrupt_queue`, `exit_clean`, `oom`, `anr`, `signal`, `native_lib`, `idle`, …). After each
+scenario launch the app sends its SDK health as an `example.health` event, which the matrix reads.
 
-Android is the same with `scripts/android-build-example.sh` and `scripts/android-crash-matrix.sh`
-(`JAVA_HOME` = JDK 17, `ANDROID_HOME`, a device or emulator on `adb`; scenarios are passed as an intent extra:
-`adb shell am start -n dev.argus.example.rn/.MainActivity --es ARGUS_SCENARIO native`). Extra scenario: `signal`
-(SIGSEGV → OS tombstone on API 31+). `app.json` enables cleartext HTTP so a local Argus is reachable; remove
-`usesCleartextTraffic` for anything that is not a test build.
+Output: `.dev/crash-matrix/<platform>-<build>-<time>.json` (every cell: result, classification, identity, frame,
+uploads seen by the proxy) and a `.md` table. A physical Android phone: `scripts/crash-matrix-device.sh android
+<serial>` (both builds, one command).
 
 **With the Rust mobile core** (`docs/adr/0009-mobile-rust-core.md`; off by default): build with `ARGUS_RUST_CORE=1`
 (the config plugin's `rustCore`; a source checkout needs `scripts/mobile-core-build.sh` first) and run the same

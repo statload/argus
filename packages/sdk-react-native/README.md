@@ -42,6 +42,7 @@ entry imports it for `ArgusErrorBoundary`.
 | `reset(): Promise<void>` | logout: native identity epoch bump is issued first, then the JS scope is cleared synchronously |
 | `startOperation(name, attrs?, { critical? })` | core operation handle + `persisted: Promise<boolean>`; `critical` makes the native write durable and marks the operation's events (`attributes.critical`) so impact analysis lists the flow by name |
 | `track`, `captureException`, `flush`, `emit`, `getClient` | from core |
+| `setConsent('granted' \| 'withheld'): Promise<boolean>` | the user's telemetry consent (also `init({ consent })`); see "Consent" |
 | `getHealth()` | core health with freshly merged native capture health (`capabilities.native_*`) |
 | `ArgusErrorBoundary` | React error boundary (component stack, shared capture id) |
 | `createNavigationTracker(ref?, opts?)` | `{ onReady, onStateChange, track, current }` for React Navigation |
@@ -198,8 +199,9 @@ Limits of the MMKV queue: one writer (a second JS runtime on the same instance a
 not see the first one's entries until it is reopened); MMKV's file is an append log that it
 compacts on its own schedule, so the file can be larger than the queued events; an encrypted
 instance works unchanged. It is unit-tested against a fake MMKV (order, restart, overwrite, cap,
-TTL, torn writes, corrupt entries) and has **not** been run against the real `react-native-mmkv`
-on a device.
+TTL, torn writes, corrupt entries) and, since G6, run against the real `react-native-mmkv` 4.3.2 in
+`examples/rn-expo` on the iOS simulator (crash matrix configuration `mmkv-hook`, see
+`docs/VERIFICATION.md` G6-MATRIX); not on a physical device.
 
 ### With the Rust core of `@getargus/expo`
 
@@ -216,6 +218,22 @@ the default when SQLite or MMKV is available), they are drained by this SDK as a
 the pre-crash context is joined. Without either, native code queues them itself (scrubbed by the core, before JS
 starts). If
 the native queue fails at run time the SDK falls back to memory (`storage: "memory_fallback"`).
+
+## Consent
+
+`init({ consent })` (`'granted'` by default — the behaviour of an app without a consent flow) and
+`setConsent(state)`. While consent is `withheld`:
+
+* every event is dropped before the queue (health `dropped.consent`, capability `consent`) and the queue is
+  cleared; nothing captured meanwhile is sent later;
+* native crash capture stays installed, but `@getargus/expo` deletes its reports on the device instead of handing
+  them out: when consent is withheld now, or was withheld when the crashed run ended. The decision is persisted
+  natively and recorded per run (synchronously at native start), so it also holds for a crash before JavaScript
+  starts and for the Rust core's before-JavaScript path.
+
+Pass the stored decision to `init` synchronously (e.g. from MMKV): that is what applies to the first events of a
+launch and to the drain of the previous run's reports. With an older native module consent is applied to
+JavaScript events only (`setConsent` resolves `false`). Design: `docs/adr/0021-mobile-crash-matrix-consent-exits-native-delivery.md`.
 
 ## Flight recorder across a native crash
 
