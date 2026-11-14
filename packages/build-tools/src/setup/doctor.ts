@@ -261,6 +261,39 @@ export function appChecks(d: SdkDiagnostics, source: string): DoctorCheck[] {
   return out;
 }
 
+/** What Argus keeps for the page's origin, by name: `IndexedDB x`, `localStorage x`, `sessionStorage x`, `cookie x`; `listed: false` when databases cannot be listed. */
+export interface DeviceStorage {
+  found: string[];
+  listed: boolean;
+}
+
+/** Runs in the page (serialized); opens nothing. */
+export async function deviceStorage(): Promise<DeviceStorage> {
+  const g = globalThis as unknown as Record<string, any>;
+  const found: string[] = [];
+  const add = async (kind: string, f: () => unknown): Promise<boolean> => {
+    try {
+      for (const n of (await f()) as string[]) if (/^argus[._-]/i.test(n)) found.push(`${kind} ${n}`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const listed = await add('IndexedDB', async () => (await g.indexedDB.databases()).map((d: { name: string }) => d.name));
+  await add('localStorage', () => Object.keys(g.localStorage));
+  await add('sessionStorage', () => Object.keys(g.sessionStorage));
+  await add('cookie', () => String(g.document.cookie).split(/; */).map((c) => c.split('=')[0]));
+  return { found, listed };
+}
+
+/** "Nothing stored on this device", or what is (a warning when the SDK is not active). */
+export function storageChecks(d: Pick<SdkDiagnostics, 'enabled' | 'disabled_reason' | 'capabilities'>, s: DeviceStorage, source: string): DoctorCheck[] {
+  const why = d.enabled ? (d.capabilities.consent === 'withheld' ? 'consent withheld' : '') : `SDK disabled${d.disabled_reason === 'no_dsn' ? ': no DSN' : ` (${d.disabled_reason})`}`;
+  const n = s.found.length;
+  const detail = n ? `${why ? `${why}, but ` : ''}stored on this device: ${s.found.join(', ')}` : `${why ? `${why}; ` : ''}nothing stored on this device${s.listed ? '' : ' (IndexedDB not listable)'}`;
+  return [c('app', 'device_storage', `storage in ${source}`, n ? (why ? 'warn' : 'pass') : s.listed ? 'pass' : 'unknown', detail, { evidence: s })];
+}
+
 /** Chrome's own words when its sandbox cannot start (no unprivileged user namespaces, no SUID helper). */
 export function chromeSandboxUnavailable(stderr: string): boolean {
   return /no usable sandbox|setuid sandbox|sandbox_host_linux|credentials\.cc|operation not permitted.*namespace/i.test(stderr);
@@ -319,7 +352,7 @@ export async function pageDiagnostics(
   workDir: string,
   waitMs = 6000,
   click: string[] = [],
-): Promise<(SdkDiagnostics & { browserNote?: string }) | { error: string }> {
+): Promise<(SdkDiagnostics & { browserNote?: string; storage?: DeviceStorage }) | { error: string }> {
   let launched = await launchChrome(chrome, workDir, false);
   let browserNote: string | undefined;
   if (!launched.target && launched.exited && chromeSandboxUnavailable(launched.stderr)) {
@@ -363,11 +396,14 @@ export async function pageDiagnostics(
     const r = (await send('Runtime.evaluate', { expression: `(${diagnosticInput.toString()})()`, awaitPromise: true, returnByValue: true })) as {
       result?: { result?: { value?: DiagnosticInput }; exceptionDetails?: { text?: string } };
     };
+    const st = (await send('Runtime.evaluate', { expression: `(${deviceStorage.toString()})()`, awaitPromise: true, returnByValue: true })) as { result?: { result?: { value?: DeviceStorage } } };
     ws.close();
     const input = r.result?.result?.value;
     if (!input) return { error: `the page could not be read: ${r.result?.exceptionDetails?.text ?? 'no result'}` };
-    const result: SdkDiagnostics & { browserNote?: string } = diagnose(input);
+    const result: SdkDiagnostics & { browserNote?: string; storage?: DeviceStorage } = diagnose(input);
     if (browserNote) result.browserNote = browserNote;
+    const storage = st.result?.result?.value;
+    if (storage) result.storage = storage;
     return result;
   } finally {
     proc.kill();
@@ -470,8 +506,10 @@ export async function runDoctor(o: DoctorOptions): Promise<DoctorReport> {
     const d = await pageDiagnostics(o.browser, o.appUrl, o.workDir ?? '.', o.pageWaitMs, o.click);
     if ('error' in d) checks.push(c('app', 'page', `SDK in ${o.appUrl}`, 'unknown', d.error));
     else {
-      if (d.browserNote) checks.push(c('app', 'browser', 'headless Chrome', 'pass', d.browserNote));
-      checks.push(...appChecks(d, o.appUrl));
+      const { browserNote, storage, ...diagnostics } = d;
+      if (browserNote) checks.push(c('app', 'browser', 'headless Chrome', 'pass', browserNote));
+      checks.push(...appChecks(diagnostics, o.appUrl));
+      if (storage) checks.push(...storageChecks(diagnostics, storage, o.appUrl));
     }
   } else if (!o.diagnostics) {
     checks.push(c('app', 'sdk', 'SDK in the running app', 'unknown', 'not read: pass --app-url with --browser <chrome> (web), or --diagnostics <file> with the JSON of getDiagnostics() (any SDK, e.g. React Native on a device)'));
