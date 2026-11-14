@@ -78,10 +78,14 @@ function storage(): Pick<ReactNativeOptions, 'sqlite' | 'mmkv'> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const SQLite = require('expo-sqlite') as typeof import('expo-sqlite');
     return {
-      sqlite: SQLite.openDatabaseAsync('argus-spool.db').then(async (db) => {
+      // A database of its own: an older queue file has free pages that new rows would reuse
+      // without the file growing, so the limit would never be reached.
+      sqlite: SQLite.openDatabaseAsync('argus-spool-full.db').then(async (db) => {
+        await db.execAsync('PRAGMA journal_mode = DELETE');
+        await db.execAsync('VACUUM');
         const [{ page_count: pages }] = (await db.getAllAsync('PRAGMA page_count')) as { page_count: number }[];
-        // Room for the table and a few pages more, nothing like a real queue.
-        await db.getAllAsync(`PRAGMA max_page_count = ${Math.max(Number(pages) || 0, 4) + 2}`);
+        // Room for the table and its index, nothing for events: the first write fails with SQLITE_FULL.
+        await db.getAllAsync(`PRAGMA max_page_count = ${Math.max(Number(pages) || 0, 1) + 3}`);
         return db;
       }),
     };

@@ -34,7 +34,7 @@
     { "id": "core-nohook", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "granted",
       "scenarios": ["handled", "rejection", "render", "js_fatal", "native", "prejs", "op_logout", "logout_crash", "native_pii", "offline_relaunch", "ack_loss", "kill_during_send", "flaky", "corrupt_queue", "corrupt_reports", "consent_withdraw_crash", "exit_clean", "force_stop", "signal", "native_lib"] },
     { "id": "core-native", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "granted", "recorder_store": "off", "native_path": "before_js",
-      "scenarios": ["native", "prejs", "op_logout", "logout_crash", "native_pii", "offline_relaunch", "ack_loss", "kill_during_send", "js_fatal"] },
+      "scenarios": ["native", "prejs", "op_logout", "logout_crash", "native_pii", "offline_relaunch", "ack_loss", "kill_during_send", "js_fatal", "corrupt_reports"] },
     { "id": "core-hook", "build": "core_on", "storage": "native_core", "before_send": "present", "consent": "granted",
       "scenarios": ["native", "prejs", "native_pii", "js_fatal"] },
     { "id": "core-withheld", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "withheld", "recorder_store": "off",
@@ -168,7 +168,7 @@
     { "scenario": "anr", "api_below": 30, "cell": "not_supported: ApplicationExitInfo needs API 30" },
     { "scenario": "sigkill", "api_below": 30, "cell": "not_supported: ApplicationExitInfo needs API 30" },
     { "scenario": "sigkill", "device": "physical", "cell": "not_run: needs a root shell (adb root) to send SIGKILL to a release build" },
-    { "scenario": "corrupt_reports", "build": "core_on", "cell": "not_applicable: with the Rust core and no hook the report is moved into the queue at native start, before the corruption hook of the next launch can run (it would then corrupt nothing)" },
+    { "scenario": "corrupt_reports", "native_path": "before_js", "cell": "not_applicable: native code moves the report into the queue at its own start, before the corruption hook of the next launch can run (it would then corrupt nothing)" },
     { "scenario": "full_disk", "storage": "native_core", "cell": "not_run: no deterministic fault hook for the core's queue file in this pass" }
   ],
   "device_classes": {

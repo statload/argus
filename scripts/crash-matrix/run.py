@@ -481,8 +481,10 @@ def line_of(rel: str, needle: str, nth: int = 1) -> int:
     return hits[nth - 1]
 
 
-def support_cell(matrix: dict, scenario: str, platform: str, build: str, storage: str, api: int | None, physical: bool) -> str | None:
+def support_cell(matrix: dict, scenario: str, platform: str, build: str, storage: str, api: int | None, physical: bool, native_path: str | None = None) -> str | None:
     for s in matrix["support"]:
+        if "native_path" in s and s["native_path"] != native_path:
+            continue
         if s["scenario"] != scenario:
             continue
         if "platform" in s and s["platform"] != platform:
@@ -828,7 +830,7 @@ def main() -> int:
     log(f"{args.platform} {info} build={build}: {len(configs)} configuration(s), {len(plan)} cell(s)")
     if args.plan:
         for cfg, sc in plan:
-            cell = support_cell(matrix, sc["id"], args.platform, build, cfg["storage"], device.api, physical)
+            cell = support_cell(matrix, sc["id"], args.platform, build, cfg["storage"], device.api, physical, cfg.get("native_path"))
             print(f"  {cfg['id']:<16} {sc['id']:<24} {cell or 'run'}")
         return 0
 
@@ -853,7 +855,7 @@ def main() -> int:
             proxy.set("online")
             run.step({"launch": "idle", "wait": 20 if args.platform == "android" else 12}, cfg, {"id": "warmup"}, f"{cfg['id']}.warmup", {})
             for sc in cells:
-                cell = support_cell(matrix, sc["id"], args.platform, build, cfg["storage"], device.api, physical)
+                cell = support_cell(matrix, sc["id"], args.platform, build, cfg["storage"], device.api, physical, cfg.get("native_path"))
                 base = {"platform": args.platform, "device": info, "build": build, "configuration": cfg["id"], "scenario": sc["id"], "title": sc["title"]}
                 if cell and cell.startswith("not_supported_unrun:"):
                     results.append({**base, "result": "not_supported", "detail": cell.split(":", 1)[1].strip(), "executed": False})
