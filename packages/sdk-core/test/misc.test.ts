@@ -138,3 +138,21 @@ describe('FallbackSpool', () => {
     expect((await s.peekBatch({ maxEvents: 10, maxBytes: 1e9 })).map((r) => r.id)).toEqual(['b']);
   });
 });
+
+describe('addMessageRewriter', () => {
+  it('rewrites the message of the error and its causes, and the raw stack line that repeats it; removable; a throwing rewriter is ignored', async () => {
+    const { addMessageRewriter, normalizeException } = await import('../src/index');
+    const off = addMessageRewriter((err, message) => ((err as { secret?: boolean }).secret ? message.replace(/value-\d+/g, '?') : undefined));
+    const offBroken = addMessageRewriter(() => {
+      throw new Error('rewriter bug');
+    });
+    const cause = Object.assign(new Error('inner value-2'), { secret: true });
+    const err = Object.assign(new Error('outer value-1', { cause }), { secret: true });
+    const values = normalizeException(err);
+    expect(values.map((v) => v.message)).toEqual(['outer ?', 'inner ?']);
+    expect(JSON.stringify(values)).not.toMatch(/value-\d/);
+    off();
+    offBroken();
+    expect(normalizeException(new Error('kept value-3'))[0]!.message).toBe('kept value-3');
+  });
+});
