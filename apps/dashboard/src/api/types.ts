@@ -325,6 +325,32 @@ export interface EventDetail {
   processed: boolean;
 }
 
+/**
+ * `limits` of a coverage answer (schema `argus.limits` v1, docs/adr/0029): the limit of any
+ * conclusion drawn from the evidence. The server words it; the dashboard shows it unchanged, so
+ * the panel, the API, MCP and the handoff never disagree.
+ */
+export interface EvidenceLimits {
+  schema: 'argus.limits';
+  schema_version: number;
+  level: 'high' | 'medium' | 'low';
+  /** True only when no gap caps the level and every dimension was assessed. */
+  known_complete: boolean;
+  statement: string;
+  lowered_by: { dimension: string; code: string; caps_score_at: string; message: string }[];
+  not_assessed: { dimension: string; summary: string }[];
+  /** Notes that say evidence existed and is not stored (retention, eviction, deletion). */
+  evidence_gone: { dimension: string; code: string; caps_score_at: string; message: string }[];
+  rule: string;
+}
+
+export interface CoverageDocument {
+  schema: 'argus.coverage';
+  schema_version: number;
+  limits: EvidenceLimits;
+  [key: string]: Json | EvidenceLimits | undefined;
+}
+
 export interface EventCoverage {
   processed?: boolean;
   symbolication_status?: SymbolicationStatus;

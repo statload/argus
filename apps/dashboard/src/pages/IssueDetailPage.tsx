@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError, api, type IssueDetail, type IssueOccurrence } from '../api';
+import { EvidenceLimit } from '../components/EvidenceLimit';
 import { EventView } from '../components/EventView';
 import {
   ArtifactReport, CausalPanel, DependencyFindings, Findings, FixPanel, FlagsPanel, HandOver, ImpactOperations, MissingEvidence, SuspectCommitsPanel, useInvestigation,
@@ -158,6 +159,13 @@ function BundleButton({ project, issue }: { project: string; issue: IssueDetail 
   );
 }
 
+/** The server's statement of how far conclusions from this issue's evidence go. Silent when it cannot be loaded. */
+function Limits({ project, issue }: { project: string; issue: IssueDetail }) {
+  const q = useQuery((signal) => api.issueCoverage(project, issue.id, { signal }), [project, issue.id]);
+  const limits = q.data?.data.limits;
+  return limits ? <EvidenceLimit limits={limits} /> : null;
+}
+
 export function IssueDetailPage() {
   const project = useProject();
   const { issue: issueRef = '' } = useParams();
@@ -206,6 +214,7 @@ export function IssueDetailPage() {
       </section>
 
       <Notices warnings={env.warnings} truncated={env.truncated} title="About this issue" />
+      <Limits project={project} issue={issue} />
 
       <Investigate project={project} issue={issue} selected={selected} maxRelease={maxRelease} />
     </>
