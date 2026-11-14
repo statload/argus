@@ -127,8 +127,8 @@ export function sourceFiles(pkg, root = ROOT) {
 }
 
 /**
- * sha256 over a package's sources with every version stamp replaced by a placeholder, so 0.5.0-rc.1
- * and 0.5.0 of one commit have the same fingerprint and any code change gives another one. For
+ * sha256 over a package's sources with every version stamp replaced by a placeholder, so x.y.z-rc.1
+ * and x.y.z of one commit have the same fingerprint and any code change gives another one. For
  * @getargus/expo the Rust core's own source hash is part of it (the binaries ship in the tarball).
  */
 export function fingerprint(pkg, root = ROOT) {

@@ -4,7 +4,7 @@
 # Copies examples/setup-next-trpc (Next.js + tRPC + BullMQ, no Argus in it) to a work directory,
 # installs it, and from then on uses nothing but `argus-build`:
 #   discover   finds the app, its entry points (none connected), tRPC procedures and the worker;
-#   setup      installs the SDKs (packed from this checkout: 0.5.0 is not on npm yet) and applies
+#   setup      installs the SDKs (packed from this checkout: the version on main is not on npm yet) and applies
 #              its edits non-interactively; a second run must change nothing;
 #   next build with ARGUS_URL + ARGUS_UPLOAD_KEY: withArgus uploads the build's own source maps;
 #   verify     sends a labelled test error, calls the check route and page setup generated (headless

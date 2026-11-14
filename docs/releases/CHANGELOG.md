@@ -53,13 +53,11 @@ accepts batches recorded from the 0.3.0 SDKs (docs/VERIFICATION.md "Protocol com
 
 ## 0.5.0 (2026-11-13)
 
-The first release of all six packages together: `@getargus/core` comes from 0.4.0, the other five from 0.3.0
-(nothing was published as `react-native` 0.4.0). Install them at the same version; they depend on each other at
-exactly 0.5.0. Wire protocol v1 is unchanged (`schema_version` 1): every wire change below is an addition a server
-stores even if it does not read it, and a server built from this release accepts batches recorded from the 0.3.0
-SDKs (docs/VERIFICATION.md "Protocol compatibility"). Of the changes below, published core 0.4.0 already contained
-`attributes.critical` (`e4c1c3f`) and the keepalive delivery of `713c8c8`; quota answers (`c4dd182`) were already
-in 0.3.0.
+**Cut, never published: these changes ship in 0.6.0** (above). npm has no 0.5.0 of any package; the number stays
+frozen to this cut and is not reused. Read this section as part of 0.6.0: it lists what changed from
+`@getargus/core` 0.4.0 and the other five at 0.3.0 (nothing was published as `react-native` 0.4.0) up to the
+0.5.0 cut. Of the changes below, published core 0.4.0 already contained `attributes.critical` (`e4c1c3f`) and the
+keepalive delivery of `713c8c8`; quota answers (`c4dd182`) were already in 0.3.0.
 
 ### Upgrade notes
 

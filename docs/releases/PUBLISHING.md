@@ -6,7 +6,10 @@ Everything except these steps is automated and was rehearsed against a local reg
 ## 0. Before you start
 
 * The commit you tag must be on `main` and contain the cut of the version (`docs/releases/releases.json` lists
-  it; CI is green on it). For 0.5.0 that is the commit that merged the G3 branch.
+  it; CI is green on it). For 0.6.0 that is the cut commit `7761773` or any later `main` commit whose SDK
+  sources are unchanged (check it: `node scripts/sdk-release/release.mjs verify-tag sdk-v0.6.0-rc.1` prints
+  "publishes 0.6.0-rc.1 from the 0.6.0 cut"). 0.5.0 was cut but never published and is skipped: never tag
+  `sdk-v0.5.0*` (the workflow refuses it anyway, the packages are at 0.6.0).
 * Do step 1 only when you can push the tag within two days: npm lets a new trusted-publisher entry expire if no
   publish uses it within 2 days.
 
@@ -29,33 +32,37 @@ For each of `@getargus/core`, `@getargus/browser`, `@getargus/node`, `@getargus/
 ## 2. Release candidate
 
 ```
-git fetch origin && git tag sdk-v0.5.0-rc.1 origin/main && git push origin sdk-v0.5.0-rc.1
+git fetch origin && git tag sdk-v0.6.0-rc.1 origin/main && git push origin sdk-v0.6.0-rc.1
 ```
 
 What you will see, in GitHub → Actions → **publish-sdk** (about 25 minutes):
 
-* job `mobile-core` builds the Rust core (macOS); job `publish` checks that the tag names the 0.5.0 cut, packs,
+* job `mobile-core` builds the Rust core (macOS); job `publish` checks that the tag names the 0.6.0 cut, packs,
   checks the tarballs, rehearses the whole publish on a local registry, then publishes the six packages under the
   dist-tag `next` and installs them from npm into clean projects;
-* the run's **Summary** shows: tarball sizes, the rehearsal, a table "Publish of 0.5.0-rc.1 (tag next)
+* the run's **Summary** shows: tarball sizes, the rehearsal, a table "Publish of 0.6.0-rc.1 (tag next)
   complete" with one row per package, the clean-project results against npm, and "Registry state of
-  0.5.0-rc.1";
-* on npm: `npm view @getargus/core dist-tags` shows `next: '0.5.0-rc.1'`; `latest` is unchanged (0.4.0 for
+  0.6.0-rc.1";
+* on npm: `npm view @getargus/core dist-tags` shows `next: '0.6.0-rc.1'`; `latest` is unchanged (0.4.0 for
   core, 0.3.0 for the others). Nobody gets the candidate without asking for it.
 
-To try it in an app before promoting: `npm install @getargus/react-native@0.5.0-rc.1 @getargus/expo@0.5.0-rc.1`.
+To try it in an app before promoting: `npm install @getargus/react-native@0.6.0-rc.1 @getargus/expo@0.6.0-rc.1`.
 
 ## 3. Promote to stable
 
 When you are happy with the candidate, tag the **same commit**:
 
 ```
-git tag sdk-v0.5.0 sdk-v0.5.0-rc.1^{} && git push origin sdk-v0.5.0
+git tag sdk-v0.6.0 sdk-v0.6.0-rc.1^{} && git push origin sdk-v0.6.0
 ```
 
-The workflow publishes 0.5.0 under `next` only after proving each tarball is, version strings aside, the
-candidate that was tested; installs 0.5.0 from npm into clean projects; then moves `latest` to 0.5.0 for all six.
-Afterwards `npm view @getargus/<name> version` prints `0.5.0` for every package.
+The workflow publishes 0.6.0 under `next` only after proving each tarball is, version strings aside, the
+candidate that was tested; installs 0.6.0 from npm into clean projects; then moves `latest` to 0.6.0 for all six.
+Afterwards `npm view @getargus/<name> version` prints `0.6.0` for every package.
+
+Release notes (for a GitHub release or an announcement): `node scripts/sdk-release/release.mjs notes 0.6.0`
+followed by `… notes 0.5.0` — 0.6.0 is the first release after core 0.4.0 / the others 0.3.0 and also ships
+everything of the unpublished 0.5.0 cut.
 
 ## If a run fails
 
@@ -66,10 +73,10 @@ packages already on npm are verified and skipped, nothing is published twice. Do
 | Message | Cause | Fix |
 |---|---|---|
 | `npm publish failed: … 404` / `ENEEDAUTH` / `E403` for one package | its trusted-publisher entry is missing, mistyped, or lacks **npm publish** | correct the entry (step 1), re-run |
-| promotion stops with a `dist-tag` error | **npm dist-tag** not ticked | tick it and re-run, or by hand: `npm dist-tag add @getargus/<name>@0.5.0 latest` for the remaining rows |
+| promotion stops with a `dist-tag` error | **npm dist-tag** not ticked | tick it and re-run, or by hand: `npm dist-tag add @getargus/<name>@0.6.0 latest` for the remaining rows |
 | `… already on the registry with other content` | that version was published before from another build | nothing can replace it: cut the next version |
-| `no release candidate 0.5.0-rc.N` / `content differs from …-rc.N` | the final tag is not on the candidate's commit | tag the candidate's commit |
-| `sources differ from the 0.5.0 cut` | SDK code changed on `main` after the cut | tag the cut commit, or cut a new version |
+| `no release candidate 0.6.0-rc.N` / `content differs from …-rc.N` | the final tag is not on the candidate's commit | tag the candidate's commit |
+| `sources differ from the 0.6.0 cut` | SDK code changed on `main` after the cut | tag the cut commit, or cut a new version |
 
 ## Afterwards
 

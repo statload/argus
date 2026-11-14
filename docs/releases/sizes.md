@@ -5,7 +5,28 @@ the budgets that fail CI are in `scripts/sdk-release/budgets.json` (packages, br
 Rust core binaries, `native-core.js report --budget`). Add a row set for every release; a budget is raised only
 with a reason in the commit.
 
-## 0.5.0 (cut 2026-11-13, measured 2026-11-14 on macOS, Node 24.22)
+## 0.6.0 (cut 2026-11-14, measured 2026-11-14 on macOS, Node 24.22)
+
+`--no-native-core` pack of `0.6.0-rc.0` (`test-packages.mjs --no-native-core`): `@getargus/expo` without the Rust
+core, whose slices are built only by the `mobile-core` job and have their own budget. Budgets from
+`scripts/sdk-release/budgets.json`.
+
+| Package | Files | Tarball (budget) | Unpacked (budget) | Published predecessor, unpacked |
+|---|---:|---:|---:|---:|
+| `@getargus/core` | 7 | 137.1 KiB (138) | 469.7 KiB (470) | 0.4.0: 647.1 KiB |
+| `@getargus/browser` | 23 | 45.3 KiB (52) | 151.8 KiB (175) | 0.3.0: 276.6 KiB |
+| `@getargus/node` | 65 | 89.8 KiB (92) | 318.3 KiB (330) | 0.3.0: 351.9 KiB |
+| `@getargus/react-native` | 13 | 93.3 KiB (105) | 326.7 KiB (370) | 0.3.0: 412.5 KiB |
+| `@getargus/expo` | 45 | 102.1 KiB (106), no Rust core | 322.8 KiB (340), no Rust core | 0.3.0: 275.5 KiB (no Rust core) |
+| `@getargus/build-tools` | 28 | 465.9 KiB (480) | 1684.2 KiB (1760) | 0.3.0: 1111.6 KiB |
+
+`@getargus/core` is within 1 KiB of both budgets (tarball 140 372 of 141 312 bytes, unpacked 481 016 of 481 280):
+the next addition to core needs a budget decision.
+
+Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 81.2 KiB, **27.1 KiB gzip**
+(budget 30 KiB). Importing only `SDK_VERSION`: 63 bytes.
+
+## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
 | Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |
 |---|---:|---:|---:|---:|

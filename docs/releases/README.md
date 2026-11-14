@@ -9,7 +9,9 @@ The owner's one-page checklist is [PUBLISHING.md](PUBLISHING.md); the changes pe
 
 0.5.0 once meant two things: the version was set in `e77f28b`, then 25 commits changed SDK sources without a
 version change, and the protocol texts called both states "0.5.0". The rules below make that impossible, and
-`scripts/sdk-release/release.mjs check` (CI job `js`) enforces them:
+`scripts/sdk-release/release.mjs check` (CI job `js`) enforces them. (0.5.0 was then cut on 2026-11-13 and never
+published; SDK sources changed after the cut, so it was skipped and 0.6.0 is the first release after
+`@getargus/core` 0.4.0 / the others 0.3.0: see "A cut that was never published" below.)
 
 1. **Lockstep.** All six packages carry one version, and so does every version constant in the code
    (`SDK_VERSION`, `CORE_SDK_VERSION`, the Edge and verify `sdk.version`, the Swift / Kotlin constants and
@@ -46,7 +48,27 @@ Upgrade: only when a user must do or know something when upgrading (required for
 ```
 
 `cut` turns them into the CHANGELOG section (upgrade notes first, then breaking changes, features, fixes, and a
-count of wire changes) and deletes them. Release notes for a version: `release.mjs notes <x.y.z>`.
+count of wire changes) and deletes them. Release notes for a version: `release.mjs notes <x.y.z>`. A paragraph
+above the generated lists (what the release is relative to what is on npm) comes from a file:
+`ARGUS_CUT_PREAMBLE=<file> release.mjs cut <x.y.z>`.
+
+### A cut that was never published
+
+A cut is never replaced, published or not: `cut` refuses a version that is already in `releases.json`, and there
+is no flag to override it. When SDK sources change after a cut that has not reached npm (the change records pile
+up as usual), the unpublished version is **skipped**: cut the next version and publish that one. Its CHANGELOG
+section must say what it contains relative to the last version on npm — the sections of the skipped cuts are part
+of it — and the skipped section says that it was never published. The skipped number stays in `releases.json`
+and is never tagged.
+
+Why not let `cut` replace an unpublished cut: whether a version is "unpublished" is a question to npm at one
+moment (a release candidate `x.y.z-rc.n` may already be on `next`, and npm never lets a number be reused even after
+an unpublish), and the fingerprints of a cut are the only record of what a number meant. A skipped number costs
+nothing; a number that names two sets of sources is what these rules exist to prevent.
+
+This happened once: 0.5.0 was cut on 2026-11-13, then 15 change records landed before anything was published;
+0.6.0 was cut on 2026-11-14 and is the first release after `@getargus/core` 0.4.0 / the others 0.3.0. Its release
+notes are `release.mjs notes 0.6.0` followed by `release.mjs notes 0.5.0`.
 
 ## Release candidates and promotion
 
@@ -54,8 +76,8 @@ A release is cut once and published twice, from the same commit:
 
 | Step | Tag | What the workflow does | npm afterwards |
 |---|---|---|---|
-| candidate | `sdk-v0.5.0-rc.1` | stamps `0.5.0-rc.1` into the build, packs, rehearses on a local registry, publishes under `next`, installs `@getargus/*@0.5.0-rc.1` from npm into clean projects | `next` = 0.5.0-rc.1; `latest` unchanged |
-| final | `sdk-v0.5.0` | packs 0.5.0, proves each tarball is the tested candidate byte for byte (version strings aside), publishes under `next`, installs `@getargus/*@0.5.0` from npm into clean projects, then moves `latest` | `latest` = `next` = 0.5.0 |
+| candidate | `sdk-v0.6.0-rc.1` | stamps `0.6.0-rc.1` into the build, packs, rehearses on a local registry, publishes under `next`, installs `@getargus/*@0.6.0-rc.1` from npm into clean projects | `next` = 0.6.0-rc.1; `latest` unchanged |
+| final | `sdk-v0.6.0` | packs 0.6.0, proves each tarball is the tested candidate byte for byte (version strings aside), publishes under `next`, installs `@getargus/*@0.6.0` from npm into clean projects, then moves `latest` | `latest` = `next` = 0.6.0 |
 
 A candidate never goes to `latest` (refused by `publish.mjs`). If a candidate fails its clean-project tests,
 fix, cut the next version and start again with its `-rc.1`; the failed candidate stays on `next` until then.

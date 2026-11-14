@@ -108,7 +108,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `session` | `session.flags` | `flags`: the set after it changed within the session (§3.2) |
 | `domain` | `console.error` \| `console.warn` | `attributes.message`; only when the app opted in, only with an error (§9.1) |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
-| `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities`; since 0.5.x also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
+| `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`), `attributes.last_success_at`, `attributes.capabilities`; since 0.6.0 also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
 | `health` | `argus.dependency.stats` (reserved) | per-fingerprint call counts and duration histograms of a server runtime, see "Dependency calls" below |
 | `span` | `postgresql <VERB> …` \| `redis <COMMAND>` | a datastore call: `attributes.db.system`, `db.statement_shape`, `db.statement_fingerprint`, …; see "Dependency calls" below |
@@ -121,7 +121,7 @@ An `http.client` event **is** a span: its `trace_id` + `span_id` identify the re
   trace propagation target, or the application set its own `traceparent`), the event carries
   `attributes.trace_propagated: false` — the only value ever sent; absence means the ids travelled with the request.
   Published SDKs up to `@getargus/browser` / `react-native` 0.3.0 (and `main` before `88dc292`) omitted the ids on
-  such requests instead.
+  such requests instead; the change first ships in 0.6.0 (0.5.0 was cut but never published).
 * An `error` event that the SDK can **prove** came from one request carries that request's `trace_id` + `span_id`
   (and no `parent_span_id`): it is reported as recorded in the request's span. Proof is object identity only — the
   error a `fetch` rejected with, or an error that references the `Response` / XHR of the request (`cause`, `response`,
@@ -163,7 +163,8 @@ emitted while the processor runs carry in `attributes`:
 `execution_id` is the identity of the execution **by itself**. `job_id` and `queue_namespace` are scrubbed like any
 other string (§10) — an application may well use a phone number as a de-duplication id — and must not be needed to
 tell two executions apart. Published SDKs up to `@getargus/node` 0.3.0 (and `main` before `c2b0de6`) sent
-`execution_id` as `<job id>@<creation timestamp ms>`; the server
+`execution_id` as `<job id>@<creation timestamp ms>` (the opaque id first ships in 0.6.0; 0.5.0 was cut but never
+published); the server
 still links attempts by such a value when it arrives intact, and reports `job_identity_redacted` when it does not
 (§10.1).
 

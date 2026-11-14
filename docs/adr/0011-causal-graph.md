@@ -320,10 +320,11 @@ itself defines as identifiers and validates by grammar: `monitor` and `check_in_
 the run reported as missed), and the version / build fields of `app` in the server. The audit of every other
 generated identifier is the table in wire-v1 §10.1; `job_id` is in it as deliberately scrubbed.
 
-*Back-compat.* The server links attempts by a `<job id>@<timestamp>` id of SDKs up to 0.5.0 (corrected 2026-11-13:
-read "published `@getargus/node` up to 0.3.0 and `main` before `c2b0de6`"; 0.5.0 was never published and its
-version number predates this change) whenever it arrives
-intact (e2e). `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
+*Back-compat.* The server links attempts by a `<job id>@<timestamp>` id of published SDKs before 0.6.0
+(`@getargus/node` up to 0.3.0) and of `main` before `c2b0de6` whenever it arrives
+intact (e2e). (Corrected 2026-11-14: this addendum said "SDKs up to 0.5.0". 0.5.0 was cut on 2026-11-13 with the
+opaque id already in it and was never published; the opaque id first ships in 0.6.0, the first release after
+`@getargus/node` 0.3.0.) `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
 an opaque id.
 
 ### Still open after this addendum
