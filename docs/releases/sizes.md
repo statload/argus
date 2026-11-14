@@ -85,6 +85,26 @@ bundle 32 KiB gzip (32 768 bytes) — under 2 % / 3 % headroom: the next additio
 budget decision. `@getargus/node` (102.7 / 355.4 KiB of 105 / 370) needs no change; its README points to core's
 "Scrubbing" in one line.
 
+### Sizes after the 0.6.0 cut, 2026-11-14: a disabled SDK touches nothing (change record `sdk-inert-when-disabled-or-consent-withheld`)
+
+No budget changed. `--no-native-core` pack of `0.6.0-rc.0`, `main` `beee533` (before) against this change rebased onto
+`main` `e62dd36` (after; `e62dd36` itself raised the build-tools unpacked budget to 1800 KiB for doctor's Chrome launch):
+
+| Package | Tarball before → after (budget) | Unpacked before → after (budget) |
+|---|---:|---:|
+| `@getargus/core` | 156.3 → 158.3 KiB (159) | 530.2 → 536.9 KiB (540) |
+| `@getargus/browser` | 46.0 → 48.3 KiB (52) | 153.9 → 160.9 KiB (175) |
+| `@getargus/node` | 102.7 → 103.8 KiB (105) | 355.4 → 360.3 KiB (370) |
+| `@getargus/react-native` | 97.1 → 100.4 KiB (105) | 338.6 → 350.2 KiB (370) |
+| `@getargus/build-tools` | 485.8 → 490.0 KiB (490) | 1754.2 → 1767.9 KiB (1800) |
+
+Browser bundle (`init` + `captureException`): 32 090 → **32 754 bytes gzip** (budget 32 768), 94 271 → 96 119 minified.
+The fix grows, it does not shrink: what a disabled / consent-withheld client must not do is now code (the queue
+opened lazily and deleted through `discard`, `whenActive` installing and removing the collectors, the deletion of an
+empty database an older SDK left); written as small as it went (32 772 at first). All 40 clean-project checks passed.
+**The browser bundle is 14 bytes and the build-tools tarball 44 bytes under budget**: the next addition to either
+needs a budget decision.
+
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
 | Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |

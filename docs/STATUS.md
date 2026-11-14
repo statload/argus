@@ -103,8 +103,9 @@ sürümün bıraktığı boş `argus-spool-*` veritabanını siliyor (`indexedDB
 Tarayıcı ve RN README'lerinde "What the SDK stores on the device and when" bölümü (adlar, içerik, ne zaman oluşur
 ve silinir).
 
-Boyut: tarayıcı paketi (init + captureException) 32 090 → 32 716 bayt gzip (bütçe 32 768); büyüme izin
-esirgendiğinde kur / kaldır mantığından ve eski veritabanının silinmesinden. Paketler: sizes.md.
+Boyut: tarayıcı paketi (init + captureException) 32 090 → 32 754 bayt gzip (bütçe 32 768, 14 bayt pay); core
+158,3 / 536,9 KiB (159 / 540); büyüme izin esirgendiğinde kur / kaldır mantığından ve eski veritabanının
+silinmesinden. Hiçbir bütçe değişmedi; paketler: sizes.md.
 
 Açık: izin esirgenmiş başlangıçta native modül yine KSCrash'i kurup koşu dizinleri yazıyor (raporlar gönderilmeden
 siliniyor) — native değişiklik ve G6 matrisi gerektirir, sahibinin kararı; React Native kayıt aynası
