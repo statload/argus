@@ -331,6 +331,29 @@ pub struct ListFlows {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct ListOutcomes {
+    pub project: Option<String>,
+    /// Window length in hours, 1-2160 (default 24).
+    pub hours: Option<u32>,
+    /// Only this environment (e.g. `production`).
+    pub environment: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GetOutcome {
+    pub project: Option<String>,
+    /// An expectation name (e.g. `order.paid`): its rates over time and per release, the slowest fulfilments, recent failures with their path.
+    /// Give exactly one of `name` or `issue_id`.
+    pub name: Option<String>,
+    /// Issue UUID or short numeric id of an outcome issue: which expectation failed how, and the path that happened for its instances.
+    pub issue_id: Option<String>,
+    /// With `name`: window length in hours, 1-2160 (default 24).
+    pub hours: Option<u32>,
+    /// With `name`: only this environment.
+    pub environment: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct FlowImpact {
     pub project: Option<String>,
     /// A flow (operation name, e.g. `checkout`): its rates over time, per release, and the runs that are stuck.
@@ -663,6 +686,29 @@ impl ArgusMcp {
             _ => json!({ "error": { "code": "invalid_input", "message": "pass exactly one of `flow`, `issue_id` or `release`" } }).to_string(),
         }
     }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "List the project's outcome expectations: \"when X happened, Y must follow within T, with these values\" (declared in app code with expect() / fulfil(), or configured as rules over events the app already sends). Each has counts in the window by verdict — `met` (fulfilled by the deadline as expected), `late` (fulfilled correctly after the deadline), `unmet` (no fulfilment, and nothing says one could have been lost), `wrong` (fulfilled with a value or state the expectation does not allow), `unknown` (no fulfilment, but telemetry that could have carried it was lost: never counted as broken) — the rates of settled instances, mean / max fulfilment delay, instances still pending, `health` (`failing`, `unknown`, `ok`, `no_data`, `disabled`), whether it is critical, and its open issues. Work can break WITHOUT any exception (a job completes but writes nothing): an unmet expectation is often the only trace. Cite as `outcome:<name>`."
+    )]
+    async fn list_outcomes(&self, Parameters(p): Parameters<ListOutcomes>) -> String {
+        self.get(p.project.as_deref(), "/outcomes", vec![("hours", p.hours.map(|h| h.to_string())), ("environment", p.environment)]).await
+    }
+
+    #[tool(
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
+        description = "One outcome expectation (`name`) or the outcome of an outcome issue (`issue_id`; pass exactly one). `name`: hourly (≤ 72 h) or daily series of met / late / unmet / wrong / unknown, the same per release with the release-health verdicts of the unmet rate, the slowest fulfilments against their deadline, and recent failures with the path that did happen — where the chain stopped, in plain language (`completed_without_fulfilment`: the job ran and completed but wrote nothing; `worker_failed`; `worker_silent`: no job of the fulfilling route ran anywhere; `never_enqueued_likely`; `no_follow_up`; `not_traced`) — what was compared (`check`: mismatched fields, never values), and for `unknown` what telemetry was lost. `issue_id`: which expectation and failure mode, how many instances, how many unmet ones arrived late after all, the paths by count, examples. Business keys are digests unless the app opted in; compared values are never stored. A `likely` path is read from what did not happen elsewhere: a strong hint, not proof."
+    )]
+    async fn get_outcome(&self, Parameters(p): Parameters<GetOutcome>) -> String {
+        match (&p.name, &p.issue_id) {
+            (Some(name), None) => {
+                let query = vec![("hours", p.hours.map(|h| h.to_string())), ("environment", p.environment)];
+                self.get(p.project.as_deref(), &format!("/outcomes/{}", enc(name)), query).await
+            }
+            (None, Some(issue)) => self.get(p.project.as_deref(), &format!("/issues/{}/outcome", enc(issue)), vec![]).await,
+            _ => json!({ "error": { "code": "invalid_input", "message": "pass exactly one of `name` or `issue_id`" } }).to_string(),
+        }
+    }
 }
 
 const INSTRUCTIONS: &str = "Argus exposes read-only evidence about application errors: issues, events with symbolicated \
@@ -766,6 +812,7 @@ mod tests {
                 "get_issue_handoff",
                 "get_issue_impact",
                 "get_issue_triage",
+                "get_outcome",
                 "get_release_regressions",
                 "get_repro_recipe",
                 "get_session_timeline",
@@ -773,6 +820,7 @@ mod tests {
                 "get_symbolication_report",
                 "get_trace",
                 "list_flows",
+                "list_outcomes",
                 "search_issues"
             ]
         );

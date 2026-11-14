@@ -121,6 +121,10 @@ private    GET      /api/v1/projects/{project}/flows/{name}
 private    PUT      /api/v1/projects/{project}/flows/{name}/settings
 private    GET      /api/v1/projects/{project}/issues/{issue}/flow-impact
 private    GET      /api/v1/projects/{project}/releases/{release}/flow-impact
+private    GET      /api/v1/projects/{project}/outcomes
+private    GET      /api/v1/projects/{project}/outcomes/{name}
+private    PUT      /api/v1/projects/{project}/outcomes/{name}
+private    GET      /api/v1/projects/{project}/issues/{issue}/outcome
 private    GET      /api/v1/projects/{project}/mcp/connections
 private    DELETE   /api/v1/projects/{project}/mcp/connections/{id}
 #

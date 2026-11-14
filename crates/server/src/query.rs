@@ -84,6 +84,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::flags::api::router())
         // business flows: health, stuck runs, before/after for an issue and a release
         .merge(crate::flows::api::router())
+        // outcome expectations: did the work that should follow happen (docs/adr/0039)
+        .merge(crate::outcomes::router())
         // artifact diagnosis: identities looked up, found, rejected and why, per event / issue
         .merge(crate::symbolication_report::router())
 }
@@ -853,7 +855,7 @@ fn ingest_settings_envelope(state: &SharedState, settings: &IngestSettings) -> E
         "unlimited": settings.is_unlimited(),
         "limitable_kinds": kinds(crate::quota::LIMITABLE_KINDS),
         "samplable_kinds": kinds(crate::quota::SAMPLABLE_KINDS),
-        "never_dropped": ["crash", "health:sdk.health", "health:argus.monitor.checkin"],
+        "never_dropped": ["crash", "health:sdk.health", "health:argus.monitor.checkin", "health:argus.outcome"],
         // The deployment-wide limit every project has regardless of these settings (HTTP 429).
         "server": { "events_per_second": state.config.ingest_rate_per_sec, "burst": state.config.ingest_burst },
         "applies_within_seconds": crate::quota::SETTINGS_TTL.as_secs(),
@@ -1369,8 +1371,8 @@ async fn create_alert_rule(
     if body.name.trim().is_empty() || body.name.len() > 100 {
         return Err(bad("name: 1..100 characters"));
     }
-    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency" | "priority") {
-        return Err(bad("trigger must be new_issue|regression|monitor|dependency|priority"));
+    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency" | "priority" | "outcome") {
+        return Err(bad("trigger must be new_issue|regression|monitor|dependency|priority|outcome"));
     }
     let min_priority = body.min_priority.as_deref().filter(|p| !p.is_empty());
     if min_priority.is_some_and(|p| argus_domain::priority::Level::parse(p).is_none()) {

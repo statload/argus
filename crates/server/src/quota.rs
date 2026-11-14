@@ -17,6 +17,7 @@
 use argus_domain::artifact_quota::{ArtifactQuota, ArtifactStorageSettings};
 use argus_domain::flood::{FloodCaps, FloodSettings};
 use argus_domain::monitor::CHECKIN_EVENT_NAME;
+use argus_domain::outcome::OUTCOME_EVENT_NAME;
 use argus_domain::wire::{Event, EventKind};
 use argus_storage_postgres::quota::{self as store, DropDelta};
 use argus_storage_postgres::{Db, StorageError};
@@ -228,7 +229,9 @@ fn classify(event: &Event) -> Class {
         // Dropping a check-in reads as a missed run, dropping an SDK health report hides the
         // client's own losses: both would raise false alarms. Only the two reserved names are
         // exempt, so the kind cannot be used to smuggle arbitrary telemetry past the quota.
-        EventKind::Health if matches!(event.name.as_deref(), Some(CHECKIN_EVENT_NAME | SDK_HEALTH_EVENT_NAME)) => Class::Exempt,
+        // A dropped check-in reads as a missed run, a dropped outcome signal as an unmet
+        // expectation (docs/adr/0039): neither is sampled or limited.
+        EventKind::Health if matches!(event.name.as_deref(), Some(CHECKIN_EVENT_NAME | SDK_HEALTH_EVENT_NAME | OUTCOME_EVENT_NAME)) => Class::Exempt,
         _ => Class::Telemetry,
     }
 }
@@ -546,12 +549,13 @@ mod tests {
         let events = [
             event("health", json!({ "name": "argus.monitor.checkin" })),
             event("health", json!({ "name": "sdk.health" })),
+            event("health", json!({ "name": "argus.outcome" })),
             // Not a reserved name: ordinary telemetry, or `health` would be a way around the quota.
             event("health", json!({ "name": "anything.else" })),
             event("health", json!({})),
             event("session", json!({ "name": "session.start" })),
         ];
-        assert_eq!(kept(&q, p, &s, &events, 1), [true, true, false, false, false]);
+        assert_eq!(kept(&q, p, &s, &events, 1), [true, true, true, false, false, false]);
     }
 
     #[test]

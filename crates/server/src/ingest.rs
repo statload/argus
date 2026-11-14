@@ -146,13 +146,23 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
     let received_at = Utc::now();
     let batch_id = envelope.batch_id;
     let defaults = envelope.defaults.as_ref();
+    // Outcome signals (docs/adr/0039): their key and values are replaced by digests under the
+    // project's key before anything is scrubbed or stored. Read (cached) only when one is sent.
+    let outcome_key = if envelope.events.iter().any(validate::is_outcome_signal) {
+        let mut tx = state.db.tenant_tx(key.tenant_id).await?;
+        let k = argus_storage_postgres::outcomes::digest_key(&mut tx, key.tenant_id, project_id).await?;
+        tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+        Some(k)
+    } else {
+        None
+    };
 
     // 4. per-event validation + redaction; one bad event never fails the batch
     let mut results: Vec<EventResult> = Vec::with_capacity(envelope.events.len());
     let mut prepared: Vec<(usize, Prepared)> = Vec::new();
     let mut seen: HashSet<Uuid> = HashSet::new();
     for (index, raw) in envelope.events.into_iter().enumerate() {
-        match validate::prepare_event(raw, defaults, received_at) {
+        match validate::prepare_event_with(raw, defaults, received_at, outcome_key.as_ref()) {
             Ok(p) => {
                 let id = p.event.event_id;
                 if !seen.insert(id) {
