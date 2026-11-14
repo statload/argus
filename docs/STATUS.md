@@ -159,6 +159,73 @@ Paket boyutu: tarayıcı `init` + `captureException` paketi esbuild 0.27.7 ile k
 kapalıyken cihaz logundan `ARGUS_DIAGNOSTICS` satırıyla doctor — test dublörleriyle kanıtlı, cihazda koşmadı; ilk hatayla giden sağlık
 raporunun trafik etkisi.
 
+## G8: Next.js ve tarayıcı matrisi — gerçek production build'den kaynak satırına (2026-11-14)
+
+Kanıt: `docs/evidence/g8-next-matrix-2026-11-14/` (VERIFICATION anahtarı G8-MATRIX). Tanım tek dosyada:
+`scripts/next-matrix/matrix.json` — 5 build (webpack, `--turbopack`, `output: 'standalone'` her iki bundler'la,
+`@getargus/node` `serverExternalPackages` içinde), 27 hücre, motorlar (webpack ve Turbopack için Chromium + Firefox +
+WebKit, diğerleri Chromium); her hücrenin beklenen sonucu veri. `scripts/next-matrix/run.mjs` her build için ayrı
+proje açar, gerçek `next build` yapar (map'leri withArgus yükler), gerçek sunucuyu (`next start` / standalone
+`server.js`) başlatır, sunucu hücrelerini HTTP ile, tarayıcı hücrelerini Playwright ile sürer, tarayıcı ile Argus
+arasına kayıt tutan bir proxy koyar (beacon mı fetch mi), sonra API'den her occurrence'ı okur: sayı (motor başına,
+mesajdaki `[motor]` etiketiyle), mekanizma, öznitelikler, build'in kendi artifact set id'si ve release'i, kaynak
+haritasıyla çözülmüş en üst uygulama frame'i (dosya, satır, fonksiyon); hiçbir hücrenin açıklamadığı issue olmamalı.
+Giriş noktası `scripts/next-matrix.sh` (kendi veritabanı, `argus server` + `argus worker` ayrı süreçler). CI:
+`ci.yml` işi `next-matrix` (ubuntu, Postgres servisi, Playwright `--with-deps`, `MATRIX_CI=1`) eklendi, **CI'da hiç
+koşmadı**; bütün hücreler CI'da koşabilir (Linux'taki WebKit de Playwright WebKit'i, Safari değil). Yalnız yerelde
+anlamlı olan: macOS WebKit'i (Safari'ye daha yakın), makine yükü altındaki zamanlama.
+
+Ortam: `examples/next-matrix` (Next 15.5.29, App Router, React 19.3.1), Node 24.22.2, Playwright 1.64.1 (Chromium
+156.0.8078.4, Firefox 157.0, WebKit 27.2, headless, macOS arm64), Postgres 18, debug `argus`. Makine iki başka işçiyle
+paylaşıldı.
+
+Son koşu (main 9be8f3c üzerine rebase edilmiş dal): **209 geçti, 5 "reported" (Edge yetenekleri), 2 kaldı (WebKit:
+hata, aynı görevde sekme kapanıyor), 1 koşulmadı** (son build'in sürüm kayması hücresi: yerini alacak build yok).
+
+| §G8 maddesi | Sonuç |
+|---|---|
+| App Router: RSC, SSR, route handler, server action, streaming, `error.tsx` / `global-error.tsx` | her biri ayrı hücre; beş build'de de doğru dosya / satır / fonksiyon (ör. `lib/server-sites.ts:6 loadRecord`, `lib/client-sites.ts:41 failInRootLayout`); sunucu hatasının tarayıcıdaki yansıması (digest) ikinci issue değil, `next.server_error.observed` olarak oturumda |
+| Webpack, Turbopack, standalone, `serverExternalPackages` | matris veri olarak, beşi de geçti. Turbopack monorepo'da dosyaları depo kökünden adlandırıyor (`examples/next-matrix/lib/…`, webpack: `lib/…`); ikisi de doğru satır |
+| Node ve Edge | Edge sayfası ve Edge route handler kaynak satırına çözülüyor; Edge'de olmayan yetenekler (`uncaught_exception: false`, `unhandled_rejection: not_covered`, `durable_spool: false`, `fatal_delivery: none`) `sdk.health` ile sunucuya raporlanıyor (her build'de "reported"). Self-hosted'da Next, Edge route handler hatasını Node kancasına veriyor (`runtime: nodejs`, route `/api/x/route`): kaydedildi, düzeltilmedi |
+| Hydration, chunk, navigation hatası doğru build'e | hydration (React #418) ve chunk hatası (istek reddedildi) build'in set id + release'iyle; chunk hatası webpack'te `import()` satırına çözülüyor; **sürüm kayması**: build N'in açık sayfası, N+1 dağıtıldıktan sonra chunk'ını istiyor (404) → hata N'in projesinde, N'in set id'si ve map'leriyle (`chunk/page.tsx:12`); navigation hatası oturumda `navigation.start → /nav-target` ile |
+| Chrome, Safari (WebKit), Firefox: unload, sendBeacon, keepalive, storage engeli, offline | üç motorda: sayfadan ayrılınca keepalive fetch, keepalive reddedilince `sendBeacon` (proxy'de görüldü), IndexedDB + Web Storage engelli (init script ile `SecurityError`) → bellekten gönderim ve `queue_not_durable`, offline → çevrimdışıyken hiç istek yok, çevrimiçi olunca tek occurrence, CSP → `csp_blocked`. **Açık:** Firefox / WebKit'te sayfadan ayrılan görevde atılan hata bazen gitmiyor (30'da 6; Chromium 30'da 0) |
+| Aynı hata framework + global handler tarafından iki kez sayılmasın | her build'de "no_duplicates": tüm issue'lar bir hücreyle açıklanıyor; error.tsx'in yakaladığı hata `onerror`'a ikinci kez düşmüyor; RSC / SSR / stream hatasının tarayıcı tarafı issue açmıyor |
+| CSP / CORS, runtime DSN, statik sayfa kurulumda açıklansın | `setup` uygulamanın kendi CSP'sini bulunca `connect-src` notu yazıyor; statik sayfa hücresi: önceden render edilmiş sayfada DSN yok, SDK `no_dsn` diyor, `argus-build doctor` `app:no_dsn` fail; runtime DSN notu zaten vardı; CORS: Argus her origin'e izin veriyor, sorun yalnız araya giren proxy'de (G5 doctor) |
+| Web Vitals ve route ölçümü uygulamayı bozmasın | `behaviour` hücresi SDK açık / `?argus=off` karşılaştırması (ısınma turundan sonra): uygulamanın kendi PerformanceObserver'ı, `window.onerror` çağrıları, `unhandledrejection` olayları ve `defaultPrevented`, fetch sonucu eşit; tık → sonraki kare medyanı 20.3 / 20.2 ms (Chromium), istemci navigasyonu medyanı 19.3 / 19.7 ms; sınırlar 8 ms / 60 ms. bfcache: headless motorlar sayfayı ne SDK'lı ne SDK'sız geri yükledi (eşit, ama uygunluk kanıtlanmadı) |
+
+Matrisin bulduğu ve düzeltilen hatalar (her biri testli):
+
+* Edge runtime'lı bir sayfanın üstündeki kök layout `argusMetaTags`'i `@getargus/node/next`'ten aldığında `next build`
+  kırılıyordu ("Can't resolve 'path'"); `argus-build setup` tam bu import'u yazıyor. `@getargus/node/next` artık Next'in
+  `edge-light` koşulunda Edge girişine çözülüyor.
+* `setup`'ın yazdığı `instrumentation.ts` Edge'de `onRequestError`'ı iletmiyordu: Edge sayfalarının render hataları iz
+  bırakmadan kayboluyordu. Şablon iki runtime'ı da iletiyor; `discover` / `doctor` eksikliği `entry:next:edge-errors`
+  olarak gösteriyor.
+* Turbopack: hiçbir şey eşlemeyen map'ler (`"mappings":""`) sunucuca reddediliyor ve tüm sunucu set'i yüklenemiyordu →
+  atlanıyor; `%28app%29` gibi yüzde kodlu `sourceMappingURL` izlenmiyordu → Edge chunk'ları map'siz kalıyordu.
+* `ARGUS_BIN` tanımlıyken `auto` yükleme Turbopack'in tarayıcı map'lerini CLI'ya veriyordu; CLI map'i kendi dosya adıyla
+  adlandırdığından Turbopack build'inin **hiçbir tarayıcı frame'i çözülmüyordu**. `auto` böyle planı HTTP ile yüklüyor.
+* Turbopack'in kendi runtime'ı (`[turbopack]/…`) uygulama kodu sayılıyordu: chunk hatasının en üst uygulama frame'i
+  bundler'dı (`crates/symbolication/src/inapp.rs`).
+* `withArgus`'un `serverExternalPackages` uyarısı yanlıştı ("server errors are not symbolicated"): Next 15.5.29
+  instrumentation'ın `@getargus/node/next` import'unu yine derliyor, id gömülü (external build env'siz geçti). Not oldu.
+* P1 Web Vitals "full load, tab closed" CLS = 0 (G9 işçisinin koşusu): yeniden üretilmedi (P1 bu dalda koşulmadı).
+  Fixture'ın geç banner'ı mount'tan 400 ms sonra ekleniyordu; yük altında ilk boyamadan önce eklenirse kayma yoktur
+  (Chrome kaymayı boyanmış içerikte sayar) — test hatası olarak değerlendirildi. Banner artık ilk boyamadan 400 ms
+  sonra; denetleyici Chrome'un kendi kayma toplamı 0 ise bunu "fixture" diye ayrı söylüyor.
+
+Kapanmadı:
+
+* Firefox / WebKit'te hata ile sayfadan ayrılma (navigasyon / sekme kapatma) aynı görevdeyse olay bazen hiç gitmiyor
+  (proxy'de başka istekler var, sunucuda ret kaydı yok). IndexedDB yazısı tamamlanmadığından sonraki açılış da
+  gönderemiyor. Kök neden bulunmadı; bir düzeltme önerisi sahibinin kararı (ör. hata olayında spool yazısını beklemeden
+  anında keepalive gönderimi — ağ trafiği artar).
+* Tarayıcı hata olaylarında `route` özniteliği yok; navigation hatası route'a yalnız oturum zaman çizelgesiyle bağlı.
+* Edge route handler hatası self-hosted'da `runtime: nodejs` ve route `/api/x/route` ile geliyor (Next'in davranışı).
+* Turbopack'te dosya yolları depo kökünden: şüpheli commit / code owner eşlemesine etkisi denenmedi.
+* Koşulmadı: gerçek Safari, mobil tarayıcılar, Vercel'in Edge'i, Next 16, Pages Router, `next dev`, CI işi. Depolama
+  engeli gerçek tarayıcı ayarıyla değil init script ile.
+
 ## G6: çökme yakalama matrisi — senaryo × yapılandırma, gerçek Release build'lerde (2026-11-14)
 
 Kanıt: `docs/evidence/g6-crash-matrix-2026-11-14/` (VERIFICATION anahtarı G6-MATRIX), ADR 0023. Tanım tek dosyada:

@@ -1,0 +1,1763 @@
+{
+ "schema": "argus.next-matrix",
+ "version": 1,
+ "run": "1794639782",
+ "generated_at": "2026-11-14T07:27:45.069Z",
+ "node": "v24.22.2",
+ "next": "15.5.29",
+ "engines": {
+  "chromium": "156.0.8078.4",
+  "firefox": "157.0",
+  "webkit": "27.2"
+ },
+ "summary": {
+  "passed": 209,
+  "reported": 5,
+  "failed": 2,
+  "not_run": 1
+ },
+ "failed": 2,
+ "results": [
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "rsc",
+   "title": "Server component render (RSC)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "ssr",
+   "title": "SSR of a client component",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "route",
+   "title": "Route handler (Node runtime)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:10 quoteFee"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "stream",
+   "title": "Streaming: a Suspense section fails after the shell was sent",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "edge_page",
+   "title": "Server component on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:30 readEdgeLocale"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "edge_route",
+   "title": "Route handler on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:25 readEdgeRegion"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "edge_capabilities",
+   "title": "Edge runtime: missing capabilities are reported, not silent",
+   "status": "reported",
+   "detail": "reported through sdk.health",
+   "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "action",
+   "title": "Server action",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:16 saveDraft"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn; doctor app:no_dsn fail"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20.3 / 20.2 ms, navigation median 19.3 / 19.7 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:25 failOnClick (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:29 rejectInBackground (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:33 failInBoundary (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:41 failInRootLayout (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:37 failAfterNavigation (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:46 failBeforeLeaving (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:50 failWithStorageBlocked (1 of 1 event(s) partial: other frames unresolved); diagnostics: queue_not_durable"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:54 failWhileOffline (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20 / 20 ms, navigation median 8 / 8 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "failed",
+   "detail": "0 occurrence(s) of this cell, expected 1 (in 0 issue(s)) (the proxy saw: fetch, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20 / 20 ms, navigation median 6 / 7 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "34 issue(s), all explained"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794639782-webpack, server g8-1794639782-webpack-node"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "rsc",
+   "title": "Server component render (RSC)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "ssr",
+   "title": "SSR of a client component",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "route",
+   "title": "Route handler (Node runtime)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:10 quoteFee"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "stream",
+   "title": "Streaming: a Suspense section fails after the shell was sent",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "edge_page",
+   "title": "Server component on the Edge runtime",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:30 readEdgeLocale"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "edge_route",
+   "title": "Route handler on the Edge runtime",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:25 readEdgeRegion"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "edge_capabilities",
+   "title": "Edge runtime: missing capabilities are reported, not silent",
+   "status": "reported",
+   "detail": "reported through sdk.health",
+   "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "action",
+   "title": "Server action",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:16 saveDraft"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame, examples/next-matrix/app/(app)/chunk/page.tsx:20, index 0:undefined"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn; doctor app:no_dsn fail"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20.2 / 20.2 ms, navigation median 21.3 / 19.4 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame, examples/next-matrix/app/(app)/chunk/page.tsx:20, index 0:undefined"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving (1 of 1 event(s) partial: other frames unresolved)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn"
+  },
+  {
+   "build": "turbopack",
+   "engine": "firefox",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20 / 20 ms, navigation median 10 / 7 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame, examples/next-matrix/app/(app)/chunk/page.tsx:20, index 0:undefined"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "failed",
+   "detail": "0 occurrence(s) of this cell, expected 1 (in 0 issue(s)) (the proxy saw: fetch, fetch)"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn"
+  },
+  {
+   "build": "turbopack",
+   "engine": "webkit",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20 / 20 ms, navigation median 7 / 7 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "26 issue(s), all explained"
+  },
+  {
+   "build": "turbopack",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794639782-turbopack, server g8-1794639782-turbopack-node"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "skew",
+   "title": "Version skew: a page of this build asks for its chunk after the next build was deployed",
+   "status": "passed",
+   "detail": "after turbopack replaced it: app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "rsc",
+   "title": "Server component render (RSC)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "ssr",
+   "title": "SSR of a client component",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "route",
+   "title": "Route handler (Node runtime)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:10 quoteFee"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "stream",
+   "title": "Streaming: a Suspense section fails after the shell was sent",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "edge_page",
+   "title": "Server component on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:30 readEdgeLocale"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "edge_route",
+   "title": "Route handler on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:25 readEdgeRegion"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "edge_capabilities",
+   "title": "Edge runtime: missing capabilities are reported, not silent",
+   "status": "reported",
+   "detail": "reported through sdk.health",
+   "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "action",
+   "title": "Server action",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:16 saveDraft"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn; doctor app:no_dsn fail"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20.2 / 20.2 ms, navigation median 18.1 / 19.8 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "18 issue(s), all explained"
+  },
+  {
+   "build": "standalone",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794639782-standalone, server g8-1794639782-standalone-node"
+  },
+  {
+   "build": "turbopack",
+   "engine": "chromium",
+   "cell": "skew",
+   "title": "Version skew: a page of this build asks for its chunk after the next build was deployed",
+   "status": "passed",
+   "detail": "after standalone replaced it: index 0:undefined, index 0:undefined, no in-app frame, examples/next-matrix/app/(app)/chunk/page.tsx:20"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "rsc",
+   "title": "Server component render (RSC)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "ssr",
+   "title": "SSR of a client component",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "route",
+   "title": "Route handler (Node runtime)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:10 quoteFee"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "stream",
+   "title": "Streaming: a Suspense section fails after the shell was sent",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "edge_page",
+   "title": "Server component on the Edge runtime",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:30 readEdgeLocale"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "edge_route",
+   "title": "Route handler on the Edge runtime",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:25 readEdgeRegion"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "edge_capabilities",
+   "title": "Edge runtime: missing capabilities are reported, not silent",
+   "status": "reported",
+   "detail": "reported through sdk.health",
+   "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "action",
+   "title": "Server action",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:16 saveDraft"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "index 0:undefined"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:46 failBeforeLeaving"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "examples/next-matrix/lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn; doctor app:no_dsn fail"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20.3 / 20.2 ms, navigation median 21.3 / 20.4 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "18 issue(s), all explained"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794639782-standalone-turbopack, server g8-1794639782-standalone-turbopack-node"
+  },
+  {
+   "build": "standalone",
+   "engine": "chromium",
+   "cell": "skew",
+   "title": "Version skew: a page of this build asks for its chunk after the next build was deployed",
+   "status": "passed",
+   "detail": "after standalone-turbopack replaced it: app/(app)/chunk/page.tsx:12, app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "skew",
+   "title": "Version skew: a page of this build asks for its chunk after the next build was deployed",
+   "status": "not_run",
+   "detail": "last build of the run: no later build replaces it"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "rsc",
+   "title": "Server component render (RSC)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "ssr",
+   "title": "SSR of a client component",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "route",
+   "title": "Route handler (Node runtime)",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:10 quoteFee"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "stream",
+   "title": "Streaming: a Suspense section fails after the shell was sent",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "edge_page",
+   "title": "Server component on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:30 readEdgeLocale"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "edge_route",
+   "title": "Route handler on the Edge runtime",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:25 readEdgeRegion"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "edge_capabilities",
+   "title": "Edge runtime: missing capabilities are reported, not silent",
+   "status": "reported",
+   "detail": "reported through sdk.health",
+   "support": "Edge has no process and no file system: no uncaught-exception / unhandled-rejection capture, no durable spool, no fatal delivery"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "action",
+   "title": "Server action",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:16 saveDraft"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "uncaught",
+   "title": "Uncaught error in an event handler",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:25 failOnClick"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "rejection",
+   "title": "Unhandled promise rejection",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:29 rejectInBackground"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "boundary",
+   "title": "error.tsx boundary (client render error), counted once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:33 failInBoundary"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "global_error",
+   "title": "global-error.tsx (root layout fails)",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:41 failInRootLayout"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "navigation",
+   "title": "Client navigation, then the destination fails",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:37 failAfterNavigation"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "navigation_server",
+   "title": "Client navigation to a failing server component: one server issue, the browser only observes the digest",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:6 loadRecord"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "ssr_browser",
+   "title": "SSR failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:20 ssrOnlyRow"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "stream_browser",
+   "title": "Streamed failure seen in the browser: not a second issue",
+   "status": "passed",
+   "detail": "lib/server-sites.ts:21 loadLateSection"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "hydration",
+   "title": "Hydration mismatch, tied to the build",
+   "status": "passed",
+   "detail": "no in-app frame"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "chunk",
+   "title": "Chunk load failure (request refused), tied to the build",
+   "status": "passed",
+   "detail": "app/(app)/chunk/page.tsx:12"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away at once (keepalive fetch on pagehide)",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, fetch, fetch"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed at once",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:46 failBeforeLeaving"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "sent by fetch, fetch, beacon, beacon"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "storage_blocked",
+   "title": "IndexedDB and Web Storage blocked: delivered from memory, reported as not durable",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:50 failWithStorageBlocked; diagnostics: queue_not_durable"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "offline",
+   "title": "Error while offline: nothing is lost, sent once when back online",
+   "status": "passed",
+   "detail": "lib/client-sites.ts:54 failWhileOffline"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "csp",
+   "title": "Strict CSP without the Argus origin: the SDK reports csp_blocked",
+   "status": "passed",
+   "detail": "diagnostics: csp_blocked"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "static_page",
+   "title": "Statically prerendered page: no runtime DSN, the SDK says why it is off",
+   "status": "passed",
+   "detail": "diagnostics: no_dsn; doctor app:no_dsn fail"
+  },
+  {
+   "build": "external",
+   "engine": "chromium",
+   "cell": "behaviour",
+   "title": "Web Vitals, route timing and the collectors do not change the app (SDK on vs ?argus=off)",
+   "status": "passed",
+   "detail": "click→frame 20.2 / 20.2 ms, navigation median 20.1 / 19.8 ms (off / on), bfcache false/false"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "18 issue(s), all explained"
+  },
+  {
+   "build": "external",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794639782-external, server g8-1794639782-external-node"
+  },
+  {
+   "build": "standalone-turbopack",
+   "engine": "chromium",
+   "cell": "skew",
+   "title": "Version skew: a page of this build asks for its chunk after the next build was deployed",
+   "status": "passed",
+   "detail": "after external replaced it: index 0:undefined, index 0:undefined"
+  }
+ ]
+}

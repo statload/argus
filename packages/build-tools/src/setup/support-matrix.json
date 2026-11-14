@@ -99,7 +99,7 @@
       "component": "Next.js",
       "version": "15.5.29, App Router, webpack, `next build` + `next start`",
       "status": "Supported",
-      "evidence": "P1 (SSR, RSC, route handler, server action, React boundary; source lines resolved)",
+      "evidence": "P1; G8-MATRIX (RSC, SSR, route handler, server action, streaming, error.tsx / global-error.tsx, hydration, chunk load, version skew; source lines resolved in Chromium, Firefox and WebKit)",
       "match": {
         "package": "next",
         "range": "15.5.29",
@@ -115,9 +115,29 @@
     {
       "group": "Node / web SDKs",
       "component": "Next.js",
-      "version": "15.5, Turbopack or `output: 'standalone'`",
-      "status": "Partly verified",
-      "evidence": "BUILD: upload and artifact set id in the bundle verified; capture and symbolication of a Turbopack frame never run",
+      "version": "15.5.29, App Router: Turbopack (`next build --turbopack`), `output: 'standalone'` (webpack and Turbopack), `serverExternalPackages`",
+      "status": "Supported",
+      "evidence": "G8-MATRIX: every server and browser cell from the real build to the source line; Turbopack names server and browser frames from the Turbopack root (the repository root in a monorepo: `examples/next-matrix/lib/…`)",
+      "match": {
+        "package": "next",
+        "range": "15.5.29",
+        "when": [
+          {
+            "bundler": "turbopack"
+          },
+          {
+            "output": "standalone"
+          }
+        ]
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "15.5, other patches, Turbopack or `output: 'standalone'`",
+      "status": "Expected, unverified",
+      "evidence": "inside the range; G8-MATRIX ran 15.5.29 only",
       "match": {
         "package": "next",
         "range": ">=15.5.0 <15.6.0",
@@ -171,9 +191,17 @@
     {
       "group": "Node / web SDKs",
       "component": "Next.js",
-      "version": "Pages Router, Edge runtime, `next dev`",
+      "version": "15.5.29 Edge runtime (pages and route handlers), self-hosted (`next start`, standalone)",
+      "status": "Supported",
+      "evidence": "G8-MATRIX: errors resolved to the source line; no process / file-system capture on Edge, reported in `sdk.health` capabilities; an Edge route handler's error reaches the Node hook (`runtime: nodejs`). Vercel's Edge never run",
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Next.js",
+      "version": "Pages Router, `next dev`",
       "status": "Unverified",
-      "evidence": "unit tests only (CI-js); README: Edge has no process / FS capture",
+      "evidence": "unit tests only (CI-js)",
       "match": {
         "package": "next",
         "range": "*",
@@ -218,17 +246,25 @@
     {
       "group": "Node / web SDKs",
       "component": "Browser",
-      "version": "Chrome (headless, macOS)",
+      "version": "Chrome / Chromium (headless, macOS): Chromium 156 (Playwright 1.64.1)",
       "status": "Supported",
-      "evidence": "P1; version not recorded",
+      "evidence": "P1; G8-MATRIX (capture, keepalive and beacon on unload, storage blocked, offline, CSP, Web Vitals on / off)",
       "class": "supported"
     },
     {
       "group": "Node / web SDKs",
       "component": "Browser",
-      "version": "Safari, Firefox, mobile browsers",
+      "version": "Firefox 157, WebKit 27.2 (Playwright 1.64.1, headless, macOS)",
+      "status": "Supported",
+      "evidence": "G8-MATRIX: same cells as Chromium; open: see VERIFICATION G8-MATRIX",
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Browser",
+      "version": "Safari, mobile browsers",
       "status": "Unverified",
-      "evidence": "happy-dom unit tests only (CI-js); STATUS \"P1\" lists them as not covered",
+      "evidence": "never run; Playwright WebKit is not Safari",
       "class": "expected-unverified"
     },
     {

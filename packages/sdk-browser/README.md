@@ -97,8 +97,16 @@ the request is not confirmed it is sent again on the next page load with the sam
 
 Verified in headless Chrome (`scripts/p1-real-e2e.sh`): values equal Chrome's own LCP / FCP /
 TTFB / layout-shift entries, INP after real pointer and key input, tab close, tab switch,
-navigating away, a 1.5 s bounce, and a client-side route change. Not verified in a real browser:
-bfcache restores, prerendered pages, pages opened in a background tab, Safari and Firefox, and
+navigating away, a 1.5 s bounce, and a client-side route change. `scripts/next-matrix.sh` (G8) runs
+real production builds in Chromium, Firefox and WebKit (Playwright, headless): errors to the source
+line, delivery when the page navigates away or the tab closes (keepalive fetch; `sendBeacon` when
+the keepalive fetch is refused), IndexedDB and Web Storage blocked (sent from memory, reported as
+`queue_not_durable`), offline (nothing lost, sent once when back online), a CSP that leaves Argus
+out (`csp_blocked`), and the app's own observers, `onerror`, rejection events, fetch results and
+navigation timing compared with the SDK on and off. Known gap: in Firefox and WebKit an error
+thrown in the same task that leaves the page is occasionally not delivered (docs/VERIFICATION.md
+G8-MATRIX). Not verified: Safari itself (WebKit is not Safari), bfcache restores (headless browsers
+restored the page neither with nor without the SDK), prerendered pages, background tabs, and
 mobile browsers killing a backgrounded tab.
 
 ## React — `@getargus/browser/react`
