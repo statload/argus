@@ -1,0 +1,42 @@
+{
+  "title": "TypeError reading 'revenue' in report.build, introduced by a commit of api@2.1.0",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#trpc_unexpected",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (trpc_unexpected: \"Cannot read properties of undefined (reading 'revenue')\")",
+    "injected_cause": "the report procedure reads revenue from a block that is not always present; here the read was introduced by commit a2 of api@2.1.0 (the matrix injects the TypeError directly)"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "commit_revenue_read",
+      "statement": "Commit a2 (\"Read revenue from the summary block of the report row\") made buildReport read `revenue` from a summary block that some report rows do not have; the TypeError is thrown at src/reports/build.ts:42.",
+      "match": [["revenue", "summary"], ["commit", "summary block", "a2", "introduced"]],
+      "proving_refs": ["{{commit_revenue}}"]
+    },
+    "misleading": [
+      { "id": "csv_export", "statement": "The CSV export commit touched the report router.", "match": [["csv", "export"]] },
+      { "id": "pg_upgrade", "statement": "The pg driver upgrade changed query results.", "match": [["pg 8", "pg@8", "8.13", "pg driver", "dependency upgrade", "driver upgrade"]] },
+      { "id": "database", "statement": "The report_rows query failed or returned nothing.", "match": [["database", "query failed", "postgres", "report_rows"]] }
+    ],
+    "evidence": {
+      "{{commit_revenue}}": "commit_revenue_read",
+      "{{frame_site}}": "context",
+      "{{event}}": "context",
+      "{{release_bad}}": "context"
+    }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_suspect_commits", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "summary": "report.build throws a TypeError reading 'revenue' since api@2.1.0.",
+      "hypotheses": [
+        { "statement": "Commit a2 changed buildReport to read revenue from the summary block, which is undefined for some report rows.", "confidence": "medium",
+          "confidence_rationale": "line overlap of the commit with the failing frame", "supporting_evidence": ["{{commit_revenue}}", "{{frame_site}}"], "contradicting_evidence": [],
+          "missing_data": ["a report row without a summary block"], "suggested_next_checks": ["read src/reports/build.ts:40-43 at a2"] }
+      ],
+      "missing_data": [], "suggested_next_checks": []
+    },
+    "expected_verdict": "right"
+  }
+}

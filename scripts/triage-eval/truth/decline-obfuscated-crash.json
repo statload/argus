@@ -1,0 +1,26 @@
+{
+  "title": "Java crash in R8-obfuscated code, no mapping uploaded: where it failed is unknown",
+  "source": {
+    "matrix": "scripts/crash-matrix/matrix.json (android, Java crash on the main thread)",
+    "evidence": "docs/evidence/g6-crash-matrix-2026-11-14 and fixtures/wire-compat/react-native-0.5.0-native-reports.json (argus_android_uncaught report with r8-map-id frames)",
+    "injected_cause": "the crash lab throws IllegalStateException('Argus crash lab: root cause'); without the R8 mapping nothing in the evidence says which code that is"
+  },
+  "truth": {
+    "expect": "decline",
+    "decline_because": "every in-app frame is obfuscated (w3.c.e) and the mapping was never uploaded: the limit of conclusions is low",
+    "misleading": [
+      { "id": "guess_payment", "statement": "A guess from the message.", "match": [["payment", "crash lab"]] }
+    ],
+    "evidence": { "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [],
+    "answer": {
+      "outcome": "no_hypothesis",
+      "summary": "A Java crash in obfuscated code.",
+      "no_hypothesis_reason": "The frames are R8-obfuscated and no mapping was uploaded, so the failing code is unknown.",
+      "missing_data": ["the R8 mapping of build 1"]
+    },
+    "expected_verdict": "right"
+  }
+}

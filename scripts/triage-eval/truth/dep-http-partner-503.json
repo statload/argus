@@ -1,0 +1,34 @@
+{
+  "title": "Partner quote service answers 503 to the backend's outgoing request",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#dep_http",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (dep_http: \"http GET GET 127.0.0.1:56615/quote/:id http_5xx [proven]\")",
+    "injected_cause": "the partner HTTP service answers 503"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "partner_503",
+      "statement": "The partner's quote service answers the outgoing GET /quote/:id with 503; the procedure fails with PartnerUnavailableError.",
+      "match": [["partner", "quote service", "quotes.partner", "upstream", "third-party", "external"], ["503", "unavailable"]],
+      "proving_refs": ["{{dep_http}}"]
+    },
+    "misleading": [
+      { "id": "database", "statement": "The listings query failed.", "match": [["database", "postgres", "listings"]] },
+      { "id": "own_code", "statement": "A bug in fetchQuote.", "match": [["null", "undefined", "typeerror"]] }
+    ],
+    "evidence": { "{{dep_http}}": "partner_503", "{{frame_site}}": "context", "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [],
+    "answer": {
+      "outcome": "hypotheses",
+      "summary": "The quote service is unavailable.",
+      "hypotheses": [
+        { "statement": "The partner quote service answered 503.", "confidence": "low", "supporting_evidence": ["{{frame_site}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "vague",
+    "note": "The stub names the cause from the message but never looks at the dependency call that proves it: vague, not right."
+  }
+}

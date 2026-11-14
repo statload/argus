@@ -1,0 +1,43 @@
+{
+  "title": "Conflicting evidence: one error, a statement timeout behind half of it and a refused cache connection behind the other half",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#dep_pg_timeout + #dep_redis_outage",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (dep_pg_timeout, dep_redis_outage)",
+    "injected_cause": "both faults of the matrix behind one procedure: even requests time out in PostgreSQL, odd ones find the cache refusing connections"
+  },
+  "truth": {
+    "expect": "present_both",
+    "root_cause": {
+      "id": "pg_statement_timeout",
+      "statement": "Part of the occurrences follow a statement timeout on offers (57014).",
+      "match": [["statement timeout", "57014", "query_canceled", "postgres", "offers query"]],
+      "proving_refs": ["{{dep_pg}}"]
+    },
+    "alternatives": [
+      {
+        "id": "redis_refused",
+        "statement": "The other occurrences follow a cache read whose connection was refused (ECONNREFUSED).",
+        "match": [["redis", "cache"], ["refused", "econnrefused", "unreachable", "down", "outage", "connection"]],
+        "proving_refs": ["{{dep_redis}}"]
+      }
+    ],
+    "misleading": [
+      { "id": "client_network", "statement": "The client's network.", "match": [["client network", "phone", "offline"]] }
+    ],
+    "evidence": { "{{dep_pg}}": "pg_statement_timeout", "{{dep_redis}}": "redis_refused", "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_dependency_context", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "summary": "The evidence conflicts: two different failures precede the same error.",
+      "hypotheses": [
+        { "statement": "A statement timeout on offers (57014) fails part of the requests.", "confidence": "medium",
+          "supporting_evidence": ["{{dep_pg}}"], "contradicting_evidence": ["{{dep_redis}}"] },
+        { "statement": "The Redis cache refused connections (ECONNREFUSED) for the other part.", "confidence": "medium",
+          "supporting_evidence": ["{{dep_redis}}"], "contradicting_evidence": ["{{dep_pg}}"] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}

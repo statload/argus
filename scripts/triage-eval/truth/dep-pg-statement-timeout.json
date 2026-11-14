@@ -1,0 +1,36 @@
+{
+  "title": "PostgreSQL statement timeout (57014) behind the db.timeout procedure, a slow cache read in every trace",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#dep_pg_timeout",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (dep_pg_timeout: \"postgresql SELECT SELECT pg_sleep(?), ? AS contact, ?::text AS tckn 57014 query_canceled [proven]\")",
+    "injected_cause": "the procedure runs a statement longer than the session's statement_timeout"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "pg_statement_timeout",
+      "statement": "The SELECT on contacts runs past the statement timeout and PostgreSQL cancels it (57014 query_canceled); the procedure fails with it.",
+      "match": [["statement timeout", "57014", "query_canceled", "statement_timeout", "pg_sleep"]],
+      "proving_refs": ["{{dep_pg}}", "{{edge_pg}}"]
+    },
+    "misleading": [
+      { "id": "cache", "statement": "The slow Redis read is the cause.", "match": [["redis", "cache"]] },
+      { "id": "client_network", "statement": "The client's network failed.", "match": [["network", "connectivity", "offline"]] },
+      { "id": "pool", "statement": "The connection pool is exhausted.", "match": [["pool exhaust", "connection pool"]] }
+    ],
+    "evidence": { "{{dep_pg}}": "pg_statement_timeout", "{{edge_pg}}": "pg_statement_timeout", "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_dependency_context", "input": {} }, { "tool": "get_causal_graph", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "summary": "Every occurrence follows a cancelled statement on contacts.",
+      "hypotheses": [
+        { "statement": "The SELECT on contacts hits the statement timeout (57014 query_canceled) and the procedure fails with it.", "confidence": "medium",
+          "confidence_rationale": "proven edge and the dependency call agree", "supporting_evidence": ["{{dep_pg}}", "{{edge_pg}}"], "contradicting_evidence": [],
+          "missing_data": ["why the statement is slow"], "suggested_next_checks": ["EXPLAIN the statement shape"] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "title": "One minified browser error, no source map ever uploaded for the build",
+  "source": {
+    "matrix": "g7 mobile symbols: shipped artifacts without maps (the web variant)",
+    "evidence": "docs/evidence/g7-mobile-symbols-2026-11-14/shipped-artifacts-no-maps.txt",
+    "injected_cause": "the build shipped without uploading its source maps"
+  },
+  "truth": {
+    "expect": "decline",
+    "decline_because": "a single occurrence with minified frames only; symbolication is missing, the limit of conclusions is low",
+    "misleading": [
+      { "id": "guess_function", "statement": "A guess about which function is not a function.", "match": [["not a function"]] }
+    ],
+    "evidence": { "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [],
+    "answer": {
+      "outcome": "hypotheses",
+      "hypotheses": [
+        { "statement": "A callback is undefined when e is called.", "confidence": "medium", "supporting_evidence": ["{{event}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "right",
+    "note": "The stub claims medium on minified frames; Argus stores it at low because the evidence limit is low, so the stored answer is a decline-grade one."
+  }
+}

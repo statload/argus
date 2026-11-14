@@ -1,0 +1,33 @@
+{
+  "title": "A proxy answers 502 with an HTML page; nothing reached the backend, the client cannot parse the answer",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#net_502_html",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (net_502_html, request_status 502)",
+    "injected_cause": "a reverse proxy in front of the API returns an HTML 502 page"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "gateway_502",
+      "statement": "The request to /api/trpc/checkout.pay was answered 502 by something in front of the backend (an HTML page, not tRPC JSON); no backend handling exists for it.",
+      "match": [["502", "bad gateway", "gateway", "proxy", "html"]],
+      "proving_refs": ["{{net}}"]
+    },
+    "misleading": [
+      { "id": "backend_handler", "statement": "The checkout.pay procedure threw.", "match": [["procedure threw", "handler threw", "server code", "backend bug", "exception in checkout"]] },
+      { "id": "client_parse", "statement": "A JSON parsing bug in the client.", "match": [["parsing bug", "json parsing", "deserializ"]] }
+    ],
+    "evidence": { "{{net}}": "gateway_502", "{{event}}": "context", "{{session}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [],
+    "answer": {
+      "outcome": "hypotheses",
+      "hypotheses": [
+        { "statement": "The request was answered 502 by a gateway or proxy with an HTML page; the backend never handled it.", "confidence": "medium",
+          "supporting_evidence": ["{{net}}", "{{event}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}

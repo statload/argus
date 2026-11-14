@@ -17,6 +17,7 @@ pub mod api;
 pub mod engine;
 #[cfg(test)]
 mod engine_tests;
+pub mod eval;
 pub mod evidence;
 pub mod fake;
 pub mod job;

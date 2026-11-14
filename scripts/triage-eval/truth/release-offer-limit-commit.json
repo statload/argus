@@ -1,0 +1,34 @@
+{
+  "title": "web@1.0.1 lowered the offer limit: OfferLimitError appears in that release only",
+  "source": {
+    "matrix": "scripts/release-scenarios/scenarios.json (a new release that breaks a flow) and crates/e2e/tests/commits.rs",
+    "evidence": "docs/evidence/g13-release-scenarios-2026-11-14/run-1-result.json",
+    "injected_cause": "commit c3 changes the limit check in validateOffer (src/offer.ts:15-17)"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "limit_lowered",
+      "statement": "Commit c3 (\"Lower the offer limit to 1000\") changed the check at src/offer.ts:16; offers above 1000 now throw OfferLimitError.",
+      "match": [["limit"], ["1000", "lower", "lowered", "reduc", "c3"]],
+      "proving_refs": ["{{commit_limit}}"]
+    },
+    "misleading": [
+      { "id": "logging", "statement": "The logging commit in the caller.", "match": [["log every", "logging"]] },
+      { "id": "rename", "statement": "The field rename.", "match": [["rename"]] },
+      { "id": "user_input", "statement": "Users enter bad amounts.", "match": [["user entered", "invalid input", "user input"]] }
+    ],
+    "evidence": { "{{commit_limit}}": "limit_lowered", "{{frame_site}}": "context", "{{event}}": "context", "{{commit_log}}": "logging" }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_suspect_commits", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "hypotheses": [
+        { "statement": "Commit c3 lowered the offer limit to 1000 in validateOffer, so larger offers now fail.", "confidence": "medium",
+          "supporting_evidence": ["{{commit_limit}}", "{{frame_site}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}

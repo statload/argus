@@ -4,6 +4,7 @@
 
 mod client;
 mod selftest;
+mod triage_eval;
 mod upload;
 
 use anyhow::{Context, bail};
@@ -484,6 +485,33 @@ enum Command {
         /// markdown | json
         #[arg(long, default_value = "markdown")]
         format: String,
+    },
+    /// Evaluate the triage agent on recorded cases with a known cause (scripts/triage-eval,
+    /// docs/adr/0036): the production engine (prompt, tools, budget, validation) against each
+    /// case's recorded evidence; prints right / wrong direction / vague per case, invented and
+    /// misattributed references, rounds, tokens, cost and time. `--provider stub` needs no key.
+    TriageEval {
+        /// Directory of `argus.triage_eval_case` files.
+        #[arg(long, default_value = "scripts/triage-eval/cases")]
+        cases: PathBuf,
+        /// Only these case ids (repeatable).
+        #[arg(long = "case")]
+        only: Vec<String>,
+        /// stub | anthropic
+        #[arg(long, default_value = "stub")]
+        provider: String,
+        #[arg(long, default_value = argus_server::triage::DEFAULT_MODEL)]
+        model: String,
+        /// Hard cap on the whole evaluation's spend, reserved before every call as in production.
+        #[arg(long, default_value_t = 5.0)]
+        max_total_usd: f64,
+        #[arg(long, default_value_t = argus_server::triage::MAX_ROUNDS)]
+        max_rounds: u8,
+        /// Also write the full report (scorecard, per-case results and stored documents) here.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[command(flatten)]
+        triage: TriageArgs,
     },
     /// Check database, schema version, blob store and queue health.
     Doctor {
@@ -1013,6 +1041,22 @@ async fn main() -> anyhow::Result<()> {
                 None => Err(format!("unknown artifact kind {kind}")),
             };
             println!("{}", serde_json::to_string(&verdict)?);
+        }
+        Command::TriageEval { cases, only, provider, model, max_total_usd, max_rounds, out, triage } => {
+            triage_eval::run(triage_eval::Options {
+                cases,
+                only,
+                provider,
+                model,
+                max_total_usd,
+                max_rounds,
+                out,
+                api_key: triage.triage_anthropic_api_key,
+                base_url: triage.triage_anthropic_base_url,
+                workspace_id: triage.triage_anthropic_workspace_id,
+                prices: triage.triage_prices,
+            })
+            .await?
         }
         Command::Doctor { db, data } => doctor(&db, &data).await?,
         Command::Alarms { db, data, window_minutes, disk_alarm_pct, json } => {

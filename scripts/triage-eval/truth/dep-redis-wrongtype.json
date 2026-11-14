@@ -1,0 +1,31 @@
+{
+  "title": "Redis WRONGTYPE: the session key holds a value of another type",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#dep_redis_wrongtype",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (dep_redis_wrongtype)",
+    "injected_cause": "HGET on a key that holds a string"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "wrongtype",
+      "statement": "HGET on session:* fails with WRONGTYPE: the key holds a value of another type than the hash the code expects.",
+      "match": [["wrongtype", "wrong kind of value", "wrong type", "data type", "type mismatch"]],
+      "proving_refs": ["{{dep_redis}}"]
+    },
+    "misleading": [
+      { "id": "redis_outage", "statement": "Redis is down.", "match": [["outage", "is down", "unreachable", "refused", "timeout"]] }
+    ],
+    "evidence": { "{{dep_redis}}": "wrongtype", "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_dependency_context", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "hypotheses": [
+        { "statement": "HGET on session:* hits a key of the wrong type (WRONGTYPE).", "confidence": "medium", "supporting_evidence": ["{{dep_redis}}", "{{event}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}

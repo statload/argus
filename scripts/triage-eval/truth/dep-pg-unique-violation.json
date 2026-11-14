@@ -1,0 +1,34 @@
+{
+  "title": "PostgreSQL unique violation (23505) on insert into contacts",
+  "source": {
+    "matrix": "scripts/fullstack-matrix/matrix.json#dep_pg_unique",
+    "evidence": "docs/evidence/fullstack-device-2026-11-14/run-3.json (dep_pg_unique)",
+    "injected_cause": "the procedure inserts a contact whose email already exists"
+  },
+  "truth": {
+    "expect": "root_cause",
+    "root_cause": {
+      "id": "unique_violation",
+      "statement": "The INSERT into contacts violates the unique constraint contacts_email_key (23505): the email already exists.",
+      "match": [["unique", "23505", "duplicate"]],
+      "proving_refs": ["{{dep_pg}}", "{{edge_pg}}"]
+    },
+    "misleading": [
+      { "id": "timeout", "statement": "The database timed out.", "match": [["timeout", "timed out"]] },
+      { "id": "client_network", "statement": "The client's network failed.", "match": [["network", "connectivity"]] }
+    ],
+    "evidence": { "{{dep_pg}}": "unique_violation", "{{edge_pg}}": "unique_violation", "{{event}}": "context" }
+  },
+  "stub": {
+    "tool_rounds": [[{ "tool": "get_dependency_context", "input": {} }, { "tool": "get_causal_graph", "input": {} }]],
+    "answer": {
+      "outcome": "hypotheses",
+      "summary": "Inserts into contacts violate a unique constraint.",
+      "hypotheses": [
+        { "statement": "The INSERT into contacts violates a unique constraint (23505 unique_violation).", "confidence": "medium",
+          "supporting_evidence": ["{{dep_pg}}", "{{edge_pg}}"], "contradicting_evidence": [] }
+      ]
+    },
+    "expected_verdict": "right"
+  }
+}
