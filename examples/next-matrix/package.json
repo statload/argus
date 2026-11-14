@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Next.js App Router app of the G8 matrix (scripts/next-matrix): every server and browser capture path, built with webpack, Turbopack, standalone and serverExternalPackages.",
   "scripts": {
-    "build": "next build",
+    "build:next": "next build",
     "start": "next start -p 56110"
   },
   "dependencies": {
