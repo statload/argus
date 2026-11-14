@@ -11,7 +11,7 @@ use argus_storage_postgres::artifacts::{self, Lookup};
 use argus_storage_postgres::errors::{self, ErrorEventRow, IssueInput, TimelineRow};
 use argus_storage_postgres::jobs::{self, Job};
 use argus_storage_postgres::regressions::{self, Scope};
-use argus_storage_postgres::{Tx, causal, flows, maintenance, monitors};
+use argus_storage_postgres::{Tx, causal, dependency_alerts, flows, maintenance, monitors};
 use argus_symbolication::{ArtifactRequest, Normalized, Resolution};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -29,6 +29,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         jobs::KIND_DELETE_SUBJECT => delete_subject(worker, job).await,
         jobs::KIND_DELIVER_ALERT => crate::alert::deliver(worker, job).await,
         jobs::KIND_EVALUATE_MONITORS => evaluate_monitors(worker, job).await,
+        dependency_alerts::KIND_EVALUATE_DEPENDENCIES => evaluate_dependencies(worker, job).await,
         jobs::KIND_EVALUATE_RELEASE => evaluate_release(worker, job).await,
         jobs::KIND_TRIAGE_ISSUE => triage_issue(worker, job).await,
         causal::KIND_LINK_CAUSAL => link_causal(worker, job).await,
@@ -228,6 +229,38 @@ async fn evaluate_monitors(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // After the delete above: the singleton index would reject a second live job.
     if again {
         jobs::enqueue(&mut tx, job.tenant_id, None, jobs::KIND_EVALUATE_MONITORS, serde_json::json!({}), Some(monitors::next_evaluation(now))).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Periodic evaluation of one tenant's `dependency` alert rules (P4 G10). The same per-tenant
+/// singleton as `evaluate_monitors`: state changes, their issues and alerts, this run's completion
+/// and the next run commit together, guarded by the lease CAS.
+async fn evaluate_dependencies(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let now = Utc::now();
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    let e = argus_analysis::dependencies::alert::evaluate(&mut tx, job.tenant_id, now).await?;
+    if e.opened + e.recovered > 0 {
+        tracing::info!(tenant = %job.tenant_id, rules = e.rules, judged = e.judged, opened = e.opened, recovered = e.recovered, alerts = e.alerts,
+                       "dependency alert rules evaluated");
+    }
+    let again = dependency_alerts::any_enabled(&mut tx).await?;
+    if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    // After the delete above: the singleton index would reject a second live job.
+    if again {
+        jobs::enqueue(
+            &mut tx,
+            job.tenant_id,
+            None,
+            dependency_alerts::KIND_EVALUATE_DEPENDENCIES,
+            serde_json::json!({}),
+            Some(dependency_alerts::next_evaluation(now)),
+        )
+        .await?;
     }
     tx.commit().await?;
     Ok(true)

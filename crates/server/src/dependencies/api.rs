@@ -37,7 +37,216 @@ const CANNOT_CONCLUDE: &[&str] = &[
 const BASELINE_NOTE: &str = "The baseline is counted by the SDK over EVERY call of the fingerprint (one histogram a minute, numbers only), not over the stored spans, which are a biased sample. Percentiles are interpolated inside fixed histogram buckets (1, 2, 5, 10, 20, 50, 100, 200, 500 ms, 1, 2, 5, 10, 30, 60 s).";
 
 pub fn router() -> Router<SharedState> {
-    Router::new().route("/projects/{project}/issues/{issue}/dependencies", get(issue_dependencies))
+    Router::new()
+        .route("/projects/{project}/issues/{issue}/dependencies", get(issue_dependencies))
+        .route("/projects/{project}/dependencies", get(list_dependencies))
+        .route("/projects/{project}/dependencies/{fingerprint}", get(get_dependency))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inspection view (P4 G10): every dependency of the project with its error rate and latency over
+// a window, firing alert rules, and the issues it was on the causal path of.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Deserialize, Default)]
+struct WindowQuery {
+    window: Option<String>,
+    environment: Option<String>,
+}
+
+/// The window a request asked for.
+struct Window {
+    name: &'static str,
+    from: chrono::DateTime<Utc>,
+    to: chrono::DateTime<Utc>,
+    daily: bool,
+}
+
+impl Window {
+    fn parse(q: &WindowQuery, now: chrono::DateTime<Utc>) -> ApiResult<Window> {
+        let bucket = store::window_bucket(now);
+        let step = Duration::seconds(store::WINDOW_BUCKET_SECS);
+        let to = bucket + step;
+        Ok(match q.window.as_deref().unwrap_or("24h") {
+            "1h" => Window { name: "1h", from: to - Duration::hours(1), to, daily: false },
+            "24h" => Window { name: "24h", from: to - Duration::hours(24), to, daily: false },
+            "7d" => {
+                let today = now.date_naive();
+                let from = (today - Duration::days(6)).and_hms_opt(0, 0, 0).unwrap_or_default().and_utc();
+                Window { name: "7d", from, to: (today + Duration::days(1)).and_hms_opt(0, 0, 0).unwrap_or_default().and_utc(), daily: true }
+            }
+            _ => return Err(crate::error::ApiError::bad_request("invalid_window", "window must be 1h|24h|7d")),
+        })
+    }
+
+    fn source<'a>(&self, environment: Option<&'a str>) -> store::Source<'a> {
+        if self.daily { store::Source::Days { since: self.from.date_naive() } } else { store::Source::Windows { since: self.from, environment } }
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "name": self.name, "from": self.from, "to": self.to,
+            "source": if self.daily { "daily_rollups" } else { "five_minute_windows" },
+            "bucket_secs": if self.daily { 86_400 } else { store::WINDOW_BUCKET_SECS },
+        })
+    }
+}
+
+fn environment_of(q: &WindowQuery) -> ApiResult<Option<String>> {
+    match q.environment.as_deref().map(str::trim).filter(|e| !e.is_empty()) {
+        Some(e) if e.chars().count() > 200 || e.chars().any(char::is_control) => {
+            Err(crate::error::ApiError::bad_request("invalid_environment", "environment: up to 200 characters"))
+        }
+        other => Ok(other.map(str::to_string)),
+    }
+}
+
+fn numbers(calls: i64, errors: i64, buckets: &[i64]) -> Value {
+    let round = |v: Option<f64>, k: f64| v.map(|x| (x * k).round() / k);
+    let n = argus_analysis::dependencies::alert::observe(calls, errors, buckets);
+    let p50 = if n.calls > 0 { model::quantile(buckets, 0.5) } else { None };
+    json!({ "calls": n.calls, "errors": n.errors, "error_rate": round(n.error_rate, 10_000.0), "p50_ms": round(p50, 10.0), "p95_ms": round(n.p95_ms, 10.0) })
+}
+
+const INSPECTION_NOTE: &str = "Counted by the SDKs over EVERY call (one histogram per fingerprint a minute, numbers only), not from the stored spans. Windows up to 24 h come from 5-minute buckets (kept two days), 7 days from the daily baseline. Percentiles are interpolated inside fixed histogram buckets; the overflow bucket reads as 60 s (at least).";
+const INSPECTION_CANNOT_CONCLUDE: &[&str] = &[
+    "Why the calls failed or were slow. The numbers count outcomes; the statement's parameters, the lock holder or the remote service's state are not captured.",
+    "That calls without statistics did not happen: a process that exits before its first minute without flushing, or an SDK without the statistics, contributes nothing.",
+    "That the listed issues were caused by this call: they had it on the causal path of examined occurrences, which is where the stored evidence starts (docs/adr/0016).",
+];
+
+fn not_applied_warning(window: &Window, environment: &Option<String>) -> Option<String> {
+    (window.daily && environment.is_some()).then(|| {
+        "The 7-day view is counted from the daily baseline, which is not split by environment: the environment filter does not apply to it.".to_string()
+    })
+}
+
+async fn list_dependencies(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    axum::extract::Query(q): axum::extract::Query<WindowQuery>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let window = Window::parse(&q, Utc::now())?;
+    let environment = environment_of(&q)?;
+    let ctx = ReadCtx::of(&state, &access).await;
+    let project_id = ctx.project.id;
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    let totals = store::totals(&mut tx, project_id, window.source(environment.as_deref()), None, None, false).await?;
+    let fingerprints: Vec<String> = totals.iter().map(|t| t.key.clone()).collect();
+    let catalog: HashMap<String, store::CatalogEntry> =
+        store::catalog(&mut tx, project_id, &fingerprints).await?.into_iter().map(|c| (c.fingerprint.clone(), c)).collect();
+    let issue_counts: HashMap<String, i64> = store::issue_counts_by_fingerprint(&mut tx, project_id, &fingerprints).await?.into_iter().collect();
+    let firing = argus_storage_postgres::dependency_alerts::firing_by_fingerprint(&mut tx, project_id, &fingerprints).await?;
+    let alert_issues = argus_storage_postgres::dependency_alerts::issues_by_fingerprint(&mut tx, project_id, &fingerprints).await?;
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+
+    let mut rows: Vec<Value> = totals
+        .iter()
+        .map(|t| {
+            let c = catalog.get(&t.key);
+            let rules = firing.get(&t.key).cloned().unwrap_or_default();
+            let mut v = numbers(t.calls, t.errors, &t.buckets);
+            v["ref"] = json!(model::reference(&t.key));
+            v["fingerprint"] = json!(t.key);
+            v["system"] = json!(c.map(|c| c.system.clone()).unwrap_or_else(|| t.system.clone()));
+            v["operation"] = json!(c.and_then(|c| c.operation.clone()));
+            v["target"] = json!(c.and_then(|c| c.target.clone()));
+            v["shape"] = json!(c.and_then(|c| c.shape.clone()).filter(|s| model::literal_free(s)));
+            v["firing"] = json!(!rules.is_empty());
+            v["firing_rules"] = json!(rules);
+            v["alert_issue"] =
+                alert_issues.get(&t.key).map(|i| json!({ "id": i["id"], "short_id": i["short_id"], "state": i["state"] })).unwrap_or(Value::Null);
+            v["issues"] = json!(issue_counts.get(&t.key).copied().unwrap_or(0));
+            v
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b["firing"]
+            .as_bool()
+            .cmp(&a["firing"].as_bool())
+            .then(b["errors"].as_i64().cmp(&a["errors"].as_i64()))
+            .then(b["calls"].as_i64().cmp(&a["calls"].as_i64()))
+            .then(a["fingerprint"].as_str().cmp(&b["fingerprint"].as_str()))
+    });
+    let capped = rows.len() as i64 >= store::MAX_FINGERPRINTS;
+    let mut env = Envelope::new(json!({
+        "window": window.json(), "environment": environment, "environment_applied": !window.daily,
+        "dependencies": rows, "note": INSPECTION_NOTE,
+    }));
+    env.evidence_refs = fingerprints.iter().map(|f| model::reference(f)).collect();
+    env.coverage = json!({ "fingerprints": fingerprints.len(), "capped": capped });
+    env.truncated = capped;
+    env.warnings.extend(not_applied_warning(&window, &environment));
+    if capped {
+        env.warnings.push(format!("Only the {} most called dependencies are listed.", store::MAX_FINGERPRINTS));
+    }
+    env.warnings.extend(ctx.flush_warning.clone());
+    env.warnings.push(UNTRUSTED_NOTICE.into());
+    Ok(env.into_json())
+}
+
+async fn get_dependency(
+    State(state): State<SharedState>,
+    Path((project, fingerprint)): Path<(String, String)>,
+    axum::extract::Query(q): axum::extract::Query<WindowQuery>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    if !model::fingerprint_ok(&fingerprint) {
+        return Err(crate::error::ApiError::bad_request("invalid_fingerprint", "fingerprint must be dp1 followed by 32 letters a-p"));
+    }
+    let window = Window::parse(&q, Utc::now())?;
+    let environment = environment_of(&q)?;
+    let ctx = ReadCtx::of(&state, &access).await;
+    let project_id = ctx.project.id;
+    let mut tx = ctx.db.tenant_tx(ctx.project.tenant_id).await?;
+    if !store::known(&mut tx, project_id, &fingerprint).await? {
+        return Err(crate::error::ApiError::not_found("dependency"));
+    }
+    let only = [fingerprint.clone()];
+    let source = window.source(environment.as_deref());
+    let total = store::totals(&mut tx, project_id, source, None, Some(&only), false).await?.pop().unwrap_or_default();
+    let series = store::totals(&mut tx, project_id, source, None, Some(&only), true).await?;
+    let catalog = store::catalog(&mut tx, project_id, &only).await?.pop();
+    let baselines = Baselines::load(&mut tx, project_id, &only.iter().cloned().collect()).await?;
+    let alerts = argus_storage_postgres::dependency_alerts::states_of(&mut tx, project_id, &fingerprint).await?;
+    let alert_issue = argus_storage_postgres::dependency_alerts::issues_by_fingerprint(&mut tx, project_id, &only).await?.remove(&fingerprint);
+    let issues = store::issues_of_fingerprint(&mut tx, project_id, &fingerprint, 50).await?;
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+
+    let system = catalog.as_ref().map(|c| c.system.clone()).filter(|s| !s.is_empty()).or_else(|| Some(total.system.clone()).filter(|s| !s.is_empty()));
+    let points: Vec<Value> = series
+        .iter()
+        .map(|p| {
+            let n = numbers(p.calls, p.errors, &p.buckets);
+            json!({ "at": p.key, "calls": n["calls"], "errors": n["errors"], "error_rate": n["error_rate"], "p95_ms": n["p95_ms"] })
+        })
+        .collect();
+    let mut refs = vec![model::reference(&fingerprint)];
+    refs.extend(issues.iter().filter_map(|i| i["id"].as_str().map(|id| format!("issue:{id}"))));
+    refs.extend(alert_issue.as_ref().and_then(|i| i["id"].as_str()).map(|id| format!("issue:{id}")));
+    let mut env = Envelope::new(json!({
+        "ref": model::reference(&fingerprint), "fingerprint": fingerprint, "system": system,
+        "operation": catalog.as_ref().and_then(|c| c.operation.clone()), "target": catalog.as_ref().and_then(|c| c.target.clone()),
+        "shape": catalog.as_ref().and_then(|c| c.shape.clone()).filter(|s| model::literal_free(s)),
+        "window": window.json(), "environment": environment, "environment_applied": !window.daily,
+        "totals": numbers(total.calls, total.errors, &total.buckets),
+        "series": points,
+        "baseline": baselines.of(&fingerprint, None).0,
+        "alerts": alerts,
+        "alert_issue": alert_issue,
+        "issues": issues,
+        "note": INSPECTION_NOTE, "baseline_note": BASELINE_NOTE,
+        "cannot_conclude": INSPECTION_CANNOT_CONCLUDE,
+    }));
+    env.evidence_refs = refs;
+    env.coverage = json!({ "series_points": series.len(), "issues": env.data["issues"].as_array().map_or(0, Vec::len) });
+    env.warnings.extend(not_applied_warning(&window, &environment));
+    env.warnings.extend(ctx.flush_warning.clone());
+    env.warnings.push(UNTRUSTED_NOTICE.into());
+    Ok(env.into_json())
 }
 
 async fn issue_dependencies(State(state): State<SharedState>, Path((project, issue)): Path<(String, String)>, headers: HeaderMap) -> ApiResult<Json<Value>> {

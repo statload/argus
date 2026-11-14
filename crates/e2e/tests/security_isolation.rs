@@ -150,6 +150,8 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/issues/{issue}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/dependencies", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/dependencies", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/dependencies/{fingerprint}", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/diagnose", Gate::Read),
     r("GET", "/api/v1/projects/{project}/events/{event_id}/symbolication", Gate::Read),
@@ -378,6 +380,8 @@ struct Ids {
     grant: String,
     subject: String,
     search: String,
+    /// A dependency call's fingerprint (`dp1` + 32 letters a–p).
+    dep: String,
 }
 
 fn hex(n: usize) -> String {
@@ -410,6 +414,7 @@ impl Ids {
             grant: Uuid::now_v7().to_string(),
             subject: format!("rnd-subject-{tag}"),
             search: format!("rndsearch{tag}"),
+            dep: format!("dp1{}", Uuid::new_v4().as_bytes().iter().flat_map(|b| [(b'a' + (b >> 4)) as char, (b'a' + (b & 15)) as char]).collect::<String>()),
         }
     }
 
@@ -432,6 +437,7 @@ impl Ids {
             (self.grant.clone(), "<grant>"),
             (self.subject.clone(), "<subject>"),
             (self.search.clone(), "<search>"),
+            (self.dep.clone(), "<dep>"),
             (project.to_string(), "<project>"),
         ]
         .into_iter()
@@ -458,6 +464,7 @@ impl Ids {
             &self.flow,
             &self.grant,
             &self.subject,
+            &self.dep,
         ]
     }
 }
@@ -478,7 +485,8 @@ fn fill(template: &str, project: &str, ids: &Ids) -> String {
         .replace("{id}", id)
         .replace("{attempt}", &ids.attempt)
         .replace("{name}", &ids.flow)
-        .replace("{sha256}", &ids.sha);
+        .replace("{sha256}", &ids.sha)
+        .replace("{fingerprint}", &ids.dep);
     if template.ends_with("/releases/compare") {
         path.push_str(&format!("?base={}&target={}", ids.release, ids.release2));
     }
@@ -872,6 +880,18 @@ async fn isolation_scenario(plain_owner: bool) {
         .collect();
     h.ingest(baseline, web(&ids.release)).await;
     h.ingest(checkout_events(&ids, &ids.event, &victim_text), web(&ids.release2)).await;
+    // The SDK's call statistics of the failing query (no fingerprint is sent with the span: the
+    // server derives it from system, operation and table): its 5-minute window, its baseline and
+    // its inspection view.
+    ids.dep = argus_server::dependencies::model::fingerprint_of(&["postgresql", "SELECT", "carts"]);
+    let mut b = vec![0; 16];
+    b[12] = 40;
+    h.ingest(
+        vec![json!({ "event_id": Uuid::now_v7(), "kind": "health", "name": "argus.dependency.stats", "level": "info", "occurred_at": now_iso(),
+                     "attributes": { "interval_ms": 60000, "entries": [{ "f": ids.dep, "s": "postgresql", "n": 40, "e": 12, "b": b }] } })],
+        web(&ids.release2),
+    )
+    .await;
     // What the ingest diagnosis keeps of the victim: a retried batch (its events answered
     // `duplicate`, held in the server's recent-answer memory) and a revoked ingest key the app
     // still sends (counted in `ingest_rejections` for the key's own project).
@@ -1338,7 +1358,8 @@ const UNPOPULATED: &[(&str, &str)] = &[
     ("signal_issues", "no performance signal crosses its threshold"),
     ("release_signals", "no performance signal crosses its threshold"),
     ("triage_reservations", "reservations are released when a run settles"),
-    ("dependency_rollups", "needs `argus.dependency.stats` events (dependencies.rs::dependency_context_is_tenant_scoped…)"),
+    ("dependency_alert_states", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),
+    ("dependency_issues", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),
     ("causal_links", "needs a cross-runtime chain (causal.rs)"),
 ];
 

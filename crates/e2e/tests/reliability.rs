@@ -805,6 +805,7 @@ async fn the_sql_and_rust_lane_mappings_agree() {
         "triage_issue",
         "evaluate_release",
         "evaluate_monitors",
+        "evaluate_dependencies",
         "link_causal",
         "sweep_flows",
         "delete_subject",

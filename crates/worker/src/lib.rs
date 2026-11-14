@@ -508,6 +508,15 @@ impl Worker {
                         Ok(_) => {}
                         Err(e) => tracing::error!(error = %e, "could not re-arm monitor evaluation"),
                     }
+                    // Dependency alert rules: the same repair for their evaluation chain.
+                    match self.db.ensure_dependency_evaluators().await {
+                        Ok(n) if n > 0 => {
+                            tracing::warn!(jobs = n, "re-armed dependency alert evaluation");
+                            wakers.wake(&[Lane::Background]);
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::error!(error = %e, "could not re-arm dependency alert evaluation"),
+                    }
                     // Flow abandonment: armed when a tenant has open runs and no live sweeper.
                     if let Err(e) = self.db.ensure_flow_sweepers().await {
                         tracing::error!(error = %e, "could not arm the flow sweeper");

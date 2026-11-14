@@ -20,17 +20,31 @@ pub struct NewRule<'a> {
     pub signing_secret: Option<&'a str>,
     /// Recipients of the `email` channel.
     pub email_to: Option<&'a [String]>,
-    /// `monitor` rules only: also announce the recovery of an incident the rule announced.
+    /// `monitor` and `dependency` rules: also announce the recovery of an incident the rule announced.
     pub notify_recovery: bool,
     pub created_by: &'a str,
+    /// `dependency` rules only (`None` for every other trigger).
+    pub dependency: Option<DependencyThresholds>,
+}
+
+/// What a `dependency` rule fires on (migration 0022): an error rate and / or a p95 over the
+/// newest `window_secs` of 5-minute buckets, with at least `min_calls` calls in them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DependencyThresholds {
+    pub error_rate: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub min_calls: i32,
+    pub window_secs: i32,
+    /// `postgresql` | `redis` | `http`; `None`: every system.
+    pub system: Option<String>,
 }
 
 pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &NewRule<'_>) -> Result<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO alert_rules (id, tenant_id, project_id, name, trigger, environment, min_level, cooldown_secs, webhook_url, signing_secret, created_by,
-                                  channel, email_to, notify_recovery)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+                                  channel, email_to, notify_recovery, dep_error_rate, dep_p95_ms, dep_min_calls, dep_window_secs, dep_system)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -46,8 +60,16 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
     .bind(r.channel)
     .bind(r.email_to)
     .bind(r.notify_recovery)
+    .bind(r.dependency.as_ref().and_then(|d| d.error_rate))
+    .bind(r.dependency.as_ref().and_then(|d| d.p95_ms))
+    .bind(r.dependency.as_ref().map(|d| d.min_calls))
+    .bind(r.dependency.as_ref().map(|d| d.window_secs))
+    .bind(r.dependency.as_ref().and_then(|d| d.system.as_deref()))
     .execute(&mut **tx)
     .await?;
+    if r.dependency.is_some() {
+        crate::dependency_alerts::ensure_evaluator(tx, tenant_id).await?;
+    }
     Ok(id)
 }
 
@@ -55,16 +77,19 @@ pub async fn create_rule(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, r: &New
 pub struct RuleKind {
     pub trigger: String,
     pub channel: String,
+    /// The stored thresholds of a `dependency` rule: an edit must leave at least one of them.
+    pub dep_error_rate: Option<f64>,
+    pub dep_p95_ms: Option<f64>,
 }
 
 /// Locks the rule for an edit, so validation and the update see the same row.
 pub async fn lock_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid) -> Result<Option<RuleKind>> {
-    let row = sqlx::query("SELECT trigger, channel FROM alert_rules WHERE project_id = $1 AND id = $2 FOR UPDATE")
+    let row = sqlx::query("SELECT trigger, channel, dep_error_rate, dep_p95_ms FROM alert_rules WHERE project_id = $1 AND id = $2 FOR UPDATE")
         .bind(project_id)
         .bind(rule_id)
         .fetch_optional(&mut **tx)
         .await?;
-    Ok(row.map(|r| RuleKind { trigger: r.get("trigger"), channel: r.get("channel") }))
+    Ok(row.map(|r| RuleKind { trigger: r.get("trigger"), channel: r.get("channel"), dep_error_rate: r.get("dep_error_rate"), dep_p95_ms: r.get("dep_p95_ms") }))
 }
 
 /// An edit of a rule: `None` keeps the stored value. Values are validated by the caller; the
@@ -82,6 +107,12 @@ pub struct RuleUpdate {
     pub webhook_url: Option<String>,
     /// A freshly generated secret (rotation); the old one stops verifying immediately.
     pub signing_secret: Option<String>,
+    /// `dependency` rules: `Some(None)` clears a threshold (one must remain) or the system filter.
+    pub dep_error_rate: Option<Option<f64>>,
+    pub dep_p95_ms: Option<Option<f64>>,
+    pub dep_min_calls: Option<i32>,
+    pub dep_window_secs: Option<i32>,
+    pub dep_system: Option<Option<String>>,
 }
 
 impl RuleUpdate {
@@ -98,6 +129,11 @@ impl RuleUpdate {
             ("notify_recovery", self.notify_recovery.is_some()),
             ("webhook_url", self.webhook_url.is_some()),
             ("signing_secret", self.signing_secret.is_some()),
+            ("dep_error_rate", self.dep_error_rate.is_some()),
+            ("dep_p95_ms", self.dep_p95_ms.is_some()),
+            ("dep_min_calls", self.dep_min_calls.is_some()),
+            ("dep_window_secs", self.dep_window_secs.is_some()),
+            ("dep_system", self.dep_system.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, set)| set.then_some(name))
@@ -110,7 +146,10 @@ pub async fn update_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid, u: &RuleU
         "UPDATE alert_rules SET enabled = COALESCE($3, enabled), name = COALESCE($4, name), min_level = COALESCE($5, min_level),
                 environment = CASE WHEN $6 THEN $7 ELSE environment END, cooldown_secs = COALESCE($8, cooldown_secs),
                 email_to = COALESCE($9, email_to), notify_recovery = COALESCE($10, notify_recovery),
-                webhook_url = COALESCE($11, webhook_url), signing_secret = COALESCE($12, signing_secret)
+                webhook_url = COALESCE($11, webhook_url), signing_secret = COALESCE($12, signing_secret),
+                dep_error_rate = CASE WHEN $13 THEN $14 ELSE dep_error_rate END, dep_p95_ms = CASE WHEN $15 THEN $16 ELSE dep_p95_ms END,
+                dep_min_calls = COALESCE($17, dep_min_calls), dep_window_secs = COALESCE($18, dep_window_secs),
+                dep_system = CASE WHEN $19 THEN $20 ELSE dep_system END
          WHERE project_id = $1 AND id = $2",
     )
     .bind(project_id)
@@ -125,6 +164,14 @@ pub async fn update_rule(tx: &mut Tx, project_id: Uuid, rule_id: Uuid, u: &RuleU
     .bind(u.notify_recovery)
     .bind(u.webhook_url.as_deref())
     .bind(u.signing_secret.as_deref())
+    .bind(u.dep_error_rate.is_some())
+    .bind(u.dep_error_rate.flatten())
+    .bind(u.dep_p95_ms.is_some())
+    .bind(u.dep_p95_ms.flatten())
+    .bind(u.dep_min_calls)
+    .bind(u.dep_window_secs)
+    .bind(u.dep_system.is_some())
+    .bind(u.dep_system.as_ref().and_then(|s| s.as_deref()))
     .execute(&mut **tx)
     .await?
     .rows_affected();
@@ -149,6 +196,8 @@ async fn rules(tx: &mut Tx, project_id: Uuid, rule_id: Option<Uuid>) -> Result<V
           'id', r.id, 'name', r.name, 'trigger', r.trigger, 'environment', r.environment, 'min_level', r.min_level,
           'cooldown_secs', r.cooldown_secs, 'enabled', r.enabled, 'created_by', r.created_by, 'created_at', r.created_at,
           'channel', r.channel, 'notify_recovery', r.notify_recovery,
+          'dep_error_rate', r.dep_error_rate, 'dep_p95_ms', r.dep_p95_ms, 'dep_min_calls', r.dep_min_calls,
+          'dep_window_secs', r.dep_window_secs, 'dep_system', r.dep_system,
           'webhook_host', substring(r.webhook_url from '^[a-z]+://([^/:?#]+)'),
           'email_to', (SELECT jsonb_agg(regexp_replace(a, '^(.)[^@]*', '\1***')) FROM unnest(r.email_to) AS a),
           'deliveries', (SELECT COALESCE(jsonb_object_agg(s.state, s.n), '{}'::jsonb)
@@ -211,6 +260,36 @@ pub async fn fan_out_with(
     environment: Option<&str>,
     detail: Option<&Value>,
 ) -> Result<usize> {
+    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, None).await
+}
+
+/// [`fan_out_with`] for ONE rule: a `dependency` rule's own thresholds decided that it fires, so
+/// the other rules of the trigger are not asked.
+#[allow(clippy::too_many_arguments)]
+pub async fn fan_out_rule(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    rule_id: Uuid,
+    trigger: &str,
+    environment: Option<&str>,
+    detail: Option<&Value>,
+) -> Result<usize> {
+    fan_out_inner(tx, tenant_id, project_id, issue_id, trigger, environment, detail, Some(rule_id)).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fan_out_inner(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    trigger: &str,
+    environment: Option<&str>,
+    detail: Option<&Value>,
+    rule_id: Option<Uuid>,
+) -> Result<usize> {
     let sql = format!(
         r#"
         INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
@@ -221,13 +300,13 @@ pub async fn fan_out_with(
                  'project', jsonb_build_object('id', p.id, 'slug', p.slug),
                  'issue', {ISSUE_SUMMARY},
                  'environment', $5::text,
-                 'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' ELSE 'New issue' END
+                 'text', CASE $4 WHEN 'regression' THEN 'Regression' WHEN 'monitor' THEN 'Monitor alert' WHEN 'dependency' THEN 'Dependency alert' ELSE 'New issue' END
                          || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
                || COALESCE($6::jsonb, '{{}}'::jsonb)
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
-        WHERE r.project_id = $2 AND r.enabled AND r.trigger = $4
+        WHERE r.project_id = $2 AND r.enabled AND r.trigger = $4 AND ($7::uuid IS NULL OR r.id = $7)
           AND (r.environment IS NULL OR r.environment = $5)
           AND array_position(ARRAY['debug','info','warning','error','fatal'], i.level)
               >= array_position(ARRAY['debug','info','warning','error','fatal'], r.min_level)
@@ -242,6 +321,7 @@ pub async fn fan_out_with(
         .bind(trigger)
         .bind(environment)
         .bind(detail)
+        .bind(rule_id)
         .fetch_all(&mut **tx)
         .await?;
     enqueue_deliveries(tx, tenant_id, project_id, &rows).await
@@ -255,29 +335,85 @@ pub async fn fan_out_with(
 ///
 /// Call after the issue was resolved, so the payload shows its final state.
 pub async fn fan_out_recovery(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, issue_id: Uuid, environment: Option<&str>) -> Result<usize> {
+    recovery_inner(tx, tenant_id, project_id, issue_id, environment, Recovery::MONITOR, None, None).await
+}
+
+/// `alert_deliveries.trigger` of a dependency rule's "recovered" message. Its payload keeps
+/// `trigger: "dependency"` and adds `recovered: true`.
+pub const TRIGGER_DEPENDENCY_RECOVERY: &str = "dependency_recovery";
+
+/// [`fan_out_recovery`] for ONE `dependency` rule: its own window went back below its thresholds.
+/// The same rule: only with `notify_recovery`, only after an incident delivery of that rule for
+/// the issue, once per such delivery.
+pub async fn fan_out_rule_recovery(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    rule_id: Uuid,
+    environment: Option<&str>,
+    detail: Option<&Value>,
+) -> Result<usize> {
+    recovery_inner(tx, tenant_id, project_id, issue_id, environment, Recovery::DEPENDENCY, Some(rule_id), detail).await
+}
+
+struct Recovery {
+    rule_trigger: &'static str,
+    delivery_trigger: &'static str,
+    text: &'static str,
+}
+
+impl Recovery {
+    const MONITOR: Recovery = Recovery { rule_trigger: "monitor", delivery_trigger: TRIGGER_MONITOR_RECOVERY, text: "Monitor recovered" };
+    const DEPENDENCY: Recovery = Recovery { rule_trigger: "dependency", delivery_trigger: TRIGGER_DEPENDENCY_RECOVERY, text: "Dependency recovered" };
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn recovery_inner(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    environment: Option<&str>,
+    kind: Recovery,
+    rule_id: Option<Uuid>,
+    detail: Option<&Value>,
+) -> Result<usize> {
     let sql = format!(
         r#"
         INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
-        SELECT gen_random_uuid(), $1, $2, r.id, i.id, '{TRIGGER_MONITOR_RECOVERY}', r.id::text || ':recovered:' || incident.id::text,
+        SELECT gen_random_uuid(), $1, $2, r.id, i.id, $6, r.id::text || ':recovered:' || incident.id::text,
                jsonb_build_object(
-                 'type', 'argus.alert', 'version', 1, 'trigger', 'monitor', 'recovered', true,
+                 'type', 'argus.alert', 'version', 1, 'trigger', $5::text, 'recovered', true,
                  'rule', jsonb_build_object('id', r.id, 'name', r.name),
                  'project', jsonb_build_object('id', p.id, 'slug', p.slug),
                  'issue', {ISSUE_SUMMARY},
                  'environment', $4::text,
-                 'text', 'Monitor recovered in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
+                 'text', $7::text || ' in ' || p.slug || ' #' || i.short_id || ': ' || i.title)
+               || COALESCE($9::jsonb, '{{}}'::jsonb)
         FROM alert_rules r
         JOIN issues i ON i.id = $3 AND i.project_id = r.project_id
         JOIN projects p ON p.id = r.project_id
         JOIN LATERAL (SELECT d.id FROM alert_deliveries d
-                      WHERE d.rule_id = r.id AND d.issue_id = i.id AND d.trigger = 'monitor'
+                      WHERE d.rule_id = r.id AND d.issue_id = i.id AND d.trigger = $5
                       ORDER BY d.created_at DESC, d.id DESC LIMIT 1) incident ON true
-        WHERE r.project_id = $2 AND r.enabled AND r.trigger = 'monitor' AND r.notify_recovery
+        WHERE r.project_id = $2 AND r.enabled AND r.trigger = $5 AND r.notify_recovery AND ($8::uuid IS NULL OR r.id = $8)
         ON CONFLICT (project_id, dedup_key) DO NOTHING
         RETURNING id
         "#
     );
-    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(tenant_id).bind(project_id).bind(issue_id).bind(environment).fetch_all(&mut **tx).await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(issue_id)
+        .bind(environment)
+        .bind(kind.rule_trigger)
+        .bind(kind.delivery_trigger)
+        .bind(kind.text)
+        .bind(rule_id)
+        .bind(detail)
+        .fetch_all(&mut **tx)
+        .await?;
     enqueue_deliveries(tx, tenant_id, project_id, &rows).await
 }
 

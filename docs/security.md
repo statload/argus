@@ -176,6 +176,8 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/issues/{issue}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/sessions/{session_id}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/dependencies/{fingerprint}` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/diagnose` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
@@ -217,10 +219,13 @@ caddy and postgres containers keep default capabilities.
 | `causal_links` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `causal_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `deletion_requests` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `dependency_alert_states` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `dependency_calls` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `dependency_examinations` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `dependency_issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `dependency_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `dependency_rollups` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `dependency_windows` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `error_event_waits` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `error_events` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `event_dedup` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |

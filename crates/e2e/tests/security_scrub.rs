@@ -10,6 +10,13 @@
 //! Asserted: what wire-v1 §10 promises to scrub at a position never appears on any output; the §10
 //! identifier positions survive; every model-facing output labels captured text as untrusted.
 //! Measured and printed (not asserted): value classes §10 does not cover.
+//!
+//! Dependency calls (ADR 0016, P4 G10) add three classes §10 does not cover — a SQL string literal,
+//! a bind parameter value, a whole Redis key — placed where a hostile or old client puts them in a
+//! dependency span (raw SQL as the statement shape, the key as its pattern, an attribute named like
+//! a bind parameter). Asserted: none of them is on a dependency output (the issue's dependency
+//! context, `data.dependencies` of the event detail, the inspection routes, the dependency rule's
+//! alert). Measured and printed: where they end up otherwise (raw event attributes, stored rows).
 
 use argus_e2e::{Harness, now_iso, smtp_sink, webhook_receiver};
 use argus_server::ServerConfig;
@@ -39,6 +46,11 @@ fn alnum(tag: &str, n: usize) -> String {
     const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     let h = Sha256::digest(tag.as_bytes());
     h.iter().cycle().take(n).map(|b| char::from(A[*b as usize % A.len()])).collect()
+}
+
+/// Letters only: a Redis key segment the SDK's word rule would keep if it were not the last one.
+fn letters(tag: &str, n: usize) -> String {
+    alnum(tag, n * 3).chars().filter(char::is_ascii_alphabetic).chain(std::iter::repeat('q')).take(n).collect()
 }
 
 fn luhn_complete(body: &str) -> String {
@@ -100,6 +112,10 @@ enum Class {
     Ip,
     Coordinates,
     Name,
+    // dependency calls (not covered by §10)
+    SqlLiteral,
+    SqlBind,
+    RedisKey,
 }
 
 impl Class {
@@ -168,6 +184,13 @@ fn corpus(tag: &str) -> Vec<Probe> {
         p(Class::Ip, format!("2001:db8::{ip_n:x}a"), format!("2001:db8::{ip_n:x}a")),
         p(Class::Coordinates, format!("41.00{coord}, 28.97{coord}"), format!("41.00{coord}")),
         p(Class::Name, "Ayşe Yılmazoğlu".into(), "Yılmazoğlu".into()),
+        p(
+            Class::SqlLiteral,
+            format!("SELECT * FROM users WHERE email = 'zqlit{lit}' AND id = 4711", lit = alnum(&format!("{tag}sl"), 12)),
+            format!("zqlit{}", alnum(&format!("{tag}sl"), 12)),
+        ),
+        p(Class::SqlBind, format!("zqbind{}", alnum(&format!("{tag}sb"), 12)), format!("zqbind{}", alnum(&format!("{tag}sb"), 12))),
+        p(Class::RedisKey, format!("sess:zqrk{}", letters(&format!("{tag}rk"), 12)), format!("zqrk{}", letters(&format!("{tag}rk"), 12))),
     ]
 }
 
@@ -186,6 +209,10 @@ enum Rules {
     None,
     /// fields wire-v1 does not define (§3: ignored): dropped at ingest, so nothing of them on any output.
     Dropped,
+    /// a dependency span's statement shape / key pattern / an attribute named like a bind parameter:
+    /// attributes for §10 (full rules, which cover none of the dependency classes), and never on a
+    /// dependency output (ADR 0016 §5: shapes re-checked, patterns validated, attributes not read).
+    Dependency,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -258,7 +285,21 @@ const POSITIONS: &[Input] = &[
     Input { tag: "ename", rules: Rules::None },
     Input { tag: "code", rules: Rules::None },
     Input { tag: "commit", rules: Rules::None },
+    Input { tag: "depshape", rules: Rules::Dependency },
+    Input { tag: "depkey", rules: Rules::Dependency },
+    Input { tag: "depbind", rules: Rules::Dependency },
 ];
+
+/// The value of `class` from position `tag`.
+fn value(tag: &str, class: Class) -> String {
+    corpus(tag).into_iter().find(|p| p.class == class).map(|p| p.input).unwrap()
+}
+
+/// What the hostile client sent its dependency calls with (the SDK sends well-formed fingerprints).
+fn dep_fingerprints() -> (String, String) {
+    use argus_server::dependencies::model::fingerprint_of;
+    (fingerprint_of(&["postgresql", "scrub users"]), fingerprint_of(&["redis", "scrub sess"]))
+}
 
 /// Short corpus for positions bounded to a few hundred bytes: the classes that fit.
 fn short(tag: &str) -> String {
@@ -314,10 +355,27 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
                       "exceptions": [{ "class": "com.example.PayException", "message": joined("crashreport"),
                                        "frames": [{ "class": "com.example.Pay", "method": "run", "file": "Pay.kt", "line": 4 }] }] } } })),
     ];
-    let server = vec![json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "POST /api/pay", "trace_id": trace,
-                              "span_id": "00000000000b0001", "duration_ms": 800, "outcome": "error",
-                              "span": { "kind": "server", "status": "error", "note": short("spaninfo") },
-                              "attributes": { "http.route": "/api/pay", "note": joined("spanattr") } })];
+    let (pg_fp, redis_fp) = dep_fingerprints();
+    let server = vec![
+        json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "POST /api/pay", "trace_id": trace,
+                "span_id": "00000000000b0001", "duration_ms": 800, "outcome": "error",
+                "span": { "kind": "server", "status": "error", "note": short("spaninfo") },
+                "attributes": { "http.route": "/api/pay", "note": joined("spanattr") } }),
+        // A client that sends raw SQL where the shape belongs, and its bind parameters as attributes.
+        json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "postgresql SELECT users", "trace_id": trace,
+                "span_id": "00000000000b0002", "parent_span_id": "00000000000b0001", "duration_ms": 30, "outcome": "error", "error_code": "23505",
+                "span": { "kind": "client", "status": "error" },
+                "attributes": { "db.system": "postgresql", "db.operation": "SELECT", "db.tables": ["users"],
+                                "db.statement_shape": value("depshape", Class::SqlLiteral), "db.statement_fingerprint": pg_fp,
+                                "db.bind.1": value("depbind", Class::SqlBind), "db.params": [value("depbind", Class::SqlBind)] } }),
+        // …and the whole Redis key where its pattern belongs.
+        json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "span", "name": "redis GET", "trace_id": trace,
+                "span_id": "00000000000b0003", "parent_span_id": "00000000000b0001", "duration_ms": 120, "outcome": "timeout",
+                "span": { "kind": "client", "status": "error" },
+                "attributes": { "db.system": "redis", "db.operation": "GET", "db.key_pattern": value("depkey", Class::RedisKey),
+                                "db.statement_shape": format!("GET {}", value("depkey", Class::RedisKey)), "db.statement_fingerprint": redis_fp,
+                                "error.type": "timeout" } }),
+    ];
     (web, server, error_id.to_string())
 }
 
@@ -381,6 +439,7 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
     let logs = logs();
     let (smtp_port, mails) = smtp_sink().await;
     let (hook_url, hooks) = webhook_receiver(200).await;
+    let (dep_hook_url, dep_hooks) = webhook_receiver(200).await;
     let server_config = ServerConfig {
         ingest_rate_per_sec: 1e6,
         ingest_burst: 1e6,
@@ -436,6 +495,10 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
             "/api/v1/projects/app/alert-rules",
             json!({ "name": "mail", "trigger": "new_issue", "channel": "email", "email_to": ["oncall@example.com"], "min_level": "debug" }),
         ),
+        (
+            "/api/v1/projects/app/alert-rules",
+            json!({ "name": "deps", "trigger": "dependency", "webhook_url": dep_hook_url, "dep_error_rate": 0.1, "dep_min_calls": 1, "notify_recovery": true }),
+        ),
     ] {
         let res = admin(path, body).await.unwrap();
         assert_eq!(res.status(), 200, "{path}: {}", res.text().await.unwrap());
@@ -459,6 +522,18 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
                       "committed_at": "2026-11-13T10:00:00Z", "subject": short("commit"), "files": [{ "path": "src/pay.ts", "change": "modified", "hunks": [[1, 3, 1, 3]] }] }] });
     let res = h.http.post(h.url("/v1/releases/web@1.0.0/commits")).bearer_auth(&h.a.upload_key).json(&commit_body).send().await.unwrap();
     assert!(res.status().is_success(), "{}", res.text().await.unwrap());
+    drain().await;
+    drain().await;
+    // The SDK's statistics of both hostile calls: every call failed, so the dependency rule fires.
+    let (pg_fp, redis_fp) = dep_fingerprints();
+    let mut b = vec![0; 16];
+    b[5] = 30;
+    let stats = json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "health", "name": "argus.dependency.stats", "level": "info",
+                        "attributes": { "interval_ms": 60000, "entries": [{ "f": pg_fp, "s": "postgresql", "n": 30, "e": 30, "b": b },
+                                                                           { "f": redis_fp, "s": "redis", "n": 30, "e": 30, "b": b }] } });
+    h.ingest(vec![stats], json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" })).await;
+    drain().await;
+    sqlx::query("UPDATE jobs SET run_at = now() WHERE kind = 'evaluate_dependencies' AND state = 'queued'").execute(h.db.pool()).await.unwrap();
     drain().await;
     drain().await;
 
@@ -497,6 +572,12 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/events/{error_id}/coverage"),
         format!("{p}/jobs/dead"),
         format!("{p}/alert-rules"),
+        format!("{p}/dependencies"),
+        format!("{p}/dependencies?window=1h"),
+        format!("{p}/dependencies?window=7d"),
+        format!("{p}/dependencies/{pg_fp}"),
+        format!("{p}/dependencies/{redis_fp}"),
+        format!("{p}/dependencies/{pg_fp}?window=7d"),
     ];
     for id in &issue_ids {
         for suffix in [
@@ -534,6 +615,13 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         let key = if path.ends_with("/jobs/dead") { &h.a.admin_key } else { &h.a.read_key };
         let (status, body) = text_as(&h, key, path).await;
         assert!(status == 200 || status == 404, "GET {path}: {status} {body}");
+        // The dependency outputs, also under their own name: what ADR 0016 §5 promises for them.
+        if path.contains("/dependencies") {
+            out.insert(format!("dep:{path}"), body.clone());
+        } else if path.contains("/events/") && !path.contains("/causal-graph") && !path.contains("/coverage") {
+            let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            out.insert(format!("dep:{path}#data.dependencies"), v["data"]["dependencies"].to_string());
+        }
         out.insert(format!("api:{path}"), body);
     }
     // MCP: every tool, read key bound to the project.
@@ -571,6 +659,20 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
     assert!(!out["alert:webhook"].is_empty(), "the webhook alert must have been delivered");
     out.insert("alert:email".into(), mails.lock().await.iter().map(|m| m.data.clone()).collect::<Vec<_>>().join("\n"));
     assert!(!out["alert:email"].is_empty(), "the e-mail alert must have been delivered");
+    let dep_alerts = dep_hooks.lock().await.iter().map(|(h, b)| format!("{h}\n{b}")).collect::<Vec<_>>().join("\n");
+    assert!(dep_alerts.contains("\"trigger\":\"dependency\""), "the dependency rule must have fired: {dep_alerts}");
+    out.insert("dep:alert:webhook".into(), dep_alerts);
+    // Not vacuous: the hostile calls are on the dependency outputs, with their shape and pattern withheld.
+    let ctx: Value = serde_json::from_str(&out[&format!("dep:{p}/issues/{error_issue}/dependencies")]).unwrap();
+    let calls: Vec<Value> = ["on_causal_path", "in_same_trace"].iter().flat_map(|k| ctx["data"][*k].as_array().cloned().unwrap_or_default()).collect();
+    for fp in [&pg_fp, &redis_fp] {
+        let c = calls.iter().find(|c| c["fingerprint"] == fp.as_str()).unwrap_or_else(|| panic!("{fp} not in the dependency context: {ctx:#}"));
+        // Raw SQL: no shape. A whole key: the command only, no pattern.
+        assert!(c["shape"].is_null() || c["shape"] == "GET", "{c}");
+        assert!(c["target"] == "users" || c["target"].is_null(), "{c}");
+    }
+    let list: Value = serde_json::from_str(&out[&format!("dep:{p}/dependencies")]).unwrap();
+    assert_eq!(list["data"]["dependencies"].as_array().map(Vec::len), Some(2), "{list:#}");
     out.extend(database_text(&h.owner_url).await);
     out.insert("logs".into(), String::from_utf8_lossy(&logs.0.lock().unwrap()).to_string());
 
@@ -580,14 +682,15 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
     let mut by_position: BTreeMap<&str, std::collections::BTreeSet<String>> = BTreeMap::new();
     for pos in POSITIONS {
         for probe in corpus(pos.tag) {
-            let promised = match pos.rules {
+            let promised_everywhere = match pos.rules {
                 Rules::Full => probe.class.promised_full(),
                 Rules::Code => probe.class.promised_code(),
-                Rules::None => false,
+                Rules::None | Rules::Dependency => false,
                 // The name is one fixed value for every position: it cannot tell where it came from.
                 Rules::Dropped => probe.class != Class::Name,
             };
             for (output, text) in &out {
+                let promised = promised_everywhere || (pos.rules == Rules::Dependency && output.starts_with("dep:"));
                 if text.contains(&probe.secret) {
                     if promised {
                         broken.push(format!("{:?} from `{}` ({:?} rules) leaks into {output}: {}", probe.class, pos.tag, pos.rules, probe.secret));

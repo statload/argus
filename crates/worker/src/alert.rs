@@ -140,6 +140,8 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             // The title still names the incident that ended; the label says it is over.
             Some("monitor") if recovered => "Monitor recovered",
             Some("monitor") => "Monitor alert",
+            Some("dependency") if recovered => "Dependency recovered",
+            Some("dependency") => "Dependency alert",
             _ => "New issue",
         },
         recovered,
@@ -168,7 +170,10 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
     };
     let mut facts = vec![format!("level `{}`", slack_escape(&s.level)), format!("{} event{}", s.count, if s.count == 1 { "" } else { "s" })];
     if s.recovered {
-        facts.insert(0, "checked in ok, incident resolved".into());
+        facts.insert(
+            0,
+            if s.label.starts_with("Dependency") { "back below the rule's thresholds, incident resolved" } else { "checked in ok, incident resolved" }.into(),
+        );
     }
     // A backtick inside the value would end the code span early.
     if let Some(r) = &s.release {
@@ -191,7 +196,11 @@ pub(crate) fn email_message(s: &Summary) -> (String, String) {
     let subject: String = format!("[Argus] {} in {}: #{} {}", s.label, s.project, s.short_id, s.title).chars().take(200).collect();
     let mut body = format!("{} in project {}\n\n#{} {}\n\n", s.label, s.project, s.short_id, s.title);
     if s.recovered {
-        body.push_str("The job checked in ok again; the incident above is resolved.\n\n");
+        body.push_str(if s.label.starts_with("Dependency") {
+            "The dependency is back below the rule's thresholds; the incident above is resolved.\n\n"
+        } else {
+            "The job checked in ok again; the incident above is resolved.\n\n"
+        });
     }
     body.push_str(&format!("Level:   {}\nEvents:  {}\n", s.level, s.count));
     if let Some(r) = &s.release {

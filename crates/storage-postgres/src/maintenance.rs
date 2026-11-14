@@ -123,6 +123,8 @@ impl Db {
         crate::causal::delete_before(&mut tx, error_cutoff).await?;
         // Dependency calls found for an error go with it; their baseline is kept as long as the timeline.
         crate::dependencies::delete_before(&mut tx, error_cutoff, now - Duration::days(retention.timeline_days)).await?;
+        // The 5-minute windows of the dependency alerts and the inspection view: two days.
+        crate::dependencies::delete_windows_before(&mut tx, now).await?;
         // Commit data of a release lives as long as the release's rollups (and at least as long
         // after its upload, for a build whose events have not arrived yet).
         crate::commits::delete_expired(&mut tx, now - Duration::days(retention.aggregate_days)).await?;

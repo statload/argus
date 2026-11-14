@@ -1044,8 +1044,14 @@ struct NewAlertRule {
     environment: Option<String>,
     min_level: Option<String>,
     cooldown_secs: Option<i32>,
-    /// `monitor` rules: also send one "recovered" message when an announced incident ends.
+    /// `monitor` and `dependency` rules: also send one "recovered" message when an announced incident ends.
     notify_recovery: Option<bool>,
+    /// `dependency` rules (P4 G10): thresholds over the rule's window.
+    dep_error_rate: Option<f64>,
+    dep_p95_ms: Option<f64>,
+    dep_min_calls: Option<i32>,
+    dep_window_secs: Option<i32>,
+    dep_system: Option<String>,
 }
 
 const MAX_EMAIL_RECIPIENTS: usize = 10;
@@ -1079,6 +1085,58 @@ fn email_address_ok(a: &str) -> bool {
 fn url_shape_ok(url: &str, allow_http: bool) -> bool {
     let scheme_ok = url.starts_with("https://") || (allow_http && url.starts_with("http://"));
     scheme_ok && url.len() <= 2000 && !url.contains(char::is_whitespace) && !url.contains('@')
+}
+
+const DEP_DEFAULT_MIN_CALLS: i32 = 20;
+const DEP_DEFAULT_WINDOW_SECS: i32 = 600;
+/// The duration histogram ends at 60 s: a p95 above that cannot be measured.
+const DEP_MAX_P95_MS: f64 = 60_000.0;
+
+fn dep_error_rate_ok(v: f64) -> bool {
+    v.is_finite() && v > 0.0 && v <= 1.0
+}
+fn dep_p95_ok(v: f64) -> bool {
+    v.is_finite() && v > 0.0 && v <= DEP_MAX_P95_MS
+}
+fn dep_min_calls_ok(v: i32) -> bool {
+    (1..=1_000_000).contains(&v)
+}
+fn dep_window_ok(v: i32) -> bool {
+    (300..=3600).contains(&v) && v % 300 == 0
+}
+fn dep_system_ok(v: &str) -> bool {
+    matches!(v, "postgresql" | "redis" | "http")
+}
+
+const DEP_FIELDS_MESSAGE: &str = "dep_error_rate: 0 < x <= 1; dep_p95_ms: 0 < x <= 60000; dep_min_calls: 1..1000000; dep_window_secs: 300..3600 in steps of 300; dep_system: postgresql|redis|http";
+
+/// The thresholds of a new rule: required (one of rate / p95) for `dependency`, refused for every
+/// other trigger. Errors are messages for a 400 `invalid_rule`.
+fn dependency_thresholds(body: &NewAlertRule) -> Result<Option<alerts::DependencyThresholds>, String> {
+    let any = body.dep_error_rate.is_some()
+        || body.dep_p95_ms.is_some()
+        || body.dep_min_calls.is_some()
+        || body.dep_window_secs.is_some()
+        || body.dep_system.is_some();
+    if body.trigger != "dependency" {
+        return if any { Err("dep_* fields are only valid with trigger=dependency".into()) } else { Ok(None) };
+    }
+    if body.dep_error_rate.is_none() && body.dep_p95_ms.is_none() {
+        return Err("a dependency rule needs dep_error_rate and/or dep_p95_ms".into());
+    }
+    let t = alerts::DependencyThresholds {
+        error_rate: body.dep_error_rate,
+        p95_ms: body.dep_p95_ms,
+        min_calls: body.dep_min_calls.unwrap_or(DEP_DEFAULT_MIN_CALLS),
+        window_secs: body.dep_window_secs.unwrap_or(DEP_DEFAULT_WINDOW_SECS),
+        system: body.dep_system.clone().filter(|s| !s.is_empty()),
+    };
+    let ok = t.error_rate.is_none_or(dep_error_rate_ok)
+        && t.p95_ms.is_none_or(dep_p95_ok)
+        && dep_min_calls_ok(t.min_calls)
+        && dep_window_ok(t.window_secs)
+        && t.system.as_deref().is_none_or(dep_system_ok);
+    if ok { Ok(Some(t)) } else { Err(DEP_FIELDS_MESSAGE.into()) }
 }
 
 /// Validates the channel and its target. Errors are `(code, message)` for a 400.
@@ -1137,9 +1195,10 @@ async fn create_alert_rule(
     if body.name.trim().is_empty() || body.name.len() > 100 {
         return Err(bad("name: 1..100 characters"));
     }
-    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor") {
-        return Err(bad("trigger must be new_issue|regression|monitor"));
+    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency") {
+        return Err(bad("trigger must be new_issue|regression|monitor|dependency"));
     }
+    let dependency = dependency_thresholds(&body).map_err(|m| bad(&m))?;
     let min_level = body.min_level.as_deref().unwrap_or("error");
     if !matches!(min_level, "debug" | "info" | "warning" | "error" | "fatal") {
         return Err(bad("min_level must be debug|info|warning|error|fatal"));
@@ -1149,8 +1208,8 @@ async fn create_alert_rule(
         return Err(bad("cooldown_secs must be between 60 and 604800"));
     }
     let notify_recovery = body.notify_recovery.unwrap_or(false);
-    if notify_recovery && body.trigger != "monitor" {
-        return Err(bad("notify_recovery is only valid with trigger=monitor"));
+    if notify_recovery && !matches!(body.trigger.as_str(), "monitor" | "dependency") {
+        return Err(bad("notify_recovery is only valid with trigger=monitor or trigger=dependency"));
     }
     let target = alert_target(
         body.channel.as_deref(),
@@ -1185,6 +1244,7 @@ async fn create_alert_rule(
             email_to: recipients,
             notify_recovery,
             created_by: &access.actor,
+            dependency,
         },
     )
     .await?;
@@ -1235,6 +1295,15 @@ struct AlertRulePatch {
     /// `webhook` rules: replace the signing secret. Explicit, because the old one stops working.
     #[serde(default)]
     rotate_signing_secret: bool,
+    /// `dependency` rules: `null` clears a threshold (one must remain) or the system filter.
+    #[serde(default, deserialize_with = "nullable")]
+    dep_error_rate: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "nullable")]
+    dep_p95_ms: Option<Option<f64>>,
+    dep_min_calls: Option<i32>,
+    dep_window_secs: Option<i32>,
+    #[serde(default, deserialize_with = "nullable")]
+    dep_system: Option<Option<String>>,
     // Present only to be refused by name: an edit that silently ignored them would look applied.
     trigger: Option<Value>,
     channel: Option<Value>,
@@ -1267,8 +1336,36 @@ fn plan_rule_patch(body: AlertRulePatch, kind: &alerts::RuleKind, allow_http: bo
     if u.cooldown_secs.is_some_and(|c| !(60..=604_800).contains(&c)) {
         return Err(bad("cooldown_secs must be between 60 and 604800"));
     }
-    if u.notify_recovery == Some(true) && kind.trigger != "monitor" {
-        return Err(bad("notify_recovery is only valid with trigger=monitor"));
+    if u.notify_recovery == Some(true) && !matches!(kind.trigger.as_str(), "monitor" | "dependency") {
+        return Err(bad("notify_recovery is only valid with trigger=monitor or trigger=dependency"));
+    }
+    let dep_sent = body.dep_error_rate.is_some()
+        || body.dep_p95_ms.is_some()
+        || body.dep_min_calls.is_some()
+        || body.dep_window_secs.is_some()
+        || body.dep_system.is_some();
+    if dep_sent {
+        if kind.trigger != "dependency" {
+            return Err(bad("dep_* fields are only valid with trigger=dependency"));
+        }
+        let ok = body.dep_error_rate.flatten().is_none_or(dep_error_rate_ok)
+            && body.dep_p95_ms.flatten().is_none_or(dep_p95_ok)
+            && body.dep_min_calls.is_none_or(dep_min_calls_ok)
+            && body.dep_window_secs.is_none_or(dep_window_ok)
+            && body.dep_system.as_ref().and_then(|s| s.as_deref()).filter(|s| !s.is_empty()).is_none_or(dep_system_ok);
+        if !ok {
+            return Err(bad(DEP_FIELDS_MESSAGE));
+        }
+        let rate = body.dep_error_rate.unwrap_or(kind.dep_error_rate);
+        let p95 = body.dep_p95_ms.unwrap_or(kind.dep_p95_ms);
+        if rate.is_none() && p95.is_none() {
+            return Err(bad("a dependency rule needs dep_error_rate and/or dep_p95_ms"));
+        }
+        u.dep_error_rate = body.dep_error_rate;
+        u.dep_p95_ms = body.dep_p95_ms;
+        u.dep_min_calls = body.dep_min_calls;
+        u.dep_window_secs = body.dep_window_secs;
+        u.dep_system = body.dep_system.map(|s| s.filter(|s| !s.is_empty()));
     }
     // The target goes through the creation-time check of the rule's own channel, so an edit
     // cannot store what a create would refuse (scheme, credentials in the URL, bad addresses).
@@ -1304,6 +1401,9 @@ async fn patch_alert_rule(
     let update = plan_rule_patch(body, &kind, state.config.allow_insecure_webhooks, state.config.email_enabled)
         .map_err(|(code, message)| ApiError::bad_request(code, message))?;
     alerts::update_rule(&mut tx, access.project.id, rule_id, &update).await?;
+    if kind.trigger == "dependency" && update.enabled == Some(true) {
+        argus_storage_postgres::dependency_alerts::ensure_evaluator(&mut tx, tenant).await?;
+    }
     let rule = alerts::get_rule(&mut tx, access.project.id, rule_id).await?.unwrap_or(Value::Null);
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
     let fields = update.fields();
@@ -2066,7 +2166,7 @@ mod tests {
 
     #[test]
     fn rule_patch_validation() {
-        let kind = |trigger: &str, channel: &str| alerts::RuleKind { trigger: trigger.into(), channel: channel.into() };
+        let kind = |trigger: &str, channel: &str| alerts::RuleKind { trigger: trigger.into(), channel: channel.into(), dep_error_rate: None, dep_p95_ms: None };
         let plan = |body: Value, k: &alerts::RuleKind| plan_rule_patch(serde_json::from_value(body).unwrap(), k, false, true);
         let hook = kind("new_issue", "webhook");
 
@@ -2129,6 +2229,55 @@ mod tests {
         assert!(a.signing_secret.as_deref().unwrap().starts_with("whsec_") && a.signing_secret != b.signing_secret);
         assert!(plan(json!({"rotate_signing_secret": true}), &slack).is_err());
         assert!(plan(json!({"rotate_signing_secret": true}), &mail).is_err());
+    }
+
+    #[test]
+    fn dependency_rule_validation() {
+        let new = |body: Value| -> NewAlertRule {
+            let mut b = json!({ "name": "deps", "trigger": "dependency", "webhook_url": "https://example.com/h" });
+            for (k, v) in body.as_object().unwrap() {
+                b[k] = v.clone();
+            }
+            serde_json::from_value(b).unwrap()
+        };
+        let t = dependency_thresholds(&new(json!({ "dep_error_rate": 0.1 }))).unwrap().unwrap();
+        assert_eq!((t.error_rate, t.p95_ms, t.min_calls, t.window_secs, t.system), (Some(0.1), None, 20, 600, None));
+        let t =
+            dependency_thresholds(&new(json!({ "dep_p95_ms": 500.0, "dep_min_calls": 1, "dep_window_secs": 3600, "dep_system": "redis" }))).unwrap().unwrap();
+        assert_eq!((t.p95_ms, t.min_calls, t.window_secs, t.system.as_deref()), (Some(500.0), 1, 3600, Some("redis")));
+        for bad in [
+            json!({}),
+            json!({ "dep_min_calls": 5 }),
+            json!({ "dep_error_rate": 0.0 }),
+            json!({ "dep_error_rate": 1.5 }),
+            json!({ "dep_p95_ms": 0.0 }),
+            json!({ "dep_p95_ms": 60_001.0 }),
+            json!({ "dep_error_rate": 0.1, "dep_min_calls": 0 }),
+            json!({ "dep_error_rate": 0.1, "dep_window_secs": 299 }),
+            json!({ "dep_error_rate": 0.1, "dep_window_secs": 400 }),
+            json!({ "dep_error_rate": 0.1, "dep_window_secs": 3900 }),
+            json!({ "dep_error_rate": 0.1, "dep_system": "mysql" }),
+        ] {
+            assert!(dependency_thresholds(&new(bad.clone())).is_err(), "{bad}");
+        }
+        // Other triggers: no threshold fields at all.
+        let mut issue = new(json!({ "dep_error_rate": 0.1 }));
+        issue.trigger = "new_issue".into();
+        assert!(dependency_thresholds(&issue).is_err());
+        issue.dep_error_rate = None;
+        assert_eq!(dependency_thresholds(&issue), Ok(None));
+
+        // Edits: only on dependency rules, one threshold must remain.
+        let plan = |body: Value, k: &alerts::RuleKind| plan_rule_patch(serde_json::from_value(body).unwrap(), k, false, true);
+        let dep = alerts::RuleKind { trigger: "dependency".into(), channel: "webhook".into(), dep_error_rate: Some(0.1), dep_p95_ms: None };
+        let u = plan(json!({ "dep_p95_ms": 800.0, "dep_error_rate": null, "dep_window_secs": 900, "dep_system": "" }), &dep).unwrap();
+        assert_eq!((u.dep_error_rate, u.dep_p95_ms, u.dep_window_secs, u.dep_system.clone()), (Some(None), Some(Some(800.0)), Some(900), Some(None)));
+        assert_eq!(u.fields(), ["dep_error_rate", "dep_p95_ms", "dep_window_secs", "dep_system"]);
+        assert!(plan(json!({ "dep_error_rate": null }), &dep).is_err(), "the last threshold cannot be cleared");
+        assert!(plan(json!({ "dep_min_calls": 0 }), &dep).is_err());
+        assert!(plan(json!({ "notify_recovery": true }), &dep).is_ok());
+        let hook = alerts::RuleKind { trigger: "new_issue".into(), channel: "webhook".into(), dep_error_rate: None, dep_p95_ms: None };
+        assert!(plan(json!({ "dep_error_rate": 0.2 }), &hook).is_err());
     }
 
     #[test]

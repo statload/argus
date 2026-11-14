@@ -2,7 +2,10 @@
 //!
 //! * [`model`] — reading a dependency call event: validated, bounded, SQLSTATEs named. Pure.
 //! * [`examine`] — the worker's step inside `link_causal`, and the fold of the SDKs' per-minute
-//!   call statistics into the baseline rollup.
+//!   call statistics into the baseline rollup and the 5-minute windows.
+//! * [`alert`] — the `dependency` alert rules (P4 G10): the breach judgement (pure) and the
+//!   per-tenant evaluation job's step.
 
+pub mod alert;
 pub mod examine;
 pub mod model;

@@ -5,7 +5,8 @@
 //!   error, which merely share its trace, and which queue attempt the error was reported in.
 //!   No rule of its own decides "caused": a call is on the causal path exactly when the causal
 //!   engine's edges lead from it to the error, and it carries that path's strength.
-//! * [`fold_stats`] adds one `argus.dependency.stats` event to the baseline rollup.
+//! * [`fold_stats`] adds one `argus.dependency.stats` event to the baseline rollup and to the
+//!   5-minute window the dependency alerts and the inspection view read.
 
 use argus_storage_postgres::dependencies::{self as store, CallRow, Examined, JobAttempt};
 use argus_storage_postgres::{Tx, errors};
@@ -152,16 +153,26 @@ pub async fn examine(
     Ok(outcome)
 }
 
-/// Folds one `argus.dependency.stats` event into the day's rollup — once, however often the
-/// job runs. Returns the number of histograms added.
+/// Folds one `argus.dependency.stats` event into the day's rollup and into its 5-minute window
+/// (migration 0022) — once, however often the job runs: both writes ride on the same ledger
+/// mark, in the same transaction. Returns the number of histograms added.
+///
+/// The window is the 5-minute bucket of the event's own time (the client's clock), never later
+/// than receipt; an event whose time lies before the windows' retention is counted in the daily
+/// baseline only.
 pub async fn fold_stats(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>) -> argus_storage_postgres::Result<usize> {
-    let Some((release, attributes)) = store::load_stats(tx, project_id, event_id, received_at).await? else { return Ok(0) };
+    let Some(ev) = store::load_stats(tx, project_id, event_id, received_at).await? else { return Ok(0) };
     if !errors::ledger_mark(tx, tenant_id, project_id, event_id, STATS_PROCESSOR, 1).await? {
         return Ok(0);
     }
-    let entries = model::parse_stats(&attributes);
-    let release: String = release.unwrap_or_default().chars().take(200).collect();
+    let entries = model::parse_stats(&ev.attributes);
+    let release: String = ev.release.unwrap_or_default().chars().take(200).collect();
     store::fold_stats(tx, tenant_id, project_id, &release, received_at.date_naive(), &entries).await?;
+    let at = ev.occurred_at.min(received_at);
+    if at >= received_at - Duration::hours(store::WINDOW_RETENTION_HOURS) && !entries.is_empty() {
+        let environment: String = ev.environment.unwrap_or_default().chars().take(200).collect();
+        store::fold_windows(tx, tenant_id, project_id, &environment, store::window_bucket(at), &entries).await?;
+    }
     Ok(entries.len())
 }
 

@@ -89,10 +89,20 @@ pub async fn occurrence_attempt(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -
 // Baseline
 // ---------------------------------------------------------------------------------------------
 
+/// A stats event as the worker reads it once: the reporting runtime's release and environment,
+/// the event's time and its attributes.
+#[derive(Debug, Clone)]
+pub struct StatsEvent {
+    pub release: Option<String>,
+    pub environment: Option<String>,
+    pub occurred_at: DateTime<Utc>,
+    pub attributes: Value,
+}
+
 /// The attributes of a stats event, read once by the worker.
-pub async fn load_stats(tx: &mut Tx, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>) -> Result<Option<(Option<String>, Value)>> {
+pub async fn load_stats(tx: &mut Tx, project_id: Uuid, event_id: Uuid, received_at: DateTime<Utc>) -> Result<Option<StatsEvent>> {
     let row = sqlx::query(
-        "SELECT release, payload -> 'attributes' FROM events
+        "SELECT release, environment, occurred_at, payload -> 'attributes' FROM events
          WHERE received_at = $3 AND project_id = $1 AND event_id = $2 AND kind = 'health' AND name = $4",
     )
     .bind(project_id)
@@ -101,7 +111,7 @@ pub async fn load_stats(tx: &mut Tx, project_id: Uuid, event_id: Uuid, received_
     .bind(STATS_EVENT)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(row.map(|r| (r.get(0), r.get(1))))
+    Ok(row.map(|r| StatsEvent { release: r.get(0), environment: r.get(1), occurred_at: r.get(2), attributes: r.get(3) }))
 }
 
 /// One validated histogram of a stats event.
@@ -139,6 +149,184 @@ pub async fn fold_stats(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, release:
         .await?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Short-term windows (migration 0022): alerts and the inspection view
+// ---------------------------------------------------------------------------------------------
+
+/// Width of one short-term window bucket (`dependency_windows`).
+pub const WINDOW_BUCKET_SECS: i64 = 300;
+/// How long the short-term windows are kept: the 24-hour view and the longest alert window, with
+/// room for a late batch.
+pub const WINDOW_RETENTION_HOURS: i64 = 48;
+/// Fingerprints one aggregation returns at most (the most called first).
+pub const MAX_FINGERPRINTS: i64 = 500;
+
+/// The 5-minute bucket that contains `at`.
+pub fn window_bucket(at: DateTime<Utc>) -> DateTime<Utc> {
+    let secs = at.timestamp().div_euclid(WINDOW_BUCKET_SECS) * WINDOW_BUCKET_SECS;
+    DateTime::from_timestamp(secs, 0).unwrap_or(at)
+}
+
+/// Adds `entries` to the bucket `bucket_start` of `environment` (`''`: none sent). The caller
+/// made sure the event is folded once: the same ledger mark as the daily rollup.
+pub async fn fold_windows(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, environment: &str, bucket_start: DateTime<Utc>, entries: &[StatEntry]) -> Result<()> {
+    for e in entries {
+        sqlx::query(
+            r#"INSERT INTO dependency_windows (tenant_id, project_id, fingerprint, environment, bucket_start, system, calls, errors, buckets)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+               ON CONFLICT (project_id, fingerprint, environment, bucket_start) DO UPDATE SET
+                 calls = dependency_windows.calls + EXCLUDED.calls,
+                 errors = dependency_windows.errors + EXCLUDED.errors,
+                 buckets = (SELECT array_agg(u.a + u.b ORDER BY u.i) FROM unnest(dependency_windows.buckets, EXCLUDED.buckets) WITH ORDINALITY AS u(a, b, i)),
+                 updated_at = now()"#,
+        )
+        .bind(tenant_id)
+        .bind(project_id)
+        .bind(&e.fingerprint)
+        .bind(environment)
+        .bind(bucket_start)
+        .bind(&e.system)
+        .bind(e.calls)
+        .bind(e.errors)
+        .bind(&e.buckets[..])
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Numbers of one group (a fingerprint, a bucket or a day): calls, failed calls, histogram.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Totals {
+    /// The fingerprint, or the start of the bucket / day as RFC 3339.
+    pub key: String,
+    pub system: String,
+    pub calls: i64,
+    pub errors: i64,
+    pub buckets: Vec<i64>,
+}
+
+/// Where an aggregation reads from, and how it filters.
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'a> {
+    /// `dependency_windows` buckets starting at or after `since`, of one environment (`None`: all).
+    Windows { since: DateTime<Utc>, environment: Option<&'a str> },
+    /// `dependency_rollups` days from `since` on, all releases.
+    Days { since: NaiveDate },
+}
+
+/// Sums rows of `source` per fingerprint (`by_time: false`) or per bucket / day of ONE
+/// fingerprint (`by_time: true`, oldest first). `system` and `fingerprints` filter.
+pub async fn totals(
+    tx: &mut Tx,
+    project_id: Uuid,
+    source: Source<'_>,
+    system: Option<&str>,
+    fingerprints: Option<&[String]>,
+    by_time: bool,
+) -> Result<Vec<Totals>> {
+    let (table, time, filter) = match source {
+        Source::Windows { .. } => {
+            ("dependency_windows", "bucket_start AT TIME ZONE 'UTC'", "bucket_start >= $2::timestamptz AND ($3::text IS NULL OR environment = $3)")
+        }
+        Source::Days { .. } => ("dependency_rollups", "day::timestamp", "day >= $2::date AND $3::text IS NULL"),
+    };
+    let key = if by_time { format!("to_char({time}, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')") } else { "fingerprint".to_string() };
+    let order = if by_time { "t.key" } else { "t.calls DESC, t.key" };
+    let sql = format!(
+        r#"WITH w AS (
+             SELECT {key} AS key, system, calls, errors, buckets FROM {table}
+             WHERE project_id = $1 AND {filter} AND ($4::text IS NULL OR system = $4) AND ($5::text[] IS NULL OR fingerprint = ANY($5))
+           ), t AS (
+             SELECT key, max(system) AS system, sum(calls)::bigint AS calls, sum(errors)::bigint AS errors FROM w GROUP BY key
+           ), h AS (
+             SELECT w.key, u.i, sum(u.b)::bigint AS s FROM w, unnest(w.buckets) WITH ORDINALITY AS u(b, i) GROUP BY w.key, u.i
+           )
+           SELECT t.key, t.system, t.calls, t.errors, (SELECT array_agg(h.s ORDER BY h.i) FROM h WHERE h.key = t.key)
+           FROM t ORDER BY {order} LIMIT $6"#
+    );
+    let q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id);
+    let q = match source {
+        Source::Windows { since, environment } => q.bind(since).bind(environment),
+        Source::Days { since } => q.bind(since).bind(None::<&str>),
+    };
+    let rows = q.bind(system).bind(fingerprints).bind(if by_time { 10_000 } else { MAX_FINGERPRINTS }).fetch_all(&mut **tx).await?;
+    Ok(rows
+        .iter()
+        .map(|r| Totals { key: r.get(0), system: r.get(1), calls: r.get(2), errors: r.get(3), buckets: r.get::<Option<Vec<i64>>, _>(4).unwrap_or_default() })
+        .collect())
+}
+
+/// One catalog entry: what a fingerprint is, as last seen on a stored call.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CatalogEntry {
+    pub fingerprint: String,
+    pub system: String,
+    pub operation: Option<String>,
+    pub target: Option<String>,
+    pub shape: Option<String>,
+}
+
+pub async fn catalog(tx: &mut Tx, project_id: Uuid, fingerprints: &[String]) -> Result<Vec<CatalogEntry>> {
+    if fingerprints.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query("SELECT fingerprint, system, operation, target, shape FROM dependency_calls WHERE project_id = $1 AND fingerprint = ANY($2)")
+        .bind(project_id)
+        .bind(fingerprints)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(rows.iter().map(|r| CatalogEntry { fingerprint: r.get(0), system: r.get(1), operation: r.get(2), target: r.get(3), shape: r.get(4) }).collect())
+}
+
+/// Per fingerprint: how many issues had an occurrence with a call of it on the causal path.
+pub async fn issue_counts_by_fingerprint(tx: &mut Tx, project_id: Uuid, fingerprints: &[String]) -> Result<Vec<(String, i64)>> {
+    if fingerprints.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query(
+        "SELECT fingerprint, count(DISTINCT issue_id) FROM dependency_occurrences
+         WHERE project_id = $1 AND fingerprint = ANY($2) AND relation = 'causal_path' GROUP BY fingerprint",
+    )
+    .bind(project_id)
+    .bind(fingerprints)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+}
+
+/// The issues with occurrences that had a call of `fingerprint` on the causal path, the most such
+/// occurrences first: `{id, short_id, title, state, occurrences}`.
+pub async fn issues_of_fingerprint(tx: &mut Tx, project_id: Uuid, fingerprint: &str, limit: i64) -> Result<Vec<Value>> {
+    let rows = sqlx::query(
+        r#"SELECT jsonb_build_object('id', i.id, 'short_id', i.short_id, 'title', i.title, 'state', i.state, 'occurrences', d.n)
+           FROM (SELECT issue_id, count(DISTINCT event_id) AS n FROM dependency_occurrences
+                 WHERE project_id = $1 AND fingerprint = $2 AND relation = 'causal_path' GROUP BY issue_id) d
+           JOIN issues i ON i.id = d.issue_id AND i.project_id = $1
+           ORDER BY d.n DESC, i.short_id LIMIT $3"#,
+    )
+    .bind(project_id)
+    .bind(fingerprint)
+    .bind(limit)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// Does the project know `fingerprint` at all: a stored call, a window or a daily rollup?
+pub async fn known(tx: &mut Tx, project_id: Uuid, fingerprint: &str) -> Result<bool> {
+    Ok(sqlx::query(
+        "SELECT EXISTS (SELECT 1 FROM dependency_calls WHERE project_id = $1 AND fingerprint = $2)
+             OR EXISTS (SELECT 1 FROM dependency_windows WHERE project_id = $1 AND fingerprint = $2)
+             OR EXISTS (SELECT 1 FROM dependency_rollups WHERE project_id = $1 AND fingerprint = $2)",
+    )
+    .bind(project_id)
+    .bind(fingerprint)
+    .fetch_one(&mut **tx)
+    .await?
+    .get(0))
 }
 
 /// One daily rollup row.
@@ -353,6 +541,12 @@ pub async fn delete_before(tx: &mut Tx, error_cutoff: DateTime<Utc>, timeline_cu
     n += sqlx::query("DELETE FROM dependency_rollups WHERE day < $1").bind(timeline_cutoff.date_naive()).execute(&mut **tx).await?.rows_affected();
     n += sqlx::query("DELETE FROM dependency_calls WHERE last_seen_at < $1").bind(error_cutoff).execute(&mut **tx).await?.rows_affected();
     Ok(n)
+}
+
+/// Retention of the short-term windows: buckets that started [`WINDOW_RETENTION_HOURS`] before `now`.
+pub async fn delete_windows_before(tx: &mut Tx, now: DateTime<Utc>) -> Result<u64> {
+    let cutoff = now - chrono::Duration::hours(WINDOW_RETENTION_HOURS);
+    Ok(sqlx::query("DELETE FROM dependency_windows WHERE bucket_start < $1").bind(cutoff).execute(&mut **tx).await?.rows_affected())
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -134,6 +134,32 @@ pub fn literal_free(shape: &str) -> bool {
     !quoted
 }
 
+/// Is `p` what the Node SDK's key reduction produces (wire-v1 §3, `reduceKey` / `hashKey` in
+/// `packages/sdk-node/src/redis.ts`)? `*`; `#` + 8 letters `a`–`p` (`keyPattern: 'hash'`); one
+/// word segment (a key without `:`); or one to three word segments followed by `:*`. A word is a
+/// letter, then up to 31 letters, `_` or `-`, optionally in a `{…}` hash tag. So a pattern holds
+/// no digit and never the last segment of a key with several: a client that sends the key
+/// itself (`session:9f3a:data`, `user:alice`) gets no pattern shown or stored. The output of a
+/// custom `keyPattern` function is shown only when it has this form.
+pub fn key_pattern_ok(p: &str) -> bool {
+    let word = |s: &str| {
+        // The SDK's `^\{?[A-Za-z][A-Za-z_-]{0,31}\}?$`.
+        let inner = s.strip_prefix('{').unwrap_or(s);
+        let inner = inner.strip_suffix('}').unwrap_or(inner);
+        let mut chars = inner.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && inner.len() <= 32 && chars.all(|c| c.is_ascii_alphabetic() || c == '_' || c == '-')
+    };
+    if p == "*" || word(p) {
+        return true;
+    }
+    if let Some(hash) = p.strip_prefix('#') {
+        return hash.len() == 8 && hash.bytes().all(|b| (b'a'..=b'p').contains(&b));
+    }
+    let Some(prefix) = p.strip_suffix(":*") else { return false };
+    let segments: Vec<&str> = prefix.split(':').collect();
+    (1..=3).contains(&segments.len()) && segments.iter().all(|s| word(s))
+}
+
 /// Condition names of the SQLSTATE codes an application meets; any other code is named by its
 /// class (PostgreSQL appendix A).
 fn sqlstate_name(code: &str) -> &'static str {
@@ -253,8 +279,12 @@ pub fn recognise(row: &Value) -> Option<Call> {
                 ((!tables.is_empty()).then(|| tables.join(", ")), shape.filter(|s| literal_free(s)).map(str::to_string))
             }
             _ => {
-                // The pattern is the SDK's reduction of a key; the shape is rebuilt from it.
-                let pattern = text("db.key_pattern").filter(|p| p.chars().count() <= 80 && no_control(p) && !p.contains(char::is_whitespace));
+                // The pattern is the SDK's reduction of a key; the shape is rebuilt from it. A
+                // value that is not such a reduction (a whole key, a custom function's output)
+                // is withheld like a shape with a literal.
+                let sent = text("db.key_pattern");
+                let pattern = sent.filter(|p| key_pattern_ok(p));
+                shape_withheld = sent.is_some() && pattern.is_none();
                 let shape = match (&operation, pattern) {
                     (Some(op), Some(p)) => Some(format!("{op} {p}")),
                     (Some(op), None) => Some(op.clone()),
@@ -477,6 +507,28 @@ mod tests {
         // No fingerprint was sent: one is derived, and says so.
         assert!(call.fingerprint_derived && fingerprint_ok(&call.fingerprint));
         assert_eq!(call.fingerprint, fingerprint_of(&["postgresql", "SELECT", "users"]));
+    }
+
+    #[test]
+    fn a_redis_key_sent_where_its_pattern_belongs_is_withheld() {
+        // What the SDK's reduction produces.
+        for ok in ["*", "config", "cart:*", "bull:mail:*", "a:b:c:*", "{tenant}:jobs:*", "user_profile-v:*", "#abcdefgh"] {
+            assert!(key_pattern_ok(ok), "{ok}");
+        }
+        // A whole key, a key with an identifier, a hash of the wrong form, four kept segments.
+        for bad in
+            ["session:zqrkSecretValue", "cart:8812:items", "user:alice", "cart:8812:*", "a:b:c:d:*", "#abc", "#ABCDEFGH", "x y:*", "", ":*", "*:*", "cart2:*"]
+        {
+            assert!(!key_pattern_ok(bad), "{bad}");
+        }
+        let call = recognise(&row(
+            "span",
+            json!({ "span_status": "error" }),
+            json!({ "db.system": "redis", "db.operation": "GET", "db.key_pattern": "session:zqrkSecretValue", "db.statement_shape": "GET session:zqrkSecretValue" }),
+        ))
+        .unwrap();
+        assert_eq!((call.shape.as_deref(), call.target, call.shape_withheld), (Some("GET"), None, true));
+        assert_eq!(call.fingerprint, fingerprint_of(&["redis", "GET", ""]), "derived from what was shown, never from the key");
     }
 
     #[test]
