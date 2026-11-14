@@ -25,10 +25,26 @@ def main():
     ap.add_argument("--keys", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--monitoring-only", action="store_true", help="record only monitoring.json, keep shop.json")
+    ap.add_argument("--noise-only", action="store_true", help="record only noise.json (docs/adr/0041, after seed_noise.py)")
     a = ap.parse_args()
     keys = {json.loads(l)["project"]: json.loads(l) for l in open(a.keys) if l.strip()}
     admin = keys["shop"]["admin_key"]
     base = f"{a.url}/api/v1/projects/shop"
+    if a.noise_only:
+        # The Noise and budget view and its controls in a file of their own.
+        noise = {"noise": get(f"{base}/noise?days=7", admin), "event_budget": get(f"{base}/settings/event-budget", admin),
+                 "triage_settings": get(f"{base}/settings/triage", admin)}
+        top = noise["noise"]["data"]["noisiest_issues"][0]["issue_id"]
+        noise["mute"] = get(f"{base}/issues/{top}/mute", admin)
+        noise["sampling"] = get(f"{base}/issues/{top}/sampling", admin)
+        for r in get(f"{base}/alert-rules", admin)["data"]:
+            noise[f"delivery_{r['name']}"] = get(f"{base}/alert-rules/{r['id']}/delivery", admin)
+        os.makedirs(a.out, exist_ok=True)
+        with open(os.path.join(a.out, "noise.json"), "w") as f:
+            json.dump(noise, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            f.write("\n")
+        print(f"{len(noise)} noise answers recorded")
+        return
     issues = get(f"{base}/issues?limit=50", admin)["data"]
     by_title = {i["title"].split(":")[0]: i for i in issues}
     rec = {}

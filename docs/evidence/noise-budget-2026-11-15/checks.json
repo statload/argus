@@ -1,0 +1,460 @@
+{
+ "base": "http://127.0.0.1:57951",
+ "widths": [
+  1280,
+  390
+ ],
+ "at": "2026-11-14T23:05:27.563Z",
+ "checks": [
+  {
+   "name": "noise-api: GET …/noise answers with the noisy issue first",
+   "ok": true,
+   "detail": "#9 300 events, 2 people, 64 %"
+  },
+  {
+   "name": "noise-api: it suggests sampling the noisy issue and raising the ignored rule",
+   "ok": true,
+   "detail": "sample_noisy_issue: Issue #9 produced 64 % of this project's errors in the last 7 days (300 of 466) from 2 people: sample it, so only 10 of its events an hour are kept in full and the rest are counted. Counts and people stay exact. | raise_rule_min_priority: Rule \"New issues to the team hook\" fired 31 times in the last 7 days and none was acted on within 24 hours: raise its minimum priority to medium. With today's priorities 6 of those alerts would still have been sent. | digest_busy_rule: Rule \"New issues to the team hook\" sent 31 messages in the last 7 days (about 4 a day, up to 4 in one hour): send them as one digest per hour instead. Nothing is dropped; the alerts arrive together at the end of each hour."
+  },
+  {
+   "name": "noise-viewer @1280: a viewer reads the view, cannot apply",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-viewer @1280: a viewer sees the budget read-only",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-viewer @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-viewer @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-noise-viewer @1280: a viewer sees the controls read-only",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-view @1280: one row per suggestion of the API, in its order, each with Apply",
+   "ok": true,
+   "detail": "sample_noisy_issue:01a1dc4d-4498-738b-b27b-7917bd80f048, raise_rule_min_priority:01a1dc4c-11c8-73b2-b227-fde94a852a1e, digest_busy_rule:01a1dc4c-11c8-73b2-b227-fde94a852a1e"
+  },
+  {
+   "name": "noise-view @1280: the noisiest issue is the API's first",
+   "ok": true,
+   "detail": "#9"
+  },
+  {
+   "name": "noise-view @1280: alert totals as the API counts them",
+   "ok": true,
+   "detail": "32 alerts in 7 days: 0 acted on, 31 ignored, 1 too recent to judge."
+  },
+  {
+   "name": "noise-view @1280: one column per UTC date of the window, every day the API lists among them",
+   "ok": true,
+   "detail": "8 columns for 2026-11-07..2026-11-14; API days 2026-11-14 2336"
+  },
+  {
+   "name": "noise-view @1280: what was left out, in five places",
+   "ok": true,
+   "detail": "5 rows"
+  },
+  {
+   "name": "noise-view @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-view @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "suggestion sample_noisy_issue @1280: Apply made exactly the change it names",
+   "ok": true,
+   "detail": "Issue #9 produced 64 % of this project's errors in the last 7 days (300 of 466) from 2 people: sample it, so only 10 of its events an hour are kept in full and the rest are counted. Counts and people stay exact."
+  },
+  {
+   "name": "suggestion sample_noisy_issue @1280: Undo restored the value before",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-suggestion @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-suggestion @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @1280: muting through the screen is what the API stores",
+   "ok": true,
+   "detail": "Alerts for this issue are paused until the first of: on 2026-11-21 23:04 UTC; when the issue comes back after it was resolved. Its events are still stored and counted."
+  },
+  {
+   "name": "issue-sampling @1280: sampling through the screen is what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-noise @1280: the page says people counts stay exact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-muted @1280: the muted issue is out of the default list, counted, and alone under \"Only muted\"",
+   "ok": true,
+   "detail": "1 hidden: their alerts are paused; only: PriceWidgetError: price is undefined for widget 7"
+  },
+  {
+   "name": "issues-muted @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-muted @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @1280: Unmute through the screen",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-sampling @1280: Undo of \"keep every event\" puts 20 an hour back",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @1280: the history lists the changes",
+   "ok": true,
+   "detail": "2 rows"
+  },
+  {
+   "name": "issue-noise @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-noise @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-delivery @1280: digest and quiet hours through the screen are what the API stores",
+   "ok": true,
+   "detail": "{\"digest_minutes\":60,\"quiet_hours\":{\"end\":\"08:00\",\"start\":\"22:00\",\"timezone\":\"Europe/Istanbul\",\"urgent_bypass\":true}}"
+  },
+  {
+   "name": "alerts-delivery @1280: Undo sends at once again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-delivery @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-delivery @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-budget @1280: the budget through the screen is what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-budget @1280: the page says what is always kept",
+   "ok": true,
+   "detail": "3 classes always kept"
+  },
+  {
+   "name": "noise-budget @1280: turned off again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @1280: the model list is exactly the server's priced models",
+   "ok": true,
+   "detail": "claude-fable-5, claude-fable-5-1, claude-fable-5-2, claude-haiku-5-5, claude-opus-5, claude-opus-5-5, claude-sonnet-5, claude-sonnet-5-5"
+  },
+  {
+   "name": "noise-triage @1280: model and cap through the screen are what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @1280: the one automatic run per issue is explained",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @1280: Undo restored the settings before",
+   "ok": true,
+   "detail": "{\"enabled\":false,\"max_rounds\":3,\"min_level\":\"error\",\"model\":\"claude-sonnet-5-5\",\"monthly_budget_usd_cents\":0,\"triggers\":[\"new_issue\",\"regression\"]}"
+  },
+  {
+   "name": "noise-history @1280: recent changes list the controls just used",
+   "ok": true,
+   "detail": "14 rows"
+  },
+  {
+   "name": "noise-limits @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-limits @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-empty @1280: the empty project is calm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-empty @1280: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-empty @1280: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-viewer @390: a viewer reads the view, cannot apply",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-viewer @390: a viewer sees the budget read-only",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-viewer @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-viewer @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-noise-viewer @390: a viewer sees the controls read-only",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-view @390: one row per suggestion of the API, in its order, each with Apply",
+   "ok": true,
+   "detail": "raise_rule_min_priority:01a1dc4c-11c8-73b2-b227-fde94a852a1e, digest_busy_rule:01a1dc4c-11c8-73b2-b227-fde94a852a1e"
+  },
+  {
+   "name": "noise-view @390: the noisiest issue is the API's first",
+   "ok": true,
+   "detail": "#9"
+  },
+  {
+   "name": "noise-view @390: alert totals as the API counts them",
+   "ok": true,
+   "detail": "32 alerts in 7 days: 0 acted on, 31 ignored, 1 too recent to judge."
+  },
+  {
+   "name": "noise-view @390: one column per UTC date of the window, every day the API lists among them",
+   "ok": true,
+   "detail": "8 columns for 2026-11-07..2026-11-14; API days 2026-11-14 2336"
+  },
+  {
+   "name": "noise-view @390: what was left out, in five places",
+   "ok": true,
+   "detail": "5 rows"
+  },
+  {
+   "name": "noise-view @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-view @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "suggestion raise_rule_min_priority @390: Apply made exactly the change it names",
+   "ok": true,
+   "detail": "Rule \"New issues to the team hook\" fired 31 times in the last 7 days and none was acted on within 24 hours: raise its minimum priority to medium. With today's priorities 6 of those alerts would still have been sent."
+  },
+  {
+   "name": "suggestion raise_rule_min_priority @390: Undo restored the value before",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-suggestion @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-suggestion @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @390: muting through the screen is what the API stores",
+   "ok": true,
+   "detail": "Alerts for this issue are paused until the first of: on 2026-11-21 23:04 UTC; when the issue comes back after it was resolved. Its events are still stored and counted."
+  },
+  {
+   "name": "issue-sampling @390: sampling through the screen is what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-noise @390: the page says people counts stay exact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issues-muted @390: the muted issue is out of the default list, counted, and alone under \"Only muted\"",
+   "ok": true,
+   "detail": "1 hidden: their alerts are paused; only: PriceWidgetError: price is undefined for widget 7"
+  },
+  {
+   "name": "issues-muted @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issues-muted @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @390: Unmute through the screen",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-sampling @390: Undo of \"keep every event\" puts 20 an hour back",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "issue-mute @390: the history lists the changes",
+   "ok": true,
+   "detail": "4 rows"
+  },
+  {
+   "name": "issue-noise @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "issue-noise @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-delivery @390: digest and quiet hours through the screen are what the API stores",
+   "ok": true,
+   "detail": "{\"digest_minutes\":60,\"quiet_hours\":{\"end\":\"08:00\",\"start\":\"22:00\",\"timezone\":\"Europe/Istanbul\",\"urgent_bypass\":true}}"
+  },
+  {
+   "name": "alerts-delivery @390: Undo sends at once again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "alerts-delivery @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "alerts-delivery @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-budget @390: the budget through the screen is what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-budget @390: the page says what is always kept",
+   "ok": true,
+   "detail": "3 classes always kept"
+  },
+  {
+   "name": "noise-budget @390: turned off again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @390: the model list is exactly the server's priced models",
+   "ok": true,
+   "detail": "claude-fable-5, claude-fable-5-1, claude-fable-5-2, claude-haiku-5-5, claude-opus-5, claude-opus-5-5, claude-sonnet-5, claude-sonnet-5-5"
+  },
+  {
+   "name": "noise-triage @390: model and cap through the screen are what the API stores",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @390: the one automatic run per issue is explained",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-triage @390: Undo restored the settings before",
+   "ok": true,
+   "detail": "{\"enabled\":false,\"max_rounds\":3,\"min_level\":\"error\",\"model\":\"claude-sonnet-5-5\",\"monthly_budget_usd_cents\":0,\"triggers\":[\"new_issue\",\"regression\"]}"
+  },
+  {
+   "name": "noise-history @390: recent changes list the controls just used",
+   "ok": true,
+   "detail": "20 rows"
+  },
+  {
+   "name": "noise-limits @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-limits @390: no page error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-empty @390: the empty project is calm",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "noise-empty @390: no horizontal page scroll",
+   "ok": true,
+   "detail": "overflow 0px"
+  },
+  {
+   "name": "noise-empty @390: no page error",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}
