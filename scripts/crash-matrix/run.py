@@ -108,6 +108,15 @@ class Proxy:
                 if mode == "hold" and "crash" not in kinds:
                     mode = "online"  # hold only the upload of a crash report: that is the send being killed
                 entry = {"t": now(), "mode": mode, "path": self.path.split("?")[0], "ids": ids, "kinds": kinds, "outcome": None, "statuses": {}}
+                cap = os.environ.get("CRASH_MATRIX_CAPTURE_DIR")
+                if ingest and cap:
+                    # What the SDK really sent (for wire-compat fixtures): the batch as it left the app.
+                    try:
+                        raw = gzip.decompress(body) if "gzip" in (self.headers.get("content-encoding") or "") else body
+                        pathlib.Path(cap).mkdir(parents=True, exist_ok=True)
+                        (pathlib.Path(cap) / f"batch-{n:04d}-{int(entry['t'] * 1000)}.json").write_bytes(raw)
+                    except Exception:
+                        pass
                 if ingest and (mode == "offline" or (mode == "flaky" and n % 2 == 1)):
                     entry["outcome"] = "reset_before_upstream"
                     proxy.record(entry)
@@ -666,6 +675,14 @@ def check_cell(ctx: dict, matrix: dict, sc: dict, cfg: dict, expect: dict, rows:
             result["event_id"] = row["event_id"]
             result["classification"] = classification(row) or ("error" if row["kind"] == "error" else None)
             result["exit_reason"] = ((row.get("derived") or {}).get("crash") or {}).get("exit_reason")
+            if row["kind"] == "crash":
+                # Read back through the API: the server's derived classification of the stored event.
+                api_crash = (ev.get("derived") or {}).get("crash") or {}
+                result["exit_kind"] = api_crash.get("exit_kind")
+                result["evidence"] = api_crash.get("evidence")
+                if api_crash.get("stack_unavailable"):
+                    result["stack_unavailable"] = api_crash["stack_unavailable"]
+                need(result["exit_kind"] and result["evidence"], f"the API shows no exit_kind / evidence: {api_crash}")
             result["symbolication"] = ev.get("symbolication_status")
             for k in ("mechanism", "fatal"):
                 if k in expect:

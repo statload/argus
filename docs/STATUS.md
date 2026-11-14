@@ -113,7 +113,7 @@ raporunun trafik etkisi.
 
 ## G6: çökme yakalama matrisi — senaryo × yapılandırma, gerçek Release build'lerde (2026-11-14)
 
-Kanıt: `docs/evidence/g6-crash-matrix-2026-11-14/` (VERIFICATION anahtarı G6-MATRIX), ADR 0021. Tanım tek dosyada:
+Kanıt: `docs/evidence/g6-crash-matrix-2026-11-14/` (VERIFICATION anahtarı G6-MATRIX), ADR 0023. Tanım tek dosyada:
 `scripts/crash-matrix/matrix.json` — 29 senaryo, 9 yapılandırma (depolama SQLite / MMKV, Rust core kapalı / açık
 (JS boşaltması ya da JS öncesi native kuyruk), `beforeSend` var / yok / crash'i düşüren, izin verildi / esirgendi),
 platform başına 81 hücre; ağ (çevrimiçi, çevrimdışı, ACK kaybı, gönderim sırasında öldürme, aralıklı hata) senaryo
@@ -157,14 +157,14 @@ teslimat sürdü. Rust core açıkken flight recorder deposu varsa (varsayılan)
 kuyruk yalnız kanca, özel `scrub` ve recorder deposu yokken (`core-native`). Bozuk rapor: iOS'ta veri yok (silinir),
 Android'de OS çıkış kaydı stack'siz crash olur (`stack_unavailable` nedenini söyler).
 
-**Anormal çıkış sınıflandırması** (ADR 0021 §4; olaylarda `exit_kind`, `evidence`, `stack_unavailable`): Android
+**Anormal çıkış sınıflandırması** (ADR 0023 §4; olaylarda `exit_kind`, `evidence`, `stack_unavailable`): Android
 `ApplicationExitInfo` (API 30+) CRASH / CRASH_NATIVE / ANR / LOW_MEMORY / SIGNALED / USER_REQUESTED / EXIT_SELF /
 PACKAGE_UPDATED'i söyler — crash yalnız OS crash dediğinde ve yakalanmış ikizi yoksa; kullanıcı durdurması, kendi çıkışı,
 güncelleme raporlanmıyor. iOS bir sonraki açılışa hiçbir çıkış nedeni vermez: jetsam / watchdog / zorla kapatma
 kaydedilmiyor ve matris bunu "desteklenmiyor" diye söylüyor. Sezgisel (heuristic) kayıt üretilmiyor; sonraki sağlam
 adım MetricKit (`MXCrashDiagnostic` watchdog'u içerir) — cihaz ister.
 
-**JS hiç başlamazsa native gönderim:** tasarım ADR 0021 §5 (kurulmadı).
+**JS hiç başlamazsa native gönderim:** tasarım ADR 0023 §5 (kurulmadı).
 
 Kalan: fiziksel iPhone ve farklı üreticiden Android'ler (hücreler "koşulmadı"); iOS OOM / watchdog / SIGKILL kanıtı
 cihaz ister; Rust core kuyruk dosyası için disk dolu enjeksiyonu yok; native kayıt deposunun (KSCrash / uncaught)

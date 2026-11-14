@@ -130,7 +130,7 @@ event (ACK) only proves durable receipt.
 ## Automated run: the crash matrix (G6)
 
 The scenarios and the expected result of every cell are data: `scripts/crash-matrix/matrix.json` (scenarios ×
-configurations; ADR 0021). `scripts/crash-matrix/run.py` drives the app, runs its own network proxy (online,
+configurations; ADR 0023). `scripts/crash-matrix/run.py` drives the app, runs its own network proxy (online,
 offline, ACK dropped after commit, response held while the app is killed, every second upload reset) and checks
 what Argus stored; `scripts/ios-crash-matrix.sh` / `scripts/android-crash-matrix.sh` are its entry points.
 

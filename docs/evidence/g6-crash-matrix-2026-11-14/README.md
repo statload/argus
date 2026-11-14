@@ -1,6 +1,6 @@
 # G6 crash matrix, 2026-11-14
 
-Results of `scripts/crash-matrix/run.py` (definition: `scripts/crash-matrix/matrix.json`, ADR 0021). Each `.json` holds
+Results of `scripts/crash-matrix/run.py` (definition: `scripts/crash-matrix/matrix.json`, ADR 0023). Each `.json` holds
 every cell (result, classification, `exit_reason`, identity fields, symbolicated frame, the uploads the test proxy saw,
 SDK health reported by the app) plus the proxy log; each `.md` is the table the run printed. No keys or DSNs are in
 these files; event ids, run ids and the test users (`user-1` …) are synthetic.

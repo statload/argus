@@ -233,7 +233,7 @@ the native queue fails at run time the SDK falls back to memory (`storage: "memo
 
 Pass the stored decision to `init` synchronously (e.g. from MMKV): that is what applies to the first events of a
 launch and to the drain of the previous run's reports. With an older native module consent is applied to
-JavaScript events only (`setConsent` resolves `false`). Design: `docs/adr/0021-mobile-crash-matrix-consent-exits-native-delivery.md`.
+JavaScript events only (`setConsent` resolves `false`). Design: `docs/adr/0023-mobile-crash-matrix-consent-exits-native-delivery.md`.
 
 ## Flight recorder across a native crash
 

@@ -10,7 +10,7 @@ every event is dropped before the queue (health `dropped.consent`, capability `c
 removed, and nothing captured meanwhile is sent later. `@getargus/expo` persists the decision natively and records it
 per run (`setConsent(granted)` of the module, `consent` in `getCaptureHealth()`): a native crash report is deleted on
 the device, unsent, when consent is withheld now or was withheld when its run ended — by the drain and by the Rust
-core's before-JavaScript path alike (docs/adr/0021-mobile-crash-matrix-consent-exits-native-delivery.md). A run
+core's before-JavaScript path alike (docs/adr/0023-mobile-crash-matrix-consent-exits-native-delivery.md). A run
 without a recorded consent is treated as before. Native capture stays installed while consent is withheld; its
 reports never leave the device.
 

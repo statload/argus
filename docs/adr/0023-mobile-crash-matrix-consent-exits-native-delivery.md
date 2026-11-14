@@ -1,4 +1,4 @@
-# ADR 0021 — Mobile crash capture as a matrix; consent for native reports; how abnormal exits are classified; native delivery when JavaScript never starts (design)
+# ADR 0023 — Mobile crash capture as a matrix; consent for native reports; how abnormal exits are classified; native delivery when JavaScript never starts (design)
 
 Status: accepted (sections 1–4), proposed (section 5, design only) · 2026-11-14 · Builds on ADR 0009 (mobile Rust core), 0015 (flight recorder), 0020 (mobile symbols from the build)
 Code: `scripts/crash-matrix/matrix.json`, `scripts/crash-matrix/run.py`, `scripts/{ios,android}-crash-matrix.sh`;
@@ -42,6 +42,9 @@ Decision:
 * `init({ consent: 'granted' | 'withheld' })` (default `granted`, i.e. unchanged behaviour for apps without a consent
   flow) and `setConsent(state)` in `@getargus/core` / `@getargus/react-native`. Withheld: every event is dropped
   before the queue (health counter `consent`), the queue is cleared, nothing captured while withheld is sent later.
+* The SDK's own `sdk.health` self-report (ADR 0022) is telemetry too: it is not emitted while consent is withheld
+  (skipped, not dropped, so it does not keep counting itself). `getDiagnostics()` names the state
+  (`consent_withheld`, severity info) so "why does Argus show nothing?" has its answer on the device.
 * Native code persists the decision (`<argus root>/consent`) and records it per run (`runs/<id>/consent`: inherited at
   native start, updated by `setConsent`). The JS SDK hands its `init` consent to native code **before** the first
   drain.
