@@ -26,6 +26,7 @@ pub mod limits;
 pub mod ops;
 pub mod queue;
 pub mod scrub;
+pub mod shapes;
 pub mod text;
 pub mod time;
 

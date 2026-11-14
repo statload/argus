@@ -160,6 +160,7 @@ fn scrubbing() {
                 let opts = ScrubOptions::from_json(Some(&Value::Object(wrapped)));
                 assert_eq!(Some(scrub::is_sensitive_key(str_of(c, "key"), &opts.extra_sensitive_keys)), expected.and_then(Value::as_bool), "{}", what());
             }
+            "isVersionKey" => assert_eq!(Some(scrub::is_version_key(str_of(c, "key"))), expected.and_then(Value::as_bool), "{}", what()),
             "scrubText" => assert_stored(expected.expect("out"), &scrub::scrub_text(&input()), &what()),
             "scrubCodeText" => assert_stored(expected.expect("out"), &scrub::scrub_code_text(&input()), &what()),
             "normalizeUrl" => assert_stored(expected.expect("out"), &scrub::normalize_url(&input()), &what()),

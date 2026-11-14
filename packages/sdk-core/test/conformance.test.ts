@@ -38,6 +38,7 @@ import {
   type TransportOutcome,
   type TransportRequest,
 } from '../src/index';
+import { isVersionKey } from '../src/scrub';
 import { truncateChars } from '../src/util';
 import { checkCorpus, concat, expand, fill, jsonClone, picker, prng, repeat, storedOutput, type Json } from './conformance-lib';
 
@@ -216,6 +217,185 @@ const KEYS: string[] = [
   `${'k'.repeat(63)}${EMOJI}`,
   `${'k'.repeat(62)}${EMOJI}`,
 ];
+
+/* ------------------------------------------------------- credentials, IBAN, IP */
+
+// Rules 3, 4, 7 and 8 of wire-v1 §10. Credential-shaped inputs are stored as `$concat` of a prefix
+// and a body, so the corpus file never holds a contiguous token.
+const body = (n: number): string => 'aB3dE6gH9k'.repeat(Math.ceil(n / 10)).slice(0, n);
+const hexBody = (n: number): string => '0123456789abcdef'.repeat(Math.ceil(n / 16)).slice(0, n);
+const CREDENTIALS: Json[] = [
+  concat('sk-ant-api03-', body(40)),
+  concat('sk-proj-', body(60)),
+  concat('sk-', body(48)),
+  concat('sk-', body(31)),
+  concat('ghp_', body(36)),
+  concat('ghp_', body(35)),
+  concat('github_pat_', body(22), '_', body(59)),
+  concat('npm_', body(36)),
+  concat('xoxb-123456789012-', body(24)),
+  concat('xoxb-', 'short'),
+  concat('https://hooks.slack.com/services/T0ABC/B0DEF/', body(24)),
+  concat('AKIA', 'Q2'.repeat(8)),
+  concat('AKIA', 'Q2'.repeat(8), ', ', body(40)),
+  concat('AKIA', 'Q'.repeat(15)),
+  concat('aws_secret_access_key = ', body(40)),
+  concat('"SecretAccessKey":"', body(40), '"'),
+  concat('sk_live_', body(24)),
+  concat('rk_test_', body(16)),
+  concat('sk_live_', body(15)),
+  concat('whsec_', hexBody(64)),
+  concat('AIza', body(35)),
+  concat('argus_ak_', hexBody(64)),
+  concat('argus_pk_', hexBody(64)),
+  concat('argus_cl_', hexBody(32)),
+  concat('-----BEGIN RSA PRIVATE KEY-----\n', body(64), '\n-----END RSA PRIVATE KEY-----'),
+  concat('-----BEGIN PRIVATE KEY-----\n', body(40)),
+  '-----BEGIN PUBLIC KEY-----',
+  'sk-fading-circle-loader-spinner-big',
+  concat('task-', body(40)),
+  'npm_package_version',
+];
+const IBANS: string[] = [
+  'TR330006100519786457841326',
+  'TR33 0006 1005 1978 6457 8413 26',
+  'TR330006100519786457841327',
+  'tr330006100519786457841326',
+  'TR3300061005197864578413261',
+  'TR33  0006 1005 1978 6457 8413 26',
+  'DE89370400440532013000',
+  'DE89 3704 0044 0532 0130 00',
+  'GB82WEST12345698765432',
+  'FR1420041010050500013M02606',
+  'NO9386011117947',
+  'BE68539007547034',
+  'be68539007547034',
+  'XX89370400440532013000',
+];
+// Rule 4: a value after a secret's name; the sentences around it must stay as they are. The first
+// is the real-phone privacy scenario of scripts/fullstack-matrix (`fs.privacy`).
+const NAMED: string[] = [
+  'payment failed for ayse.yilmaz.fs@example.com (tel +90 532 418 27 63, TCKN 12345678950, card 4111 1111 1111 1111, token tok_fs_9fQ2xLmW7pRt3vKz, password Hunter2-fs-Pa55w0rd-zq)',
+  'login failed for password hunter2',
+  'token abc123def rejected',
+  'password=letmein&user=ali',
+  'db_password = s3cr3t',
+  '{"password":"correct horse battery staple","user":"ali"}',
+  "{'access_token': 'abc'}",
+  'x-api-key: 9f8e7d6c5b4a',
+  'api key 9f8e7d6c5b4a',
+  'Authorization: Basic dXNlcjpwYXNz',
+  'Cookie: sid=a1b2c3d4; theme=dark',
+  'session_id=7f3a9c',
+  'şifre: 1234abcd',
+  'Şifre 98765432 hatalı',
+  'sifre=gizli',
+  'parola: Ankara06',
+  'PASSWORD: Hunter22',
+  'Error: password=hunter2\n    at f (a.js:1:2)',
+  'token expired',
+  'invalid token',
+  'password is required',
+  'password: required',
+  'token: null',
+  'invalid token: jwt malformed',
+  'TokenExpiredError: jwt expired',
+  'max_tokens: 1024',
+  'token_count: 12',
+  'tokens 1234',
+  'secretary: Ayşe5',
+  'Authorization: Bearer abcdefgh12345678',
+  'reset your password in 24 hours',
+  'Şifreniz yanlış',
+  '{"token":null}',
+  'password ""',
+  'ſecret=abc ſifre=abc İpassword=x PASSWORD=ı',
+];
+const IPS: string[] = [
+  '203.0.113.42',
+  '10.1.2.3:5432',
+  '198.51.100.7.',
+  '127.0.0.1',
+  '0.0.0.0',
+  '256.1.1.1',
+  '01.02.03.04',
+  'v1.2.3.4',
+  '1.2.3.4.5',
+  '1.2.3.4a',
+  '10.0.19045',
+  '2001:db8:85a3:8d3:1319:8a2e:370:7348',
+  '2001:db8::1',
+  '[2001:db8:1:2::5]:443',
+  'fe80::1ff:fe23:4567:890a%eth0',
+  'FE80::1FF:FE23:4567:890A',
+  '2001:0db8:0000:0000:0000:ff00:0042:8329',
+  '::ffff:203.0.113.9',
+  '64:ff9b::198.51.100.7',
+  '::1',
+  '::',
+  'fe80::',
+  'ab::cd',
+  '10:20:30',
+  '00:1a:2b:3c:4d:5e',
+  'std::fmt::Display',
+  'a.js:10:20',
+  '1:2:3:4:5:6:7:8:9',
+];
+const SHAPE_STRINGS: Json[] = [
+  ...CREDENTIALS,
+  ...IBANS,
+  ...IPS,
+  ...NAMED,
+  concat('key: -----BEGIN EC PRIVATE KEY-----\nMHc', body(30), '\n-----END EC PRIVATE KEY----- then sk_live_', body(20)),
+  'IBAN TR33 0006 1005 1978 6457 8413 26 ve DE89 3704 0044 0532 0130 00.',
+  'TR330006100519786457841326,TR330006100519786457841326',
+  'GET http://192.168.1.23:8081/index.bundle?platform=ios',
+  'x-forwarded-for: 198.51.100.7, 203.0.113.9 via ip:2001:db8::1',
+  'fe80::1ff:fe23:4567:890a: refused',
+  '41.0082, 28.9784',
+  'Vec::new u32::MAX i64::from dead::beef',
+  'mail a@b.co 203.0.113.42 4111 1111 1111 1111 10000000146 +905321234567',
+  concat(repeat('1.2.3.4 ', 300), 'end'),
+  concat(repeat('ab:', 700), '1'),
+  concat(repeat('f', 3000), '::1'),
+  concat(repeat('TR33', 600)),
+];
+const VERSION_KEYS: string[] = ['version', 'app_version', 'appVersion', 'osVersion', 'os.version', 'VERSION', 'v2Version', 'versions', 'conversion', 'Version2', 'VERSİON', 'versıon', 'tokenVersion'];
+
+function randomShapeString(r: ReturnType<typeof picker>): Json {
+  const parts: Json[] = [];
+  const n = 1 + r.int(4);
+  for (let i = 0; i < n; i++) {
+    switch (r.int(8)) {
+      case 0:
+        parts.push(r.pick(CREDENTIALS));
+        break;
+      case 1:
+        parts.push(r.pick(IBANS));
+        break;
+      case 2:
+        parts.push(r.pick(IPS));
+        break;
+      case 3:
+        parts.push(`${r.int(300)}.${r.int(300)}.${r.int(300)}.${r.int(300)}`);
+        break;
+      case 4:
+        parts.push(Array.from({ length: r.pick([2, 3, 8]) }, () => r.int(65536).toString(16)).join(r.pick([':', '::'])));
+        break;
+      case 5:
+        parts.push(r.pick(['a@b.co', '4111 1111 1111 1111', 'https://h/u/7?x=1', 'eyJabcde.fghij.klmno', 'Bearer abcdefgh1234', '10000000146']));
+        break;
+      case 6:
+        parts.push(`${r.pick(['password', 'Token', 'api_key', 'şifre', 'cookie'])}${r.pick(['=', ': ', ' ', '":"', ' = '])}${r.pick(['hunter2', 'expired', 'abc', 'x1y2', 'null', ''])}`);
+        break;
+      default:
+        parts.push(r.pick(['ok', 'v', 'İ', '😀', '\u{a0}', 'x', '_', '9']));
+    }
+  }
+  const sep = r.pick([' ', ', ', ':', '.', '', '/', '\n']);
+  if (parts.every((p) => typeof p === 'string')) return parts.join(sep);
+  return concat(...parts.flatMap((p, i) => (i === 0 ? [p] : [sep, p])));
+}
 
 /* -------------------------------------------------------------------- random */
 
@@ -488,6 +668,27 @@ function scrubCases(): Case[] {
     cases.push({ fn: 'scrubText', s, out: storedOutput(scrubText(text)) });
     cases.push({ fn: 'scrubCodeText', s, out: storedOutput(scrubCodeText(text)) });
   }
+  for (const s of SHAPE_STRINGS) {
+    const text = expand(s) as string;
+    cases.push({ fn: 'scrubText', s, out: storedOutput(scrubText(text)) });
+    cases.push({ fn: 'scrubCodeText', s, out: storedOutput(scrubCodeText(text)) });
+  }
+  const rs = picker(prng(0x17a5));
+  for (let i = 0; i < 300; i++) {
+    const s = randomShapeString(rs);
+    const text = expand(s) as string;
+    cases.push({ fn: 'scrubText', s, out: storedOutput(scrubText(text)) });
+    cases.push({ fn: 'scrubCodeText', s, out: storedOutput(scrubCodeText(text)) });
+  }
+  for (const key of [...KEYS, ...VERSION_KEYS]) cases.push({ fn: 'isVersionKey', key, out: isVersionKey(key) });
+  for (const value of [
+    { version: '1.2.3.4', app_version: '203.0.113.42', host: '203.0.113.42', list: ['203.0.113.42', { osVersion: '5.15.153.1-x' }] },
+    { version: { ios: '1.2.3.4', note: 'mail a@b.co 2001:db8::1' }, tokenVersion: '1.2.3.4', ip: '2001:db8::1' },
+    { note: concat('IBAN TR33 0006 1005 1978 6457 8413 26 key ', CREDENTIALS[4]!) },
+  ] as Json[]) {
+    const full = expand(value);
+    cases.push({ fn: 'scrubValue', value, attributes: storedOutput(JSON.stringify(scrubAttributes(full))), payload: storedOutput(JSON.stringify(scrubReportPayload(full))) });
+  }
   for (let i = 0; i < 50; i++) {
     const value = jsonClone(randomObject(r, 1, r.pick([2, 5, 5, 8, 70])));
     const full = expand(value);
@@ -621,6 +822,17 @@ function scrubCases(): Case[] {
   ] as Json[]) {
     events.push({ event: { ...flagged, flags } });
   }
+  // Rules 3, 4, 7 and 8 in every scrubbed position; a version key keeps `1.2.3.4` (rule 8 only).
+  const shaped = concat('ip 203.0.113.42 / 2001:db8::1 IBAN TR33 0006 1005 1978 6457 8413 26 key ', CREDENTIALS[4]!);
+  events.push({
+    event: {
+      ...flagged,
+      flags: { min_version: '2.1.0.4', ab_host: '2.1.0.4', iban: 'TR330006100519786457841326' },
+      attributes: { note: shaped, app_version: '1.2.3.4', nested: { osVersion: '1.2.3.4', host: '1.2.3.4' } },
+      exception: { values: [{ type: 'Error', message: shaped, stack: { format: 'js', frames: [{ file: 'http://192.168.1.5:8081/index.bundle?x=1' }], raw: shaped } }], component_stack: shaped },
+    },
+  });
+  events.push({ event: { ...flagged, kind: 'crash', report: { format: 'kscrash_json', payload: { system: { os_version: '10.0.0.1', ip: '10.0.0.1' }, note: shaped } } } });
   events.push({ event: { ...flagged, kind: 'session', name: 'session.start', flags: { a: 'ali@example.com' }, attributes: { flags: { a: 'ali@example.com' } } } });
   events.push({ event: { ...flagged, flags: { a: 'on' }, recorder: { window_ms: 41200, scope: 'process', classes: { network: { count: 40, bytes: 18230, evicted: 340 }, token: { count: 1 } }, note: 'ali@example.com' } } });
   for (const { event, options } of events) {

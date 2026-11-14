@@ -14,6 +14,7 @@ use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 
 use crate::json::{Object, Value, js_string};
 use crate::limits;
+use crate::shapes;
 use crate::text::{is_js_whitespace, truncate_chars, truncate_utf8, utf16_longer_than};
 
 pub const REDACTED: &str = "[redacted]";
@@ -156,6 +157,12 @@ pub fn is_sensitive_key(key: &str, extra_lower: &[String]) -> bool {
     key_segments(key).iter().any(|seg| WORD_KEYS.contains(&seg.to_lowercase().as_str()))
 }
 
+/// A key one of whose word segments is `version` (`app_version`, `osVersion`, `min.version`): its
+/// value is a version, so rule 8 does not read `1.2.3.4` there as an IP address (`isVersionKey`).
+pub fn is_version_key(key: &str) -> bool {
+    key_segments(key).iter().any(|seg| seg.to_lowercase() == "version")
+}
+
 /* ---------------------------------------------------------------- patterns */
 
 // The JS patterns run without the `u` flag: `\d`, `\b` and `/i` are ASCII, `\s` is the JS
@@ -264,7 +271,7 @@ fn replace_matches(re: &Regex, s: String, mut f: impl FnMut(&str, usize, usize) 
     }
 }
 
-/// Digit rules 5–7 never replace a match that overlaps a UUID-shaped token (wire-v1 §10): an
+/// Digit rules 9–11 never replace a match that overlaps a UUID-shaped token (wire-v1 §10): an
 /// all-digit debug image UUID must survive for symbol matching.
 fn replace_digits(re: &Regex, s: String, f: impl Fn(&str) -> Option<String>) -> String {
     if !re.is_match(&s) {
@@ -278,8 +285,10 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &[u8]) -> bool {
     haystack.as_bytes().windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
 }
 
-fn scrub_string(input: &str, with_urls: bool) -> String {
+/// `ips` false: the value is under a version key (rule 8 does not apply).
+fn scrub_string(input: &str, with_urls: bool, ips: bool) -> String {
     let mut s = input.to_owned();
+    let n = &mut 0;
     // The guards below only skip a pattern that cannot match; they never change a result.
     if s.contains("eyJ") {
         s = replace_matches(&RE_JWT, s, |_, _, _| Some("[jwt]".into()));
@@ -287,11 +296,17 @@ fn scrub_string(input: &str, with_urls: bool) -> String {
     if contains_ignore_ascii_case(&s, b"bearer") {
         s = replace_matches(&RE_BEARER, s, |_, _, _| Some("Bearer [redacted]".into()));
     }
+    s = shapes::mask_credentials(s, n);
+    s = shapes::mask_named_secrets(s, n);
     if s.contains('@') {
         s = replace_matches(&RE_EMAIL, s, |_, _, _| Some("[email]".into()));
     }
     if with_urls && s.contains("://") {
         s = replace_matches(&RE_URL, s, |m, _, _| Some(normalize_url(m)));
+    }
+    s = shapes::mask_ibans(s, n);
+    if ips {
+        s = shapes::mask_ips(s, n);
     }
     let digits = s.bytes().filter(u8::is_ascii_digit).count();
     if digits >= 13 {
@@ -309,12 +324,12 @@ fn scrub_string(input: &str, with_urls: bool) -> String {
 
 /// All value rules including embedded URL normalization (messages, attribute strings).
 pub fn scrub_text(input: &str) -> String {
-    scrub_string(input, true)
+    scrub_string(input, true, true)
 }
 
-/// Rules 1–3 and 5–7 only: for code-location text (raw stacks, component stacks, report leaves).
+/// Every rule but URL normalisation (6): for code-location text (raw stacks, component stacks, report leaves).
 pub fn scrub_code_text(input: &str) -> String {
-    scrub_string(input, false)
+    scrub_string(input, false, true)
 }
 
 fn looks_like_path(s: &str) -> bool {
@@ -357,17 +372,17 @@ struct Walk<'a> {
     ids: &'static [IdentifierKey],
 }
 
-fn scrub_leaf_string(s: &str, w: &Walk) -> String {
+fn scrub_leaf_string(s: &str, w: &Walk, ips: bool) -> String {
     if !w.bounded {
-        return scrub_code_text(s);
+        return scrub_string(s, false, ips);
     }
-    let out = if looks_like_path(s) { scrub_text(&normalize_path(s)) } else { scrub_text(s) };
+    let out = if looks_like_path(s) { scrub_string(&normalize_path(s), true, ips) } else { scrub_string(s, true, ips) };
     truncate_utf8(out, limits::MAX_ATTRIBUTE_STRING_BYTES)
 }
 
-fn scrub_any(value: &Value, depth: usize, w: &Walk) -> Value {
+fn scrub_any(value: &Value, depth: usize, w: &Walk, ips: bool) -> Value {
     match value {
-        Value::String(s) => Value::String(scrub_leaf_string(s, w)),
+        Value::String(s) => Value::String(scrub_leaf_string(s, w, ips)),
         Value::Number(n) => {
             if n.is_finite() {
                 Value::Number(*n)
@@ -387,16 +402,16 @@ fn scrub_any(value: &Value, depth: usize, w: &Walk) -> Value {
             match value {
                 Value::Array(items) => {
                     let n = if w.bounded { items.len().min(MAX_ARRAY_LEN) } else { items.len() };
-                    Value::Array(items[..n].iter().map(|v| scrub_any(v, depth + 1, w)).collect())
+                    Value::Array(items[..n].iter().map(|v| scrub_any(v, depth + 1, w, ips)).collect())
                 }
-                Value::Object(o) => Value::Object(scrub_object(o, depth + 1, w)),
+                Value::Object(o) => Value::Object(scrub_object(o, depth + 1, w, ips)),
                 _ => Value::Null,
             }
         }
     }
 }
 
-fn scrub_object(obj: &Object, depth: usize, w: &Walk) -> Object {
+fn scrub_object(obj: &Object, depth: usize, w: &Walk, ips: bool) -> Object {
     let mut out = Object::new();
     let mut count = 0;
     for (key, raw) in obj.iter() {
@@ -413,7 +428,7 @@ fn scrub_object(obj: &Object, depth: usize, w: &Walk) -> Object {
         } else if depth == 1 && w.ids.iter().any(|(k, ok)| *k == key && raw.as_str().is_some_and(ok)) {
             raw.clone()
         } else {
-            scrub_any(raw, depth, w)
+            scrub_any(raw, depth, w, ips && !is_version_key(key))
         };
         count += 1;
         // In JS `out['__proto__'] = v` assigns the prototype, not a property: the key is counted
@@ -433,7 +448,7 @@ pub fn scrub_attributes(attrs: &Value, opts: &ScrubOptions) -> Object {
 /// [`scrub_attributes`] for the attributes of one event: its identifier positions are kept.
 fn scrub_attributes_of(attrs: &Value, opts: &ScrubOptions, ids: &'static [IdentifierKey]) -> Object {
     match attrs {
-        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: true, ids }),
+        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: true, ids }, true),
         _ => Object::new(),
     }
 }
@@ -441,7 +456,7 @@ fn scrub_attributes_of(attrs: &Value, opts: &ScrubOptions, ids: &'static [Identi
 /// Report payloads: sensitive keys + code-text rules on string leaves.
 pub fn scrub_report_payload(payload: &Value, opts: &ScrubOptions) -> Object {
     match payload {
-        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: false, ids: &[] }),
+        Value::Object(o) => scrub_object(o, 1, &Walk { extra: &opts.extra_sensitive_keys, bounded: false, ids: &[] }, true),
         _ => Object::new(),
     }
 }
@@ -560,7 +575,7 @@ pub fn scrub_flags(flags: &Value) -> Option<Object> {
             continue;
         }
         let variant = match raw {
-            Value::String(s) => Value::String(truncate_chars(&scrub_text(s), limits::MAX_FLAG_VARIANT_CHARS).to_owned()),
+            Value::String(s) => Value::String(truncate_chars(&scrub_string(s, true, !is_version_key(key)), limits::MAX_FLAG_VARIANT_CHARS).to_owned()),
             Value::Bool(_) => raw.clone(),
             Value::Number(n) if n.is_finite() => raw.clone(),
             _ => continue,

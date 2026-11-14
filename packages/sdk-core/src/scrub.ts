@@ -4,6 +4,7 @@
  */
 import { LIMITS, type ArgusEvent, type Attributes, type Exception, type Flags, type JsonValue } from './wire';
 import { truncateChars, truncateUtf8, utf8Length } from './util';
+import { maskCredentials, maskIbans, maskIps, maskNamedSecrets } from './shapes';
 
 export const REDACTED = '[redacted]';
 export const TRUNCATED = '[truncated]';
@@ -62,10 +63,13 @@ export function keySegments(key: string): string[] {
  */
 const KEY_VERDICTS_MAX = 2048;
 const KEY_VERDICT_MAX_CHARS = 128;
-const defaultVerdicts = new Map<string, boolean>();
-const extraVerdicts = new WeakMap<readonly string[], { list: string[]; verdicts: Map<string, boolean> }>();
+const defaultVerdicts = new Map<string, number>();
+const extraVerdicts = new WeakMap<readonly string[], { list: string[]; verdicts: Map<string, number> }>();
+/** Verdict bits: the value is redacted; the value is a version (rule 8 does not apply). */
+const SENSITIVE = 1;
+const VERSION = 2;
 
-function verdictsFor(extra: readonly string[]): Map<string, boolean> {
+function verdictsFor(extra: readonly string[]): Map<string, number> {
   let entry = extraVerdicts.get(extra);
   let same = entry !== undefined && entry.list.length === extra.length;
   for (let i = 0; same && i < extra.length; i++) same = entry!.list[i] === extra[i];
@@ -76,23 +80,41 @@ function verdictsFor(extra: readonly string[]): Map<string, boolean> {
   return entry!.verdicts;
 }
 
-export function isSensitiveKey(key: string, extra?: readonly string[]): boolean {
+function keyVerdict(key: string, extra?: readonly string[]): number {
   const cache = extra && extra.length > 0 ? verdictsFor(extra) : defaultVerdicts;
-  if (key.length > KEY_VERDICT_MAX_CHARS) return sensitiveKeyVerdict(key, extra);
+  if (key.length > KEY_VERDICT_MAX_CHARS) return computeKeyVerdict(key, extra);
   const known = cache.get(key);
   if (known !== undefined) return known;
-  const verdict = sensitiveKeyVerdict(key, extra);
+  const verdict = computeKeyVerdict(key, extra);
   if (cache.size >= KEY_VERDICTS_MAX) cache.clear();
   cache.set(key, verdict);
   return verdict;
 }
 
-function sensitiveKeyVerdict(key: string, extra?: readonly string[]): boolean {
+export function isSensitiveKey(key: string, extra?: readonly string[]): boolean {
+  return (keyVerdict(key, extra) & SENSITIVE) !== 0;
+}
+
+/**
+ * A key one of whose word segments is `version` (`version`, `app_version`, `osVersion`,
+ * `min.version`): its value is a version, so rule 8 does not read `1.2.3.4` there as an IP
+ * address. Every other rule still applies, and the key stays sensitive if it is.
+ */
+export function isVersionKey(key: string): boolean {
+  return (keyVerdict(key) & VERSION) !== 0;
+}
+
+function computeKeyVerdict(key: string, extra?: readonly string[]): number {
   const lower = key.toLowerCase();
-  for (const k of SUBSTRING_KEYS) if (lower.includes(k)) return true;
-  if (extra) for (const k of extra) if (k && lower.includes(k.toLowerCase())) return true;
-  for (const seg of keySegments(key)) if (WORD_KEYS.has(seg.toLowerCase())) return true;
-  return false;
+  let verdict = 0;
+  for (const k of SUBSTRING_KEYS) if (lower.includes(k)) verdict = SENSITIVE;
+  if (extra) for (const k of extra) if (k && lower.includes(k.toLowerCase())) verdict = SENSITIVE;
+  for (const seg of keySegments(key)) {
+    const s = seg.toLowerCase();
+    if (WORD_KEYS.has(s)) verdict |= SENSITIVE;
+    else if (s === 'version') verdict |= VERSION;
+  }
+  return verdict;
 }
 
 const RE_JWT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g;
@@ -169,7 +191,7 @@ export function stripQuery(file: string): string {
 }
 
 /**
- * Digit rules 5–7 never replace a match that overlaps a UUID-shaped token (wire-v1 §10): an
+ * Digit rules 9–11 never replace a match that overlaps a UUID-shaped token (wire-v1 §10): an
  * all-digit debug image UUID must survive for symbol matching. Mirrors `replace_digits` in
  * crates/domain/src/scrub.rs.
  */
@@ -189,13 +211,17 @@ function replaceDigits(re: RegExp, input: string, f: (match: string) => string |
   });
 }
 
-function scrubString(input: string, withUrls: boolean): string {
+function scrubString(input: string, withUrls: boolean, ips = true): string {
   let s = input;
   if (s.length < 5) return s; // nothing below can match
   if (s.includes('eyJ')) s = s.replace(RE_JWT, '[jwt]');
   s = s.replace(RE_BEARER, 'Bearer [redacted]');
+  s = maskCredentials(s);
+  s = maskNamedSecrets(s);
   if (s.includes('@')) s = s.replace(RE_EMAIL, '[email]');
   if (withUrls && s.includes('://')) s = s.replace(RE_URL, (m) => normalizeUrl(m));
+  s = maskIbans(s);
+  if (ips) s = maskIps(s);
   s = replaceDigits(RE_CARD, s, (m) => {
     const digits = m.replace(/\D/g, '');
     return digits.length >= 13 && digits.length <= 19 && luhnOk(digits) ? '[card]' : undefined;
@@ -210,7 +236,7 @@ export function scrubText(input: string): string {
   return scrubString(input, true);
 }
 
-/** Rules 1–3 and 5–7 only: for code-location text (raw stacks, component stacks, report leaves). */
+/** Every rule but URL normalisation (6): for code-location text (raw stacks, component stacks, report leaves). */
 export function scrubCodeText(input: string): string {
   return scrubString(input, false);
 }
@@ -257,22 +283,23 @@ interface Walk {
   ids?: Readonly<Record<string, RegExp>> | undefined;
 }
 
-function scrubLeafString(s: string, w: Walk): string {
-  if (!w.bounded) return scrubCodeText(s);
-  const out = looksLikePath(s) ? scrubText(normalizePath(s)) : scrubText(s);
+/** `ips` false: the value is under a version key (rule 8 does not apply). */
+function scrubLeafString(s: string, w: Walk, ips: boolean): string {
+  if (!w.bounded) return scrubString(s, false, ips);
+  const out = scrubString(looksLikePath(s) ? normalizePath(s) : s, true, ips);
   return truncateUtf8(out, LIMITS.MAX_ATTRIBUTE_STRING_BYTES);
 }
 
-function scrubAny(value: unknown, depth: number, w: Walk): JsonValue | undefined {
+function scrubAny(value: unknown, depth: number, w: Walk, ips: boolean): JsonValue | undefined {
   switch (typeof value) {
     case 'string':
-      return scrubLeafString(value, w);
+      return scrubLeafString(value, w, ips);
     case 'number':
       return Number.isFinite(value) ? value : null;
     case 'boolean':
       return value;
     case 'bigint':
-      return scrubLeafString(value.toString(), w);
+      return scrubLeafString(value.toString(), w, ips);
     case 'undefined':
     case 'function':
     case 'symbol':
@@ -281,7 +308,7 @@ function scrubAny(value: unknown, depth: number, w: Walk): JsonValue | undefined
   if (value === null) return null;
   const obj = value as object;
   if (obj instanceof Date) return Number.isNaN(obj.getTime()) ? null : obj.toISOString();
-  if (obj instanceof Error) return scrubLeafString(`${obj.name}: ${obj.message}`, w);
+  if (obj instanceof Error) return scrubLeafString(`${obj.name}: ${obj.message}`, w, ips);
   // Containers nested beyond the depth limit are replaced, never silently flattened.
   if (w.bounded && depth >= LIMITS.MAX_ATTRIBUTE_DEPTH - 1) return TRUNCATED;
   if (!w.bounded && depth >= LIMITS.MAX_JSON_DEPTH - 4) return TRUNCATED;
@@ -293,18 +320,18 @@ function scrubAny(value: unknown, depth: number, w: Walk): JsonValue | undefined
       const out: JsonValue[] = [];
       const n = w.bounded ? Math.min(obj.length, MAX_ARRAY_LEN) : obj.length;
       for (let i = 0; i < n; i++) {
-        const v = scrubAny(obj[i], depth + 1, w);
+        const v = scrubAny(obj[i], depth + 1, w, ips);
         out.push(v === undefined ? null : v);
       }
       return out;
     }
-    return scrubObject(obj as Record<string, unknown>, depth + 1, w);
+    return scrubObject(obj as Record<string, unknown>, depth + 1, w, ips);
   } finally {
     seen.delete(obj);
   }
 }
 
-function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk): { [k: string]: JsonValue } {
+function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk, ips: boolean): { [k: string]: JsonValue } {
   const out: { [k: string]: JsonValue } = {};
   let count = 0;
   let keys: string[];
@@ -324,7 +351,8 @@ function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk): { [k
     } catch {
       continue; // throwing getter
     }
-    if (isSensitiveKey(key, w.extra)) {
+    const verdict = keyVerdict(key, w.extra);
+    if (verdict & SENSITIVE) {
       if (raw === undefined || typeof raw === 'function') continue;
       out[key] = raw === null ? null : REDACTED;
       count++;
@@ -335,7 +363,7 @@ function scrubObject(obj: Record<string, unknown>, depth: number, w: Walk): { [k
       count++;
       continue;
     }
-    const v = scrubAny(raw, depth, w);
+    const v = scrubAny(raw, depth, w, ips && (verdict & VERSION) === 0);
     if (v !== undefined) {
       out[key] = v;
       count++;
@@ -352,7 +380,7 @@ export function scrubAttributes(attrs: unknown, opts: ScrubOptions = {}, event?:
     bounded: true,
     seen: undefined,
     ids: event ? identifierAttributes(event.kind, event.name) : undefined,
-  });
+  }, true);
 }
 
 /** Report payloads: sensitive keys + code-text rules on string leaves. */
@@ -362,7 +390,7 @@ export function scrubReportPayload(payload: unknown, opts: ScrubOptions = {}): {
     extra: opts.extraSensitiveKeys,
     bounded: false,
     seen: undefined,
-  });
+  }, true);
 }
 
 export function scrubException(ex: Exception): Exception {
@@ -408,7 +436,7 @@ export function scrubFlags(flags: unknown): Flags | undefined {
     // `__proto__` cannot be an ordinary property of the result; it is not a flag name anyone has.
     if (key.length === 0 || key.length > LIMITS.MAX_FLAG_KEY_CHARS || key === '__proto__') continue;
     const v = (flags as Record<string, unknown>)[key];
-    if (typeof v === 'string') out[key] = truncateChars(scrubText(v), LIMITS.MAX_FLAG_VARIANT_CHARS);
+    if (typeof v === 'string') out[key] = truncateChars(scrubString(v, true, !isVersionKey(key)), LIMITS.MAX_FLAG_VARIANT_CHARS);
     else if (typeof v === 'boolean') out[key] = v;
     else if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
     else continue;

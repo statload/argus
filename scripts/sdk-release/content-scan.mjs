@@ -12,6 +12,12 @@
 // A legitimate occurrence (a documented constant that happens to look like one) is listed in
 // ALLOWED with the reason; nothing else is accepted. Patterns that the SDKs' own scrubber source
 // describes are regular expressions, not values, and do not match these value patterns.
+//
+// The credential shapes and the IBAN rule are the scrubber's own (packages/sdk-core/src/shapes.ts,
+// wire-v1 §10 rules 3 and 7), imported from source: one list for what an SDK masks in an event and
+// what a tarball must not contain. Node runs the .ts file as it is (type stripping).
+
+import { CREDENTIAL_RULES, maskIbans } from '../../packages/sdk-core/src/shapes.ts';
 
 export const FORBIDDEN_PATHS = [
   [/\.map$/, 'source map'],
@@ -26,19 +32,7 @@ export const FORBIDDEN_PATHS = [
 ];
 
 export const SECRET_CONTENT = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
-  [/\bnpm_[A-Za-z0-9]{36}\b/, 'npm token'],
-  [/\bgh[pousr]_[A-Za-z0-9]{36,}\b/, 'GitHub token'],
-  [/\bgithub_pat_[A-Za-z0-9_]{40,}/, 'GitHub token'],
-  [/\b(AKIA|ASIA)[0-9A-Z]{16}\b/, 'AWS access key id'],
-  [/\bsk-ant-[A-Za-z0-9_-]{20,}/, 'Anthropic API key'],
-  [/\bxox[abposr]-[A-Za-z0-9-]{10,}/, 'Slack token'],
-  [/hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/, 'Slack webhook URL'],
-  [/\b(sk|rk)_live_[A-Za-z0-9]{16,}/, 'Stripe live key'],
-  [/\bAIza[0-9A-Za-z_-]{35}\b/, 'Google API key'],
-  // Argus credentials: generate_token() is a kind prefix + 64 hex characters (two v4 UUIDs).
-  [/\bargus_(pk|up|rk|ak|fk|mt|mr)_[0-9a-f]{32,}/, 'Argus credential'],
-  [/\bwhsec_[0-9a-f]{32,}/, 'webhook signing secret'],
+  ...CREDENTIAL_RULES.map(([source, what]) => [new RegExp(source), what]),
   [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, 'JWT'],
   [/\/Users\/[a-z][\w.-]*\/|\/home\/runner\/|\/private\/var\/folders\//, 'path of the build machine'],
 ];
@@ -68,23 +62,13 @@ export function tcknValid(s) {
   return d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
 }
 
-function ibanValid(s) {
-  const t = s.replace(/ /g, '').toUpperCase();
-  const r = t.slice(4) + t.slice(0, 4);
-  let mod = 0;
-  for (const c of r) {
-    const v = /[A-Z]/.test(c) ? String(c.charCodeAt(0) - 55) : c;
-    for (const ch of v) mod = (mod * 10 + (ch.charCodeAt(0) - 48)) % 97;
-  }
-  return mod === 1;
-}
-
 export const PERSONAL_CONTENT = [
   [/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g, 'e-mail address', (m) => !EXAMPLE_MAIL_DOMAIN.test(m.split('@')[1])],
   [/\b(?:\d[ -]?){12,18}\d\b/g, 'card number (Luhn)', (m) => luhn(m.replace(/[ -]/g, ''))],
   [/(?:\+90|0090|\b0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b/g, 'Turkish phone number', () => true],
   [/\b[1-9]\d{10}\b/g, 'Turkish identity number (TCKN)', tcknValid],
-  [/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, 'IBAN', ibanValid],
+  // A candidate is an IBAN when the scrubber masks one in it (registry length, checksum).
+  [/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, 'IBAN', (m) => maskIbans(m) !== m],
 ];
 
 /**

@@ -26,6 +26,9 @@ const planted = {
   jwt: `ey${'J'}hbGciOiJIUzI1NiJ9.ey${'J'}zdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop`,
   pem: `-----BEGIN ${'RSA PRIVATE'} KEY-----`,
   whsec: `whsec_${hex64}`,
+  // Shapes the scrubber's list (packages/sdk-core/src/shapes.ts) added to the scan in G17.
+  openai: `sk-${'proj'}-${'A'.repeat(40)}`,
+  stripeTest: `sk_${'test'}_${'A'.repeat(24)}`,
 };
 
 test('forbidden paths', () => {
@@ -44,6 +47,9 @@ test('secret-shaped content', () => {
   // Prefixes alone (the SDK checks the shape of the key it is given) are not credentials.
   assert.deepEqual(scan('dist/index.js', 'if (!key.startsWith("argus_pk_")) throw new Error("not an ingest key")'), []);
   assert.deepEqual(scan('dist/index.js', 'const RE_JWT = /eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}/;'), []);
+  // The scrubber's own source, which ships in core, describes these shapes without being one.
+  const shapes = fs.readFileSync(path.join(here, '../../packages/sdk-core/src/shapes.ts'), 'utf8');
+  assert.deepEqual(scan('dist/index.js', shapes), []);
 });
 
 test('personal-data-shaped content, with checksums', () => {
