@@ -53,8 +53,18 @@ requests'. The same module exists as `@getargus/browser/compat` and `@getargus/r
   `fatal_via_monitor`, `tracked_nonfatal` or `not_covered` (e.g. `--unhandled-rejections=warn`
   or an application listener), `fatal_delivery` is `next_start` or `best_effort`.
 
+* Signals: the SDK adds no `SIGTERM` / `SIGINT` / `SIGHUP` / `exit` / `beforeExit` listener. Without an
+  application handler the process is terminated by the signal exactly as without Argus; with one, the
+  application decides the exit code.
+
 Serverless / ephemeral disks: there is no durable queue; `await flush(2000)` before the
-invocation ends. Fatal delivery there is best effort.
+invocation ends. Fatal delivery there is best effort. Limits, measured (`test/process.test.ts`):
+`flush(ms)` resolves within `ms` — `false` when the delivery cycle did not finish in time, `true` when it
+ended, **also when it failed** (refused connection): `getHealth().queue_depth` says what is still queued.
+An ingest that accepts the connection and never answers keeps a short-lived process alive until the request
+times out (`delivery: { requestTimeoutMs }`, default 15 000 ms); lower it to fit the invocation's budget. A
+`spoolDir` that cannot be written (read-only or full ephemeral disk) falls back to memory and reports
+`durable_spool: false`.
 
 ## Context
 
@@ -74,11 +84,12 @@ import { createTrpcOnError, createTrpcMiddleware } from '@getargus/node/trpc';
 fetchRequestHandler({ …, onError: createTrpcOnError() });
 const procedure = t.procedure.use(createTrpcMiddleware());
 
-// BullMQ
-import { wrapProcessor, instrumentWorker, withJobTrace } from '@getargus/node/bullmq';
-const worker = new Worker('mail', wrapProcessor(processor), opts);
-instrumentWorker(worker);
+// BullMQ — every worker of the process, once at startup (after init)
+import * as bullmq from 'bullmq';
+import { instrumentBullmq, withJobTrace } from '@getargus/node/bullmq';
+instrumentBullmq(bullmq);                                   // { monitor: true } for repeatable jobs
 await queue.add('send', data, withJobTrace({ attempts: 3 }));
+// …or per worker: new Worker('mail', wrapProcessor(processor), opts) + instrumentWorker(worker)
 
 // Scheduled jobs: alert when a run is missing, late, failing or stuck
 import { monitor, checkIn } from '@getargus/node';
@@ -88,11 +99,13 @@ new Worker('mail', wrapProcessor(processor, { monitor: true }), opts); // repeat
 // Spans (kind: "span" events with W3C context)
 import { wrapHttpHandler, withSpan, startSpan } from '@getargus/node';
 
-// Dependencies: PostgreSQL (pg), Redis (ioredis), outgoing HTTP — each opt-in
+// Dependencies: PostgreSQL (pg or postgres.js), Redis (ioredis), outgoing HTTP — each opt-in
 import { instrumentPg, traceQuery } from '@getargus/node/pg';
+import { instrumentPostgres } from '@getargus/node/postgres';
 import { instrumentRedis } from '@getargus/node/redis';
 import { instrumentHttp } from '@getargus/node/http';
 instrumentPg(pg);          // or a Pool / Client; { slowMs: 500, sampleRate: 0, maxSentPerMinute: 30 }
+instrumentPostgres(sql);   // one `postgres()` instance instruments them all; Drizzle's postgres-js driver included
 instrumentRedis(Redis);    // or one connection; { slowMs: 100, keyPattern: 'prefix' | 'hash' | (key) => string }
 instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ignoreUrls, host: (h) => string }
 ```
@@ -123,9 +136,16 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   `flushDependencyStats()` before `flush()` in a process that does not live that long. Known gaps: an
   identifier that application code builds from a value (a per-tenant table name) is part of the shape; a name
   in the *middle* of a Redis key survives the default pattern (`user:alice:profile` → `user:alice:*`; use
-  `keyPattern: 'hash'`); `pg-cursor` / `pg-query-stream` and the `postgres` (porsager) client are not patched
-  (`traceQuery(text, run)` records one call of any driver). Call `instrument*` before the modules that keep
-  their own reference to `fetch` / `http.request` are loaded.
+  `keyPattern: 'hash'`); `pg-cursor` / `pg-query-stream`, and postgres.js `.cursor()` / `.forEach()` /
+  `.readable()` / `.writable()` / `.describe()` are not recorded (their duration is the consumer's); postgres.js
+  reports no pool wait and no "in a transaction" (`traceQuery(text, run)` records one call of any driver). A
+  tagged template's interpolations become placeholders in the shape (`sql(identifier)` included). Redis `QUIT` is
+  connection teardown and not recorded. Call `instrument*` before the modules that keep their own reference to
+  `fetch` / `http.request` are loaded.
+* Database error messages: Drizzle's `Failed query: <statement>\nparams: <values>` is captured as the
+  statement's literal-free shape and the number of parameters; a PostgreSQL data exception (SQLSTATE class
+  22, `invalid input syntax for type uuid: "…"`) has its quoted input replaced by `"?"`. Other messages are
+  left to the scrubber.
 * tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
   downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
   capture in its own span; adapter, middleware and Next hook share one capture id.
@@ -134,7 +154,14 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   `job_id` and the queue name are your text and are scrubbed like any attribute. The processor wrapper
   re-throws the original error; `failed` does not count the attempt twice and emits
   `bullmq.job.retries_exhausted` at the terminal state; worker `error` is an infrastructure
-  signal; `stalled` is a domain event. Job data is never read.
+  signal (one report per distinct message and minute); `stalled` is a domain event. `DelayedError`,
+  `WaitingError`, `WaitingChildrenError` and the manual rate limit are control flow, not failures. Worker
+  events are observed through `emit`: no listener is added, so a worker without an `error` listener still
+  prints its errors the way BullMQ does. `instrumentBullmq(bullmq)` patches the `Worker` class your code
+  imports (`emit` and the processor boundary `callProcessJob`, sandboxed processors included); pass the
+  module the application itself imports (ESM and CJS copies of bullmq are different classes). A BullMQ
+  without `callProcessJob` reports events only (capability `bullmq_processor_boundary: false`). Verified with
+  BullMQ 5.76.9 and 6.7.5 under injected faults (`scripts/bullmq-matrix`). Job data is never read.
 * Monitors: `monitor(slug, schedule, fn)` sends `in_progress`, then `ok` or `error` with the duration, and
   re-throws. `checkIn(slug, status, { checkInId, durationMs, schedule })` is the manual form. A schedule
   (`'*/5 * * * *'`, `{ cron, timezone, graceSeconds, maxRuntimeSeconds }` or `{ everySeconds }`) creates the monitor
