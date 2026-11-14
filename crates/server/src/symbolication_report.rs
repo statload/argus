@@ -116,6 +116,7 @@ fn fix_for(reason: &str, kind: &str, platform: Option<&str>) -> String {
         "timed_out" => "Validation exceeded the server's time limit and was aborted (artifact_check_timeout_secs); a pathological file. Re-generate it; if it is legitimate, raise the limit.".into(),
         "unsupported" => "The format is not supported (or the mapping lacks line information): build with line numbers kept (R8: -keepattributes LineNumberTable,SourceFile).".into(),
         "blob_missing" => "The metadata exists but the stored bytes are gone (data directory lost?): upload the set again under a new id.".into(),
+        "evicted_by_quota" => "The project's artifact storage quota evicted this build (oldest builds go first, those of releases without recent events before the others). Run the build's upload again (the same set id is accepted again; `argus-build retry-upload`), or raise artifact_storage.quota_bytes in the project's ingest settings. Waiting events are reprocessed on upload.".into(),
         _ => "The artifact matched by identity but does not parse: it is corrupt or not what its name says. Re-upload the file the build produced.".into(),
     }
 }
@@ -134,6 +135,7 @@ fn explain(reason: &str) -> &'static str {
         "timed_out" => "rejected: validation timed out",
         "unsupported" => "rejected: unsupported format",
         "blob_missing" => "the stored bytes are missing",
+        "evicted_by_quota" => "evicted by quota: the project's artifact storage quota removed this build's files",
         _ => "rejected: does not parse (corrupt)",
     }
 }
@@ -185,6 +187,9 @@ async fn diagnose_js(tx: &mut Tx, project_id: Uuid, platform: Option<&str>, set_
         let d = f.detail.clone().unwrap_or_default();
         now.reason = classify_detail(&d);
         now.detail = Some(d);
+    } else if f.state == "evicted" {
+        now.reason = "evicted_by_quota";
+        now.detail = f.detail.clone();
     } else if f.state != "uploaded" || set.status != "ready" {
         now.reason = "not_ready";
     }
@@ -215,6 +220,12 @@ async fn diagnose_native(tx: &mut Tx, project_id: Uuid, debug_id: &str, image: O
         let mut now = Now::reason(classify_detail(&d));
         now.found = Some(view(f));
         now.detail = Some(d);
+        return Ok(now);
+    }
+    if let Some(f) = files.iter().find(|f| f.state == "evicted") {
+        let mut now = Now::reason("evicted_by_quota");
+        now.found = Some(view(f));
+        now.detail = f.detail.clone();
         return Ok(now);
     }
     if let Some(f) = files.first() {
@@ -252,6 +263,9 @@ async fn diagnose_proguard(tx: &mut Tx, project_id: Uuid, platform: Option<&str>
                 let d = f.detail.clone().unwrap_or_default();
                 now.reason = classify_detail(&d);
                 now.detail = Some(d);
+            } else if f.state == "evicted" {
+                now.reason = "evicted_by_quota";
+                now.detail = f.detail.clone();
             } else if f.state != "uploaded" || set.status != "ready" {
                 now.reason = "not_ready";
             }

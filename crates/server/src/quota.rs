@@ -14,6 +14,8 @@
 //! Windows are fixed wall-clock minutes: cheap and easy to explain, at the price that a burst
 //! straddling a minute boundary can pass up to twice the limit within 60 seconds.
 
+use argus_domain::artifact_quota::{ArtifactQuota, ArtifactStorageSettings};
+use argus_domain::flood::{FloodCaps, FloodSettings};
 use argus_domain::monitor::CHECKIN_EVENT_NAME;
 use argus_domain::wire::{Event, EventKind};
 use argus_storage_postgres::quota::{self as store, DropDelta};
@@ -66,7 +68,7 @@ pub const LIMITABLE_KINDS: &[EventKind] =
 /// the session statistics, and sampling them would skew crash-free rates.
 pub const SAMPLABLE_KINDS: &[EventKind] = &[EventKind::Domain, EventKind::Network, EventKind::Navigation, EventKind::Lifecycle, EventKind::Span];
 
-const FIELDS: &[&str] = &["max_events_per_minute", "max_errors_per_minute", "max_per_kind_per_minute", "sample_rates"];
+const FIELDS: &[&str] = &["max_events_per_minute", "max_errors_per_minute", "max_per_kind_per_minute", "sample_rates", "flood", "artifact_storage"];
 
 /// Stored per project (`projects.settings -> 'ingest'`). The default — nothing set — changes
 /// nothing: only the global per-project token bucket (`ARGUS_INGEST_RATE`) applies.
@@ -85,9 +87,26 @@ pub struct IngestSettings {
     /// Fraction kept, 0..=1, per kind. Absent = keep everything.
     #[serde(default)]
     pub sample_rates: HashMap<EventKind, f64>,
+    /// Flood caps of the worker (docs/adr/0034 §1). Absent fields take the defaults: the caps
+    /// are always on, they are not part of "unlimited".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flood: Option<FloodSettings>,
+    /// Artifact storage quota (docs/adr/0034 §3); absent fields take the defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_storage: Option<ArtifactStorageSettings>,
 }
 
 impl IngestSettings {
+    /// The flood caps in force (stored values over the defaults).
+    pub fn flood_caps(&self) -> FloodCaps {
+        self.flood.as_ref().map(FloodSettings::caps).unwrap_or_default()
+    }
+
+    /// The artifact storage quota in force.
+    pub fn artifact_quota(&self) -> ArtifactQuota {
+        self.artifact_storage.as_ref().map(ArtifactStorageSettings::quota).unwrap_or_default()
+    }
+
     pub fn is_unlimited(&self) -> bool {
         self.max_events_per_minute.is_none() && self.max_errors_per_minute.is_none() && self.max_per_kind_per_minute.is_empty() && self.sample_rates.is_empty()
     }
@@ -115,6 +134,12 @@ impl IngestSettings {
             if !(rate.is_finite() && (0.0..=1.0).contains(rate)) {
                 return Err(format!("sample_rates.{} must be a number in 0..=1", kind.as_str()));
             }
+        }
+        if let Some(f) = &self.flood {
+            f.validate()?;
+        }
+        if let Some(a) = &self.artifact_storage {
+            a.validate()?;
         }
         Ok(())
     }

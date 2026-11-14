@@ -214,6 +214,11 @@ pub(crate) async fn run(state: &SharedState, project: &argus_storage_postgres::a
     let health = store::health_reports(&mut tx, project.id, from, to, &scope).await?;
     let symbolication = store::symbolication(&mut tx, project.id, from, to, &scope).await?;
     let traces = store::trace_links(&mut tx, project.id, from, to, &scope).await?;
+    // Flood caps (docs/adr/0034 §1) and the artifact storage quota (§3).
+    let floods = argus_storage_postgres::flood::windows(&mut tx, project.id, from, to, true).await?;
+    let flood_caps = argus_storage_postgres::flood::caps(&mut tx, project.id).await?;
+    let storage = argus_storage_postgres::artifacts::storage_usage(&mut tx, project.id).await?;
+    let artifact_quota = argus_domain::artifact_quota::quota_of_ingest_settings(Some(&settings));
     let located = match event_id {
         Some(id) => store::locate_event(&mut tx, project.id, id).await?,
         None => None,
@@ -261,7 +266,9 @@ pub(crate) async fn run(state: &SharedState, project: &argus_storage_postgres::a
         checks.push(check_issue(l, &arrival));
     }
     checks.push(check_build_identity(&arrival));
+    checks.push(check_flood(&floods, &flood_caps, slug));
     checks.push(check_symbolication(&symbolication, &reports));
+    checks.push(check_artifact_storage(&storage, &artifact_quota, from));
     checks.push(check_trace_link(&traces));
     checks.push(check_sdk_health(&health));
     checks.push(check_clock(&arrival));
@@ -515,6 +522,64 @@ fn check_drops(drops: &Value, settings: &Value, project: &str) -> Check {
         evidence,
     )
     .because(cause, fix)
+}
+
+fn check_flood(windows: &[Value], caps: &argus_domain::flood::FloodCaps, project: &str) -> Check {
+    const T: &str = "flood caps";
+    let evidence = json!({ "caps": caps, "hours": windows });
+    if windows.is_empty() {
+        return Check::new(
+            "flood",
+            T,
+            Status::Pass,
+            format!(
+                "no flood cap held anything (per hour: {} new issues, {} alerts per project; {} / {} per subject)",
+                caps.new_issues_per_hour, caps.alerts_per_hour, caps.subject_new_issues_per_hour, caps.subject_alerts_per_hour
+            ),
+            evidence,
+        );
+    }
+    let held: i64 = windows.iter().map(|w| w["events_held"].as_i64().unwrap_or(0)).sum();
+    let alerts: i64 = windows.iter().map(|w| w["alerts_held"].as_i64().unwrap_or(0)).sum();
+    let newest = &windows[0];
+    let cap = newest["flood_alert"]["cap"].as_str().unwrap_or("a cap");
+    let top = newest["flood_alert"]["top_subject"].as_str().map_or_else(String::new, |s| format!("; most new issues came from subject {s}"));
+    Check::new(
+        "flood",
+        T,
+        Status::Warn,
+        format!("{} hour(s) hit a flood cap: {held} error(s) stored without opening an issue, {alerts} alert(s) not sent", windows.len()),
+        evidence,
+    )
+    .because(
+        format!("{cap} was reached in the hour from {} UTC{top}", newest["window_start"].as_str().unwrap_or("?")),
+        format!(
+            "Open the held errors from GET /api/v1/projects/{project}/stats/flood (each has a sample event id); they join their issue when their fingerprint returns in an hour with room. A flood from a public key: rotate the ingest key (`argus keys rotate`). A real incident: raise the caps (PUT …/settings/ingest `flood`)."
+        ),
+    )
+}
+
+fn check_artifact_storage(u: &argus_storage_postgres::artifacts::StorageUsage, q: &argus_domain::artifact_quota::ArtifactQuota, from: DateTime<Utc>) -> Check {
+    const T: &str = "artifact storage";
+    let share = if q.quota_bytes > 0 { u.used_bytes as f64 / q.quota_bytes as f64 } else { 0.0 };
+    let mib = |b: i64| b as f64 / (1u64 << 20) as f64;
+    let evidence = json!({ "usage": u, "quota_bytes": q.quota_bytes, "protect_active_days": q.protect_active_days, "used_share": share });
+    let summary = format!(
+        "artifacts take {:.1} of {:.0} MiB ({:.0} %), {} build(s) stored, {} evicted",
+        mib(u.used_bytes),
+        mib(q.quota_bytes as i64),
+        share * 100.0,
+        u.builds,
+        u.evicted_builds
+    );
+    let evicted_now = u.last_eviction_at.is_some_and(|t| t >= from);
+    if share < argus_domain::artifact_quota::WARN_AT_SHARE && !evicted_now {
+        return Check::new("artifact_storage", T, Status::Pass, summary, evidence);
+    }
+    Check::new("artifact_storage", T, Status::Warn, summary, evidence).because(
+        if evicted_now { "the quota evicted builds in this window: their events show \"artifact missing\" (evicted by quota)" } else { "the quota is nearly full: the next uploads evict the oldest builds" },
+        "Raise artifact_storage.quota_bytes (PUT …/settings/ingest), or upload less: emulator ABIs are left out by default, unchanged files are stored once. An evicted build comes back by uploading it again.",
+    )
 }
 
 fn check_duplicates(rejections: &[Value]) -> Check {

@@ -246,10 +246,30 @@ pub async fn put_file(
     }
 
     let all_ok = verdicts.iter().all(|(_, v)| v.is_ok());
-    if all_ok {
-        state.blobs.put_file(key.tenant_id, project_id, &sha256, &content_path).await?;
-    }
     let mut tx = state.db.tenant_tx(key.tenant_id).await?;
+    // The project's artifact storage quota (docs/adr/0034 §3): room is made, by evicting the
+    // oldest builds, before the bytes go into the store; the quota lock is held to the commit.
+    let mut room = None;
+    if all_ok {
+        let stored = argus_storage_postgres::quota::get_ingest_settings(&mut tx, project_id).await?;
+        let q = argus_domain::artifact_quota::quota_of_ingest_settings(stored.as_ref());
+        let quota_bytes = i64::try_from(q.quota_bytes).unwrap_or(i64::MAX);
+        let r = store::make_room(&mut tx, project_id, set_uuid, &sha256, size as i64, quota_bytes, q.protect_active_days as i32).await?;
+        if !r.fits {
+            tx.rollback().await.map_err(argus_storage_postgres::StorageError::from)?;
+            state.metrics.inc("argus_artifact_files_total{result=\"over_quota\"}");
+            return Err(ApiError::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "artifact_quota_exceeded",
+                format!(
+                    "this file ({size} bytes) does not fit the project's artifact storage quota of {quota_bytes} bytes even after evicting every other build; raise artifact_storage.quota_bytes in the project's ingest settings"
+                ),
+            )
+            .with_extra(json!({ "storage": { "quota_bytes": quota_bytes, "used_bytes": r.used_before, "incoming_bytes": r.incoming_bytes } })));
+        }
+        state.blobs.put_file(key.tenant_id, project_id, &sha256, &content_path).await?;
+        room = Some(r);
+    }
     let mut first_error = None;
     for (t, verdict) in &verdicts {
         match verdict {
@@ -268,7 +288,25 @@ pub async fn put_file(
         store::record_blob(&mut tx, key.tenant_id, project_id, &sha256, size as i64).await?;
     }
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
-    let _ = set_uuid;
+
+    // The evicted builds' bytes leave the store once the database says so. A file that cannot be
+    // removed is left behind (the disk keeps it; the quota no longer counts it) and logged.
+    let mut evicted = Value::Null;
+    let mut storage = Value::Null;
+    if let Some(r) = &room {
+        for sha in &r.freed_blobs {
+            if let Err(e) = state.blobs.delete(key.tenant_id, project_id, sha).await {
+                tracing::error!(%project_id, sha256 = %sha, error = %e, "an evicted artifact file could not be removed from the blob store");
+            }
+        }
+        if !r.evicted.is_empty() {
+            state.metrics.add("argus_artifact_sets_evicted_total", r.evicted.len() as u64);
+            let detail = json!({ "evicted": r.evicted, "quota_bytes": r.quota_bytes, "used_after": r.used_after });
+            state.db.audit(key.tenant_id, Some(project_id), &format!("key:{}", key.key_id), "artifact_set.evict", Some(&set_id), detail).await?;
+        }
+        evicted = json!(r.evicted);
+        storage = json!({ "quota_bytes": r.quota_bytes, "used_bytes": r.used_after, "added_bytes": r.incoming_bytes });
+    }
 
     if let Some(e) = first_error {
         state.metrics.inc("argus_artifact_files_total{result=\"invalid\"}");
@@ -282,5 +320,5 @@ pub async fn put_file(
         return Err(unprocessable(code, e));
     }
     state.metrics.inc("argus_artifact_files_total{result=\"uploaded\"}");
-    Ok(Json(json!({ "sha256": sha256, "size": size, "state": "uploaded" })))
+    Ok(Json(json!({ "sha256": sha256, "size": size, "state": "uploaded", "storage": storage, "evicted": evicted })))
 }

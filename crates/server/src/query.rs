@@ -56,6 +56,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/monitors/{slug}", axum::routing::delete(delete_monitor))
         .route("/projects/{project}/settings/ingest", get(get_ingest_settings).put(put_ingest_settings))
         .route("/projects/{project}/stats/ingest-drops", get(ingest_drops))
+        .route("/projects/{project}/stats/flood", get(flood_windows))
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
         .merge(crate::jobs::router())
@@ -762,9 +763,60 @@ fn ingest_settings_envelope(state: &SharedState, settings: &IngestSettings) -> E
         "applies_within_seconds": crate::quota::SETTINGS_TTL.as_secs(),
         // Machine-readable form of QUOTA_SCOPE_NOTICE (docs/adr/0019 §7).
         "enforcement": crate::quota::ENFORCEMENT,
+        // The worker's flood caps in force and their defaults (docs/adr/0034 §1): enforced in the
+        // database, exact across worker slots and processes, per UTC hour of receipt.
+        "flood_caps": settings.flood_caps(),
+        "flood_defaults": argus_domain::flood::FloodCaps::default(),
+        "artifact_quota": settings.artifact_quota(),
     }));
     env.warnings.push(QUOTA_SCOPE_NOTICE.into());
     env
+}
+
+/// The settings envelope plus what the project's artifacts take now (the quota's usage).
+async fn ingest_settings_answer(
+    state: &SharedState,
+    tx: &mut argus_storage_postgres::Tx,
+    project_id: uuid::Uuid,
+    settings: &IngestSettings,
+) -> ApiResult<Envelope> {
+    let mut env = ingest_settings_envelope(state, settings);
+    let usage = argus_storage_postgres::artifacts::storage_usage(tx, project_id).await?;
+    let evictions = argus_storage_postgres::artifacts::recent_evictions(tx, project_id, 20).await?;
+    let quota = settings.artifact_quota();
+    let share = if quota.quota_bytes > 0 { usage.used_bytes as f64 / quota.quota_bytes as f64 } else { 0.0 };
+    if share >= argus_domain::artifact_quota::WARN_AT_SHARE {
+        env.warnings.push(format!(
+            "Artifacts take {:.0} % of the project's storage quota: the next uploads evict the oldest builds (those of releases without recent events first).",
+            share * 100.0
+        ));
+    }
+    env.data["artifact_storage"] = json!({ "usage": usage, "quota_bytes": quota.quota_bytes, "used_share": share, "recent_evictions": evictions });
+    Ok(env)
+}
+
+/// The hours in which the flood caps counted or held anything (docs/adr/0034 §1): new issues and
+/// alerts per hour against the caps, what tripped, the errors held by fingerprint (each with a
+/// sample event to open) and the subjects with the most new issues.
+async fn flood_windows(
+    State(state): State<SharedState>,
+    Path(project): Path<String>,
+    Query(p): Query<WindowParams>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let to = p.to.unwrap_or_else(Utc::now);
+    let from = p.from.unwrap_or(to - Duration::hours(p.hours.unwrap_or(24).clamp(1, 24 * 30)));
+    let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
+    let caps = argus_storage_postgres::flood::caps(&mut tx, access.project.id).await?;
+    let windows = argus_storage_postgres::flood::windows(&mut tx, access.project.id, from, to, false).await?;
+    let mut env = Envelope::new(json!({ "caps": caps, "windows": windows }));
+    env.coverage = json!({ "from": from, "to": to, "window": "utc_hour_of_receipt", "retention_days": 30 });
+    env.warnings.push(
+        "Errors held by a cap are stored and counted (open them by their sample event id); they join the issue their fingerprint opens in a later hour. Subjects are client-reported ids."
+            .into(),
+    );
+    Ok(env.into_json())
 }
 
 async fn get_ingest_settings(State(state): State<SharedState>, Path(project): Path<String>, headers: HeaderMap) -> ApiResult<Json<Value>> {
@@ -778,7 +830,7 @@ async fn get_ingest_settings(State(state): State<SharedState>, Path(project): Pa
         Some(Ok(settings)) => (settings, None),
         Some(Err(e)) => (IngestSettings::default(), Some(e)),
     };
-    let mut env = ingest_settings_envelope(&state, &settings);
+    let mut env = ingest_settings_answer(&state, &mut tx, access.project.id, &settings).await?;
     if let Some(e) = unreadable {
         env.warnings.push(format!("Stored settings are unreadable ({e}); ingest treats the project as unlimited until they are replaced."));
     }
@@ -802,7 +854,8 @@ async fn put_ingest_settings(
     // This process enforces the change from the next batch on; others within the cache TTL.
     state.quota.invalidate(access.project.id);
     state.db.audit(tenant, Some(access.project.id), &access.actor, "project.ingest_settings.update", None, json!({ "settings": stored })).await?;
-    Ok(ingest_settings_envelope(&state, &settings).into_json())
+    let mut tx = state.db.tenant_tx(tenant).await?;
+    Ok(ingest_settings_answer(&state, &mut tx, access.project.id, &settings).await?.into_json())
 }
 
 /// Events the server dropped by quota or sampling: "N events dropped in the last hour".
@@ -1034,10 +1087,16 @@ async fn delete_subject(
     tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
     // The audit entry records that a deletion happened, not whom it concerned.
     state.db.audit(tenant, Some(access.project.id), &access.actor, "subject.delete_requested", Some(&request_id.to_string()), json!({})).await?;
-    let mut env = Envelope::new(json!({ "request_id": request_id, "state": "pending" }));
+    let mut env = Envelope::new(json!({
+        "request_id": request_id, "state": "pending",
+        // What the deletion cleans beyond the subject's events (docs/adr/0034 §2), and what it cannot.
+        "cleans": "the subject's events, sessions, occurrences and flow runs; issue titles, culprits and fingerprint components built from them (re-derived from another person's remaining event, else neutral); the subject's id in stored alert payloads and flood records",
+        "already_sent": maintenance::ALREADY_SENT,
+    }));
     env.warnings.push(
         "New events for this subject are rejected from now on (tombstone). Stored data is deleted asynchronously; backups follow their own expiry.".into(),
     );
+    env.warnings.push(maintenance::ALREADY_SENT.into());
     Ok(env.into_json())
 }
 

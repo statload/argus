@@ -145,6 +145,18 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         serde_json::from_value::<IngestSettings>(v.settings.clone()).unwrap_or_default().sample_rates != current.sample_rates
     });
     let server_sampled_out_kinds: Vec<String> = sampled_out.into_iter().collect();
+    // Flood caps (docs/adr/0034 §1): the hours of the evidence in which a cap held issues or
+    // alerts, with what each held then; and whether the focus error itself is one of the held.
+    let mut flood = Vec::new();
+    if let (Some(first), Some(last)) = (received_times.iter().min(), received_times.iter().max()) {
+        for t in argus_storage_postgres::flood::trips(tx, project.id, *first, *last).await? {
+            flood.push(model::FloodFacts { window_start: t.window_start, caps: t.caps, events_held: t.events_held, alerts_held: t.alerts_held });
+        }
+    }
+    let focus_held = match primary_event {
+        Some(id) if p["kind"] == "error" || p["kind"] == "crash" => argus_storage_postgres::flood::held_window(tx, project.id, id).await?,
+        _ => None,
+    };
     // The flight recorder's own account on the failing event, and how many of the entries it
     // says it sent are stored. Counted only when the whole session up to the failure was read.
     let mut recorder = RecorderFacts::from_value(&p["recorder"]).or_else(|| RecorderFacts::from_value(&raw["recorder"]));
@@ -179,6 +191,8 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         server_sampling_versions: sampling_versions,
         server_sampling_changed_since: changed_since,
         expired,
+        flood,
+        focus_held,
     };
 
     // --- requests and their backend handling, by the causal graph engine ----------------------
@@ -252,9 +266,18 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         recorder,
     };
 
+    // A build the artifact storage quota evicted (docs/adr/0034 §3): "missing", and why.
+    let eviction = match &build.artifact_set_id {
+        Some(id) => artifacts::eviction_of_set(tx, project.id, id).await?,
+        None => None,
+    };
     let dimensions = vec![
         if r.expects_error {
-            model::symbolication(&errors)
+            let mut d = model::symbolication(&errors);
+            if let Some((at, _)) = eviction {
+                d.mark_evicted(at);
+            }
+            d
         } else {
             Dimension::not_applicable(model::SYMBOLICATION, "No error or crash is stored for this session: there is no stack.")
         },

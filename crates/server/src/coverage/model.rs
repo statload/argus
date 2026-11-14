@@ -240,6 +240,7 @@ gap_rules! {
     TELEMETRY_LOSS, "telemetry_expired", High, "The evidence is older than the retention of health reports and drop counters: what was lost around it is no longer known.";
     TELEMETRY_LOSS, "server_sampling_excludes_session", Medium, "The project's server-side sampling drops some event kinds of this session.";
     TELEMETRY_LOSS, "server_quota_drops_in_window", Medium, "The server dropped events of this project by quota while this evidence was received.";
+    TELEMETRY_LOSS, "flood_cap_held", Medium, "A flood cap of the project held new issues or alerts back while this evidence was received: errors of that hour may be stored without their issue, and alerts were not sent.";
     TELEMETRY_LOSS, "sdk_before_send", High, "The application's own beforeSend hook discarded events.";
     TELEMETRY_LOSS, "no_sdk_health_report", High, "The reporting runtime sent no health report: its own drops are not known.";
     DELIVERY, "crash_context_uncertain", Medium, "The operation active at crash time could not be proven.";
@@ -308,6 +309,22 @@ pub struct Dimension {
 }
 
 impl Dimension {
+    /// The build's artifacts were evicted by the project's artifact storage quota (docs/adr/0034
+    /// §3): an `artifact_missing` gap says so, with the reason `evicted_by_quota`.
+    pub fn mark_evicted(&mut self, at: DateTime<Utc>) {
+        let mut marked = false;
+        for g in self.gaps.iter_mut().filter(|g| g.rule.code == "artifact_missing") {
+            g.message.push_str(&format!(
+                " Reason: evicted by quota — the project's artifact storage quota evicted this build's artifacts on {} UTC; uploading the build again restores them and reprocesses its waiting events.",
+                at.format("%Y-%m-%d %H:%M")
+            ));
+            marked = true;
+        }
+        if marked && let Some(o) = self.evidence.as_object_mut() {
+            o.insert("artifacts_evicted".into(), json!({ "reason": "evicted_by_quota", "at": at }));
+        }
+    }
+
     /// A dimension that does not apply to what is assessed (a session without an error has no stack).
     pub fn not_applicable(id: &'static str, summary: &str) -> Dimension {
         Dimension { id, status: Status::NotApplicable, summary: summary.to_string(), evidence: json!({}), gaps: Vec::new() }
@@ -914,6 +931,19 @@ pub struct TelemetryFacts {
     pub server_sampling_changed_since: bool,
     /// The evidence is older than the retention of health reports and drop counters.
     pub expired: bool,
+    /// Hours of the evidence in which a flood cap held new issues or alerts (docs/adr/0034 §1).
+    pub flood: Vec<FloodFacts>,
+    /// The focus error itself is held by a flood cap (stored, no issue), in this hour.
+    pub focus_held: Option<DateTime<Utc>>,
+}
+
+/// One hour in which a flood cap of the project held something back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FloodFacts {
+    pub window_start: DateTime<Utc>,
+    pub caps: Vec<String>,
+    pub events_held: i64,
+    pub alerts_held: i64,
 }
 
 /// The class of an SDK drop reason: one rule for coverage and for release verdicts (docs/adr/0029, 0030).
@@ -1015,6 +1045,27 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
             ),
         ));
     }
+    if let Some(at) = t.focus_held {
+        gaps.push(gap(
+            "flood_cap_held",
+            format!(
+                "This error was stored without opening an issue: a flood cap of the project was full in the hour from {} UTC. It joins its issue when its fingerprint is seen again in an hour with room.",
+                at.format("%Y-%m-%d %H:%M")
+            ),
+        ));
+    }
+    for f in t.flood.iter().filter(|f| t.focus_held != Some(f.window_start)) {
+        gaps.push(gap(
+            "flood_cap_held",
+            format!(
+                "A flood cap ({}) of the project was full in the hour from {} UTC: {} error(s) were stored without opening an issue and {} alert(s) were not sent. Issues of that hour, and their alerts, may be missing.",
+                f.caps.join(", "),
+                f.window_start.format("%Y-%m-%d %H:%M"),
+                f.events_held,
+                f.alerts_held
+            ),
+        ));
+    }
     if t.health_reports == 0 && !t.expired {
         gaps.push(gap(
             "no_sdk_health_report",
@@ -1043,6 +1094,9 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
                     "sampling_configured": t.server_sampling_configured, "session_sampled_out_kinds": t.server_sampled_out_kinds,
                     "sampling_in_force": t.server_sampling_versions, "settings_changed_since": t.server_sampling_changed_since,
                     "note": "Project-wide counters per minute (server receive time). Sampling is judged with every version of the project's settings in force in that window, not with today's." },
+        "flood": { "focus_held_in": t.focus_held,
+                   "hours": t.flood.iter().map(|f| json!({ "window_start": f.window_start, "caps": f.caps, "events_held": f.events_held, "alerts_held": f.alerts_held })).collect::<Vec<_>>(),
+                   "note": "Flood caps count per UTC hour of receipt with the caps in force then (docs/adr/0034)." },
     });
     Dimension::new(TELEMETRY_LOSS, status, summary, evidence, gaps)
 }
@@ -1954,6 +2008,21 @@ mod tests {
         // Twenty minutes ahead is below the clamp: reported, as a note.
         let ahead = ErrorFacts { occurred_at: Some(at(1200)), reported_occurred_at: Some(at(1200)), ..prompt };
         assert_eq!(codes(&delivery(&[ahead], TimelineDelivery::default(), 24)), ["clock_ahead"]);
+    }
+
+    #[test]
+    fn a_flood_cap_that_held_errors_limits_the_evidence() {
+        let at: DateTime<Utc> = "2026-11-14T10:00:00Z".parse().unwrap();
+        let healthy = TelemetryFacts { has_session: true, health_reports: 1, sdk_sampled: Some(true), ..Default::default() };
+        let hour = FloodFacts { window_start: at, caps: vec!["project_new_issues".into()], events_held: 40, alerts_held: 0 };
+        let d = telemetry_loss(&TelemetryFacts { flood: vec![hour.clone()], ..healthy.clone() });
+        assert_eq!(codes(&d), ["flood_cap_held"]);
+        assert_eq!(d.status, Status::Partial);
+        assert!(d.gaps[0].message.contains("40 error(s) were stored without opening an issue"), "{}", d.gaps[0].message);
+        // The focus itself was held: said once, about the focus.
+        let d = telemetry_loss(&TelemetryFacts { flood: vec![hour], focus_held: Some(at), ..healthy });
+        assert_eq!(codes(&d), ["flood_cap_held"]);
+        assert!(d.gaps[0].message.starts_with("This error was stored without opening an issue"));
     }
 
     #[test]
