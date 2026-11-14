@@ -350,7 +350,10 @@ describe('BullMQ', () => {
     await processor(j);
     const span = (await events()).find((e) => e.kind === 'span')!;
     expect(seen).toEqual({ queue_namespace: 'bull:mail', job_id: '17', job_name: 'send-mail', execution_id: executionId(j, 'bull:mail'), attempt: 1, max_attempts: 3 });
-    expect(span.attributes).toEqual(seen);
+    // The span adds the route (`<queue>/<job name>`), the context does not carry it.
+    const { route, ...rest } = span.attributes as Record<string, unknown>;
+    expect(rest).toEqual(seen);
+    expect(typeof route).toBe('string');
   });
 
   it('attempt failure vs retries exhausted; each attempt is a new span; reused job id is a new execution', async () => {
