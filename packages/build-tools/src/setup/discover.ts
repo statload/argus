@@ -80,7 +80,7 @@ export interface AppReport {
   moduleSystem: 'esm' | 'cjs';
   versions: VersionFact[];
   build: {
-    next?: NextConfigFacts & { bundler: string; router: string; nextVersion: string | null };
+    next?: NextConfigFacts & { bundler: string; router: string; nextVersion: string | null; dataClients?: NextDataClients };
     metro?: MetroConfigFacts;
     expo?: ExpoConfigFacts & { router: boolean };
     node?: { runners: string[]; sourceMaps: Tri; compiled: boolean };
@@ -313,6 +313,50 @@ function productionStart(appDir: string, pkg: PackageJson): { kind: 'source' | '
     }
   }
   return found.length > 0 && found.every((x) => x.kind === found[0]!.kind) ? found[0] : undefined;
+}
+
+export interface NextDataClients {
+  /** Client modules the app's code loads: `ioredis`, `postgres`, `pg`, `bullmq`. */
+  modules: string[];
+  /** Class- / module-level patches reached from Next's instrumentation file (`instrumentRedis(Redis)`, `instrumentBullmq(bullmq)`, `instrumentPg(pg)`). */
+  patchedInInstrumentation: { file: string; line: number; call: string }[];
+}
+
+const DATA_CLIENTS = ['bullmq', 'ioredis', 'pg', 'postgres'];
+/** The instance-level form, where the client is created (setup's note and doctor's fix). */
+export const INSTANCE_FIX: Record<string, string> = {
+  instrumentRedis: 'instrumentRedis(new Redis(url))',
+  instrumentPostgres: 'instrumentPostgres(postgres(url))',
+  instrumentPg: 'instrumentPg(new Pool(…))',
+  instrumentBullmq: 'instrumentWorker(new Worker(…))',
+};
+const MODULE_PATCHES: Record<string, string | undefined> = { instrumentRedis: 'ioredis', instrumentPg: 'pg', instrumentBullmq: undefined };
+
+/**
+ * The data clients a Next app loads, and the patches its instrumentation file applies to a client
+ * class or module. Next bundles instrumentation.ts apart from the route handlers (webpack layers,
+ * `serverExternalPackages`), so a class patched there can be another copy of the module than the
+ * one the routes use; an instance instrumented where it is created is the one they use.
+ */
+function nextDataClients(graph: ModuleGraph, all: Set<string>, server: string | null, root: string): NextDataClients {
+  const modules = new Set<string>();
+  for (const f of all) for (const b of graph.info(f).bindings.values()) if (DATA_CLIENTS.includes(b.source)) modules.add(b.source);
+  const patched: NextDataClients['patchedInInstrumentation'] = [];
+  for (const f of server ? graph.reach(resolve(root, server)).keys() : []) {
+    const info = graph.info(f);
+    if (!info.parsed) continue;
+    walk(info.parsed.program, (n) => {
+      if (n.type !== 'CallExpression' || n.callee.type !== 'Identifier') return;
+      const b = info.bindings.get(n.callee.name);
+      if (!b?.source.startsWith('@getargus/node') || !(b.imported in MODULE_PATCHES)) return;
+      const arg = n.arguments[0] ? unwrapTs(n.arguments[0]) : undefined;
+      const want = MODULE_PATCHES[b.imported];
+      // `instrumentRedis(new Redis(…))` is an instance; `instrumentRedis(Redis)` with Redis imported from ioredis is the class.
+      if (want && !(arg?.type === 'Identifier' && info.bindings.get(arg.name)?.source === want)) return;
+      patched.push({ file: rel(root, f), line: lineOf(n), call: `${b.imported}(${arg?.type === 'Identifier' ? arg.name : '…'})` });
+    });
+  }
+  return { modules: [...modules].sort(), patchedInInstrumentation: patched };
 }
 
 /* ------------------------------------------------------------------------------------- per app */
@@ -651,6 +695,7 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
     };
     if (bull.workers.length > 0) report.roles.push('worker');
   }
+  if (report.build.next) report.build.next.dataClients = nextDataClients(graph, all, report.entryPoints.find((e) => e.id === 'next:server')?.file ?? null, root);
 
   /* ---- artifacts, identity, DSN, secrets */
   const uploads = hasCommand(commands, ['argus-build', 'upload']).concat(hasCommand(commands, ['argus', 'artifacts', 'upload']));
@@ -703,7 +748,6 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
       au.state = 'present';
       au.detail = 'an upload command runs';
     } else if (prod) {
-      au.evidence.push(prod.where);
       au.state = prod.kind === 'compiled' ? 'missing' : 'not-needed';
       au.detail =
         prod.kind === 'source'
@@ -814,6 +858,15 @@ function gapsOf(a: AppReport): Gap[] {
   if (a.bullmq) {
     const plain = a.bullmq.workers.filter((w) => !w.instrumentWorker && !w.wrapProcessor);
     if (plain.length > 0) gaps.push({ id: 'bullmq', severity: 'high', message: `${plain.length} of ${a.bullmq.workers.length} BullMQ workers do not report job failures (no instrumentWorker / wrapProcessor)`, fix: a.bullmq.factories.length > 0 ? `setup instruments the factory ${a.bullmq.factories.map((f) => f.name).join(', ')}` : 'setup adds instrumentWorker()' });
+  }
+  for (const p of a.build.next?.dataClients?.patchedInInstrumentation ?? []) {
+    const fn = p.call.slice(0, p.call.indexOf('('));
+    gaps.push({
+      id: `instrument-at-creation:${p.file}:${p.line}`,
+      severity: 'medium',
+      message: `${p.file}:${p.line} ${p.call} patches a ${fn === 'instrumentBullmq' ? 'module' : 'class'} from Next's instrumentation; Next bundles instrumentation.ts apart from the route handlers (webpack layers, serverExternalPackages), so the routes may use another copy of it that is not patched`,
+      fix: `instrument the instance where it is created, in the module that creates it (one line covers every route that imports it): ${INSTANCE_FIX[fn] ?? 'instrument the client instance'}`,
+    });
   }
   if (a.otherSdks.length > 0 && a.argus.initCount > 0) gaps.push({ id: 'other-sdk', severity: 'low', message: `also depends on ${a.otherSdks.join(', ')}: make sure only one global error handler is active per process`, fix: 'manual' });
   return gaps;

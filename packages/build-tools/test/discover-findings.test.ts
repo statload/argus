@@ -9,6 +9,7 @@ import { clearParseCache } from '../src/setup/ast';
 import { finalStageCommand } from '../src/setup/commands';
 import { discover, type AppReport } from '../src/setup/discover';
 import { staticChecks } from '../src/setup/doctor';
+import { planSetup } from '../src/setup/setup';
 import { cleanup, tree } from './util';
 
 afterEach(() => {
@@ -172,7 +173,8 @@ describe('a Node service: what production runs decides whether artifacts are nee
     const au = upload(worker({ Dockerfile: MULTI_STAGE }));
     expect(au.state).toBe('not-needed');
     expect(au.detail).toBe('no build step: source is run directly (Dockerfile:15 CMD (final stage): tsx src/index.ts), no artifact needed');
-    expect(au.evidence).toEqual(['Dockerfile:15 CMD (final stage)']);
+    // No upload step: the evidence list (upload commands) stays empty.
+    expect(au.evidence).toEqual([]);
   });
 
   it('the final stage runs compiled output without source maps: missing; with --enable-source-maps / NODE_OPTIONS: not needed', () => {
@@ -191,7 +193,7 @@ describe('a Node service: what production runs decides whether artifacts are nee
   });
 
   it('without a production Dockerfile, a compiled start next to a tsx dev script stays undetermined (dev is not production)', () => {
-    for (const files of [{}, { 'Dockerfile.dev': 'FROM node:20\nCMD ["tsx", "watch", "src/index.ts"]\n' }]) {
+    for (const files of [{}, { 'Dockerfile.dev': 'FROM node:20\nCMD ["tsx", "watch", "src/index.ts"]\n' }] as Record<string, string>[]) {
       const au = upload(worker(files));
       expect(au.state).toBe('undetermined');
       expect(au.detail).toContain('scripts.dev is never taken as production');
@@ -201,5 +203,47 @@ describe('a Node service: what production runs decides whether artifacts are nee
   it('finalStageCommand: last stage, ENTRYPOINT + CMD, ENV of the chain, comments and continuations', () => {
     expect(finalStageCommand('FROM a AS one\nENV A=1\nCMD ["x"]\nFROM one AS two\nENV B 2\nENTRYPOINT ["node"]\n# CMD ["nope"]\nCMD ["--enable-source-maps", \\\n  "dist/index.js"]\n')).toEqual({ instruction: 'ENTRYPOINT + CMD', command: 'node --enable-source-maps dist/index.js', line: 6, env: { A: '1', B: '2' } });
     expect(finalStageCommand('FROM a\nCMD ["x"]\nFROM b\nRUN y\n')).toBeUndefined();
+  });
+});
+
+describe('Next: data clients are instrumented where they are created', { timeout: 60_000 }, () => {
+  const clients = (instrumentation: string): string =>
+    nextApp({
+      'src/server/db.ts': "import postgres from 'postgres';\nimport { instrumentPostgres } from '@getargus/node/postgres';\nexport const sql = instrumentPostgres(postgres(process.env.DATABASE_URL!));\n",
+      'src/server/redis.ts': "import Redis from 'ioredis';\nexport const redis = new Redis(process.env.REDIS_URL!);\n",
+      'src/app/api/x/route.ts': "import { sql } from '../../../server/db';\nimport { redis } from '../../../server/redis';\nexport async function GET() { await redis.get('k'); return Response.json(await sql`select 1`); }\n",
+      'src/instrumentation.ts': instrumentation,
+    });
+  const CLASS_STATIC = "import Redis from 'ioredis';\nimport { instrumentRedis } from '@getargus/node/redis';\nexport async function register() {\n  if (process.env.NEXT_RUNTIME !== 'nodejs') return;\n  const { register } = await import('@getargus/node/next');\n  register();\n  instrumentRedis(Redis);\n}\n";
+  const CLASS_DYNAMIC = "export async function register() {\n  if (process.env.NEXT_RUNTIME !== 'nodejs') return;\n  const { register } = await import('@getargus/node/next');\n  register();\n  const { instrumentRedis } = await import('@getargus/node/redis');\n  const { default: Redis } = await import('ioredis');\n  instrumentRedis(Redis);\n}\n";
+
+  it('a class-level instrumentRedis(Redis) in instrumentation.ts is a warning with the instance-level fix, never a failure', () => {
+    for (const src of [CLASS_STATIC, CLASS_DYNAMIC]) {
+      const dir = clients(src);
+      const next = app(dir).build.next!;
+      expect(next.dataClients).toEqual({ modules: ['ioredis', 'postgres'], patchedInInstrumentation: [{ file: 'src/instrumentation.ts', line: 7, call: 'instrumentRedis(Redis)' }] });
+      const gap = app(dir).gaps.find((g) => g.id.startsWith('instrument-at-creation:'))!;
+      expect(gap).toMatchObject({ severity: 'medium', fix: expect.stringContaining('instrumentRedis(new Redis(url))') });
+      const checks = staticChecks(dir);
+      expect(checks.find((c) => c.id.includes('instrument-at-creation'))?.status).toBe('warn');
+      expect(checks.filter((c) => c.status === 'fail')).toEqual([]);
+    }
+  });
+
+  it('an instance instrumented in instrumentation.ts, or none at all, is not flagged', () => {
+    const instance = clients(CLASS_STATIC.replace('instrumentRedis(Redis);', 'instrumentRedis(new Redis());'));
+    expect(app(instance).build.next!.dataClients!.patchedInInstrumentation).toEqual([]);
+    expect(app(instance).gaps.map((g) => g.id).filter((id) => id.startsWith('instrument-at-creation'))).toEqual([]);
+    expect(app(nextApp({})).build.next!.dataClients).toEqual({ modules: [], patchedInInstrumentation: [] });
+  });
+
+  it('setup tells a Next app to instrument at creation, per client it uses; nothing for an app without clients', () => {
+    const notes = planSetup({ dir: clients(CLASS_STATIC), install: false }).notes;
+    const note = notes.find((n) => n.startsWith('Data clients'))!;
+    expect(note).toContain('Data clients (ioredis, postgres): instrument each client where it is created, in the module that creates it');
+    expect(note).toContain('`instrumentRedis(new Redis(url))` (@getargus/node/redis), `instrumentPostgres(postgres(url))` (@getargus/node/postgres)');
+    expect(note).toContain('Not from instrumentation.ts');
+    expect(note).toContain('Found in instrumentation: instrumentRedis(Redis) at src/instrumentation.ts:7.');
+    expect(planSetup({ dir: nextApp({}), install: false }).notes.some((n) => n.startsWith('Data clients'))).toBe(false);
   });
 });

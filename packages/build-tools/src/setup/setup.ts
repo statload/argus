@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { discover, isTestFile, TOOL_VERSION, type AppReport } from './discover';
+import { discover, INSTANCE_FIX, isTestFile, TOOL_VERSION, type AppReport } from './discover';
 import { unifiedDiff } from './diff';
 import {
   addArgusMetaToLayout,
@@ -213,6 +213,9 @@ export function planSetup(options: SetupOptions): SetupPlan {
       edit(p, addTrpcOnError(abs, draft.read(p) ?? '', ad.line, pkg.type), `tRPC: report procedure errors (onError: createTrpcOnError())`, `tRPC errors (${ad.fn})`);
     }
 
+    const clients = app.build.next?.dataClients;
+    if (clients && clients.modules.length > 0) plan.notes.push(nextDataClientsNote(clients));
+
     edit(
       '.env.example',
       appendLines(draft.read('.env.example'), [
@@ -351,6 +354,19 @@ export function planSetup(options: SetupOptions): SetupPlan {
 }
 
 /* ----------------------------------------------------------------------------- install */
+
+/**
+ * Where a Next app instruments its data clients: on the instance, in the module that creates it.
+ * Next bundles instrumentation.ts apart from the route handlers, so a class or module patched
+ * there may not be the copy the routes load.
+ */
+function nextDataClientsNote(c: NonNullable<NonNullable<AppReport['build']['next']>['dataClients']>): string {
+  const per: Record<string, string> = { postgres: 'instrumentPostgres', ioredis: 'instrumentRedis', pg: 'instrumentPg', bullmq: 'instrumentBullmq' };
+  const sub: Record<string, string> = { postgres: 'postgres', ioredis: 'redis', pg: 'pg', bullmq: 'bullmq' };
+  const lines = c.modules.map((m) => `\`${INSTANCE_FIX[per[m]!]}\` (@getargus/node/${sub[m]})`);
+  const found = c.patchedInInstrumentation.length ? ` Found in instrumentation: ${c.patchedInInstrumentation.map((p) => `${p.call} at ${p.file}:${p.line}`).join(', ')}.` : '';
+  return `Data clients (${c.modules.join(', ')}): instrument each client where it is created, in the module that creates it — ${lines.join(', ')}; one line there covers every route (and every app) that imports it. Not from instrumentation.ts: Next bundles it apart from the route handlers (webpack layers, serverExternalPackages), so a class- or module-level patch there (\`instrumentRedis(Redis)\`, \`instrumentBullmq(bullmq)\`) may patch a copy of the module the routes do not use.${found}`;
+}
 
 function installStep(appDir: string, root: string, deps: { name: string; dev: boolean }[], packagesFrom: string | undefined): InstallStep {
   const ws = readWorkspace(appDir);
