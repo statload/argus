@@ -1,0 +1,157 @@
+{
+  "sdk": "@getargus/node",
+  "version": "0.6.0",
+  "captured": "2026-11-14",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1d966-14a9-7189-a5f2-e93fe8e7cc8c",
+      "sent_at": "2026-11-14T09:31:48.265Z",
+      "sdk": {
+        "name": "argus-node",
+        "version": "0.6.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1d966-14a3-73ed-9e19-d679948f594b",
+          "kind": "error",
+          "occurred_at": "2026-11-14T09:31:48.258Z",
+          "monotonic_ms": 5,
+          "sequence": 1,
+          "level": "error",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "explicit",
+            "capture_id": "01a1d966-14a2-73c1-92d0-4b5c290b3ad7",
+            "values": [
+              {
+                "type": "SyntaxError",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "function": "JSON.parse",
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///app/node-probe.mjs",
+                      "line": 12,
+                      "column": 8,
+                      "in_app": true
+                    },
+                    {
+                      "function": "process.processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at JSON.parse (<anonymous>)\n    at file:///app/node-probe.mjs:12:8\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+                }
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 0,
+            "scope": "trace",
+            "classes": {}
+          }
+        },
+        {
+          "event_id": "01a1d966-14a6-73e3-bd11-faa06c97646f",
+          "kind": "error",
+          "occurred_at": "2026-11-14T09:31:48.262Z",
+          "monotonic_ms": 7,
+          "sequence": 2,
+          "level": "warning",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "message",
+            "capture_id": "01a1d966-14a6-73e2-82e5-548f4ca9ec0d",
+            "values": [
+              {
+                "type": "Message",
+                "message": "probe.message"
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 0,
+            "scope": "trace",
+            "classes": {}
+          }
+        }
+      ],
+      "defaults": {
+        "release": "probe@1.0.0",
+        "environment": "probe",
+        "platform": "node",
+        "runtime_id": "01a1d966-149f-7790-bc98-055f37ce249f",
+        "process_run_id": "f159d8c3-a761-4528-a8b9-b71f417c09e6",
+        "device": {
+          "os": "darwin",
+          "os_version": "25.6.0",
+          "arch": "arm64"
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "batch_id": "01a1d966-14c4-7230-9db7-8077fe1d7a8b",
+      "sent_at": "2026-11-14T09:31:48.292Z",
+      "sdk": {
+        "name": "argus-node",
+        "version": "0.6.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1d966-14a7-71bc-af75-189495edf22a",
+          "kind": "health",
+          "occurred_at": "2026-11-14T09:31:48.263Z",
+          "monotonic_ms": 8,
+          "sequence": 3,
+          "runtime_id": "01a1d966-149f-7790-bc98-055f37ce249f",
+          "name": "sdk.health",
+          "process_run_id": "f159d8c3-a761-4528-a8b9-b71f417c09e6",
+          "release": "probe@1.0.0",
+          "environment": "probe",
+          "platform": "node",
+          "level": "info",
+          "device": {
+            "os": "darwin",
+            "os_version": "25.6.0",
+            "arch": "arm64"
+          },
+          "attributes": {
+            "queue_depth": 2,
+            "queue_bytes": 1961,
+            "dropped": {},
+            "delivered": 0,
+            "last_success_at": null,
+            "consecutive_failures": 0,
+            "circuit": "closed",
+            "storage": "memory",
+            "sample_rate": 1,
+            "sampled": true,
+            "ring_depth": 0,
+            "sdk_errors": 0,
+            "capabilities": {
+              "durable_spool": false,
+              "source_maps_premapped": false,
+              "fatal_delivery": "best_effort",
+              "emergency_record": "disk",
+              "uncaught_exception": true,
+              "unhandled_rejection": "fatal_via_monitor",
+              "unhandled_rejections_mode": "throw"
+            },
+            "sdk": "argus-node@0.6.0"
+          }
+        }
+      ]
+    }
+  ]
+}
