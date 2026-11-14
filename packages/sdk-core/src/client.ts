@@ -413,6 +413,7 @@ export class ArgusClient {
       // Only while consent is granted: the lifecycle hooks, the spool (opened here, not before) and
       // the health timer. Withheld, the queue is cleared — leftovers of a previous run included.
       this.whenActive(() => {
+        engine.resume();
         const subs = [lc?.onBackground?.(() => void this.flush({ keepalive: true })), lc?.onForeground?.(() => void this.flush()), lc?.onOnline?.(() => engine.notifyOnline())];
         // Leftovers from a previous run (durable spool) should not wait for the first new event.
         void this.spool.size().then(
@@ -544,6 +545,8 @@ export class ArgusClient {
 
   private async purgeQueue(): Promise<void> {
     try {
+      // A write still in flight lands first, then goes with the rest (and cannot reopen the storage after it).
+      await this.settled();
       const spool = this.spool;
       // Pruning to zero bytes / zero events removes every record, whatever its priority.
       const res = spool.clear ? undefined : await spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });

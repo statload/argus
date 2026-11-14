@@ -7,6 +7,15 @@ import { IndexedDbSpool } from '../src/idb-spool';
 // Captured before any spy: the tests' own waiting is not a timer of the SDK.
 const realSetTimeout = globalThis.setTimeout;
 const tick = (ms = 0) => new Promise((r) => realSetTimeout(r, ms));
+/** Waits (real time, bounded) until the spool databases are `n`: IndexedDB work is asynchronous and the machine may be loaded. */
+async function databasesAre(n: number): Promise<string[]> {
+  let names = await databases();
+  for (let i = 0; i < 200 && names.length !== n; i++) {
+    await tick(10);
+    names = await databases();
+  }
+  return names;
+}
 
 /**
  * A disabled SDK (no DSN, `enabled: false`) and one whose consent is withheld must be inert: no
@@ -170,7 +179,7 @@ describe('a disabled SDK is inert', () => {
       await getHealth();
       await tick(20);
       expect(p.touched()).toEqual([]);
-      expect(await databases()).toEqual([]);
+      expect(await databasesAre(0)).toEqual([]);
     });
   }
 
@@ -180,7 +189,7 @@ describe('a disabled SDK is inert', () => {
     expect(await databases()).toEqual(['argus-spool-default']);
     init({});
     await tick(30);
-    expect(await databases()).toEqual([]);
+    expect(await databasesAre(0)).toEqual([]);
     // With an event in it, it stays: a page with `enabled: false` must not lose another's queue.
     const kept = await IndexedDbSpool.open('argus-spool-default');
     await kept.put([{ id: 'e', kind: 'error', priority: 3, bytes: 2, createdAt: 0, expiresAt: Date.now() + 1e6, event: { event_id: 'e' } as never }]);
@@ -238,7 +247,7 @@ describe('consent withheld', () => {
     await tick(30);
     expect(p.touched()).toEqual([]);
     expect(p.idb.deleteDatabase).toHaveBeenCalledWith(spool);
-    expect(await databases()).toEqual([]);
+    expect(await databasesAre(0)).toEqual([]);
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
     expect(sessionStorage.getItem(TAIL_KEY)).toBeNull();
     expect(health.capabilities.consent).toBe('withheld');
@@ -257,7 +266,7 @@ describe('consent withheld', () => {
       expect(p.listeners.length).toBeGreaterThan(5);
       expect(p.globals().fetch).not.toBe(p.before.fetch);
       expect(vi.getTimerCount()).toBeGreaterThan(0);
-      expect((await databases()).length).toBe(1);
+      expect((await databasesAre(1)).length).toBe(1);
 
       setConsent('withheld');
       await vi.advanceTimersByTimeAsync(10);
@@ -265,7 +274,7 @@ describe('consent withheld', () => {
       expect(p.listeners.map((l) => l.type)).toEqual([]);
       expect(p.globals()).toEqual(p.before);
       expect(vi.getTimerCount()).toBe(0);
-      expect(await databases()).toEqual([]);
+      expect(await databasesAre(0)).toEqual([]);
       expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
 
       // Withheld: what is recorded now must not travel with a later error.
@@ -280,7 +289,7 @@ describe('consent withheld', () => {
       await flush();
       const sent = p.fetchSpy.mock.calls.map((c) => String((c as unknown[])[1] && ((c as unknown[])[1] as RequestInit).body));
       expect(sent.join('')).not.toContain('while withheld');
-      expect((await databases()).length).toBe(1);
+      expect((await databasesAre(1)).length).toBe(1);
     } finally {
       vi.useRealTimers();
     }

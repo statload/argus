@@ -133,6 +133,26 @@ describe('core: disabled and consent withheld', () => {
     expect(a.timers.live.size).toBe(0);
   });
 
+  it('withdrawn while a spool write is in flight: the write does not arm a delivery timer, and the queue is cleared after it', async () => {
+    const a = adapters();
+    let release: () => void = () => {};
+    const put = a.inner.put.bind(a.inner);
+    vi.spyOn(a.inner, 'put').mockImplementation(async (r) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return put(r);
+    });
+    const client = new ArgusClient({ transport: new FakeTransport(), spool: a.spool, timers: a.t, healthIntervalMs: 0, sessions: false });
+    client.captureException(new Error('in flight'));
+    await new Promise((r) => setTimeout(r, 5));
+    client.setConsent('withheld');
+    release();
+    await client.settled();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(a.timers.live.size).toBe(0);
+    expect((await a.inner.size()).count).toBe(0);
+    client.close();
+  });
+
   it('FallbackSpool: a lazy primary is opened by the first operation; clear() of one never opened uses discard instead', async () => {
     const opened: string[] = [];
     const discard = vi.fn(async () => undefined);
