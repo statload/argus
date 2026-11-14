@@ -697,10 +697,21 @@ fn check_symbolication(s: &Value, reports: &[Value]) -> Check {
     const T: &str = "symbolication";
     let by = &s["by_status"];
     let total: i64 = by.as_object().map(|o| o.values().filter_map(Value::as_i64).sum()).unwrap_or(0);
-    let evidence = json!({ "by_status": by, "unresolved": s["unresolved"], "reports": reports });
+    // Unresolved groups whose newest event has nothing to symbolicate (a Node process running its
+    // source: `artifacts_not_applicable` in its report) are not a gap. A group without a report
+    // (more than 3 unresolved groups) stays unresolved.
+    let not_applicable: i64 = s["unresolved"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|u| reports.iter().any(|r| r["event_id"] == u["example_event_id"] && !r["artifacts_not_applicable"].is_null()))
+        .map(|u| u["events"].as_i64().unwrap_or(0))
+        .sum();
+    let evidence = json!({ "by_status": by, "unresolved": s["unresolved"], "not_applicable": not_applicable, "reports": reports });
     // The first lookup any report could not resolve: the identity looked for, the reason, the fix.
     let lookup = reports.iter().find_map(|r| r["lookups"].as_array()?.iter().find(|l| l["now"]["reason"] != "resolved").map(|l| (r, l)));
-    let unresolved = ["missing_artifact", "invalid_artifact", "failed", "partial"].iter().map(|k| by[k].as_i64().unwrap_or(0)).sum::<i64>();
+    let unresolved =
+        (["missing_artifact", "invalid_artifact", "failed", "partial"].iter().map(|k| by[k].as_i64().unwrap_or(0)).sum::<i64>() - not_applicable).max(0);
     if total == 0 && lookup.is_none() {
         return Check::new("symbolication", T, Status::Unknown, "no error in the window to look at", evidence);
     }
@@ -712,7 +723,13 @@ fn check_symbolication(s: &Value, reports: &[Value]) -> Check {
             );
         }
         let pending = by["pending"].as_i64().unwrap_or(0);
-        let summary = if pending > 0 { format!("{total} error(s), {pending} not processed yet (see processing)") } else { format!("{total} error(s): {by}") };
+        let mut summary =
+            if pending > 0 { format!("{total} error(s), {pending} not processed yet (see processing)") } else { format!("{total} error(s): {by}") };
+        if not_applicable > 0 {
+            summary.push_str(&format!(
+                "; {not_applicable} from a Node process running its source files (no bundle, no compiled output): nothing to symbolicate, the frames are shown as reported"
+            ));
+        }
         return Check::new("symbolication", T, Status::Pass, summary, evidence);
     };
     let id = &l["identity"];
@@ -1008,6 +1025,35 @@ mod tests {
         assert!(c.cause.unwrap().contains("native module"));
         // A browser without the native module is not a problem.
         assert!(health_problems(&json!({ "platform": "web", "attributes": { "capabilities": { "native_module": false } } })).is_empty());
+    }
+
+    #[test]
+    fn a_node_backend_run_from_source_is_not_a_symbolication_failure() {
+        let (node, bundled) = ("0190a1b2-0000-7000-8000-000000000001", "0190a1b2-0000-7000-8000-000000000002");
+        let group = |id: &str, n: i64| json!({ "artifact_set_id": null, "platform": "node", "release": "api@1", "status": "missing_artifact", "events": n, "example_event_id": id });
+        // The report of a Node process running its source: no lookup, nothing to symbolicate.
+        let source = json!({ "event_id": node, "platform": "node", "lookups": [],
+                             "artifacts_not_applicable": { "reason": "node_source_run", "explanation": "…" } });
+        let s = json!({ "by_status": { "missing_artifact": 4, "symbolicated": 2 }, "unresolved": [group(node, 4)] });
+        let c = check_symbolication(&s, std::slice::from_ref(&source));
+        assert_eq!(c.status, Status::Pass, "{}", c.summary);
+        assert!(c.summary.contains("4 from a Node process running its source"), "{}", c.summary);
+        assert_eq!(c.evidence["not_applicable"], 4);
+
+        // A bundled Node server without a set id beside it is still the finding.
+        let built = json!({ "event_id": bundled, "platform": "node",
+                            "lookups": [{ "kind": "artifact_set", "identity": { "type": "artifact_set_id", "value": null },
+                                          "now": { "reason": "no_artifact_set_id", "explanation": "the event carries no build identity" }, "fix": "start Node with --enable-source-maps …" }] });
+        let s = json!({ "by_status": { "missing_artifact": 5 }, "unresolved": [group(node, 4), group(bundled, 1)] });
+        let c = check_symbolication(&s, &[source.clone(), built]);
+        assert_eq!(c.status, Status::Fail);
+        assert!(c.summary.starts_with("1 of 5 error(s) unresolved") && c.summary.contains("no_artifact_set_id"), "{}", c.summary);
+
+        // An unresolved group whose event was not reported is not exempted.
+        let s = json!({ "by_status": { "missing_artifact": 5 }, "unresolved": [group(node, 4), group(bundled, 1)] });
+        let c = check_symbolication(&s, &[source]);
+        assert_eq!(c.status, Status::Warn, "{}", c.summary);
+        assert!(c.summary.starts_with("1 of 5 error(s) unresolved"), "{}", c.summary);
     }
 
     #[test]

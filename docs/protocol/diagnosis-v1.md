@@ -86,7 +86,7 @@ silent (`healthIntervalMs: 0` turns both off).
 | `dead_letters` | jobs of the project dead-lettered in the window, with the last error and the re-run step |
 | `issue_visibility` (with `event_id`) | the event's issue is resolved (and why the occurrence did not regress it) or merged |
 | `build_identity` | errors without a release |
-| `symbolication` | unresolved errors; quotes the first unresolved lookup of the artifact diagnosis report (`…/events/{id}/symbolication`) |
+| `symbolication` | unresolved errors; quotes the first unresolved lookup of the artifact diagnosis report (`…/events/{id}/symbolication`). An unresolved group whose reported event is a Node process running its source (`artifacts_not_applicable` in the report) is not counted: it passes with an explanation and `evidence.not_applicable`; a bundled or compiled Node server without an artifact set id still fails on `no_artifact_set_id` |
 | `trace_link` | browser errors whose trace has no server event: no server events, no inbound `traceparent`, or other trace ids |
 | `sdk_health` | problems in the newest `sdk.health` of each runtime (native module absent, in-memory queue, drops, double init, CSP, failing delivery, sampled-out session); `unknown` without reports |
 | `clock_skew` | a runtime whose median `occurred_at − received_at` is beyond 5 minutes |

@@ -126,3 +126,13 @@ Also `…/issues/{issue}/symbolication` (the issue's newest event), MCP `get_sym
 
 `now.reason`: `resolved | not_uploaded | wrong_id | wrong_platform | not_ready | file_not_in_set | no_mapping | corrupt |
 too_large | timed_out | unsupported | blob_missing | no_artifact_set_id`. A candidate is shown, never used.
+
+A Node error (`platform: "node"`) without an artifact set id whose stacks are not `premapped` gets no
+`no_artifact_set_id` lookup when its in-app frames are the process's own source files: TypeScript files run by a
+loader (`tsx`, `ts-node`) wherever they live, or `.js` files outside build output (`dist`, `build`, `out`, `.next`,
+`.output`, `.nuxt`, `.svelte-kit`, `.vercel`, `.netlify`, `.serverless`, `.webpack`, `.esbuild`, `.wrangler`), not
+minified and not under a `webpack` scheme. No build exists, so nothing can be uploaded; the report says
+`"artifacts_not_applicable": { "reason": "node_source_run", "explanation": "…" }` and the summary explains it. A
+Next server bundle or a compiled `dist` keeps the lookup, with a fix naming `--enable-source-maps` (frames mapped in the
+process, reported `premapped`) or `withArgus` + `artifactSetId`. A bundle written next to the sources cannot be told
+apart from them and counts as source.

@@ -96,6 +96,8 @@ fn fix_for(reason: &str, kind: &str, platform: Option<&str>) -> String {
         "resolved" => String::new(),
         "no_artifact_set_id" => if mobile {
             "The event carries no artifact_set_id: the app was built without the @getargus/expo build step (uploadSymbols) or an OTA bundle was exported without an id. Rebuild with the plugin, publish updates with `argus-build eas-update`.".into()
+        } else if platform == Some("node") {
+            "The event carries no artifact_set_id and its frames come from build output (a bundle or compiled files): start Node with --enable-source-maps (the process maps its frames, nothing to upload), or wrap the build with withArgus (@getargus/build-tools) and pass the build's id as `artifactSetId` to init.".into()
         } else {
             "The event carries no artifact_set_id: wrap the bundler config with withArgus (@getargus/build-tools) so the build's id is compiled in.".into()
         },
@@ -268,6 +270,48 @@ async fn diagnose_proguard(tx: &mut Tx, project_id: Uuid, platform: Option<&str>
     Ok(now)
 }
 
+/// Why a Node error without an artifact set id has nothing to symbolicate.
+pub(crate) const NODE_SOURCE_RUN: &str = "a Node process ran its source files directly (no bundle or compiled output among its frames), so no build produced source maps to upload; the frames are shown as reported";
+
+/// Directories bundlers and compilers write to. A `.js` frame under one of them is build output.
+const BUILD_OUTPUT_DIRS: &[&str] =
+    &["dist", "build", "out", ".next", ".output", ".nuxt", ".svelte-kit", ".vercel", ".netlify", ".serverless", ".webpack", ".esbuild", ".wrangler"];
+
+/// A Node runtime executing its own source (plain `node server.js`, `tsx` / `ts-node` on `.ts`
+/// files) rather than a bundle or compiled `dist`: no build exists, so a missing artifact set id
+/// is not a gap. Decided from what the Node SDK sends: `platform: "node"`, the stack's `premapped`
+/// flag (already exempt before this is asked) and the in-app frame files. TypeScript files are
+/// source wherever they live; a `.js` file is build output under a bundler / compiler output
+/// directory, minified, or under a bundler scheme (`webpack://`). Any non-JS stack (Hermes, Java)
+/// is not a Node source run. A bundle written next to the sources (`./server.js`) cannot be told
+/// apart and counts as source.
+pub(crate) fn node_runs_from_source(platform: Option<&str>, exceptions: &[argus_domain::wire::ExceptionValue]) -> bool {
+    if platform != Some("node") {
+        return false;
+    }
+    let library = |f: &str| f.contains("/node_modules/") || f.contains("\\node_modules\\") || f.starts_with("node:") || f.starts_with("internal/");
+    let built = |f: &str| {
+        let lower = f.to_ascii_lowercase();
+        let (dirs, name) = lower.rsplit_once(['/', '\\']).unwrap_or(("", lower.as_str()));
+        if [".ts", ".tsx", ".mts", ".cts"].iter().any(|e| name.ends_with(e)) && !name.ends_with(".d.ts") {
+            return false;
+        }
+        lower.starts_with("webpack")
+            || name.ends_with(".min.js")
+            || name.contains(".bundle.")
+            || dirs.split(['/', '\\']).any(|d| BUILD_OUTPUT_DIRS.contains(&d))
+    };
+    let mut stacks = exceptions.iter().filter_map(|e| e.stack.as_ref()).filter(|s| !s.premapped).peekable();
+    stacks.peek().is_some()
+        && stacks.all(|s| {
+            s.format == StackFormat::Js
+                && s.frames
+                    .iter()
+                    .filter_map(|f| f.file.as_deref().map(|file| (file, f.in_app)))
+                    .all(|(file, in_app)| !in_app.unwrap_or(!library(file)) || !built(file))
+        })
+}
+
 /// The report for one event. Exported for the MCP tool and tests.
 pub async fn report(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> ApiResult<Value> {
     let data = q::get_event(tx, project_id, event_id).await?.ok_or_else(|| ApiError::not_found("event"))?;
@@ -299,7 +343,11 @@ pub async fn report(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> ApiResult<
         .iter()
         .filter_map(|e| e.stack.as_ref())
         .any(|s| !s.premapped && matches!(s.format, StackFormat::Js | StackFormat::Hermes | StackFormat::Java));
-    if needs_set && event.artifact_set_id.is_none() {
+    let source_run = needs_set && event.artifact_set_id.is_none() && node_runs_from_source(platform.as_deref(), &n.exceptions);
+    if source_run {
+        // Nothing was built, so there is nothing to upload: the frames are the code as it ran.
+        out["artifacts_not_applicable"] = json!({ "reason": "node_source_run", "explanation": NODE_SOURCE_RUN });
+    } else if needs_set && event.artifact_set_id.is_none() {
         lookups.push(json!({ "kind": "artifact_set", "identity": { "type": "artifact_set_id", "value": null },
             "now": { "reason": "no_artifact_set_id", "explanation": explain("no_artifact_set_id") }, "fix": fix_for("no_artifact_set_id", "sourcemap", platform.as_deref()) }));
     }
@@ -347,7 +395,9 @@ pub async fn report(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> ApiResult<
         "rule": "an event whose artifact is missing waits on its identity (set:<id> / debug:<id>); finalizing a set with that identity queues it again" });
 
     let unresolved: Vec<&Value> = lookups.iter().filter(|l| l["now"]["reason"] != "resolved").collect();
-    out["summary"] = json!(if lookups.is_empty() {
+    out["summary"] = json!(if lookups.is_empty() && source_run {
+        format!("nothing in this event needs an artifact: {NODE_SOURCE_RUN}")
+    } else if lookups.is_empty() {
         "nothing in this event needs an artifact".to_string()
     } else if unresolved.is_empty() {
         format!("{} lookup(s), every one has an exact artifact", lookups.len())
@@ -390,5 +440,44 @@ mod tests {
         for r in ["not_uploaded", "wrong_id", "wrong_platform", "not_ready", "file_not_in_set", "no_mapping", "too_large", "timed_out", "corrupt"] {
             assert!(!fix_for(r, "sourcemap", Some("ios")).is_empty(), "{r} has a fix");
         }
+    }
+
+    fn js(premapped: bool, files: &[(&str, Option<bool>)]) -> Vec<argus_domain::wire::ExceptionValue> {
+        use argus_domain::wire::{ExceptionValue, Frame, Stack};
+        let frames =
+            files.iter().map(|(f, in_app)| Frame { file: Some((*f).into()), line: Some(10), column: Some(5), in_app: *in_app, ..Default::default() }).collect();
+        vec![ExceptionValue {
+            ty: Some("Error".into()),
+            message: Some("boom".into()),
+            stack: Some(Stack { format: StackFormat::Js, premapped, frames, raw: None }),
+        }]
+    }
+
+    #[test]
+    fn a_node_process_running_its_source_needs_no_artifact_set() {
+        let lib = ("/srv/api/node_modules/express/lib/router/index.js", Some(false));
+        let internal = ("node:internal/process/task_queues", Some(false));
+        // `tsx src/server.ts` (also from a directory named build), `node server.js`, `node --import tsx`.
+        assert!(node_runs_from_source(Some("node"), &js(false, &[("/srv/api/src/routes/offer.ts", Some(true)), lib, internal])));
+        assert!(node_runs_from_source(Some("node"), &js(false, &[("file:///home/ci/build/api/src/server.mts", Some(true))])));
+        assert!(node_runs_from_source(Some("node"), &js(false, &[("/srv/api/server.js", Some(true)), lib])));
+        // A library's own `dist` is not the app's build output; in_app absent falls back to the path.
+        assert!(node_runs_from_source(Some("node"), &js(false, &[("/srv/api/src/a.js", None), ("/srv/api/node_modules/pg/dist/client.js", None)])));
+        // Bundled or compiled: a Next server bundle, tsc output in dist, a webpack scheme, a minified file.
+        assert!(!node_runs_from_source(Some("node"), &js(false, &[("/srv/web/.next/server/app/api/offer/route.js", Some(true))])));
+        assert!(!node_runs_from_source(Some("node"), &js(false, &[("/srv/api/dist/server.js", Some(true)), lib])));
+        assert!(!node_runs_from_source(Some("node"), &js(false, &[("C:\\srv\\api\\build\\index.cjs", Some(true))])));
+        assert!(!node_runs_from_source(Some("node"), &js(false, &[("webpack-internal:///(rsc)/./src/app/page.js", Some(true))])));
+        assert!(!node_runs_from_source(Some("node"), &js(false, &[("/srv/api/server.min.js", Some(true))])));
+        // Only Node: a browser or app error without a set is still a gap; so is an empty answer.
+        assert!(!node_runs_from_source(Some("web"), &js(false, &[("/src/app.ts", Some(true))])));
+        assert!(!node_runs_from_source(Some("ios"), &js(false, &[("/src/app.ts", Some(true))])));
+        assert!(!node_runs_from_source(Some("node"), &[]));
+        // Premapped stacks never needed a set; the bundled one beside it decides.
+        let mut both = js(true, &[("/srv/api/src/a.ts", Some(true))]);
+        both.extend(js(false, &[("/srv/api/dist/a.js", Some(true))]));
+        assert!(!node_runs_from_source(Some("node"), &both));
+        // The Node fix for a bundled server names --enable-source-maps, not a mobile build step.
+        assert!(fix_for("no_artifact_set_id", "sourcemap", Some("node")).contains("--enable-source-maps"));
     }
 }
