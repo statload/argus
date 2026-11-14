@@ -98,8 +98,8 @@ describe('interaction collector', () => {
     change(document.querySelector('textarea')!, 'x'.repeat(300));
     const got = await flushed(client, events);
     expect(got.map((e) => e.attributes.target)).toEqual([
-      { tag: 'button', role: 'button', selector: 'button' },
-      { tag: 'button', role: 'button', name: 'Delete', selector: 'button' },
+      { tag: 'button', role: 'button', selector: 'button:nth-of-type(1)' },
+      { tag: 'button', role: 'button', name: 'Delete', selector: 'button:nth-of-type(2)' },
       { tag: 'textarea', role: 'textbox', selector: 'textarea[name="note"]' },
     ]);
     expect(got[2]!.attributes.input).toEqual({ kind: 'textarea', length: '257+' });

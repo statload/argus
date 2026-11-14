@@ -725,7 +725,7 @@ recorder and sent only with an error, `attributes.argus_recorder = "interaction"
 | `target.name` | wording the app's code wrote: `data-argus-name`, else `aria-label`, else the field's first `<label>`, else the value of an `<input type=submit\|button\|reset>`, else the text of an element whose role is `button`, `tab`, `menuitem`, `checkbox`, `radio` or `switch`. Whitespace collapsed, at most 48 characters, no run of three digits and no `"` / `\`; otherwise absent. Link, cell and any other page text never |
 | `target.test_id` | the app's test id attribute (`testIdAttribute`, default `data-testid`), at most 64 characters, no run of three digits |
 | `target.href` | links on the page's origin: the path, URL-normalized (§10) |
-| `target.selector` | the nearest of: `[<test id attribute>="…"]`, `#id` (an id of `[A-Za-z][\w-]{0,63}` without three digits), else `tag[name="…"]` / `tag[type="…"]`, at most three levels joined by ` > ` |
+| `target.selector` | the nearest of: `[<test id attribute>="…"]`, `#id` (an id of `[A-Za-z][\w-]{0,63}` without three digits), else `tag[name="…"]`, else `tag`, `tag[type="…"]` with `:nth-of-type(n)` (n ≤ 99) when the parent has several children of that tag; at most three levels joined by ` > ` |
 | `input.kind` | the input `type`, `textarea` or `select` |
 | `input.length` | `empty`, `1-8`, `9-32`, `33-256`, `257+`: the committed value's length in UTF-16 units, never its content |
 

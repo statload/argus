@@ -39,7 +39,17 @@ export function describeTarget(el: Element, attr?: string): Record<string, unkno
     }
     const n = e.getAttribute('name');
     const ty = e.getAttribute('type');
-    parts.unshift(e.tagName.toLowerCase() + (ok(n) && STABLE.test(n) ? `[name="${n}"]` : ty && STABLE.test(ty) ? `[type="${ty}"]` : ''));
+    let p = e.tagName.toLowerCase();
+    if (ok(n) && STABLE.test(n)) p += `[name="${n}"]`;
+    else {
+      if (ty && STABLE.test(ty)) p += `[type="${ty}"]`;
+      // Its place among siblings of the same tag: structure, not content, when nothing else tells them apart.
+      let i = 0;
+      let same = 0;
+      for (const c of Array.from(e.parentElement?.children ?? [])) if (c.tagName === e.tagName && ++same && c === e) i = same;
+      if (same > 1 && i < 100) p += `:nth-of-type(${i})`;
+    }
+    parts.unshift(p);
   }
   const out: Record<string, unknown> = { tag, selector: parts.join(' > ') };
   if (role) out.role = role;
