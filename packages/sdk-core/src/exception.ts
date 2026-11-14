@@ -1,6 +1,7 @@
 import { LIMITS, type ExceptionValue } from './wire';
 import { isRequestCarrier } from './request-link';
 import { parseStack, type StackParseOptions } from './stack';
+import { trpcClientCall } from './trpc-client';
 import { globalSingleton } from './util';
 
 function typeName(err: object): string {
@@ -61,6 +62,8 @@ export function addMessageRewriter(fn: MessageRewriter): () => void {
 }
 
 function rewritten(error: object, message: string): string {
+  const call = trpcClientCall(error);
+  if (call) return call.message;
   for (const fn of rewriters()) {
     try {
       const out = fn(error, message);

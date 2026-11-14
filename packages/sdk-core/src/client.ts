@@ -40,6 +40,7 @@ import {
 } from './recorder';
 import { RecorderPersister } from './recorder-persist';
 import { requestOf } from './request-link';
+import { trpcClientCall } from './trpc-client';
 import { scrubEvent, type ScrubOptions } from './scrub';
 import type { StackParseOptions } from './stack';
 import { formatTraceparent, shouldPropagate, type PropagationTarget, type TraceContext } from './trace';
@@ -1098,6 +1099,13 @@ export class ArgusClient {
         if (opts.parentSpanId) input.parent_span_id = opts.parentSpanId;
         if (opts.requestId) input.request_id = opts.requestId;
         this.stampRequest(input, thrown, opts);
+        // A tRPC client error: one issue per procedure and code, not one for every call (trpc-client.ts).
+        const call = trpcClientCall(thrown);
+        if (call) {
+          input.fingerprint ??= ['trpc', call.path ?? 'unknown', call.code];
+          input.error_code ??= call.code;
+          input.attributes = { trpc_code: call.code, ...(call.path ? { procedure_path: call.path } : {}), ...input.attributes };
+        }
         const event = this.build(input, now);
         // Mark even when beforeSend dropped it: the decision applies to every capture path.
         const mark = event ? { captureId, eventId: event.event_id } : { captureId };

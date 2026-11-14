@@ -181,3 +181,27 @@ describe('addMessageRewriter', () => {
     }
   });
 });
+
+describe('tRPC client errors', () => {
+  const clientError = (message: string, data: unknown) => Object.assign(new Error(message), { name: 'TRPCClientError', data });
+
+  it('message = procedure and code (an application code kept), stack line too; groups per procedure and code', async () => {
+    const { ArgusClient, MemorySpool } = await import('../src/index');
+    const { FakeTransport } = await import('./helpers');
+    const transport = new FakeTransport();
+    const client = new ArgusClient({ transport, spool: new MemorySpool(), platform: 'android', sessions: false, healthIntervalMs: 0 });
+    const issues = JSON.stringify([{ code: 'invalid_type', path: ['phone'], message: 'got 05321234567 Ayşe' }], null, 2);
+    client.captureException(clientError(issues, { code: 'BAD_REQUEST', httpStatus: 400, path: 'profile.update' }));
+    client.captureException(clientError('ACCOUNT_FROZEN', { code: 'FORBIDDEN', path: 'offer.accept' }));
+    client.captureException(clientError('boom for user ayse', { code: 'INTERNAL_SERVER_ERROR', path: '<script>' }), { fingerprint: ['mine'] });
+    client.captureException(clientError('Network request failed', undefined)); // no answer: left alone
+    await client.flush();
+    const ev = transport.events.filter((e) => e.kind === 'error');
+    expect(ev.map((e) => e.exception!.values[0]!.message)).toEqual(['profile.update BAD_REQUEST', 'offer.accept FORBIDDEN ACCOUNT_FROZEN', 'unknown procedure INTERNAL_SERVER_ERROR', 'Network request failed']);
+    expect(ev.map((e) => e.fingerprint)).toEqual([['trpc', 'profile.update', 'BAD_REQUEST'], ['trpc', 'offer.accept', 'FORBIDDEN'], ['mine'], undefined]);
+    expect(ev[1]!.error_code).toBe('FORBIDDEN');
+    expect(ev[0]!.attributes).toMatchObject({ procedure_path: 'profile.update', trpc_code: 'BAD_REQUEST' });
+    expect(JSON.stringify(ev)).not.toMatch(/05321234567|Ayşe|user ayse|script/);
+    client.close();
+  });
+});

@@ -422,6 +422,26 @@ describe('tRPC transport paths', () => {
     expect(attrs(ce[0]!).procedure_path).toBe('flaky.get');
   });
 
+  it('client errors: the message is the procedure and its code, not the server text; one group per procedure and code', async () => {
+    const { events } = current;
+    const api = createTRPCClient<typeof appRouter>({ links: [httpBatchLink({ url: `${base}/api/trpc`, headers: { 'x-user': 'u-client' } })] });
+    const errs = await Promise.all([
+      api.profile.update.mutate({ tag: 'c1', delay: 0, email: 'not-an-email-zq', password: PASSWORD }).catch((e: unknown) => e),
+      api.secret.read.query({ tag: 'c-secret-tag', delay: 0 }).catch((e: unknown) => e),
+      api.ledger.post.mutate({ tag: 'c3', delay: 0, secret: INPUT_SECRET }).catch((e: unknown) => e),
+    ]);
+    for (const e of errs) captureException(e, { attributes: { side: 'client' } });
+    const ce = clientErrors((await events()) as Ev[]);
+    expect(ce.map((e) => e.exception!.values![0]!.message)).toEqual(['profile.update BAD_REQUEST', 'secret.read FORBIDDEN', 'ledger.post INTERNAL_SERVER_ERROR']);
+    expect(ce.map((e) => e.fingerprint)).toEqual([
+      ['trpc', 'profile.update', 'BAD_REQUEST'],
+      ['trpc', 'secret.read', 'FORBIDDEN'],
+      ['trpc', 'ledger.post', 'INTERNAL_SERVER_ERROR'],
+    ]);
+    expect(ce.map((e) => attrs(e).trpc_code)).toEqual(['BAD_REQUEST', 'FORBIDDEN', 'INTERNAL_SERVER_ERROR']);
+    expect(JSON.stringify(ce)).not.toMatch(/not-an-email-zq|c-secret-tag|zq-77|Pa55w0rd/);
+  });
+
   it('abort: the request is cancelled, the client error is not stamped with it; the server call is not a failure', async () => {
     const { events } = current;
     const ac = new AbortController();
