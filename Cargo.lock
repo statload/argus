@@ -152,6 +152,7 @@ dependencies = [
 name = "argus-domain"
 version = "0.1.0"
 dependencies = [
+ "argus-mobile-core",
  "chrono",
  "chrono-tz",
  "croner",

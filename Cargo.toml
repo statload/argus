@@ -32,6 +32,9 @@ argus-server = { path = "crates/server" }
 argus-worker = { path = "crates/worker" }
 argus-mcp = { path = "crates/mcp" }
 argus-fix-runner = { path = "crates/fix-runner" }
+# MIT, linked into the server for the value shapes of the scrubber (credentials, IBAN, IP): one
+# implementation with the mobile SDK core (crates/mobile-core/src/shapes.rs).
+argus-mobile-core = { path = "crates/mobile-core" }
 
 anyhow = "1"
 thiserror = "2"

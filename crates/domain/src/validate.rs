@@ -291,9 +291,9 @@ fn sanitize_flags(flags: &mut Map<String, Value>, stats: &mut ScrubStats) {
     if flags.len() != before {
         stats.truncations += 1;
     }
-    for variant in flags.values_mut() {
+    for (key, variant) in flags.iter_mut() {
         if let Value::String(s) = variant {
-            let mut out = scrub::scrub_text(s, stats);
+            let mut out = scrub::scrub_text_of(key, s, stats);
             truncate_chars(&mut out, limits::MAX_FLAG_VARIANT_CHARS, stats);
             *s = out;
         }
@@ -705,6 +705,42 @@ mod tests {
         assert_eq!(p.payload["report"]["payload"]["thread"]["name"], "main");
         assert_eq!(p.payload["device"]["custom"], "kept and scrubbed: [email]");
         assert_eq!(p.payload["attributes"]["error_code"], "OFFER_LIMIT");
+    }
+
+    /// What a client before 0.6.0 sends unmasked (G17: credentials, IBAN, IP addresses) is masked by
+    /// the server in every scrubbed position; versions under a version key are not addresses.
+    #[test]
+    fn credentials_ibans_and_ip_addresses_are_masked_whatever_the_client_sent() {
+        let key = format!("ghp_{}", "aB3dE6gH9k".repeat(4));
+        let text = format!("ip 203.0.113.42 / 2001:db8::7 IBAN TR33 0006 1005 1978 6457 8413 26 key {key}");
+        let masked = "ip 203.0.113.0 / 2001:db8:: IBAN [iban] key [credential]";
+        let mut raw = base();
+        raw["kind"] = json!("crash");
+        raw["attributes"] = json!({ "note": text, "app_version": "1.2.3.4", "nested": { "host": "1.2.3.4" } });
+        raw["flags"] = json!({ "min_version": "2.1.0.4", "ab_host": "2.1.0.4", "iban": "TR330006100519786457841326" });
+        raw["device"] = json!({ "model": text, "os_version": "5.15.153.1-microsoft-standard-WSL2" });
+        raw["app"] = json!({ "version": "1.2.3.4", "note": text });
+        raw["exception"] =
+            json!({ "values": [{ "type": "E", "message": text, "stack": { "format": "js", "frames": [], "raw": text } }], "component_stack": text });
+        raw["report"] = json!({ "format": "kscrash_json", "version": "1", "payload": { "note": text, "system": { "os_version": "10.0.0.1" } } });
+        let p = prepare_event(raw, None, now()).unwrap();
+        let v = &p.payload;
+        for got in [
+            &v["attributes"]["note"],
+            &v["device"]["model"],
+            &v["app"]["note"],
+            &v["exception"]["values"][0]["message"],
+            &v["exception"]["values"][0]["stack"]["raw"],
+            &v["exception"]["component_stack"],
+            &v["report"]["payload"]["note"],
+        ] {
+            assert_eq!(got, masked);
+        }
+        assert_eq!((&v["attributes"]["app_version"], &v["attributes"]["nested"]["host"]), (&json!("1.2.3.4"), &json!("1.2.3.0")));
+        assert_eq!(v["flags"], json!({ "min_version": "2.1.0.4", "ab_host": "2.1.0.0", "iban": "[iban]" }));
+        assert_eq!(v["device"]["os_version"], "5.15.153.1-microsoft-standard-WSL2");
+        assert_eq!((&v["app"]["version"], &v["report"]["payload"]["system"]["os_version"]), (&json!("1.2.3.4"), &json!("10.0.0.1")));
+        assert!(!v.to_string().contains(&key));
     }
 
     #[test]

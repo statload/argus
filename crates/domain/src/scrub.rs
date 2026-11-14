@@ -1,6 +1,7 @@
 //! PII scrubbing, wire-v1 §10. Runs in the server before anything is written durably.
 //! The SDKs implement the same rules before spooling; this is the second line of defence.
 
+use argus_core::{scrub::is_version_key, shapes};
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -102,7 +103,7 @@ fn tckn_ok(s: &str) -> bool {
 enum Mode {
     /// All value rules including embedded URL normalization.
     Full,
-    /// Rules 1-3 and 5-7: for code-location text (raw stacks, report payloads).
+    /// Every rule but URL normalization (6): for code-location text (raw stacks, report payloads).
     NoUrl,
 }
 
@@ -148,10 +149,14 @@ fn replace(re: &Regex, input: Cow<'_, str>, n: &mut u32, f: impl Fn(&Captures) -
     .into_owned()
 }
 
-fn scrub_str(input: &str, mode: Mode, stats: &mut ScrubStats) -> String {
+/// `ips` false: the value is under a version key (rule 8 does not apply).
+fn scrub_str(input: &str, mode: Mode, ips: bool, stats: &mut ScrubStats) -> String {
     let n = &mut stats.redactions;
     let mut s = replace(&RE_JWT, Cow::Borrowed(input), n, |_| Some("[jwt]".into()));
     s = replace(&RE_BEARER, Cow::Owned(s), n, |_| Some("Bearer [redacted]".into()));
+    // Rules 3, 4, 7 and 8 are the mobile core's code, so that the SDKs and the server mask the same values.
+    s = shapes::mask_credentials(s, n);
+    s = shapes::mask_named_secrets(s, n);
     s = replace(&RE_EMAIL, Cow::Owned(s), n, |_| Some("[email]".into()));
     if mode == Mode::Full && RE_URL.is_match(&s) {
         // Not counted as a redaction unless something actually changed.
@@ -165,6 +170,10 @@ fn scrub_str(input: &str, mode: Mode, stats: &mut ScrubStats) -> String {
             })
             .into_owned();
     }
+    s = shapes::mask_ibans(s, n);
+    if ips {
+        s = shapes::mask_ips(s, n);
+    }
     s = replace_digits(&RE_CARD, s, n, |c| {
         let digits: Vec<u8> = c[0].bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect();
         ((13..=19).contains(&digits.len()) && luhn_ok(&digits)).then(|| "[card]".into())
@@ -176,12 +185,18 @@ fn scrub_str(input: &str, mode: Mode, stats: &mut ScrubStats) -> String {
 
 /// Full value scrubbing for free text (exception messages, attribute strings).
 pub fn scrub_text(input: &str, stats: &mut ScrubStats) -> String {
-    scrub_str(input, Mode::Full, stats)
+    scrub_str(input, Mode::Full, true, stats)
+}
+
+/// [`scrub_text`] for the value of a key (flag variants): under a version key (`app_version`,
+/// `os.version`) rule 8 does not read `1.2.3.4` as an IP address.
+pub fn scrub_text_of(key: &str, input: &str, stats: &mut ScrubStats) -> String {
+    scrub_str(input, Mode::Full, !is_version_key(key), stats)
 }
 
 /// Value scrubbing without URL normalization (raw stacks, component stacks, report leaves).
 pub fn scrub_code_text(input: &str, stats: &mut ScrubStats) -> String {
-    scrub_str(input, Mode::NoUrl, stats)
+    scrub_str(input, Mode::NoUrl, true, stats)
 }
 
 fn is_id_segment(seg: &str) -> bool {
@@ -286,16 +301,16 @@ pub fn scrub_attributes(map: &mut Map<String, Value>, stats: &mut ScrubStats) {
 
 /// [`scrub_attributes`], leaving the top-level `identifiers` of this position untouched.
 pub fn scrub_attributes_with(map: &mut Map<String, Value>, identifiers: &[IdentifierKey], stats: &mut ScrubStats) {
-    scrub_map(map, Mode::Full, 2, identifiers, stats);
+    scrub_map(map, Mode::Full, 2, identifiers, true, stats);
 }
 
 /// Report payloads: sensitive keys + code-text rules, same structural depth cap as the request.
 pub fn scrub_report_payload(value: &mut Value, stats: &mut ScrubStats) {
-    scrub_value(value, Mode::NoUrl, 1, stats, false);
+    scrub_value(value, Mode::NoUrl, 1, stats, false, true);
 }
 
 /// `identifiers` belong to this map only: nested maps are always walked with none.
-fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, identifiers: &[IdentifierKey], stats: &mut ScrubStats) {
+fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, identifiers: &[IdentifierKey], ips: bool, stats: &mut ScrubStats) {
     let bounded = mode == Mode::Full;
     if bounded && map.len() > limits::MAX_ATTR_KEYS {
         let drop: Vec<String> = map.keys().skip(limits::MAX_ATTR_KEYS).cloned().collect();
@@ -322,11 +337,11 @@ fn scrub_map(map: &mut Map<String, Value>, mode: Mode, depth: usize, identifiers
         if identifiers.iter().any(|(k, ok)| k == key && value.as_str().is_some_and(ok)) {
             continue;
         }
-        scrub_value(value, mode, depth, stats, bounded);
+        scrub_value(value, mode, depth, stats, bounded, ips && !is_version_key(key));
     }
 }
 
-fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubStats, bounded: bool) {
+fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubStats, bounded: bool, ips: bool) {
     match value {
         Value::String(s) => {
             let mut out = if mode == Mode::Full && looks_like_path(s) {
@@ -334,9 +349,9 @@ fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubSta
                 if norm != *s {
                     stats.redactions += 1;
                 }
-                scrub_str(&norm, mode, stats)
+                scrub_str(&norm, mode, ips, stats)
             } else {
-                scrub_str(s, mode, stats)
+                scrub_str(s, mode, ips, stats)
             };
             if bounded {
                 bound_string(&mut out, limits::MAX_ATTR_STRING_BYTES, stats);
@@ -354,7 +369,7 @@ fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubSta
                 stats.truncations += 1;
             }
             for item in items {
-                scrub_value(item, mode, depth + 1, stats, bounded);
+                scrub_value(item, mode, depth + 1, stats, bounded, ips);
             }
         }
         Value::Object(map) => {
@@ -363,7 +378,7 @@ fn scrub_value(value: &mut Value, mode: Mode, depth: usize, stats: &mut ScrubSta
                 stats.truncations += 1;
                 return;
             }
-            scrub_map(map, mode, depth + 1, &[], stats);
+            scrub_map(map, mode, depth + 1, &[], ips, stats);
         }
         _ => {}
     }
@@ -552,6 +567,69 @@ mod tests {
         // A span id is 16 hex chars and is only ever sent in its own validated field. As free text
         // an all-decimal one IS a card-like number: the reason SDKs never write one into text.
         assert_eq!(text("4111111111111111"), "[card]");
+    }
+
+    /// The server's text rules give the SDK's answers: every `scrubText` / `scrubCodeText` case of
+    /// the conformance corpus (generated by packages/sdk-core) whose input is ASCII. Rules 3, 4, 7 and 8
+    /// are the mobile core's code; this proves the rules around them agree as well. Non-ASCII input
+    /// is left out: this crate's `regex` reads `\d`, `\s` and `\b` as Unicode, the SDK as ASCII.
+    #[test]
+    fn ascii_text_is_scrubbed_exactly_as_the_sdks_scrub_it() {
+        fn expand(v: &Value) -> String {
+            match v {
+                Value::String(s) => s.clone(),
+                Value::Object(o) if o.contains_key("$repeat") => {
+                    let a = o["$repeat"].as_array().unwrap();
+                    a[0].as_str().unwrap().repeat(a[1].as_u64().unwrap() as usize)
+                }
+                Value::Object(o) if o.contains_key("$concat") => o["$concat"].as_array().unwrap().iter().map(expand).collect(),
+                other => panic!("unexpected input {other}"),
+            }
+        }
+        fn fnv1a64(s: &str) -> String {
+            let h = s.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+            format!("{h:016x}")
+        }
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/conformance/scrub.json");
+        let corpus: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let mut checked = 0;
+        for c in corpus["cases"].as_array().unwrap() {
+            let f = c["fn"].as_str().unwrap();
+            if f != "scrubText" && f != "scrubCodeText" {
+                continue;
+            }
+            let input = expand(&c["s"]);
+            if !input.is_ascii() {
+                continue;
+            }
+            let mut stats = ScrubStats::default();
+            let out = if f == "scrubText" { scrub_text(&input, &mut stats) } else { scrub_code_text(&input, &mut stats) };
+            match &c["out"] {
+                Value::String(want) => assert_eq!(&out, want, "{f}({input:?})"),
+                stored => {
+                    assert_eq!(out.len() as u64, stored["bytes"].as_u64().unwrap(), "{f}({:?}…)", &input[..80]);
+                    assert_eq!(fnv1a64(&out), stored["fnv1a64"].as_str().unwrap(), "{f}({:?}…)", &input[..80]);
+                }
+            }
+            checked += 1;
+        }
+        assert!(checked > 1000, "only {checked} cases");
+    }
+
+    #[test]
+    fn credentials_ibans_and_ips() {
+        let mut stats = ScrubStats::default();
+        let key = format!("sk_live_{}", "aB3dE6gH9k".repeat(3));
+        assert_eq!(
+            scrub_text(&format!("charge failed {key} for TR330006100519786457841326 from 203.0.113.42"), &mut stats),
+            "charge failed [credential] for [iban] from 203.0.113.0"
+        );
+        assert_eq!(stats.redactions, 3);
+        assert_eq!(scrub_text_of("app_version", "1.2.3.4", &mut stats), "1.2.3.4");
+        assert_eq!(scrub_text_of("host", "1.2.3.4", &mut stats), "1.2.3.0");
+        let mut v = json!({ "version": { "ios": "1.2.3.4" }, "os.version": "1.2.3.4", "peer": "2001:db8:85a3:8d3:1319:8a2e:370:7348" });
+        scrub_attributes(v.as_object_mut().unwrap(), &mut stats);
+        assert_eq!(v, json!({ "version": { "ios": "1.2.3.4" }, "os.version": "1.2.3.4", "peer": "2001:db8:85a3::" }));
     }
 
     #[test]
