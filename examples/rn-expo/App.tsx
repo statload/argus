@@ -205,7 +205,7 @@ function Home() {
     // Automation: what the SDK says about its queue, as an event the matrix can read on the server.
     const h = await getHealth();
     if (h) {
-      track('example.health', { storage: h.storage, durable_spool: String(h.capabilities.durable_spool), dropped: JSON.stringify(h.dropped), queue_depth: h.queue_depth });
+      track('example.health', { storage: h.storage, durable_spool: String(h.capabilities.durable_spool), dropped: JSON.stringify(h.dropped), queue_depth: h.queue_depth, core_moved: String(h.capabilities.native_core_moved_reports ?? '') });
       await flush(3000);
     }
   };

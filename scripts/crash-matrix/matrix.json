@@ -33,9 +33,11 @@
       "scenarios": ["consent_withheld", "consent_regranted", "consent_prejs"] },
     { "id": "core-nohook", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "granted",
       "scenarios": ["handled", "rejection", "render", "js_fatal", "native", "prejs", "op_logout", "logout_crash", "native_pii", "offline_relaunch", "ack_loss", "kill_during_send", "flaky", "corrupt_queue", "corrupt_reports", "consent_withdraw_crash", "exit_clean", "force_stop", "signal", "native_lib"] },
+    { "id": "core-native", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "granted", "recorder_store": "off", "native_path": "before_js",
+      "scenarios": ["native", "prejs", "op_logout", "logout_crash", "native_pii", "offline_relaunch", "ack_loss", "kill_during_send", "js_fatal"] },
     { "id": "core-hook", "build": "core_on", "storage": "native_core", "before_send": "present", "consent": "granted",
       "scenarios": ["native", "prejs", "native_pii", "js_fatal"] },
-    { "id": "core-withheld", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "withheld",
+    { "id": "core-withheld", "build": "core_on", "storage": "native_core", "before_send": "absent", "consent": "withheld", "recorder_store": "off",
       "scenarios": ["consent_withheld", "consent_regranted", "consent_prejs"] }
   ],
   "scenarios": [

@@ -17,6 +17,8 @@ const build = Application.nativeBuildVersion ?? undefined;
  *   storage=sqlite|mmkv          the JS queue (ignored when the binary has the Rust core: one queue)
  *   hook=1|0|drop                the app's beforeSend: marks crash events / absent / drops crash events
  *   consent=granted|withheld     passed to init({ consent })
+ *   recorder=0                   no flight-recorder store: with the Rust core and no hook, native code
+ *                                then queues crash reports itself before JavaScript (ADR 0009)
  *   fault=full|sqlite_full|mmkv_full  deterministic "disk full" for the JS queue (see below)
  */
 export const launchConfig: Record<string, string> = Object.fromEntries(
@@ -101,6 +103,7 @@ export const argus = init({
   ...(hook === '1' ? { beforeSend } : hook === 'drop' ? { beforeSend: dropCrashes } : {}),
   ...(launchConfig.consent === 'withheld' || launchConfig.consent === 'granted' ? { consent: launchConfig.consent } : {}),
   ...storage(),
+  ...(launchConfig.recorder === '0' ? { persistRecorder: false } : {}),
   // Test knob for the "queue under pressure" scenario; unset = the SDK default (10 MiB).
   ...(process.env.EXPO_PUBLIC_ARGUS_MAX_SPOOL_BYTES ? { maxSpoolBytes: Number(process.env.EXPO_PUBLIC_ARGUS_MAX_SPOOL_BYTES) } : {}),
 });

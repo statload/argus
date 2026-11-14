@@ -498,6 +498,8 @@ def config_string(cfg: dict, overrides: dict, env: str) -> str:
     c = {"env": env, "hook": {"present": "1", "absent": "0", "drops_crashes": "drop"}[cfg["before_send"]], "consent": cfg["consent"]}
     if cfg["storage"] in ("sqlite", "mmkv"):
         c["storage"] = cfg["storage"]
+    if cfg.get("recorder_store") == "off":
+        c["recorder"] = "0"
     c.update(overrides)
     return ",".join(f"{k}={v}" for k, v in c.items() if v is not None)
 
@@ -666,6 +668,11 @@ def check_cell(ctx: dict, matrix: dict, sc: dict, cfg: dict, expect: dict, rows:
             if expect.get("operation_event") and raw.get("operation_id"):
                 ops = server.get(f"/operations/{raw['operation_id']}")["data"]["events"]
                 need(any(e.get("name") == expect["operation_event"] for e in ops), "the operation's own events are not linked")
+            if cfg.get("native_path") == "before_js" and expect.get("native") and row["kind"] == "crash":
+                hs = server.health_reports(t0, t1)
+                moved = [h.get("core_moved") for h in hs]
+                result["core_moved"] = moved
+                need(any(m not in (None, "", "0") for m in moved), f"native code did not queue the report before JavaScript (moved_reports {moved})")
             mark = expect.get("before_send_mark")
             if mark == "per_config":
                 want = cfg["before_send"] == "present"
