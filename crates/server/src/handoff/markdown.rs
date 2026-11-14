@@ -89,9 +89,8 @@ pub(crate) fn render(doc: &Value) -> String {
             "\nCoverage of the investigation: {} — how much of what happened was observed (`coverage.completeness`).\n",
             plain(&completeness["score"]["level"]).to_uppercase()
         );
-        for gap in completeness["score"]["lowered_by"].as_array().into_iter().flatten() {
-            let _ = writeln!(o, "- {} (caps at {}): {}", plain(&gap["dimension"]), plain(&gap["caps_score_at"]), plain(&gap["message"]));
-        }
+        // The same block every other surface carries (docs/adr/0029), in one rendering.
+        let _ = write!(o, "{}", crate::coverage::model::limits_markdown(&completeness["limits"], plain));
     }
 
     let _ = writeln!(o, "\n## Issue\n");

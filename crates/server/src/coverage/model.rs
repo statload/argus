@@ -233,7 +233,11 @@ gap_rules! {
     TELEMETRY_LOSS, "recorder_entries_not_stored", Medium, "The SDK sent more flight recorder entries with the failure than the server has stored.";
     TELEMETRY_LOSS, "sdk_spool_eviction", Medium, "The SDK reports events evicted from its queue or spool, expired, or lost to a storage error.";
     TELEMETRY_LOSS, "sdk_rejected_by_server", Medium, "The SDK reports events the server rejected by quota or sampling.";
-    TELEMETRY_LOSS, "sdk_other_drops", Medium, "The SDK reports events dropped for another reason.";
+    TELEMETRY_LOSS, "sdk_consent_withheld", Medium, "The SDK discarded events, or deleted stored reports, while the user had withheld consent.";
+    TELEMETRY_LOSS, "sdk_invalid_dropped", Medium, "The SDK dropped events that it or the server could not accept: too large, invalid, too old, or an unreadable native report.";
+    TELEMETRY_LOSS, "sdk_other_drops", Medium, "The SDK reports events dropped for a reason this server does not know: counted as loss.";
+    TELEMETRY_LOSS, "sdk_repeats_suppressed", High, "The SDK suppressed repeats of an error it had just reported, or the server refused a copy sent twice in one batch: occurrence counts are lower bounds.";
+    TELEMETRY_LOSS, "telemetry_expired", High, "The evidence is older than the retention of health reports and drop counters: what was lost around it is no longer known.";
     TELEMETRY_LOSS, "server_sampling_excludes_session", Medium, "The project's server-side sampling drops some event kinds of this session.";
     TELEMETRY_LOSS, "server_quota_drops_in_window", Medium, "The server dropped events of this project by quota while this evidence was received.";
     TELEMETRY_LOSS, "sdk_before_send", High, "The application's own beforeSend hook discarded events.";
@@ -250,6 +254,7 @@ gap_rules! {
     TIMELINE_WINDOW, "ring_limited", High, "At most one breadcrumb ring of events can exist before the failure.";
     TIMELINE_WINDOW, "recorder_evicted", High, "The SDK's flight recorder had evicted older entries before the failure: the context starts later than the session.";
     TIMELINE_WINDOW, "recorder_recovered", High, "The pre-crash context was read back from the device by a later run: the last moments before the crash may be missing.";
+    TIMELINE_WINDOW, "session_partly_expired", High, "Older events of the session have passed the timeline retention and are gone: the session started before what is left of it.";
     TIMELINE_WINDOW, "bundle_truncated", High, "The evidence was trimmed to fit a size budget.";
     IDENTITY, "anonymous_session", High, "No subject id was sent for the session.";
     IDENTITY, "subjects_deleted", High, "Subject deletions were executed: the deleted subjects' events are gone.";
@@ -327,7 +332,38 @@ pub struct Coverage {
     pub dimensions: Vec<Dimension>,
 }
 
-const SCORE_RULE: &str = "The level is the lowest cap any reported gap imposes (`caps_score_at` in `rules`); with no capping gap it is high. \
+pub const LIMITS_SCHEMA: &str = "argus.limits";
+pub const LIMITS_SCHEMA_VERSION: u32 = 1;
+const LIMIT_LOW: &str = "Limited: where in the code this failed is not known from this evidence, so no conclusion about its cause can rest on it.";
+const LIMIT_MEDIUM: &str =
+    "Limited: part of what happened is known to be unobserved. Conclusions hold only for what was seen; an absence in this evidence proves nothing.";
+const LIMIT_UNKNOWN_PREFIX: &str = "No known gap limits conclusions, but ";
+const LIMIT_UNKNOWN_SUFFIX: &str = " could not be assessed: this evidence is not known to be complete.";
+const LIMIT_HIGH: &str = "No known gap limits conclusions. This is not proof of completeness: loss that nobody reported cannot be seen.";
+const LIMITS_RULE: &str = "`level` is the coverage score; `known_complete` is true only when no gap caps it and every dimension was assessed; \
+`statement` is fixed per case; `lowered_by` are the capping gaps, most limiting first; `not_assessed` are the dimensions whose status is unknown. \
+Every surface (API, MCP, bundle, handoff JSON and Markdown, dashboard) carries this block unchanged.";
+
+/// The limits block as Markdown lines, exactly as the handoff prints it. `plain` makes a value
+/// safe for Markdown (the handoff's own escaper).
+pub fn limits_markdown(limits: &Value, plain: impl Fn(&Value) -> String) -> String {
+    let mut out = format!(
+        "Limit of conclusions: {} — {}{}\n",
+        plain(&limits["level"]).to_uppercase(),
+        plain(&limits["statement"]),
+        if limits["known_complete"] == true { "" } else { " (not known to be complete)" }
+    );
+    for g in limits["lowered_by"].as_array().into_iter().flatten() {
+        out.push_str(&format!("\n- {} (caps at {}): {}", plain(&g["dimension"]), plain(&g["caps_score_at"]), plain(&g["message"])));
+    }
+    for d in limits["not_assessed"].as_array().into_iter().flatten() {
+        out.push_str(&format!("\n- {} (not assessed): {}", plain(&d["dimension"]), plain(&d["summary"])));
+    }
+    out.push('\n');
+    out
+}
+
+const SCORE_RULE: &str ="The level is the lowest cap any reported gap imposes (`caps_score_at` in `rules`); with no capping gap it is high. \
 Gaps that cap at high are notes: they are listed and do not lower the level. Rules: docs/adr/0014-coverage-and-reproduction.md.";
 
 impl Coverage {
@@ -386,6 +422,7 @@ impl Coverage {
             "schema": COVERAGE_SCHEMA, "schema_version": COVERAGE_SCHEMA_VERSION,
             "scope": self.scope,
             "score": self.score(),
+            "limits": self.limits(),
             "dimensions": dimensions,
             "depends": ref_dependencies(),
             "rules": rule_table(),
@@ -397,7 +434,43 @@ impl Coverage {
     pub fn compact(&self, full: &str) -> Value {
         let dimensions: Map<String, Value> =
             self.dimensions.iter().map(|d| (d.id.to_string(), json!({ "status": d.status.as_str(), "summary": d.summary }))).collect();
-        json!({ "schema": COVERAGE_SCHEMA, "schema_version": COVERAGE_SCHEMA_VERSION, "scope": self.scope, "score": self.score(), "dimensions": dimensions, "full": full })
+        json!({ "schema": COVERAGE_SCHEMA, "schema_version": COVERAGE_SCHEMA_VERSION, "scope": self.scope, "score": self.score(),
+                "limits": self.limits(), "dimensions": dimensions, "full": full })
+    }
+
+    /// Dimensions that could not be assessed: nothing says whether they are complete.
+    pub fn unknown_dimensions(&self) -> Vec<&Dimension> {
+        self.dimensions.iter().filter(|d| d.status == Status::Unknown).collect()
+    }
+
+    /// The limit of any conclusion drawn from this evidence, in one block that every surface
+    /// carries unchanged — the coverage endpoints and MCP `get_coverage` (`data.limits`), the
+    /// bundle and the handoff (`limits` of the embedded model), the handoff Markdown
+    /// ([`limits_markdown`]) and the dashboard — so the same evidence can never be called
+    /// complete in one place and limited in another (docs/adr/0029).
+    ///
+    /// `known_complete` is true only when no gap caps the score AND every dimension could be
+    /// assessed: unknown loss is never presented as complete data.
+    pub fn limits(&self) -> Value {
+        let level = self.level();
+        let unknown = self.unknown_dimensions();
+        let known_complete = level == Level::High && unknown.is_empty();
+        let names: Vec<&str> = unknown.iter().map(|d| d.id).collect();
+        let statement = match level {
+            Level::Low => LIMIT_LOW.to_string(),
+            Level::Medium => LIMIT_MEDIUM.to_string(),
+            Level::High if !known_complete => format!("{LIMIT_UNKNOWN_PREFIX}{}{LIMIT_UNKNOWN_SUFFIX}", names.join(", ")),
+            Level::High => LIMIT_HIGH.to_string(),
+        };
+        json!({
+            "schema": LIMITS_SCHEMA, "schema_version": LIMITS_SCHEMA_VERSION,
+            "level": level.as_str(),
+            "known_complete": known_complete,
+            "statement": statement,
+            "lowered_by": self.lowered_by().iter().map(|g| g.to_json()).collect::<Vec<_>>(),
+            "not_assessed": unknown.iter().map(|d| json!({ "dimension": d.id, "summary": d.summary })).collect::<Vec<_>>(),
+            "rule": LIMITS_RULE,
+        })
     }
 
     /// The capping gaps as envelope warnings, most limiting first.
@@ -818,19 +891,43 @@ pub struct TelemetryFacts {
     /// Server drops of the project while the evidence was received, by reason.
     pub server_drops: BTreeMap<String, i64>,
     pub server_window: Option<(DateTime<Utc>, DateTime<Utc>)>,
-    /// Event kinds the project's CURRENT sample rates drop for this session (sampling is
-    /// deterministic per session, so this is known exactly).
+    /// Event kinds that the sample rates in force while the evidence was received drop for this
+    /// session (sampling is deterministic per session, so this is known exactly) — judged with
+    /// every version of the settings in force in `server_window`, never with today's alone.
     pub server_sampled_out_kinds: Vec<String>,
     pub server_sampling_configured: bool,
+    /// The settings versions that judgement used, for the evidence (`valid_from`, rates,
+    /// whether the version predates the recorded history).
+    pub server_sampling_versions: Vec<Value>,
+    /// The project's settings changed after the evidence was received.
+    pub server_sampling_changed_since: bool,
+    /// The evidence is older than the retention of health reports and drop counters.
+    pub expired: bool,
 }
 
-/// The class of an SDK drop reason (`HealthSnapshot.dropped`, wire-v1 §7 and §9).
+/// The class of an SDK drop reason (`HealthSnapshot.dropped`, wire-v1 §7 and §9). The list is
+/// every reason an SDK of this repository can emit (sdk-core, sdk-node, sdk-react-native, the
+/// mobile core; `every_reason_an_sdk_emits_has_a_class` reads them from the sources) and every
+/// reject reason of this server. A reason nobody listed here is `sdk_other_drops`: counted as
+/// loss, never as "nothing happened".
 pub fn drop_class(reason: &str) -> &'static str {
     match reason {
         "sampled_out" => "sdk_sampled_out",
-        "rejected:quota_exceeded" | "rejected:sampled" => "sdk_rejected_by_server",
+        "rejected:quota_exceeded" | "rejected:sampled" | "rejected:subject_deleted" => "sdk_rejected_by_server",
+        "rejected:duplicate_in_batch" | "throttled" => "sdk_repeats_suppressed",
         "before_send" => "sdk_before_send",
-        r if r.starts_with("overflow") || matches!(r, "ttl_expired" | "spool_error" | "queue_full" | "emergency_corrupt") => "sdk_spool_eviction",
+        "consent" => "sdk_consent_withheld",
+        r if r.starts_with("overflow")
+            || matches!(r, "ttl_expired" | "spool_error" | "spool_corrupt" | "queue_full" | "emergency_corrupt") =>
+        {
+            "sdk_spool_eviction"
+        }
+        r if matches!(r, "too_large" | "bad_request" | "native_report_invalid")
+            || r.starts_with("native_report_dropped:")
+            || matches!(r, "rejected:invalid_schema" | "rejected:too_large" | "rejected:unsupported_kind" | "rejected:too_old" | "rejected:unknown") =>
+        {
+            "sdk_invalid_dropped"
+        }
         _ => "sdk_other_drops",
     }
 }
@@ -856,10 +953,13 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
         let total: i64 = reasons.values().sum();
         let what = match *class {
             "sdk_sampled_out" => "sampled out by the SDK or aged out of its breadcrumb ring before an error could send them",
-            "sdk_rejected_by_server" => "rejected by the server by project quota or sampling",
+            "sdk_rejected_by_server" => "rejected by the server (project quota, sampling, or a deleted subject)",
             "sdk_before_send" => "discarded by the application's beforeSend hook",
-            "sdk_spool_eviction" => "evicted from the SDK's queue or spool, expired, or lost to a storage error",
-            _ => "dropped by the SDK for another reason",
+            "sdk_spool_eviction" => "evicted from the SDK's queue or spool, expired, found corrupt, or lost to a storage error",
+            "sdk_consent_withheld" => "discarded, or deleted from the device, while the user had withheld consent",
+            "sdk_invalid_dropped" => "dropped because they could not be accepted (too large, invalid, too old, or an unreadable native report)",
+            "sdk_repeats_suppressed" => "repeats of an error already reported (suppressed, or a copy refused): nothing new was lost, but occurrence counts are lower bounds",
+            _ => "dropped for a reason this server does not know, and are counted as loss",
         };
         gaps.push(gap(class, format!("The reporting runtime says {total} event(s) were {what} since it started ({}).", reason_list(reasons))));
     }
@@ -902,9 +1002,15 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
         gaps.push(gap(
             "server_sampling_excludes_session",
             format!(
-                "The project's current server-side sample rates drop every {} event of this session (sampling is deterministic per session).",
+                "The project's server-side sample rates in force when this evidence was received drop every {} event of this session (sampling is deterministic per session).",
                 t.server_sampled_out_kinds.join(" / ")
             ),
+        ));
+    }
+    if t.expired {
+        gaps.push(gap(
+            "telemetry_expired",
+            "The evidence is older than the retention of SDK health reports and server drop counters: whatever was dropped around it is no longer known.",
         ));
     }
     let quota = t.server_drops.get("quota_exceeded").copied().unwrap_or(0);
@@ -920,16 +1026,16 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
             ),
         ));
     }
-    if t.health_reports == 0 {
+    if t.health_reports == 0 && !t.expired {
         gaps.push(gap(
             "no_sdk_health_report",
             "The reporting runtime sent no health report in the retained window (SDKs report only when a counter changed, at most every five minutes): its own drops are not known. A silent client is not a healthy client.",
         ));
     }
-    let lost = gaps.iter().any(|g| g.rule.code != "no_sdk_health_report");
+    let lost = gaps.iter().any(|g| !matches!(g.rule.code, "no_sdk_health_report" | "telemetry_expired"));
     let status = if lost {
         Status::Partial
-    } else if t.health_reports == 0 {
+    } else if t.health_reports == 0 || t.expired {
         Status::Unknown
     } else {
         Status::Complete
@@ -946,7 +1052,8 @@ pub fn telemetry_loss(t: &TelemetryFacts) -> Dimension {
                  "note": "Self-reported by the SDK; counters are cumulative since the runtime started, not limited to this session." },
         "server": { "drops_by_reason": t.server_drops, "window": t.server_window.map(|(from, to)| json!({ "from": from, "to": to })),
                     "sampling_configured": t.server_sampling_configured, "session_sampled_out_kinds": t.server_sampled_out_kinds,
-                    "note": "Project-wide counters per minute (server receive time). Sampling is judged with the project's current settings." },
+                    "sampling_in_force": t.server_sampling_versions, "settings_changed_since": t.server_sampling_changed_since,
+                    "note": "Project-wide counters per minute (server receive time). Sampling is judged with every version of the project's settings in force in that window, not with today's." },
     });
     Dimension::new(TELEMETRY_LOSS, status, summary, evidence, gaps)
 }
@@ -1081,6 +1188,11 @@ pub struct WindowFacts {
     pub retention_days: i64,
     /// The flight recorder's account on the failing event, when it carries one.
     pub recorder: Option<RecorderFacts>,
+    /// Events the session's summary counted that the timeline no longer holds (retention).
+    /// `None` when that could not be counted.
+    pub session_events_expired: Option<i64>,
+    /// A subject deletion completed since the session started: missing events may be its work.
+    pub session_deletions: bool,
 }
 
 pub fn timeline_window(w: &WindowFacts) -> Dimension {
@@ -1088,7 +1200,7 @@ pub fn timeline_window(w: &WindowFacts) -> Dimension {
                            "timeline_retention_days": w.retention_days, "ring_limited": w.ring_limited,
                            // The documented default is only an assumption worth stating when the SDK gave no account of its own.
                            "ring_size_default": if w.recorder.is_some() { Value::Null } else { json!(DEFAULT_RING_SIZE) },
-                           "recorder": w.recorder.as_ref().map(RecorderFacts::to_json) });
+                           "recorder": w.recorder.as_ref().map(RecorderFacts::to_json), "session_events_expired": w.session_events_expired });
     let mut gaps = Vec::new();
     if !w.has_session {
         if w.server_focus {
@@ -1106,6 +1218,18 @@ pub fn timeline_window(w: &WindowFacts) -> Dimension {
             ),
         ));
         return Dimension::new(TIMELINE_WINDOW, Status::Missing, "The timeline has expired.", evidence, gaps);
+    }
+    // Said first: an empty or short window may be what retention or a deletion left.
+    let partly_expired = w.session_events_expired.filter(|n| *n > 0);
+    if let Some(n) = partly_expired {
+        gaps.push(gap(
+            "session_partly_expired",
+            format!(
+                "{n} event(s) the session summary counted are no longer stored: they passed the timeline retention ({} days){}. What is left is not the whole session.",
+                w.retention_days,
+                if w.session_deletions { ", or were removed by a subject deletion completed since the session started (a sign-in or sign-out inside the session)" } else { "" }
+            ),
+        ));
     }
     if w.activity_events == 0 {
         gaps.push(gap(
@@ -1159,7 +1283,7 @@ pub fn timeline_window(w: &WindowFacts) -> Dimension {
             ));
         }
     }
-    let partial = w.more_before || w.ring_limited || recorder_bounded;
+    let partial = w.more_before || w.ring_limited || recorder_bounded || partly_expired.is_some();
     let status = if partial { Status::Partial } else { Status::Complete };
     let summary = format!("{} event(s) of the session precede the failure{}.", w.events, if partial { ", and the window is bounded" } else { "" });
     Dimension::new(TIMELINE_WINDOW, status, summary, evidence, gaps)
@@ -1388,6 +1512,116 @@ mod tests {
         assert!(dimensions_for_ref("event:e1").is_empty() && dimensions_for_ref("release:web@1").is_empty() && dimensions_for_ref("").is_empty());
     }
 
+    /// Every quoted drop reason in the SDK sources of this repository: `health.drop('x')`,
+    /// `drop("x", n)`, `drop(&format!("x{…}"))`, the `OVERFLOW_REASON` tables. A template
+    /// (`rejected:${…}`, `native_report_dropped:${…}`) yields its constant prefix.
+    fn sdk_drop_reasons() -> std::collections::BTreeSet<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        let mut dirs = vec![root.join("crates/mobile-core/src")];
+        for p in ["sdk-core", "sdk-node", "sdk-browser", "sdk-react-native", "expo-observability"] {
+            dirs.push(root.join("packages").join(p).join("src"));
+        }
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|x| x == "ts" || x == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        assert!(files.len() > 20, "the SDK sources were not found");
+        let mut out = std::collections::BTreeSet::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for (at, _) in text.match_indices("drop(") {
+                let rest = text[at + 5..].trim_start_matches("&format!(");
+                let Some(quote) = rest.chars().next().filter(|c| matches!(c, '\'' | '"' | '`')) else { continue };
+                let body: String = rest[1..].chars().take_while(|c| *c != quote && *c != '$' && *c != '{').collect();
+                if !body.is_empty() && body.len() < 64 {
+                    out.insert(body);
+                }
+            }
+            for (at, _) in text.match_indices("OVERFLOW_REASON") {
+                let line = text[at..].lines().next().unwrap_or_default();
+                if let Some(list) = line.split_once("= [").map(|(_, l)| l) {
+                    out.extend(list.split(',').map(|s| s.trim().trim_matches(|c| matches!(c, '\'' | '"' | ']' | ';' | ' ')).to_string()).filter(|s| !s.is_empty()));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_reason_an_sdk_emits_has_a_class() {
+        let reasons = sdk_drop_reasons();
+        for known in ["sampled_out", "consent", "before_send", "spool_error", "ttl_expired", "too_large", "overflow_crash", "rejected:"] {
+            assert!(reasons.contains(known), "the scan missed {known}: {reasons:?}");
+        }
+        // The server's own reject reasons (wire-v1 §11) arrive as `rejected:<reason>`.
+        let server_rejects = ["invalid_schema", "too_large", "unsupported_kind", "subject_deleted", "too_old", "duplicate_in_batch", "quota_exceeded", "sampled", "unknown"];
+        let mut unclassified = Vec::new();
+        for r in &reasons {
+            let concrete: Vec<String> = if r.ends_with(':') {
+                if r == "rejected:" { server_rejects.iter().map(|s| format!("{r}{s}")).collect() } else { vec![format!("{r}example")] }
+            } else {
+                vec![r.clone()]
+            };
+            unclassified.extend(concrete.into_iter().filter(|c| drop_class(c) == "sdk_other_drops"));
+        }
+        assert!(unclassified.is_empty(), "drop reasons an SDK emits that coverage does not understand: {unclassified:?}");
+        // Unknown reasons are loss, never silence.
+        assert_eq!(drop_class("something_new"), "sdk_other_drops");
+        assert_eq!(rule("sdk_other_drops").caps, Level::Medium);
+        // Every class is a gap code of the telemetry dimension.
+        for r in &reasons {
+            assert_eq!(rule(drop_class(r.trim_end_matches(':'))).dimension, TELEMETRY_LOSS);
+        }
+    }
+
+    #[test]
+    fn the_limit_says_unknown_is_not_complete() {
+        // Everything assessed, nothing caps: high and known complete.
+        let full = complete();
+        let l = full.limits();
+        assert_eq!((l["level"].as_str(), l["known_complete"].as_bool()), (Some("high"), Some(true)));
+        assert!(l["statement"].as_str().unwrap().starts_with("No known gap limits conclusions. This is not proof"));
+        // A silent runtime: still high by the score rule, but never presented as complete.
+        let mut silent = complete();
+        silent.dimensions[2] = telemetry_loss(&TelemetryFacts { has_session: true, ..Default::default() });
+        silent.dimensions[7] = instrumentation(None, Some("web"));
+        let l = silent.limits();
+        assert_eq!((l["level"].as_str(), l["known_complete"].as_bool()), (Some("high"), Some(false)));
+        assert_eq!(l["not_assessed"].as_array().unwrap().iter().map(|d| d["dimension"].as_str().unwrap()).collect::<Vec<_>>(), ["telemetry_loss", "instrumentation"]);
+        assert!(l["statement"].as_str().unwrap().contains("telemetry_loss, instrumentation could not be assessed"), "{l}");
+        // A capping gap: the statement is the fixed one of its level, the gaps follow in order.
+        let mut lossy = complete();
+        lossy.dimensions[2] = telemetry_loss(&TelemetryFacts { has_session: true, health_reports: 1, sdk_drops: [("spool_corrupt".into(), 2)].into(), ..Default::default() });
+        let l = lossy.limits();
+        assert_eq!((l["level"].as_str(), l["known_complete"].as_bool(), l["lowered_by"][0]["code"].as_str()), (Some("medium"), Some(false), Some("sdk_spool_eviction")));
+        assert_eq!(l["statement"], LIMIT_MEDIUM);
+        // The same block is what the compact model (bundle, handoff) carries.
+        assert_eq!(lossy.compact("/x")["limits"], l);
+        assert_eq!(lossy.to_json()["limits"], l);
+        let md = limits_markdown(&l, |v| v.as_str().map_or_else(|| v.to_string(), str::to_string));
+        assert!(md.starts_with("Limit of conclusions: MEDIUM — Limited: part of what happened") && md.contains("(not known to be complete)"), "{md}");
+        assert!(md.contains("- telemetry_loss (caps at medium): The reporting runtime says 2 event(s) were evicted"), "{md}");
+    }
+
+    #[test]
+    fn retention_is_said_where_it_took_evidence() {
+        let t = telemetry_loss(&TelemetryFacts { has_session: true, expired: true, ..Default::default() });
+        assert_eq!((t.status, codes(&t)), (Status::Unknown, vec!["telemetry_expired"]));
+        let w = WindowFacts { has_session: true, events: 6, activity_events: 4, limit: 200, retention_days: 14, session_events_expired: Some(40), ..Default::default() };
+        let d = timeline_window(&w);
+        assert_eq!((d.status, codes(&d)), (Status::Partial, vec!["session_partly_expired"]));
+        assert!(d.gaps[0].message.starts_with("40 event(s) the session summary counted are no longer stored") && !d.gaps[0].message.contains("deletion"));
+        let d = timeline_window(&WindowFacts { session_deletions: true, ..w });
+        assert!(d.gaps[0].message.contains("subject deletion"), "{}", d.gaps[0].message);
+    }
+
     #[test]
     fn the_score_is_the_lowest_cap_and_names_what_lowered_it() {
         let full = complete();
@@ -1575,7 +1809,7 @@ mod tests {
         ]);
         let d = telemetry_loss(&TelemetryFacts { sdk_drops: drops, ..healthy.clone() });
         assert_eq!(d.status, Status::Partial);
-        assert_eq!(codes(&d), ["sdk_before_send", "sdk_other_drops", "sdk_rejected_by_server", "sdk_sampled_out", "sdk_spool_eviction"]);
+        assert_eq!(codes(&d), ["sdk_before_send", "sdk_invalid_dropped", "sdk_rejected_by_server", "sdk_sampled_out", "sdk_spool_eviction"]);
         let message = |code: &str| d.gaps.iter().find(|g| g.rule.code == code).unwrap().message.clone();
         assert!(message("sdk_spool_eviction").contains("4 event(s)") && message("sdk_spool_eviction").contains("overflow_low: 3, ttl_expired: 1"));
         assert!(message("sdk_rejected_by_server").contains("3 event(s)"));

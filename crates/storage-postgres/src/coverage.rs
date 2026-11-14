@@ -47,6 +47,18 @@ pub async fn session_tail(
     Ok((events, more))
 }
 
+/// Events of a session the timeline still holds, counted up to `cap` (the session summary's
+/// `event_count` minus this is what retention has taken).
+pub async fn session_stored_events(tx: &mut Tx, project_id: Uuid, session_id: Uuid, cap: i64) -> Result<i64> {
+    let row = sqlx::query("SELECT count(*) FROM (SELECT 1 FROM events e WHERE e.project_id = $1 AND e.session_id = $2 LIMIT $3) x")
+        .bind(project_id)
+        .bind(session_id)
+        .bind(cap)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(row.get(0))
+}
+
 /// The newest `sdk.health` report of each runtime that is the given runtime or reported inside
 /// the given session, with how many reports that runtime sent. Drop counters in a report are
 /// cumulative since the runtime started, so the newest report is the runtime's total.

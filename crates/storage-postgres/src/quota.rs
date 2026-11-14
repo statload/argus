@@ -31,7 +31,61 @@ pub async fn set_ingest_settings(tx: &mut Tx, project_id: Uuid, settings: &Value
         .bind(settings)
         .execute(&mut **tx)
         .await?;
+    // Every version is kept with the moment it was stored: history is judged by the settings
+    // that were in force, not by today's (docs/adr/0029).
+    sqlx::query("INSERT INTO ingest_settings_history (tenant_id, project_id, valid_from, settings) SELECT tenant_id, id, clock_timestamp(), $2 FROM projects WHERE id = $1")
+        .bind(project_id)
+        .bind(settings)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
+}
+
+/// One stored version of a project's ingest settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsVersion {
+    pub valid_from: DateTime<Utc>,
+    pub settings: Value,
+    /// The first version this server knows of: it existed before history was recorded, so it
+    /// was in force from some unknown moment up to `valid_from`.
+    pub bootstrap: bool,
+}
+
+/// The versions in force at some moment of `[from, to]`: the newest one stored at or before
+/// `from`, and every one stored after it up to `to`. Oldest first. Empty when the project never
+/// stored settings (nothing was ever configured, so nothing was sampled or limited).
+pub async fn ingest_settings_in_force(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<SettingsVersion>> {
+    let rows = sqlx::query(
+        "(SELECT valid_from, settings, bootstrap FROM ingest_settings_history WHERE project_id = $1 AND valid_from <= $2 ORDER BY valid_from DESC LIMIT 1)
+         UNION ALL
+         (SELECT valid_from, settings, bootstrap FROM ingest_settings_history WHERE project_id = $1 AND valid_from > $2 AND valid_from <= $3 ORDER BY valid_from LIMIT 50)
+         UNION ALL
+         -- Evidence older than every stored version: a first version that predates the history
+         -- (`bootstrap`) may have been in force then and is the best known answer; a version
+         -- stored after the evidence was not.
+         (SELECT valid_from, settings, bootstrap FROM ingest_settings_history WHERE project_id = $1 AND bootstrap AND NOT EXISTS (
+            SELECT 1 FROM ingest_settings_history WHERE project_id = $1 AND valid_from <= $3) ORDER BY valid_from LIMIT 1)
+         ORDER BY 1",
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().map(|r| SettingsVersion { valid_from: r.get(0), settings: r.get(1), bootstrap: r.get(2) }).collect())
+}
+
+/// Retention of the history: versions replaced before `cutoff` describe no event that is still
+/// stored. The version in force at `cutoff` stays.
+pub async fn delete_settings_history_before(tx: &mut Tx, cutoff: DateTime<Utc>) -> Result<u64> {
+    Ok(sqlx::query(
+        "DELETE FROM ingest_settings_history h WHERE h.valid_from < $1
+           AND EXISTS (SELECT 1 FROM ingest_settings_history n WHERE n.project_id = h.project_id AND n.valid_from > h.valid_from AND n.valid_from <= $1)",
+    )
+    .bind(cutoff)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected())
 }
 
 /// Adds the deltas of one tenant in a single statement. `deltas` must not repeat a

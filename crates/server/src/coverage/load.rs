@@ -117,9 +117,34 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         }
         server_window = Some((from, to));
     }
-    let settings = quota_store::get_ingest_settings(tx, project.id).await?.and_then(|v| serde_json::from_value::<IngestSettings>(v).ok()).unwrap_or_default();
-    let server_sampled_out_kinds =
-        session_id.map(|sid| crate::quota::session_sampled_out_kinds(&settings, sid).into_iter().map(str::to_string).collect()).unwrap_or_default();
+    // Sampling is judged with the settings in force while the evidence was received — every
+    // version of that window — never with today's alone (docs/adr/0029).
+    let current = quota_store::get_ingest_settings(tx, project.id).await?.and_then(|v| serde_json::from_value::<IngestSettings>(v).ok()).unwrap_or_default();
+    // The receive times of the evidence itself: a version stored at T applies to what arrives
+    // from T on (another server process may keep the older one for `SETTINGS_TTL`).
+    let ttl = Duration::from_std(crate::quota::SETTINGS_TTL).unwrap_or_default();
+    let (window_from, window_to) = match (received_times.iter().min(), received_times.iter().max()) {
+        (Some(first), Some(last)) => (*first - ttl, *last),
+        _ => (now, now),
+    };
+    let versions = quota_store::ingest_settings_in_force(tx, project.id, window_from, window_to).await?;
+    let mut sampled_out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut sampling_configured = false;
+    let mut sampling_versions = Vec::new();
+    for v in &versions {
+        let settings = serde_json::from_value::<IngestSettings>(v.settings.clone()).unwrap_or_default();
+        sampling_configured |= !settings.sample_rates.is_empty();
+        if let Some(sid) = session_id {
+            sampled_out.extend(crate::quota::session_sampled_out_kinds(&settings, sid).into_iter().map(str::to_string));
+        }
+        sampling_versions.push(json!({ "valid_from": v.valid_from, "sample_rates": settings.sample_rates,
+                                       "recorded_from_start": !v.bootstrap && v.valid_from <= window_from,
+                                       "note": if v.bootstrap { "first recorded version: what was in force before it was not recorded" } else { "" } }));
+    }
+    let changed_since = versions.last().map_or(!current.sample_rates.is_empty(), |v| {
+        serde_json::from_value::<IngestSettings>(v.settings.clone()).unwrap_or_default().sample_rates != current.sample_rates
+    });
+    let server_sampled_out_kinds: Vec<String> = sampled_out.into_iter().collect();
     // The flight recorder's own account on the failing event, and how many of the entries it
     // says it sent are stored. Counted only when the whole session up to the failure was read.
     let mut recorder = RecorderFacts::from_value(&p["recorder"]).or_else(|| RecorderFacts::from_value(&raw["recorder"]));
@@ -150,7 +175,10 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         server_drops,
         server_window,
         server_sampled_out_kinds,
-        server_sampling_configured: !settings.sample_rates.is_empty(),
+        server_sampling_configured: sampling_configured,
+        server_sampling_versions: sampling_versions,
+        server_sampling_changed_since: changed_since,
+        expired,
     };
 
     // --- requests and their backend handling, by the causal graph engine ----------------------
@@ -193,7 +221,25 @@ pub(crate) async fn assess(tx: &mut Tx, project: &Project, r: Request) -> ApiRes
         Some(s) => Some(s["subject_id"].is_string()),
         None => p["identified"].as_bool(),
     };
+    // What retention took from the session: its summary counted more events than are left.
+    let (mut session_events_expired, mut session_deletions) = (None, false);
+    if let (Some(sid), Some(counted)) = (session_id, session.as_ref().and_then(|s| s["event_count"].as_i64()))
+        && counted > 0
+        && !expired
+    {
+        let stored = store::session_stored_events(tx, project.id, sid, counted + 1).await?;
+        session_events_expired = Some((counted - stored).max(0));
+        // A subject deletion removes the events that name the subject: after a sign-in or
+        // sign-out inside the session, that is part of the session (docs/adr/0029).
+        if counted > stored
+            && let Some(started) = session.as_ref().and_then(|s| time_of(&s["started_at"]))
+        {
+            session_deletions = store::completed_deletions_since(tx, project.id, started - Duration::days(1)).await? > 0;
+        }
+    }
     let window = WindowFacts {
+        session_events_expired,
+        session_deletions,
         server_focus,
         has_session: session_id.is_some(),
         expired,
