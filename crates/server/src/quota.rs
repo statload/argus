@@ -17,8 +17,8 @@
 use argus_domain::artifact_quota::{ArtifactQuota, ArtifactStorageSettings};
 use argus_domain::flood::{FloodCaps, FloodSettings};
 use argus_domain::monitor::CHECKIN_EVENT_NAME;
-use argus_domain::outcome::OUTCOME_EVENT_NAME;
 use argus_domain::noise::{self as noise_rules, EventBudget};
+use argus_domain::outcome::OUTCOME_EVENT_NAME;
 use argus_domain::wire::{Event, EventKind};
 use argus_storage_postgres::noise::{self as noise_store, UsageDelta};
 use argus_storage_postgres::quota::{self as store, DropDelta};
@@ -871,16 +871,18 @@ mod tests {
             event("crash", json!({})),
             event("session", json!({ "name": "session.start" })),
             event("health", json!({ "name": "argus.monitor.checkin" })),
+            // An outcome signal (docs/adr/0039): dropping it would read as an unmet expectation.
+            event("health", json!({ "name": OUTCOME_EVENT_NAME })),
         ];
         let v = q.admit(p, &s, batch.iter(), minute);
-        assert_eq!(v.iter().map(|v| v.reason()).collect::<Vec<_>>(), [Some(DropReason::Budget), Some(DropReason::Budget), None, None, None, None]);
+        assert_eq!(v.iter().map(|v| v.reason()).collect::<Vec<_>>(), [Some(DropReason::Budget), Some(DropReason::Budget), None, None, None, None, None]);
         assert_eq!((DropReason::Budget.as_str(), DropReason::Budget.wire()), ("budget", "quota_exceeded"));
         // A refund gives the units back; the next UTC day starts from zero.
         q.refund(p, &s, batch[2..].iter(), minute);
-        assert_eq!(count(&q, p, &s, "domain", 1, minute), 0, "14 admitted, 4 given back: 10 of 10");
+        assert_eq!(count(&q, p, &s, "domain", 1, minute), 0, "15 admitted, 5 given back: 10 of 10");
         assert_eq!(count(&q, p, &s, "domain", 3, minute + 24 * 60), 3);
         let pending: i64 = lock(&q.budget_pending).values().sum();
-        assert_eq!(pending, 8 + 1 + 1 + 4 - 4 + 3);
+        assert_eq!(pending, 8 + 1 + 1 + 5 - 5 + 3);
     }
 
     #[test]
