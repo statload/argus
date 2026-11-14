@@ -30,6 +30,8 @@ pub struct CleanupReport {
     pub error_events: u64,
     pub sessions: u64,
     pub ledger_rows: u64,
+    /// Canaries, their arrivals and stored release checks (docs/adr/0038 "Retention").
+    pub monitoring: crate::monitoring::Removed,
 }
 
 impl Db {
@@ -141,6 +143,9 @@ impl Db {
         crate::flows::delete_expired(&mut tx, error_cutoff, now - Duration::days(retention.aggregate_days)).await?;
         // Outcome instances carry session and subject ids (30 days); their buckets are aggregates.
         crate::outcomes::retention(&mut tx, now).await?;
+        // Canaries go with their error events; a release's stored check with the timeline it was
+        // judged on, except each app's newest (the next release's baseline) (docs/adr/0038).
+        report.monitoring = crate::monitoring::retention(&mut tx, error_cutoff, now - Duration::days(retention.timeline_days)).await?;
         tx.commit().await?;
         Ok(report)
     }

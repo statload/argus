@@ -566,6 +566,57 @@ pub async fn list(tx: &mut Tx, project_id: Uuid, release: Option<&str>, platform
     .await?)
 }
 
+/* ------------------------------------------------------------------------------ retention */
+
+/// What [`retention`] removed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Removed {
+    pub canaries: u64,
+    pub canary_arrivals: u64,
+    pub checks: u64,
+    pub runs: u64,
+}
+
+impl Removed {
+    pub fn total(&self) -> u64 {
+        self.canaries + self.canary_arrivals + self.checks + self.runs
+    }
+}
+
+/// Retention of the release proof (docs/adr/0038 "Retention"), in the caller's tenant transaction:
+///
+/// * canaries that expired before `canaries_before` (the error retention: a canary's own error
+///   event goes then too), with their arrivals;
+/// * the stored check of a release × app not evaluated since `checks_before` (the timeline
+///   retention: the events it was judged on are gone), except the newest release of each app
+///   (environment × platform), which is the next release's baseline for the expected kinds;
+/// * the evaluation queue row of a project with nothing queued that last ran before
+///   `checks_before` (one row per project; `request` creates it again).
+pub async fn retention(tx: &mut Tx, canaries_before: DateTime<Utc>, checks_before: DateTime<Utc>) -> Result<Removed> {
+    let canary_arrivals = sqlx::query("DELETE FROM canary_arrivals a USING canaries k WHERE k.id = a.canary_id AND k.expires_at < $1")
+        .bind(canaries_before)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    let canaries = sqlx::query("DELETE FROM canaries WHERE expires_at < $1").bind(canaries_before).execute(&mut **tx).await?.rows_affected();
+    let checks = sqlx::query(
+        "DELETE FROM release_monitoring m WHERE m.evaluated_at < $1
+           AND EXISTS (SELECT 1 FROM release_monitoring n
+                       WHERE n.project_id = m.project_id AND n.environment = m.environment AND n.platform = m.platform
+                         AND (n.live_since, n.release) > (m.live_since, m.release))",
+    )
+    .bind(checks_before)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let runs = sqlx::query("DELETE FROM monitoring_runs WHERE queued_at IS NULL AND (ran_at IS NULL OR ran_at < $1)")
+        .bind(checks_before)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    Ok(Removed { canaries, canary_arrivals, checks, runs })
+}
+
 /* ---------------------------------------------------------------------------- the queue */
 
 /// Queues the project's evaluation in `delay_secs`, unless one is queued already (debounced like

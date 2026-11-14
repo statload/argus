@@ -647,11 +647,12 @@ impl Worker {
         let dropped = self.db.retention_global(self.config.retention, now).await?;
         let mut dedup = 0;
         let mut errors = 0;
-        let (mut healed, mut compacted) = (0, 0);
+        let (mut healed, mut compacted, mut monitoring) = (0, 0, 0);
         for tenant in self.db.list_tenant_ids().await? {
             let r = self.db.retention_tenant(tenant, self.config.retention, now).await?;
             dedup += r.dedup_rows;
             errors += r.error_events;
+            monitoring += r.monitoring.total();
             let (h, c) = self.db.flow_upkeep(tenant, now).await?;
             healed += h;
             compacted += c.rows_removed;
@@ -660,7 +661,8 @@ impl Worker {
         let metrics = self.db.delete_job_metrics_before(now - chrono::Duration::days(self.config.retention.timeline_days)).await?;
         let swept = self.blobs.sweep_temp(Duration::from_secs(6 * 3600)).await.unwrap_or(0);
         tracing::info!(partitions_created = created, partitions_dropped = ?dropped, dedup_rows = dedup, error_events = errors, temp_files = swept,
-                       flow_buckets_healed = healed, bucket_rows_compacted = compacted, job_metric_rows = metrics, "maintenance done");
+                       flow_buckets_healed = healed, bucket_rows_compacted = compacted, job_metric_rows = metrics, monitoring_rows = monitoring,
+                       "maintenance done");
         Ok(())
     }
 }
