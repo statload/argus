@@ -83,6 +83,19 @@ recipe could say (docs/evidence/g14-repro-followability-2026-11-14), and a colle
 failures without it (decision of 2026-11-15: on by default). Headroom after: core 1 483 tarball / 2 102 unpacked, browser
 447 / 4 674.
 
+### Budget change after the 0.7.0 cut, 2026-11-15: `@getargus/node` (tRPC unknown procedure, incoming routes)
+
+The fixes for what the first real deployment found (change record `node-trpc-unknown-procedure`: one issue for every
+path no procedure has, the other tRPC answers that quote the client, `:token` / `OTHER` in incoming request routes,
+the shared `route.ts` chunk) took the `--no-native-core` pack of `@getargus/node` (pnpm 12.18.0, macOS, Node 24.22)
+to **113 058 bytes tarball** (was 111 041) and 390 413 unpacked (budget 394 240, unchanged), 418 bytes over the
+112 640 tarball budget. It is code, not comments (esbuild drops those from the build): about 1 KiB per module
+format, ESM and CJS. New tarball budget 112 KiB (114 688), 1.4 % over the measurement. Why the budget moves
+instead of the fix: each part closes a way for text a client chose to reach an issue title, a fingerprint or a
+route (a scanner opening issues without a key, a token in a URL), and the code is server-side; `@getargus/core`,
+`@getargus/browser` and the browser bundle are untouched by it (measured on `main` 149798e, before the interaction
+collector above).
+
 ## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.6.0-rc.0` (`test-packages.mjs --no-native-core`): `@getargus/expo` without the Rust
