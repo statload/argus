@@ -17,6 +17,9 @@
 //! * maintenance, lease recovery and rollup flushes run beside the lanes, never in front of them;
 //! * shutdown stops claiming, lets jobs in flight finish within a grace period and gives back what
 //!   is still running (queued at once, the attempt not counted).
+//!
+//! Every attempt's wait (due → claimed), run time and outcome is folded into the job metrics
+//! (docs/adr/0027) and written per minute on a timer, never per job.
 
 mod alert;
 pub mod email;
@@ -24,6 +27,7 @@ mod process;
 
 use argus_blobstore::BlobStore;
 use argus_storage_postgres::flows::fold::RollupFold;
+use argus_storage_postgres::job_metrics::{Attempt, JobMetricsFold, Outcome};
 use argus_storage_postgres::jobs::{Job, Lane};
 use argus_storage_postgres::maintenance::Retention;
 use argus_storage_postgres::{Db, jobs};
@@ -130,6 +134,9 @@ pub struct WorkerConfig {
     pub shutdown_grace: Duration,
     /// First retry delay of a failed job; doubled per attempt, capped at one hour.
     pub retry_base_secs: f64,
+    /// How often the job metrics folded in memory are written (docs/adr/0027). A hard kill loses
+    /// at most this much of them.
+    pub metrics_flush_interval: Duration,
 }
 
 impl Default for WorkerConfig {
@@ -155,6 +162,7 @@ impl Default for WorkerConfig {
             // Below Docker's default 10 s stop timeout: the give-back happens before a SIGKILL.
             shutdown_grace: Duration::from_secs(8),
             retry_base_secs: 5.0,
+            metrics_flush_interval: Duration::from_secs(10),
         }
     }
 }
@@ -183,6 +191,8 @@ pub struct Worker {
     pub sym: argus_symbolication::Config,
     /// Hour-bucket deltas of this process not yet written.
     pub rollups: RollupFold,
+    /// Job metrics of this process not yet written.
+    pub job_metrics: JobMetricsFold,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -243,7 +253,7 @@ impl Worker {
     pub fn new(db: Db, blobs: BlobStore, config: WorkerConfig) -> Arc<Self> {
         let sym = argus_symbolication::Config { cache_dir: Some(blobs.cache_dir()) };
         let rollups = RollupFold::new(config.rollup_flush_interval);
-        Arc::new(Worker { db, blobs, config, sym, rollups })
+        Arc::new(Worker { db, blobs, config, sym, rollups, job_metrics: JobMetricsFold::default() })
     }
 
     /// Claims up to `concurrency` jobs of any lane and runs them to completion. Returns what
@@ -281,6 +291,7 @@ impl Worker {
             total.lost += o.lost;
         }
         self.rollups.flush(&self.db).await?;
+        self.job_metrics.flush(&self.db).await?;
         Ok(total)
     }
 
@@ -313,30 +324,62 @@ impl Worker {
         };
         let _body = AbortOnDrop(body.abort_handle());
         let limit = self.config.job_timeouts.of(lane);
+        let started = std::time::Instant::now();
+        #[derive(Clone, Copy)]
+        enum Cause {
+            Error,
+            Panic,
+            Timeout,
+        }
         let result = match tokio::time::timeout(limit, body).await {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => Err(anyhow::anyhow!("job panicked: {}", panic_message(e))),
-            Err(_) => Err(anyhow::anyhow!("timed out after {} s (the {} lane's limit)", limit.as_secs_f64(), lane.as_str())),
+            Ok(Ok(r)) => r.map_err(|e| (Cause::Error, e)),
+            Ok(Err(e)) => Err((Cause::Panic, anyhow::anyhow!("job panicked: {}", panic_message(e)))),
+            Err(_) => Err((Cause::Timeout, anyhow::anyhow!("timed out after {} s (the {} lane's limit)", limit.as_secs_f64(), lane.as_str()))),
         };
+        let run_ms = started.elapsed().as_secs_f64() * 1000.0;
         drop(_hb);
 
-        match result {
-            Ok(true) => JobResult::Completed,
+        let (result, outcome) = match result {
+            Ok(true) => (JobResult::Completed, Some(Outcome::Completed)),
             Ok(false) => {
                 tracing::warn!(job = job.id, kind = %job.kind, "lease lost before completion; effects rolled back");
-                JobResult::LeaseLost
+                (JobResult::LeaseLost, Some(Outcome::LeaseLost))
             }
-            Err(e) => {
+            Err((cause, e)) => {
                 let msg = format!("{e:#}");
                 // Exponential backoff, capped at 1 h; dead-lettered by storage after max_attempts.
                 let retry_in = (self.config.retry_base_secs * 2f64.powi(job.attempts.clamp(1, 10) - 1)).min(3600.0);
                 tracing::warn!(job = job.id, kind = %job.kind, attempt = job.attempts, error = %msg, retry_in, "job failed");
-                if let Err(e) = self.db.fail_job(&job, &self.config.owner, &msg, retry_in).await {
-                    tracing::error!(job = job.id, error = %e, "could not record job failure; lease expiry will retry it");
-                }
-                JobResult::Failed
+                let outcome = match self.db.fail_job_state(&job, &self.config.owner, &msg, retry_in).await {
+                    Ok(Some(dead)) => Some(match cause {
+                        Cause::Error if dead => Outcome::Dead,
+                        Cause::Error => Outcome::Failed,
+                        Cause::Panic => Outcome::Panicked { dead },
+                        Cause::Timeout => Outcome::TimedOut { dead },
+                    }),
+                    // Someone else owns the job's outcome now.
+                    Ok(None) => Some(Outcome::LeaseLost),
+                    Err(e) => {
+                        tracing::error!(job = job.id, error = %e, "could not record job failure; lease expiry will retry it");
+                        // The attempt is counted when its lease is recovered.
+                        None
+                    }
+                };
+                (JobResult::Failed, outcome)
             }
+        };
+        if let Some(outcome) = outcome {
+            self.job_metrics.record(Attempt {
+                tenant_id: job.tenant_id,
+                project_id: job.project_id,
+                kind: &job.kind,
+                payload: &job.payload,
+                wait_ms: Some(job.wait_ms),
+                run_ms: Some(run_ms),
+                outcome,
+            });
         }
+        result
     }
 
     /// Main loop: process until `shutdown` flips to true, then finish (or give back) in-flight jobs.
@@ -399,6 +442,9 @@ impl Worker {
         while side.join_next().await.is_some() {}
         // What the finished jobs folded is written before the process exits.
         // (Only a hard kill skips this; `flows::upkeep::heal` repairs the run counters then.)
+        if let Err(e) = self.job_metrics.flush(&self.db).await {
+            tracing::warn!(error = %e, pending = self.job_metrics.pending_keys(), "job metrics could not be written at shutdown");
+        }
         match self.rollups.flush(&self.db).await {
             Ok(n) => tracing::info!(rollup_rows = n, "argus worker stopped"),
             Err(e) => tracing::error!(error = %e, pending = self.rollups.pending_keys(), "argus worker stopped; rollup deltas could not be written"),
@@ -486,14 +532,27 @@ impl Worker {
     async fn housekeeping(self: Arc<Self>, wakers: Arc<Wakers>, mut shutdown: watch::Receiver<bool>) {
         let mut recover = tokio::time::interval(self.config.recover_interval);
         let mut flush = tokio::time::interval(self.config.rollup_flush_interval.max(Duration::from_millis(100)));
+        let mut metrics = tokio::time::interval(self.config.metrics_flush_interval.max(Duration::from_millis(100)));
         recover.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        metrics.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 _ = recover.tick() => {
-                    match self.db.recover_stale_jobs().await {
-                        Ok(n) if n > 0 => {
-                            tracing::warn!(jobs = n, "recovered jobs with expired leases");
+                    match self.db.recover_stale_jobs_detailed().await {
+                        Ok(jobs) if !jobs.is_empty() => {
+                            tracing::warn!(jobs = jobs.len(), "recovered jobs with expired leases");
+                            for j in &jobs {
+                                self.job_metrics.record(Attempt {
+                                    tenant_id: j.tenant_id,
+                                    project_id: j.project_id,
+                                    kind: &j.kind,
+                                    payload: &j.payload,
+                                    wait_ms: None,
+                                    run_ms: None,
+                                    outcome: Outcome::LeaseExpired { dead: j.dead },
+                                });
+                            }
                             wakers.wake(&Lane::ALL);
                         }
                         Ok(_) => {}
@@ -526,6 +585,11 @@ impl Worker {
                 _ = flush.tick() => {
                     if let Err(e) = self.rollups.flush(&self.db).await {
                         tracing::warn!(error = %e, "flushing rollup deltas failed; kept for the next flush");
+                    }
+                }
+                _ = metrics.tick() => {
+                    if let Err(e) = self.job_metrics.flush(&self.db).await {
+                        tracing::warn!(error = %e, "writing job metrics failed; kept for the next flush");
                     }
                 }
                 _ = shutdown.changed() => return,
@@ -563,9 +627,11 @@ impl Worker {
             healed += h;
             compacted += c.rows_removed;
         }
+        // Job metrics are kept as long as the timeline they describe.
+        let metrics = self.db.delete_job_metrics_before(now - chrono::Duration::days(self.config.retention.timeline_days)).await?;
         let swept = self.blobs.sweep_temp(Duration::from_secs(6 * 3600)).await.unwrap_or(0);
         tracing::info!(partitions_created = created, partitions_dropped = ?dropped, dedup_rows = dedup, error_events = errors, temp_files = swept,
-                       flow_buckets_healed = healed, bucket_rows_compacted = compacted, "maintenance done");
+                       flow_buckets_healed = healed, bucket_rows_compacted = compacted, job_metric_rows = metrics, "maintenance done");
         Ok(())
     }
 }

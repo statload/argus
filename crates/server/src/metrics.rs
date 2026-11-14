@@ -101,6 +101,32 @@ pub async fn prometheus(State(state): State<SharedState>) -> impl IntoResponse {
             let _ = writeln!(out, "argus_lane_oldest_due_age_seconds{{lane=\"{lane}\"}} {}", l.oldest_due_age_secs.unwrap_or(0.0));
         }
     }
+    // Per lane and kind over the last five minutes (docs/adr/0027), installation-wide: this
+    // endpoint is internal (Caddy answers 404 publicly). Gauges over a window, not counters: the
+    // numbers come from every worker process through the database.
+    if let Ok(m) = state.db.job_metrics(argus_storage_postgres::job_metrics::MetricsScope::Installation, 300).await {
+        for k in m.kinds.iter().chain(m.lanes().iter()) {
+            let labels = format!("lane=\"{}\",kind=\"{}\"", k.lane.as_str(), k.kind);
+            for (name, v) in [
+                ("completed", k.completed),
+                ("failed", k.failed),
+                ("timed_out", k.timed_out),
+                ("lease_lost", k.lease_lost),
+                ("lease_expired", k.lease_expired),
+                ("dead", k.dead),
+            ] {
+                let _ = writeln!(out, "argus_job_{name}_5m{{{labels}}} {v}");
+            }
+            for (name, d) in [("wait", &k.wait), ("run", &k.run)] {
+                if let (Some(p50), Some(p95), Some(max)) = (d.p50_ms, d.p95_ms, d.max_ms) {
+                    let _ = writeln!(out, "argus_job_{name}_seconds_5m{{{labels},quantile=\"0.5\"}} {}", p50 / 1000.0);
+                    let _ = writeln!(out, "argus_job_{name}_seconds_5m{{{labels},quantile=\"0.95\"}} {}", p95 / 1000.0);
+                    let _ = writeln!(out, "argus_job_{name}_seconds_5m{{{labels},quantile=\"1\"}} {}", max / 1000.0);
+                }
+            }
+            let _ = writeln!(out, "argus_job_busy_slots_5m{{{labels}}} {:.3}", k.busy_slots);
+        }
+    }
     let _ = writeln!(out, "argus_ingest_backpressure {}", u8::from(state.backpressure.engaged()));
     ([(axum::http::header::CONTENT_TYPE, "text/plain; version=0.0.4")], out)
 }

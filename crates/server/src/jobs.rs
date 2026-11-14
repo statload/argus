@@ -2,11 +2,16 @@
 //!
 //! `GET  /api/v1/projects/{p}/jobs/dead[?kind=&limit=]` — dead-lettered jobs, newest first.
 //! `POST /api/v1/projects/{p}/jobs/{id}/rerun` — queue one again with a fresh attempt budget.
+//! `GET  /api/v1/projects/{p}/jobs/metrics[?minutes=]` — wait, run time and outcomes of this
+//! project's jobs per lane and kind (docs/adr/0027).
 //!
-//! Admin keys or sessions only. The operator's view across projects is `argus jobs` (CLI).
+//! Admin keys or sessions only. The operator's view across projects is `argus jobs` (CLI) and
+//! `/metrics` (internal network only): how busy the installation is, or any other tenant, is
+//! never part of a project's answer.
 //! A re-run is idempotent: only a job that is still dead changes (a second request answers 409
 //! `not_dead`), and a job's effects are applied at most once whatever runs it (ledger, lease CAS).
 
+use argus_storage_postgres::job_metrics::MetricsScope;
 use argus_storage_postgres::jobs::Rerun;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -21,7 +26,38 @@ use crate::error::{ApiError, ApiResult};
 use crate::query::Envelope;
 
 pub fn router() -> Router<SharedState> {
-    Router::new().route("/projects/{project}/jobs/dead", get(list_dead)).route("/projects/{project}/jobs/{id}/rerun", post(rerun))
+    Router::new()
+        .route("/projects/{project}/jobs/dead", get(list_dead))
+        .route("/projects/{project}/jobs/metrics", get(metrics))
+        .route("/projects/{project}/jobs/{id}/rerun", post(rerun))
+}
+
+#[derive(Deserialize, Default)]
+struct MetricsParams {
+    minutes: Option<i64>,
+}
+
+/// Longest window of `jobs/metrics`: the metrics are kept as long as the timeline (14 days).
+const MAX_METRICS_MINUTES: i64 = 14 * 24 * 60;
+
+async fn metrics(State(state): State<SharedState>, Path(project): Path<String>, Query(p): Query<MetricsParams>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let access = auth::authorize_project(&state, &headers, &project, true).await?;
+    let minutes = p.minutes.unwrap_or(60).clamp(1, MAX_METRICS_MINUTES);
+    let scope = MetricsScope::Project { tenant_id: access.project.tenant_id, project_id: access.project.id };
+    let report = state.db.job_metrics(scope, minutes * 60).await?;
+    let mut env = Envelope::new(json!({ "from": report.from, "to": report.to, "lanes": report.lanes(), "kinds": report.kinds }));
+    env.coverage = json!({
+        "minutes": minutes,
+        "scope": "jobs of this project (tenant-wide jobs and the installation: the operator's `argus jobs metrics`)",
+        "bucket": "minute",
+        "flush_interval_secs": 10,
+        "percentiles": "histogram bucket upper bounds (at most), capped at the largest value seen",
+    });
+    env.warnings.push(
+        "wait = from when a job was due to when a worker claimed it; run = claimed to finished. Counts written every 10 s by each worker: the newest seconds may be missing, and a worker killed hard loses its last 10 s of counts (never a job)."
+            .into(),
+    );
+    Ok(env.into_json())
 }
 
 #[derive(Deserialize, Default)]

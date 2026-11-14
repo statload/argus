@@ -99,7 +99,7 @@ struct WorkerArgs {
 
 /// Alert delivery settings. Read by both commands: the server only needs to know whether
 /// e-mail is available (to refuse rules it could never deliver), the worker sends.
-#[derive(Args, Clone)]
+#[derive(Args, Clone, Default)]
 struct AlertArgs {
     /// Public base URL of the dashboard; Slack and e-mail alerts link to the issue through it.
     #[arg(long, env = "ARGUS_PUBLIC_URL")]
@@ -143,7 +143,7 @@ impl AlertArgs {
 
 /// Triage agent (docs/adr/0008). Read by both commands: the server refuses to enable triage
 /// for a project without a provider key, the worker makes the model calls.
-#[derive(Args, Clone)]
+#[derive(Args, Clone, Default)]
 struct TriageArgs {
     /// Anthropic API key for the triage agent. Unset: triage is unavailable; everything else works.
     #[arg(long, env = "ARGUS_TRIAGE_ANTHROPIC_API_KEY", hide_env_values = true)]
@@ -441,6 +441,45 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Operator alarms (docs/adr/0027): worker lag per lane, failing / timing-out / dead-lettered
+    /// jobs, lost leases, artifact and symbolication errors per project, disk of the data
+    /// directory. Prints every check; exits 1 when one is an alarm (warnings exit 0). Run by
+    /// `install.sh alarm-check` on a timer, which adds the host's disks and the backup.
+    Alarms {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+        /// Rates (failures, dead letters, symbolication) over the last N minutes.
+        #[arg(long, default_value_t = 15)]
+        window_minutes: i64,
+        /// Used share of the data directory's file system that raises the disk alarm.
+        #[arg(long, env = "ARGUS_DISK_ALARM_PCT", default_value_t = 85.0)]
+        disk_alarm_pct: f64,
+        /// Print `{at, status, alarms: [...]}` as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Capacity report (docs/adr/0027): this installation's traffic, bytes per event, what each
+    /// day of retention and sampling costs, when the disk fills, how busy each worker lane was in
+    /// its busiest minute; with --profile, also the throughput the machine shape sustained in a
+    /// load measurement (scripts/capacity-load). Every statement names the numbers it rests on.
+    Capacity {
+        #[command(flatten)]
+        db: DbArgs,
+        #[command(flatten)]
+        data: DataArgs,
+        #[command(flatten)]
+        worker: WorkerArgs,
+        /// Results of a load run (`results.json` of scripts/capacity-load, or its `capacity_profile`).
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        #[arg(long, env = "ARGUS_DISK_ALARM_PCT", default_value_t = 85.0)]
+        disk_alarm_pct: f64,
+        /// markdown | json
+        #[arg(long, default_value = "markdown")]
+        format: String,
+    },
     /// Check database, schema version, blob store and queue health.
     Doctor {
         #[command(flatten)]
@@ -493,6 +532,19 @@ const CLI_ACTOR: &str = "operator:cli";
 enum JobsCommand {
     /// Queued / due / running / dead jobs and the oldest due job's age, per lane (JSON lines).
     Stats,
+    /// Wait (due → claimed), run time, throughput, failures, timeouts, lease loss and dead
+    /// letters per lane and job kind over the last N minutes, across the installation (JSON
+    /// lines: one per lane with `kind` "*", then one per kind). docs/adr/0027.
+    Metrics {
+        #[arg(long, default_value_t = 60)]
+        minutes: i64,
+        /// Only this tenant (name).
+        #[arg(long)]
+        tenant: Option<String>,
+        /// With --tenant: only this project.
+        #[arg(long, requires = "tenant")]
+        project: Option<String>,
+    },
     /// Dead-lettered jobs, newest first, with the reason of the last attempt (JSON lines).
     Dead {
         #[arg(long)]
@@ -861,6 +913,25 @@ async fn main() -> anyhow::Result<()> {
                         println!("{}", serde_json::to_string(&l)?);
                     }
                 }
+                JobsCommand::Metrics { minutes, tenant, project } => {
+                    use argus_storage_postgres::job_metrics::MetricsScope;
+                    let scope = match tenant {
+                        None => MetricsScope::Installation,
+                        Some(name) => {
+                            let tenant_id = db.find_tenant_by_name(&name).await?.context("tenant not found")?;
+                            match project {
+                                Some(p) => {
+                                    MetricsScope::Project { tenant_id, project_id: db.find_project(tenant_id, &p).await?.context("project not found")?.id }
+                                }
+                                None => MetricsScope::Tenant { tenant_id },
+                            }
+                        }
+                    };
+                    let report = db.job_metrics(scope, minutes.clamp(1, 14 * 24 * 60) * 60).await?;
+                    for k in report.lanes().iter().chain(report.kinds.iter()) {
+                        println!("{}", serde_json::to_string(k)?);
+                    }
+                }
                 JobsCommand::Dead { kind, tenant, limit } => {
                     let tenant_id = match tenant {
                         Some(name) => Some(db.find_tenant_by_name(&name).await?.context("tenant not found")?),
@@ -939,6 +1010,59 @@ async fn main() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string(&verdict)?);
         }
         Command::Doctor { db, data } => doctor(&db, &data).await?,
+        Command::Alarms { db, data, window_minutes, disk_alarm_pct, json } => {
+            use argus_storage_postgres::ops::{AlarmThresholds, Level, evaluate};
+            let db = open(&db).await?;
+            let thresholds = AlarmThresholds { window_secs: window_minutes.clamp(1, 24 * 60) * 60, disk_used_pct: disk_alarm_pct, ..Default::default() };
+            let inputs = db.alarm_inputs(thresholds.window_secs).await?;
+            let alarms = evaluate(&inputs, disk_usage(&data.data_dir), &thresholds);
+            let worst = alarms.iter().map(|a| a.level).max().unwrap_or(Level::Ok);
+            if json {
+                println!("{}", serde_json::json!({ "at": inputs.at, "status": worst, "window_minutes": thresholds.window_secs / 60, "alarms": alarms }));
+            } else {
+                for a in &alarms {
+                    let mark = match a.level {
+                        Level::Ok => "ok   ",
+                        Level::Warn => "WARN ",
+                        Level::Alarm => "ALARM",
+                    };
+                    println!("{mark} {}: {}", a.check, a.summary);
+                    if let Some(fix) = &a.fix {
+                        println!("      fix: {fix}");
+                    }
+                }
+            }
+            if worst == Level::Alarm {
+                std::process::exit(1);
+            }
+        }
+        Command::Capacity { db, data, worker, profile, disk_alarm_pct, format } => {
+            use argus_storage_postgres::capacity::{Settings, report};
+            use argus_storage_postgres::jobs::Lane;
+            let profile = match profile {
+                Some(p) => {
+                    let v: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&p).await.with_context(|| format!("cannot read {}", p.display()))?)
+                        .with_context(|| format!("{} is not JSON", p.display()))?;
+                    Some(v.get("capacity_profile").cloned().unwrap_or(v))
+                }
+                None => None,
+            };
+            let db = open(&db).await?;
+            let snapshot = db.capacity_snapshot().await?;
+            let c = worker_config(&worker, &AlertArgs::default(), &TriageArgs::default())?;
+            let settings = Settings {
+                timeline_days: c.retention.timeline_days,
+                error_days: c.retention.error_days,
+                slots: Lane::ALL.iter().map(|l| (*l, c.slots_of(*l))).collect(),
+                disk_alarm_pct,
+            };
+            let r = report(&snapshot, disk_usage(&data.data_dir), settings, profile.as_ref());
+            match format.as_str() {
+                "json" => println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "report": r, "snapshot": snapshot }))?),
+                "markdown" => print!("{}", r.markdown(&snapshot)),
+                _ => bail!("--format must be markdown or json"),
+            }
+        }
         Command::Diagnose { api, api_key, project, event, release, platform, environment, session, minutes, json } => {
             let mut query: Vec<(&str, String)> = vec![("minutes", minutes.to_string())];
             for (k, v) in [("event_id", event), ("release", release), ("platform", platform), ("environment", environment), ("session_id", session)] {
@@ -986,6 +1110,30 @@ fn render_diagnosis(d: &serde_json::Value) -> String {
     }
     out.push_str(&format!("\n{}: {}\n", d["verdict"]["status"].as_str().unwrap_or("?"), d["verdict"]["summary"].as_str().unwrap_or("")));
     out
+}
+
+/// Size and free space of the file system holding `path`, from POSIX `df -Pk` (coreutils in the
+/// image, BSD df on macOS): no unsafe statvfs call for one operator command.
+fn disk_usage(path: &std::path::Path) -> Option<argus_storage_postgres::ops::DiskUsage> {
+    let out = std::process::Command::new("df").arg("-Pk").arg(path).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_df(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_df(text: &str) -> Option<argus_storage_postgres::ops::DiskUsage> {
+    // Filesystem 1024-blocks Used Available Capacity Mounted-on; the name may contain spaces, so
+    // the numbers are read from the end.
+    let line = text.lines().nth(1)?;
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    let n = cols.len();
+    if n < 6 {
+        return None;
+    }
+    let total: u64 = cols[n - 5].parse().ok()?;
+    let avail: u64 = cols[n - 3].parse().ok()?;
+    Some(argus_storage_postgres::ops::DiskUsage { total_bytes: total * 1024, free_bytes: avail * 1024 })
 }
 
 async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
@@ -1057,4 +1205,28 @@ async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
         bail!("doctor found problems");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn df_output_of_linux_and_macos_is_read_from_the_end() {
+        let linux = "Filesystem     1024-blocks     Used Available Capacity Mounted on\n/dev/nvme0n1p1    30297152 10250000  20030768      34% /\n";
+        let d = parse_df(linux).unwrap();
+        assert_eq!((d.total_bytes, d.free_bytes), (30_297_152 * 1024, 20_030_768 * 1024));
+        // A device name with a space (macOS volumes) and the usual header.
+        let mac = "Filesystem 1024-blocks Used Available Capacity  Mounted on\nmap auto_home 0 0 0 100% /System/Volumes/Data/home\n";
+        assert_eq!(parse_df(mac).unwrap().total_bytes, 0);
+        assert!(parse_df("garbage").is_none());
+    }
+
+    #[test]
+    fn the_new_operator_commands_parse() {
+        Cli::try_parse_from(["argus", "alarms", "--database-url", "postgres://x", "--json", "--window-minutes", "30"]).unwrap();
+        Cli::try_parse_from(["argus", "capacity", "--database-url", "postgres://x", "--profile", "r.json", "--format", "json"]).unwrap();
+        Cli::try_parse_from(["argus", "jobs", "--database-url", "postgres://x", "metrics", "--minutes", "5"]).unwrap();
+        assert!(Cli::try_parse_from(["argus", "jobs", "--database-url", "postgres://x", "metrics", "--project", "app"]).is_err(), "--project needs --tenant");
+    }
 }

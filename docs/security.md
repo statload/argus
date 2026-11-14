@@ -156,6 +156,7 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/issues/{issue}/triage` | read / admin / fix key, dashboard session | probe matrix |
 | POST | `/api/v1/projects/{project}/issues/{issue}/triage` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/jobs/dead` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/jobs/metrics` | admin key, dashboard writer + CSRF | probe matrix |
 | POST | `/api/v1/projects/{project}/jobs/{id}/rerun` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/releases/{release}/regressions` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/impact` | read / admin / fix key, dashboard session | probe matrix |
@@ -241,6 +242,7 @@ caddy and postgres containers keep default capabilities.
 | `issue_fingerprints` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `job_metrics` | off | tenant_id, project_id | no RLS: worker counters (ADR 0027): counts and durations per minute, lane and kind, no payload; the API reads one project with tenant and project in the WHERE clause, admin only |
 | `jobs` | off | tenant_id, project_id | no RLS: infrastructure queue (ADR 0004): payload carries ids only; the worker re-enters the job's tenant with tenant_tx |
 | `mcp_access_tokens` | ENABLE | tenant_id | tenant policy, ENABLE (definer lookup argus_resolve_mcp_access) |
 | `mcp_grants` | ENABLE | tenant_id, project_id | tenant policy, ENABLE (definer lookup argus_resolve_mcp_access / argus_find_mcp_refresh) |

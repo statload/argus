@@ -592,6 +592,7 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/events/{error_id}/causal-graph"),
         format!("{p}/events/{error_id}/coverage"),
         format!("{p}/jobs/dead"),
+        format!("{p}/jobs/metrics?minutes=60"),
         format!("{p}/alert-rules"),
         format!("{p}/dependencies"),
         format!("{p}/dependencies?window=1h"),
@@ -633,7 +634,7 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         paths.push(format!("{p}/events/{e}"));
     }
     for path in &paths {
-        let key = if path.ends_with("/jobs/dead") { &h.a.admin_key } else { &h.a.read_key };
+        let key = if path.ends_with("/jobs/dead") || path.contains("/jobs/metrics") { &h.a.admin_key } else { &h.a.read_key };
         let (status, body) = text_as(&h, key, path).await;
         assert!(status == 200 || status == 404, "GET {path}: {status} {body}");
         // The dependency outputs, also under their own name: what ADR 0016 §5 promises for them.

@@ -93,6 +93,18 @@ pub struct Job {
     pub attempts: i32,
     pub max_attempts: i32,
     pub lease_version: i64,
+    /// Milliseconds from when the job was due (`run_at`) to this claim (docs/adr/0027).
+    pub wait_ms: f64,
+}
+
+/// A job found with an expired lease and queued again (or dead-lettered).
+#[derive(Debug, Clone)]
+pub struct RecoveredJob {
+    pub tenant_id: Uuid,
+    pub project_id: Option<Uuid>,
+    pub kind: String,
+    pub payload: Value,
+    pub dead: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -176,6 +188,7 @@ fn job_of(r: &sqlx::postgres::PgRow) -> Job {
         attempts: r.get("attempts"),
         max_attempts: r.get("max_attempts"),
         lease_version: r.get("lease_version"),
+        wait_ms: r.try_get::<Option<f64>, _>("wait_ms").ok().flatten().unwrap_or(0.0),
     }
 }
 
@@ -207,7 +220,8 @@ impl Db {
                 lease_expires_at = now() + make_interval(secs => $3),
                 lease_version = j.lease_version + 1, attempts = j.attempts + 1
             FROM picked WHERE j.id = picked.id
-            RETURNING j.id, j.tenant_id, j.project_id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_version
+            RETURNING j.id, j.tenant_id, j.project_id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_version,
+                      (extract(epoch FROM clock_timestamp() - j.run_at) * 1000)::float8 AS wait_ms
             "#,
         )
         .bind(owner)
@@ -236,7 +250,8 @@ impl Db {
                 lease_expires_at = now() + make_interval(secs => $3),
                 lease_version = j.lease_version + 1, attempts = j.attempts + 1
             FROM picked WHERE j.id = picked.id
-            RETURNING j.id, j.tenant_id, j.project_id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_version
+            RETURNING j.id, j.tenant_id, j.project_id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_version,
+                      (extract(epoch FROM clock_timestamp() - j.run_at) * 1000)::float8 AS wait_ms
             "#,
         )
         .bind(owner)
@@ -413,7 +428,13 @@ impl Db {
     /// Records a failed attempt: re-queues with backoff, or dead-letters after `max_attempts`.
     /// Returns false when the lease was no longer ours (someone else owns the outcome).
     pub async fn fail_job(&self, job: &Job, owner: &str, error: &str, retry_in_secs: f64) -> Result<bool> {
-        let n = sqlx::query(
+        Ok(self.fail_job_state(job, owner, error, retry_in_secs).await?.is_some())
+    }
+
+    /// [`Db::fail_job`], telling what became of the job: `Some(true)` dead-lettered,
+    /// `Some(false)` queued again, `None` the lease was no longer ours.
+    pub async fn fail_job_state(&self, job: &Job, owner: &str, error: &str, retry_in_secs: f64) -> Result<Option<bool>> {
+        let row = sqlx::query(
             r#"
             UPDATE jobs SET
               state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
@@ -421,6 +442,7 @@ impl Db {
               run_at = now() + make_interval(secs => $5),
               lease_owner = NULL, lease_expires_at = NULL, last_error = left($4, 2000)
             WHERE id = $1 AND state = 'running' AND lease_owner = $2 AND lease_version = $3
+            RETURNING state = 'dead' AS dead
             "#,
         )
         .bind(job.id)
@@ -428,15 +450,19 @@ impl Db {
         .bind(job.lease_version)
         .bind(error)
         .bind(retry_in_secs)
-        .execute(self.pool())
-        .await?
-        .rows_affected();
-        Ok(n == 1)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(row.map(|r| r.get("dead")))
     }
 
-    /// Re-queues (or dead-letters) jobs whose worker died mid-flight.
+    /// Re-queues (or dead-letters) jobs whose worker died mid-flight. Returns how many.
     pub async fn recover_stale_jobs(&self) -> Result<u64> {
-        let n = sqlx::query(
+        Ok(self.recover_stale_jobs_detailed().await?.len() as u64)
+    }
+
+    /// [`Db::recover_stale_jobs`], returning each job recovered (for the job metrics).
+    pub async fn recover_stale_jobs_detailed(&self) -> Result<Vec<RecoveredJob>> {
+        let rows = sqlx::query(
             r#"
             UPDATE jobs SET
               state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
@@ -444,12 +470,21 @@ impl Db {
               run_at = now(), lease_owner = NULL, lease_expires_at = NULL,
               last_error = COALESCE(last_error, 'lease expired')
             WHERE state = 'running' AND lease_expires_at < now()
+            RETURNING tenant_id, project_id, kind, payload, state = 'dead' AS dead
             "#,
         )
-        .execute(self.pool())
-        .await?
-        .rows_affected();
-        Ok(n)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .iter()
+            .map(|r| RecoveredJob {
+                tenant_id: r.get("tenant_id"),
+                project_id: r.get("project_id"),
+                kind: r.get("kind"),
+                payload: r.get("payload"),
+                dead: r.get("dead"),
+            })
+            .collect())
     }
 
     pub async fn queue_stats(&self) -> Result<QueueStats> {

@@ -194,6 +194,7 @@ async fn each_key_kind_reaches_only_its_own_gates() {
         ("POST", "/api/v1/projects/app/subjects/delete".into(), Some(json!({ "subject_id": "s" })), &["admin"]),
         ("PUT", "/api/v1/projects/app/settings/ingest".into(), Some(json!({})), &["admin"]),
         ("GET", "/api/v1/projects/app/jobs/dead".into(), None, &["admin"]),
+        ("GET", "/api/v1/projects/app/jobs/metrics".into(), None, &["admin"]),
         ("POST", format!("/api/v1/projects/app/issues/{issue}/fix-attempts"), Some(json!({ "pr_url": "https://github.com/a/b/pull/1" })), &["admin", "fix"]),
         ("GET", "/v1/artifact-sets/none".into(), None, &["upload", "admin"]),
         ("GET", "/v1/releases/web@1/commits".into(), None, &["upload", "admin"]),

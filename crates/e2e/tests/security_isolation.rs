@@ -130,6 +130,7 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/issues/{issue}/triage", Gate::Read),
     r("POST", "/api/v1/projects/{project}/issues/{issue}/triage", Gate::Write),
     r("GET", "/api/v1/projects/{project}/jobs/dead", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/jobs/metrics", Gate::Write),
     r("POST", "/api/v1/projects/{project}/jobs/{id}/rerun", Gate::Write),
     r("GET", "/api/v1/projects/{project}/releases/{release}/regressions", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/impact", Gate::Read),
@@ -1327,6 +1328,10 @@ const NO_RLS: &[(&str, &str)] = &[
     ("user_sessions", "looked up by the hash of the session token"),
     ("oauth_clients", "anonymous OAuth registrations, before any tenant is known; hold no secret"),
     ("jobs", "infrastructure queue (ADR 0004): payload carries ids only; the worker re-enters the job's tenant with tenant_tx"),
+    (
+        "job_metrics",
+        "worker counters (ADR 0027): counts and durations per minute, lane and kind, no payload; the API reads one project with tenant and project in the WHERE clause, admin only",
+    ),
 ];
 
 /// Tenant tables with ENABLE but not FORCE row level security: read by SECURITY DEFINER
