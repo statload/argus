@@ -50,6 +50,8 @@ hop between was not observed), or `correlation_only`. The table is `causal::rule
 | `observed_in` (error → release) | `release` | proven | the reporting runtime's release |
 | `caused_failure` (cause → effect) | `span_parentage` | proven | a failed span — or a span with an **unhandled** error in it — is the direct child of the span in which the other failure surfaced |
 | | `span_parentage_unverified_hop` | inferred | linked by parent ids, but the source's own span ended ok / is unknown with only handled errors, or a span on the way up was not received, did not report a status, or ended ok |
+| | `procedure_call` | proven | one request carried several calls (a tRPC HTTP batch): a failed call span (`attributes.procedure_path` P), a direct child of the request's handling, and the only client error of that request that names P. Other calls' failures are not causes of it (ADR 0024) |
+| | `procedure_call_ambiguous` | inferred | as `procedure_call`, but several client errors of the request name P (the procedure was called twice in the batch): the path names the procedure, not the call |
 | | `capture_cause_chain` | proven | two reports share `exception.capture_id` and the cause chain of one contains what the other threw |
 | | `cause_chain_match` | inferred | the cause chain of one names the type **and** message thrown in the other, and both share a `trace_id`, `request_id` or `operation_id`; no capture id |
 | `same_error_observed` | `capture_id` | proven, undirected | two reports of one thrown error with no cause chain to order them. The two are **one failure** in the analysis |

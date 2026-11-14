@@ -753,3 +753,192 @@ fn membership_and_release_edges_are_proven_facts_not_causes() {
     assert_eq!((p.len(), p[0].basis["shared"].as_str()), (1, Some("operation_id")));
     assert_eq!(g.analyze(node(&g, &failed))["root_candidates"][0]["is_focus"], true);
 }
+
+/// One HTTP request carrying several tRPC calls (an HTTP batch). Each call has its own span on
+/// the server, and the browser error of each call names its call (`procedure_path`, ADR 0024).
+struct Batch {
+    n: Ev,
+    handling: Ev,
+    calls: Vec<(Ev, Option<Ev>)>,
+    ui: Vec<Ev>,
+}
+
+fn with_path(mut ev: Ev, path: &str) -> Ev {
+    ev.attrs.insert("procedure_path".into(), json!(path));
+    ev
+}
+
+/// `calls`: (procedure path, does it fail on the server, does the browser report it).
+fn batch(calls: &[(&str, bool, bool)]) -> Batch {
+    let n = request(BROWSER, 1, 0, TA, "n1", 207);
+    let handling = span(API, 100, 5, TA, "s1", Some("n1"), "server", "ok");
+    let mut out = Vec::new();
+    let mut ui = Vec::new();
+    for (i, (path, fails, reported)) in calls.iter().enumerate() {
+        let id = format!("p{i}");
+        let i = i64::try_from(i).unwrap();
+        let call = with_path(span(API, 10 + i, 10 + i, TA, &id, Some("s1"), "internal", if *fails { "error" } else { "ok" }), path);
+        let err = fails.then(|| with_path(error_in(API, 20 + i, 20 + i, TA, &id, Some("s1"), &format!("ServerError{i}")), path));
+        out.push((call, err));
+        if *reported {
+            ui.push(with_path(error_in(BROWSER, 2 + i, 150 + i, TA, "n1", None, &format!("TRPCClientError{i}")), path));
+        }
+    }
+    Batch { n, handling, calls: out, ui }
+}
+
+impl Batch {
+    fn events(&self) -> Vec<&Ev> {
+        let mut v = vec![&self.n, &self.handling];
+        for (call, err) in &self.calls {
+            v.push(call);
+            v.extend(err.iter());
+        }
+        v.extend(self.ui.iter());
+        v
+    }
+}
+
+#[test]
+fn the_calls_of_one_batch_are_told_apart_by_their_procedure_path() {
+    let b = batch(&[("offer.quote", true, true), ("health.ping", false, false), ("offer.forbidden", true, true)]);
+    let g = graph(&b.events());
+    let (quote_err, forbidden_err) = (b.calls[0].1.as_ref().unwrap(), b.calls[2].1.as_ref().unwrap());
+    let (quote_ui, forbidden_ui) = (&b.ui[0], &b.ui[1]);
+
+    // Each browser error has its own call's failure as its cause, and only that one.
+    let e = edge(&g, quote_err, quote_ui).expect("quote → its client error");
+    // Proven although the handling ended ok (207): the call failed, and its client error names it.
+    assert_eq!((e.rule.id, e.strength()), ("procedure_call", Strength::Proven));
+    assert_eq!(e.basis["procedure_path"], "offer.quote");
+    assert!(edge(&g, forbidden_err, quote_ui).is_none(), "the other call of the batch is not a cause");
+    assert!(edge(&g, quote_err, forbidden_ui).is_none());
+    assert!(edge(&g, forbidden_err, forbidden_ui).is_some());
+    let a = g.analyze(node(&g, quote_ui));
+    assert_eq!(labels(&a["root_candidates"]), ["ServerError0: ServerError0 happened"]);
+    let mut pairs: Vec<(Uuid, Uuid)> = g.error_pairs().iter().map(|p| (p.0, p.1)).collect();
+    pairs.sort();
+    let mut want = vec![(quote_err.event_id, quote_ui.event_id), (forbidden_err.event_id, forbidden_ui.event_id)];
+    want.sort();
+    assert_eq!(pairs, want);
+    // The two browser errors are two failures, not one.
+    assert_ne!(g.unit_of_node(node(&g, quote_ui)), g.unit_of_node(node(&g, forbidden_ui)));
+}
+
+#[test]
+fn a_batch_call_whose_client_error_was_not_reported_causes_nothing_on_the_client() {
+    // offer.quote failed on the server, but only offer.forbidden's error reached Argus from the browser.
+    let b = batch(&[("offer.quote", true, false), ("offer.forbidden", true, true)]);
+    let g = graph(&b.events());
+    let (quote_err, forbidden_err, forbidden_ui) = (b.calls[0].1.as_ref().unwrap(), b.calls[1].1.as_ref().unwrap(), &b.ui[0]);
+    assert!(edge(&g, quote_err, forbidden_ui).is_none());
+    assert!(edge(&g, forbidden_err, forbidden_ui).is_some());
+    assert_eq!(labels(&g.analyze(node(&g, forbidden_ui))["root_candidates"]), ["ServerError1: ServerError1 happened"]);
+}
+
+#[test]
+fn the_same_procedure_twice_in_one_batch_is_linked_but_only_as_an_inference() {
+    let b = batch(&[("offer.quote", true, true), ("offer.quote", true, true), ("health.ping", true, true)]);
+    let g = graph(&b.events());
+    let (q0, q1, ping) = (b.calls[0].1.as_ref().unwrap(), b.calls[1].1.as_ref().unwrap(), b.calls[2].1.as_ref().unwrap());
+    // The path says which procedure, not which of its two calls.
+    let a = g.analyze(node(&g, &b.ui[0]));
+    let mut roots = labels(&a["root_candidates"]);
+    roots.sort();
+    assert_eq!(roots, ["ServerError0: ServerError0 happened", "ServerError1: ServerError1 happened"]);
+    for e in [q0, q1] {
+        let edge = g.edges.iter().find(|x| x.from == node(&g, e) && x.kind() == Kind::CausedFailure).unwrap();
+        assert_eq!((edge.rule.id, edge.strength()), ("procedure_call_ambiguous", Strength::Inferred));
+        assert_eq!(edge.basis["client_errors_with_path"], 2);
+    }
+    // The third call is told apart as before.
+    assert!(edge(&g, ping, &b.ui[2]).is_some() && edge(&g, ping, &b.ui[0]).is_none() && edge(&g, ping, &b.ui[1]).is_none());
+    // Both calls failed but the app reported only one client error: still neither is named.
+    let b = batch(&[("offer.quote", true, true), ("offer.quote", true, false)]);
+    let g = graph(&b.events());
+    for (_, err) in &b.calls {
+        let e = edge(&g, err.as_ref().unwrap(), &b.ui[0]).expect("linked to the one client error");
+        assert_eq!((e.rule.id, e.basis["failed_calls_with_path"].as_u64()), ("procedure_call_ambiguous", Some(2)));
+    }
+    // One of the two calls answered: the one that failed is named, proven.
+    let b = batch(&[("offer.quote", true, true), ("offer.quote", false, false)]);
+    let g = graph(&b.events());
+    assert_eq!(edge(&g, b.calls[0].1.as_ref().unwrap(), &b.ui[0]).unwrap().rule.id, "procedure_call");
+}
+
+#[test]
+fn a_request_level_failure_reaches_every_call_and_errors_without_a_path_keep_the_old_behaviour() {
+    // The handling itself failed (no procedure path): every call of the batch failed because of it.
+    let mut b = batch(&[("offer.quote", false, true), ("offer.forbidden", false, true)]);
+    b.handling.span_status = Some("error".into());
+    let ctx = error_in(API, 30, 30, TA, "s1", Some("n1"), "ContextError");
+    let mut events = b.events();
+    events.push(&ctx);
+    let g = graph(&events);
+    for ui in &b.ui {
+        let e = edge(&g, &ctx, ui).expect("the request's failure reaches each call");
+        assert_eq!((e.rule.id, e.strength()), ("span_parentage", Strength::Proven));
+    }
+
+    // SDKs before the procedure path (or an errorFormatter that drops `path`): one unit, as before.
+    let b = batch(&[("offer.quote", true, true), ("offer.forbidden", true, true)]);
+    let strip = |e: &Ev| {
+        let mut e = e.clone();
+        e.attrs.remove("procedure_path");
+        e
+    };
+    let ui: Vec<Ev> = b.ui.iter().map(strip).collect();
+    let mut events: Vec<&Ev> = vec![&b.n, &b.handling];
+    for (call, err) in &b.calls {
+        events.push(call);
+        events.extend(err.iter());
+    }
+    events.extend(ui.iter());
+    let g = graph(&events);
+    assert_eq!(g.unit_of_node(node(&g, &ui[0])), g.unit_of_node(node(&g, &ui[1])));
+    let mut roots = labels(&g.analyze(node(&g, &ui[0]))["root_candidates"]);
+    roots.sort();
+    assert_eq!(roots, ["ServerError0: ServerError0 happened", "ServerError1: ServerError1 happened"]);
+}
+
+#[test]
+fn a_handling_that_failed_only_through_its_calls_does_not_join_their_failures() {
+    // Every call failed with INTERNAL_SERVER_ERROR: tRPC answers 500, the handling span is an error,
+    // and nothing was recorded in the handling itself.
+    let mut b = batch(&[("offer.quote", true, true), ("offer.submit", true, true)]);
+    b.handling.span_status = Some("error".into());
+    let g = graph(&b.events());
+    let (quote_err, submit_err) = (b.calls[0].1.as_ref().unwrap(), b.calls[1].1.as_ref().unwrap());
+    let e = edge(&g, quote_err, &b.ui[0]).unwrap();
+    assert_eq!((e.rule.id, e.strength()), ("procedure_call", Strength::Proven));
+    assert!(edge(&g, submit_err, &b.ui[0]).is_none() && edge(&g, quote_err, &b.ui[1]).is_none());
+    assert_eq!(labels(&g.analyze(node(&g, &b.ui[1]))["root_candidates"]), ["ServerError1: ServerError1 happened"]);
+    // A single call (httpLink) is the same shape with one call.
+    let mut one = batch(&[("offer.confirm", true, true)]);
+    one.handling.span_status = Some("error".into());
+    let g = graph(&one.events());
+    let a = g.analyze(node(&g, &one.ui[0]));
+    assert_eq!(
+        (labels(&a["root_candidates"]), a["root_candidates"][0]["strength"].as_str()),
+        (vec!["ServerError0: ServerError0 happened".to_string()], Some("proven"))
+    );
+}
+
+#[test]
+fn an_expected_answer_is_the_cause_of_its_client_error_but_a_stray_handled_error_is_not_proof() {
+    // FORBIDDEN, classified expected: the call span is not failed, the integration's report is a handled warning.
+    let mut b = batch(&[("secret.read", true, true), ("offer.quote", true, true)]);
+    b.calls[0].0.span_status = Some("unset".into());
+    let report = b.calls[0].1.as_mut().unwrap();
+    report.handled = Some(true);
+    report.mechanism = Some("trpc".into());
+    let g = graph(&b.events());
+    let e = edge(&g, b.calls[0].1.as_ref().unwrap(), &b.ui[0]).unwrap();
+    assert_eq!((e.rule.id, e.strength()), ("procedure_call", Strength::Proven));
+
+    // A handled error the app captured itself in a call that did not fail: linked, not proven.
+    b.calls[0].1.as_mut().unwrap().mechanism = Some("explicit".into());
+    let g = graph(&b.events());
+    let e = edge(&g, b.calls[0].1.as_ref().unwrap(), &b.ui[0]).unwrap();
+    assert_eq!((e.rule.id, e.strength()), ("span_parentage_unverified_hop", Strength::Inferred));
+}

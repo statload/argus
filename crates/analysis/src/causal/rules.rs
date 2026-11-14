@@ -111,6 +111,10 @@ rules! {
         "A failed span (or an unhandled error in a span) is the direct child, by parent_span_id in one trace, of the span in which the other failure surfaced.";
     SPAN_PARENTAGE_UNVERIFIED = "span_parentage_unverified_hop", CausedFailure, Inferred,
         "Linked by parent_span_ids in one trace, but a span on the path was not received, did not report a status, or ended ok: the ids connect the two failures, the propagation between them is not observed.";
+    PROCEDURE_CALL = "procedure_call", CausedFailure, Proven,
+        "A call span (attributes.procedure_path P) that failed, or holds the call's outcome report (mechanism trpc, also for an answer the app classified expected), is a direct child of the handling of a request, and a client error recorded in that request names the call P; it is the only client error of the request that does (one request may carry several calls: a tRPC HTTP batch).";
+    PROCEDURE_CALL_AMBIGUOUS = "procedure_call_ambiguous", CausedFailure, Inferred,
+        "As procedure_call, but several client errors of the request name the same procedure path: the procedure was called more than once in the batch, and the path names the procedure, not which of its calls.";
     CAPTURE_CAUSE_CHAIN = "capture_cause_chain", CausedFailure, Proven,
         "Two reports share a capture_id and the cause chain of one contains the thrown exception of the other.";
     CAUSE_CHAIN_MATCH = "cause_chain_match", CausedFailure, Inferred,
@@ -468,6 +472,12 @@ fn attr_text(ev: &Ev, key: &str) -> Option<String> {
         Value::Number(n) => Some(n.to_string()),
         _ => None,
     }
+}
+
+/// The call of a request an event is about (wire-v1 "tRPC calls"): `attributes.procedure_path` on
+/// a call span, on the error recorded in it, and on the client error of that call.
+pub fn procedure_path(ev: &Ev) -> Option<String> {
+    attr_text(ev, "procedure_path").filter(|p| p.len() <= 200 && !redacted(p))
 }
 
 /// Markers the scrubber (wire-v1 §10) leaves where it replaced something. A job or execution

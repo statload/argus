@@ -622,28 +622,75 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
     // ---- 8. failure units ---------------------------------------------------------------------
     let mut units: Vec<Unit> = Vec::new();
     let mut unit_of_span: HashMap<usize, usize> = HashMap::new();
+    // A request that carried several calls (a tRPC HTTP batch, ADR 0024): the client errors that
+    // name their call are one failure per procedure path, not one failure of the request.
+    let mut calls_of_span: HashMap<usize, Vec<(String, usize)>> = HashMap::new();
     let order = |events: &[Ev], list: &mut Vec<usize>| {
         list.sort_by_key(|&i| (events[i].runtime_id, events[i].sequence.unwrap_or(i64::MAX), events[i].occurred_at, events[i].event_id))
     };
+    // A handling that failed only because calls inside it failed (no failure of its own was
+    // recorded) is where those failures pass through to the request, not a failure of its own:
+    // otherwise every call's failure would reach every call's client error through it.
+    // A call failed when its span says so, or when it holds the integration's outcome report (an
+    // error the app classified `expected` does not mark the span failed).
+    let call_path = |b: &Builder, c: usize| match b.spans[c].ev {
+        Some(e) => rules::procedure_path(&b.events[e]),
+        None => b.spans[c].members.iter().find_map(|&m| rules::procedure_path(&b.events[m])),
+    };
+    let call_failed =
+        |b: &Builder, c: usize| b.spans[c].failed == Some(true) || b.spans[c].members.iter().any(|&m| b.events[m].mechanism.as_deref() == Some("trpc"));
+    let mut explained_by_calls: HashSet<usize> = HashSet::new();
+    // (handling, procedure path) → failed calls: a path that failed twice in one batch names neither.
+    let mut failed_calls: HashMap<(usize, String), usize> = HashMap::new();
+    for c in 0..b.spans.len() {
+        let Some((p, Up::Nested)) = b.spans[c].up else { continue };
+        let Some(path) = call_path(&b, c) else { continue };
+        if b.spans[p].role != SpanRole::Handling || !call_failed(&b, c) {
+            continue;
+        }
+        *failed_calls.entry((p, path)).or_default() += 1;
+        if !b.spans[p].members.iter().any(|&m| rules::is_failure(&b.events[m])) {
+            explained_by_calls.insert(p);
+        }
+    }
     for s in 0..b.spans.len() {
         let mut failures: Vec<usize> = b.spans[s].members.iter().copied().filter(|&m| rules::is_failure(&b.events[m])).collect();
-        if b.spans[s].failed != Some(true) && failures.is_empty() {
+        if b.spans[s].failed != Some(true) && failures.is_empty() || explained_by_calls.contains(&s) {
             continue;
         }
         order(&b.events, &mut failures);
-        let mut nodes = vec![b.spans[s].node];
-        nodes.extend(failures.iter().map(|&m| b.node_of_event[&b.events[m].event_id]));
-        let errors: Vec<usize> = failures.iter().copied().filter(|&m| b.events[m].is_error()).collect();
-        let primary = errors.first().or(failures.first()).map_or(b.spans[s].node, |&m| b.node_of_event[&b.events[m].event_id]);
         if b.spans[s].ev.is_none() {
+            let first = failures.iter().find(|&&m| b.events[m].is_error()).or(failures.first());
+            let primary = first.map_or(b.spans[s].node, |&m| b.node_of_event[&b.events[m].event_id]);
             let msg = format!(
                 "The span {} ran in was not received (still open, sampled out or dropped): whether it failed, and what it called, is unknown.",
                 b.nodes[primary].label
             );
             b.gap(GapKind::SpanNotReceived, Some(b.spans[s].node), msg);
         }
-        unit_of_span.insert(s, units.len());
-        units.push(Unit { nodes, primary, errors, span: Some(s) });
+        let mut by_call: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        if b.spans[s].role == SpanRole::Request {
+            failures.retain(|&m| match rules::procedure_path(&b.events[m]).filter(|_| b.events[m].is_error()) {
+                Some(path) => {
+                    by_call.entry(path).or_default().push(m);
+                    false
+                }
+                None => true,
+            });
+        }
+        let node_of = |m: &usize| b.node_of_event[&b.events[*m].event_id];
+        if b.spans[s].failed == Some(true) || !failures.is_empty() {
+            let mut nodes = vec![b.spans[s].node];
+            nodes.extend(failures.iter().map(node_of));
+            let errors: Vec<usize> = failures.iter().copied().filter(|&m| b.events[m].is_error()).collect();
+            let primary = errors.first().or(failures.first()).map_or(b.spans[s].node, node_of);
+            unit_of_span.insert(s, units.len());
+            units.push(Unit { nodes, primary, errors, span: Some(s) });
+        }
+        for (path, errors) in by_call {
+            calls_of_span.entry(s).or_default().push((path, units.len()));
+            units.push(Unit { nodes: errors.iter().map(node_of).collect(), primary: node_of(&errors[0]), errors, span: Some(s) });
+        }
     }
     for i in 0..b.events.len() {
         let ev = &b.events[i];
@@ -660,7 +707,14 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
         let Some(s) = units[u].span else { continue };
         let unhandled = b.spans[s].members.iter().any(|&m| b.events[m].is_error() && b.events[m].handled == Some(false));
         let source_failed = b.spans[s].failed == Some(true) || (b.spans[s].failed.is_none() && unhandled);
+        // Which call the failure is in: the call span it happened in or below (a span that was not
+        // received is known by its errors, which carry the path too). An error recorded in the
+        // handling itself, outside any call, belongs to the whole request.
+        let in_call = |b: &Builder, c: usize| (b.spans[c].role != SpanRole::Handling).then(|| call_path(b, c)).flatten().map(|path| (c, path));
+        let mut call = in_call(&b, s);
+        let mut handling: Option<usize> = None;
         let mut between: Vec<Option<bool>> = Vec::new();
+        let mut between_roles: Vec<SpanRole> = Vec::new();
         let mut via: Vec<String> = Vec::new();
         let mut cur = s;
         let mut visited = HashSet::from([s]);
@@ -669,41 +723,89 @@ pub fn build(events: Vec<Ev>, partial: &Partial) -> Graph {
             if up == Up::Enqueued || !rules::failure_travels_up(b.spans[cur].role) || visited.len() > MAX_WALK || !visited.insert(p) {
                 break None;
             }
-            if let Some(&t) = unit_of_span.get(&p) {
-                break Some(t);
+            if unit_of_span.contains_key(&p) || calls_of_span.contains_key(&p) {
+                break Some(p);
             }
             between.push(b.spans[p].failed);
+            between_roles.push(b.spans[p].role);
             via.push(b.spans[p].id.clone());
+            if call.is_none() {
+                call = in_call(&b, p);
+            }
+            if handling.is_none() && b.spans[p].role == SpanRole::Handling {
+                handling = Some(p);
+            }
             cur = p;
         };
-        let Some(t) = target else { continue };
-        let rule = rules::propagation(source_failed, &between);
+        let Some(target_span) = target else { continue };
+        // The units of the target span this failure reaches, and by which rule.
+        let mut targets: Vec<(usize, &'static Rule)> = Vec::new();
+        let calls = calls_of_span.get(&target_span);
+        let path = call.as_ref().map(|(_, p)| p.as_str());
+        // Calls of the same procedure that failed in this request: two of them name neither.
+        let failed_with_path = match (handling, path) {
+            (Some(h), Some(p)) => failed_calls.get(&(h, p.to_string())).copied().unwrap_or(0),
+            _ => 0,
+        };
+        match (calls, path) {
+            (Some(calls), Some(path)) => {
+                if let Some(&(_, t)) = calls.iter().find(|(c, _)| c == path) {
+                    // The client error names this call; through nothing but the request's handling.
+                    let direct = call.as_ref().is_some_and(|(c, _)| *c == s && call_failed(&b, s))
+                        && between_roles.iter().all(|r| *r == SpanRole::Handling)
+                        && between.len() <= 1;
+                    let rule = if units[t].errors.len() > 1 || failed_with_path > 1 {
+                        &rules::PROCEDURE_CALL_AMBIGUOUS
+                    } else if direct {
+                        &rules::PROCEDURE_CALL
+                    } else {
+                        rules::propagation(source_failed, &between)
+                    };
+                    targets.push((t, rule));
+                } else if let Some(&t) = unit_of_span.get(&target_span) {
+                    // No client error names this call: it reaches only the request's own failure.
+                    targets.push((t, rules::propagation(source_failed, &between)));
+                }
+            }
+            (Some(calls), None) => {
+                // A failure of the whole request: every call of it failed with it.
+                targets.extend(unit_of_span.get(&target_span).map(|&t| (t, rules::propagation(source_failed, &between))));
+                targets.extend(calls.iter().map(|&(_, t)| (t, rules::propagation(source_failed, &between))));
+            }
+            (None, _) => targets.extend(unit_of_span.get(&target_span).map(|&t| (t, rules::propagation(source_failed, &between)))),
+        }
         let from = units[u].primary;
         let source_ev = b.ev_of_node.get(&from).map(|&i| b.events[i].clone());
-        // The first failure of the target that the source did not begin after; if every one of
-        // them was recorded before the source began, only the target span's own failure is left.
-        let target_span = units[t].span.expect("found through its span");
-        let to = units[t]
-            .nodes
-            .iter()
-            .copied()
-            .filter(|n| *n != b.spans[target_span].node)
-            .find(|n| match (&source_ev, b.ev_of_node.get(n)) {
-                (Some(src), Some(&i)) => !rules::began_after(src, &b.events[i]),
-                _ => true,
-            })
-            .or((b.spans[target_span].failed == Some(true)).then_some(b.spans[target_span].node));
-        let Some(to) = to else { continue };
-        let basis = json!({
-            "trace_id": b.spans[s].trace,
-            "failed_span_id": b.spans[s].id,
-            "surfaced_in_span_id": b.spans[target_span].id,
-            "source_span_status": match b.spans[s].failed { Some(true) => "error", Some(false) => "ok", None => if b.spans[s].ev.is_some() { "unset" } else { "not_received" } },
-            "spans_between": via,
-            "spans_between_status": between.iter().map(|f| match f { Some(true) => "error", Some(false) => "ok", None => "unknown" }).collect::<Vec<_>>(),
-        });
-        if let Some(e) = b.edge(rule, from, to, true, basis) {
-            unit_edges.push(UnitEdge { from: u, to: t, edge: e });
+        for (t, rule) in targets {
+            // The first failure of the target that the source did not begin after; if every one of
+            // them was recorded before the source began, only the target span's own failure is left.
+            let to = units[t]
+                .nodes
+                .iter()
+                .copied()
+                .filter(|n| *n != b.spans[target_span].node)
+                .find(|n| match (&source_ev, b.ev_of_node.get(n)) {
+                    (Some(src), Some(&i)) => !rules::began_after(src, &b.events[i]),
+                    _ => true,
+                })
+                .or((b.spans[target_span].failed == Some(true) && unit_of_span.get(&target_span) == Some(&t)).then_some(b.spans[target_span].node));
+            let Some(to) = to else { continue };
+            let mut basis = json!({
+                "trace_id": b.spans[s].trace,
+                "failed_span_id": b.spans[s].id,
+                "surfaced_in_span_id": b.spans[target_span].id,
+                "source_span_status": match b.spans[s].failed { Some(true) => "error", Some(false) => "ok", None => if b.spans[s].ev.is_some() { "unset" } else { "not_received" } },
+                "spans_between": via,
+                "spans_between_status": between.iter().map(|f| match f { Some(true) => "error", Some(false) => "ok", None => "unknown" }).collect::<Vec<_>>(),
+            });
+            if let (Some(path), true) = (path, calls.is_some_and(|c| c.iter().any(|(_, x)| *x == t))) {
+                basis["procedure_path"] = json!(path);
+                basis["client_errors_with_path"] = json!(units[t].errors.len());
+                basis["failed_calls_with_path"] = json!(failed_with_path);
+            }
+            if let Some(e) = b.edge(rule, from, to, true, basis) {
+                unit_edges.push(UnitEdge { from: u, to: t, edge: e });
+            }
         }
     }
 
