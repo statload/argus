@@ -9,10 +9,10 @@ classes), `crates/storage-postgres/src/noise.rs` (mutes, sampling, held alerts a
 `crates/server/src/quota.rs` (event budget), `crates/server/src/ingest.rs`, `crates/server/src/diagnose/mod.rs`,
 `crates/server/src/coverage/{model,load}.rs` (`server_issue_sampled`), `crates/worker/src/process.rs` (`group`,
 `noise_sweep`), `crates/worker/src/alert.rs` (digest message), `crates/server/src/triage/{mod,api,anthropic}.rs`,
-`crates/storage-postgres/src/triage.rs` · Tests: `crates/e2e/tests/noise_controls.rs` (8 tests), unit tests in
+`crates/storage-postgres/src/triage.rs`, `crates/server/src/noise_view/` and `crates/storage-postgres/src/noise_view.rs` (the view) · Tests: `crates/e2e/tests/noise_controls.rs` (8 tests), `crates/e2e/tests/noise_view.rs` (3 tests), unit tests in
 `crates/domain/src/noise.rs`, `crates/server/src/quota.rs`, `crates/server/src/triage/{mod,anthropic}.rs`,
 `crates/e2e/tests/security_isolation.rs` (routes, tables), `crates/e2e/tests/security_scrub.rs` (mute reason) ·
-Protocol: `docs/protocol/noise-controls-v1.md`
+Protocol: `docs/protocol/noise-controls-v1.md`, `docs/protocol/noise-view-v1.md`
 
 ## The problem
 
@@ -151,7 +151,80 @@ budget" view's one-click suggestions apply a body and keep the `undo` the answer
 
 ## The Noise and budget view
 
-See below — written with the view.
+`GET …/noise?days=7|30` (protocol `docs/protocol/noise-view-v1.md`; code `crates/server/src/noise_view/{mod,suggest}.rs`,
+`crates/storage-postgres/src/noise_view.rs`; tests `crates/e2e/tests/noise_view.rs`, unit tests in `suggest.rs` and
+`mod.rs`; MCP `get_noise_budget`). One answer that says, for one project: what it stored, what was dropped or sampled
+and where, what storage, triage and alerts cost, which issues and rules make the noise, and what to change.
+
+**What it reads, and its bounds.** Nothing new is stored for the view; every number comes from a table that already
+exists, and every query is bounded by the window, a retention or a row limit (the bounds are in `coverage`):
+
+| Section | Source | Bound |
+|---|---|---|
+| events per day / kind / app / release, against the ingest limits and the budget | `events` (receive time), `event_budget_usage` | window ∩ timeline retention (14 d); 20 releases named, the rest summed |
+| dropped by the SDK | newest `sdk.health` of each runtime, `attributes.dropped` summed per reason (the counters are cumulative per runtime) | window ∩ 14 d |
+| refused or limited at ingest; dropped by the budget | `ingest_drops` (reasons `quota_exceeded`, `sampled`, `budget`), `ingest_rejections` | window ∩ 14 d |
+| held by the flood caps | `flood_windows`, `error_events.flood_window` | window (30 d retention) |
+| counted without details (server sampling) | `issue_sampled_hours` | window; 10 issues listed |
+| storage | `blobs` against the artifact quota; `error_events` count; retention days | now |
+| triage | `triage_budget`, reservations, `triage_runs` | this month; runs in the window |
+| alerts | `alert_deliveries` (not test, not digest), `audit_log` `issue.state`, `fix_attempts` | window; at most 20 000 deliveries (`truncated` otherwise) |
+| noisiest issues | `issue_occurrences` (sampled ones included) | window; 10 issues |
+
+Database size is not shown per project: the database is shared by every project of the installation; `argus capacity`
+(ADR 0027) reports it per server. Canary issues and events (ADR 0038) are left out of every number: `issues.canary`,
+`canary_arrivals`, `error_events.canary_id`.
+
+**Acted on.** An alert that names an issue is *acted on* when, within **24 hours** after it was created, a person set
+the issue acknowledged or resolved (the audit row `issue.state` the route writes) or a fix attempt was reported for it
+(ADR 0010). It is *ignored* when that window passed without either, and *pending* until then — a fresh alert is never
+called ignored. A mute is not counted as acting: it says the alert was noise. Flood, monitoring and digest messages name
+no issue and are not judged. 24 hours because an owner who reads an alert in the morning should not be counted as
+ignoring last night's; a later fix still counts as a fix, just not as a reaction to that alert.
+
+**Suggestions and their thresholds** (constants in `suggest.rs`; each text is one plain sentence with the numbers):
+
+| Kind | Threshold | Action (one call) | Undo |
+|---|---|---|---|
+| `sample_noisy_issue` | ≥ 20 % of the project's error events, ≥ 100 events, ≤ 3 people; not muted, sampled or resolved | `PUT issues/{id}/sampling {keep_per_hour: 10}` | `DELETE` |
+| `mute_ignored_issue` | ≥ 3 ignored alerts of the issue, none acted on; not muted | `PUT issues/{id}/mute {until: +14 d, until_regression, until_more_people: 5, reason}` | `DELETE` |
+| `lower_issue_sampling` | sampled, `keep_per_hour` > 1, ≥ 1 000 sampled and ≥ 10 × kept | `PUT …/sampling {keep_per_hour: max(1, keep / 10)}` | `PUT` current |
+| `raise_rule_min_priority` | `new_issue` / `regression` rule, ≥ 10 judged alerts, none acted on | `PATCH alert-rules/{id} {min_priority: next level}` | `PATCH` current |
+| `digest_busy_rule` | no digest; ≥ 20 messages sent at once, ≥ 4 a day | `PUT …/delivery {digest_minutes: 60, quiet_hours: current}` | `PUT` current |
+| `raise_event_budget` | ≥ 80 % used, or on pace for ≥ 100 % (after 10 % of the period) | `PUT settings/event-budget {max_events: pace × 1.25}` | `PUT` current |
+| `raise_error_quota` | the error limit dropped errors since it got its current value | `PUT settings/ingest {…, max_errors_per_minute: 2 ×}` | `PUT` current |
+| `raise_artifact_quota` | artifacts ≥ 80 % of their quota (the quota's own warning) | `PUT settings/ingest {…, artifact_storage.quota_bytes: 2 ×}` | `PUT` current |
+| `raise_triage_budget` | triage on, ≥ 80 % of the month's cap, or on pace to pass it (after 10 % of the month) | `PUT settings/triage {…, monthly_budget_usd_cents: pace × 1.25, up to 10 USD}` | `PUT` current |
+
+Why these: 20 % of all errors from at most three people is one device or one test account in a loop, not a widespread
+problem — sampling keeps its counts and people exact (§2), so nothing is hidden. Ten alerts with not one reaction is
+the alert fatigue the owner described; a stricter minimum priority still lets the urgent ones through, and the sentence
+says how many of the ignored alerts would still have been sent with today's priorities. Four messages a day and twenty
+in the span is where one hourly digest replaces many interruptions without delaying any by more than an hour. 80 % is
+the point where the event budget starts shedding (§4) and where the artifact quota already warns (ADR 0034 §3); a pace
+check over at least 10 % of the period catches a limit that will be passed before it is.
+
+**One call, no server-side apply.** Every action is one call to an existing route, with that route's own
+authorization (admin key or project admin), validation, history and audit — a second write path for the same settings
+would have to repeat all of it and could apply a suggestion computed from stale numbers. The controls answer their own
+`undo` (§6); the alert rule `PATCH` and `PUT …/settings/ingest` answer none, so the suggestion carries the call that puts
+today's value back. Three suggestions rewrite the whole ingest settings (the error limit, the budget, the artifact
+quota): two bodies taken from the same snapshot would undo each other, so at most one of them is offered at a time
+(lost errors first, then the budget, then artifacts); the next view offers the next from the new settings.
+
+**Not shown again unchanged — without a new table.** An issue or rule suggestion counts its evidence only from the
+target's last change: a mute or sampling change of the issue (`noise_settings_history`), a delivery change or any edit
+of the rule (`noise_settings_history`, audit `alert_rule.update`). Applying a suggestion is such a change, so is its
+undo: the suggestion comes back only when the new evidence alone meets the threshold. The error limit counts from the
+moment it got its current value (`ingest_settings_history`; drops are counted per minute, so when the value before also
+limited errors the minute of the change is left out). Dismissing (`POST …/noise/suggestions/{id}/dismiss`, admin) is
+recorded in the audit log (`noise.suggestion.dismiss`, with the evidence) and is a decision of the same kind; a
+dismissed budget suggestion stays away until the next period (triage: month), the artifact one until the share grew 5
+points. `DELETE` on the same path restores it. The audit log already exists, is tenant-isolated and keeps who and when,
+so no migration was needed; dismissals are read back 90 days.
+
+**MCP.** `get_noise_budget { project?, days? }` returns the same answer. It is read-only like every tool: a model can
+read the suggestions and their numbers but never applies or dismisses one.
 
 ## Known limits
 
@@ -162,9 +235,15 @@ See below — written with the view.
 * `urgent_bypass` is checked against the issue's stored priority when the alert is created; the e2e suite covers the
   quiet window and the digest, not a real urgent issue during quiet hours (the SQL is one `CASE`).
 * Recovery messages of a muted monitor / dependency issue are still sent (they end an incident that was announced).
+* The view: `raise_rule_min_priority` says how many alerts would still have been sent using the issues' priorities
+  now, not at the time of each alert; acted on is read from the audit log and fix attempts; a project with more than
+  20 000 alerts in the window is answered `truncated`; SDK drop counters count since each runtime started.
 
 ## Owner decisions
 
 * Sessions are kept by the budget although the SDK classes them `normal` (§4).
 * A mute always has an end; "forever" is not offered (§1).
 * `triggers: ["regression"]` now starts a run only for a group never triaged (§5).
+* The view: an alert counts as acted on within 24 hours, and a mute does not count as acting on it.
+* The view's thresholds (20 % / 100 events / 3 people, 3 and 10 ignored alerts, 4 messages a day, 80 %) are starting
+  points; they are constants in `suggest.rs`, not settings.

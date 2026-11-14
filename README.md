@@ -159,7 +159,7 @@ Local (stdio):
     "env": { "ARGUS_URL": "https://argus.example.com", "ARGUS_API_KEY": "<read key>", "ARGUS_PROJECT": "demo" } } } }
 ```
 
-Twenty-six read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
+Twenty-seven read-only tools: `search_issues`, `get_issue`, `get_event`, `get_session_timeline`, `get_trace`,
 `get_causal_graph` (cause and effect around an issue or an event, every edge with its proof and strength),
 `compare_releases`, `get_release_regressions`, `get_release_monitoring` (does Argus provably see this release's errors: events, the build's own symbols, the CI test error; each missing part with since when and what to do), `get_issue_impact`, `get_fix_verification`, `get_artifact_status`,
 `get_symbolication_report` (which build identities an event's frames were looked up by, what was found, why a candidate was rejected, what fixes it),
@@ -174,7 +174,9 @@ explainable score), `get_repro_recipe` (the reproduction recipe of an issue or a
 `list_flows` (business flows and their health), `get_flow_impact` (who is stuck in a flow; a flow before vs after an
 issue or a release), `diagnose_integration` (why Argus does not show an error: arrival, what ingest refused or dropped
 and why, a stopped or lagging worker, dead letters, a resolved issue, symbolication, the browser → backend trace, SDK
-self-reports, client clocks — each with a fix). Every response is an envelope
+self-reports, client clocks — each with a fix), `get_noise_budget` (the project's noise and budget: what was stored, dropped or
+sampled and where, alerts acted on or ignored, the noisiest issues and rules, and suggestions with the call that applies
+and the one that reverts each; it never applies one). Every response is an envelope
 `{schema_version, data, evidence_refs, coverage, truncated, next_cursor, warnings}` so partial data cannot be mistaken
 for complete data. There is no SQL, shell, URL fetch or bulk export tool.
 
