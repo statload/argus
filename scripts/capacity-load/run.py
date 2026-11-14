@@ -531,8 +531,9 @@ class Readers:
 class Uploader:
     """Builds arriving during the load: web sets, Hermes maps, a large map now and then."""
 
-    def __init__(self, url, project, traffic, cfg):
-        self.url, self.p, self.t, self.cfg = url, project, traffic, cfg
+    def __init__(self, url, projects, traffic, cfg):
+        # Every project gets every build: the traffic sends the same artifact set ids to all of them.
+        self.url, self.projects, self.t, self.cfg = url, projects, traffic, cfg
         self.stop = threading.Event()
         self.results = []
         self.thread = None
@@ -549,10 +550,13 @@ class Uploader:
                 last[kind] = now
                 n += 1
                 set_id = f"load-{kind}-{int(now)}-{n}"
-                r = big_set(self.url, self.p["upload_key"], set_id, self.cfg["large_map_mib"]) if kind == "big" else fn(self.url, self.p["upload_key"], set_id)
-                r["kind"] = kind
-                self.results.append(r)
-                if r["ok"] and kind == "web":
+                ok = True
+                for p in self.projects:
+                    r = big_set(self.url, p["upload_key"], set_id, self.cfg["large_map_mib"]) if kind == "big" else fn(self.url, p["upload_key"], set_id)
+                    r["kind"] = kind
+                    self.results.append(r)
+                    ok = ok and r["ok"]
+                if ok and kind == "web":
                     self.t.web_sets.append(set_id)
 
     def start(self):
@@ -649,10 +653,14 @@ def main():
     save()
 
     # 2. artifacts the traffic needs
-    p0 = projects[0]
     traffic.dsym_uuid = traffic.native["uuid"]
-    arts = {"dsym": dsym_set(a.url, p0["upload_key"], "load-dsym-1", traffic.dsym_uuid), "web": web_set(a.url, p0["upload_key"], "load-web-0"),
-            "hermes": hermes_set(a.url, p0["upload_key"], "load-hermes-0")}
+    # Every project's events name these sets, so every project gets them; a kind is ok when all its uploads were.
+    per = {"dsym": [], "web": [], "hermes": []}
+    for p in projects:
+        per["dsym"].append(dsym_set(a.url, p["upload_key"], "load-dsym-1", traffic.dsym_uuid))
+        per["web"].append(web_set(a.url, p["upload_key"], "load-web-0"))
+        per["hermes"].append(hermes_set(a.url, p["upload_key"], "load-hermes-0"))
+    arts = {k: {"ok": all(r["ok"] for r in v), "uploads": v} for k, v in per.items()}
     if arts["web"]["ok"]:
         traffic.web_sets.append("load-web-0")
     if arts["hermes"]["ok"]:
@@ -737,7 +745,7 @@ def main():
     sustained = None
     if "steps" not in skip:
         readers = Readers(a.url, projects[0], mix["queries"], host)
-        uploader = Uploader(a.url, projects[0], traffic, mix["artifacts"])
+        uploader = Uploader(a.url, projects, traffic, mix["artifacts"])
         steps = []
         rate = a.start_rate
         while rate <= a.max_rate:
@@ -785,7 +793,7 @@ def main():
         rate = (sustained["accepted_per_sec"] if sustained else a.start_rate) * a.soak_fraction
         host.wait_drained(a.drain_timeout, "before soak")
         readers = Readers(a.url, projects[0], mix["queries"], host)
-        uploader = Uploader(a.url, projects[0], traffic, mix["artifacts"])
+        uploader = Uploader(a.url, projects, traffic, mix["artifacts"])
         readers.start()
         uploader.start()
         t0 = time.time()
