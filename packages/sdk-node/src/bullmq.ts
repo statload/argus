@@ -314,8 +314,9 @@ function observer(options: BullmqOptions, workerName: () => string | undefined):
         const key = executionId(job, ns);
         const seen = attempts().get(key);
         attempts().delete(key);
-        // After a failure BullMQ has already incremented attemptsMade.
-        const attempt = seen?.attempt ?? Math.max(1, job.attemptsMade ?? 1);
+        // After a failure BullMQ has already incremented attemptsMade. A failure BullMQ decides
+        // before the processor runs (a job that stalled too often) follows a start that made no attempt.
+        const attempt = seen?.attempt ?? Math.max(1, job.attemptsMade ?? 1, job.attemptsStarted ?? 0);
         const maxAttempts = job.opts?.attempts ?? 1;
         let captureId = seen?.captureId;
         if (!seen) {
