@@ -659,13 +659,54 @@ Kanıt: `results.json` / `results.md` (scratchpad'de; aşağıdaki tablolar orad
 
 Tür başına bayt (tek tür, 5.000 olay, kuyruk boşaldıktan sonra; Δ veritabanı / Δ WAL): span 1.589 / 10.141, network 1.629 / 5.097,
 navigation 1.242 / 3.672, domain 1.850 / 4.679, lifecycle 1.047 / 3.228, session 1.121 / 3.632, Node hatası 3.162 / 16.353 bayt.
-Soak (30 dk, 50 olay/sn, bellek eğimi) ve yedek boyutu: `results.md`'de; bu sürüm yazılırken koşu sürüyordu.
+Soak (30 dk, 50 olay/sn, tam karışım, okuma + artifact yüklemeleri): ACK p95 74 ms, en kötü kuyruk gecikmesi 0,1 sn. RSS ilk → son
+(en çok), ikinci yarının eğimi: server 25,6 → 24,4 MiB (28,0), −4,1 MiB/sa; worker 44,2 → 36,1 MiB (55,9), −25,6 MiB/sa; Postgres
+arka uç süreci 7,7 → 7,0 MiB, +0,3 MiB/sa — 30 dakikada büyüme yok (daha uzun soak `aws.sh`'de 120 dk). Yedek (`pg_dump -Fc -Z6` +
+blob arşivi, `deploy/backup.sh` biçimi): 251 MiB, 12 sn; **≈ 573 bayt / saklı olay** (sıkıştırılmış döküm, 154 MiB artifact dahil
+değil). Koşu sonu (≈ 459 bin olay): ≈ 2,2 KB / olay her şey dahil, WAL ≈ 7,7 KB / olay.
+
+Koşunun sonundaki `argus alarms`, düzeneğin kendi hatasını yakaladı: web / Hermes yapıları yalnız 1. projeye yüklenmişti, 2–4.
+projelerin hatalarının %100'ü `missing_artifacts` uyarısı verdi (düzeltildi, `6e3e3d4`); triage şeridi gecikme alarmı da doğruydu (tek
+yuva, 3 sn'lik sahte model, seed'de açılan yüzlerce yeni issue: en eski bekleyen 2.421 sn). `argus capacity` bu makinede symbolication
+(%88), triage (%103) ve background (%95) şeritlerini en yoğun dakikalarında "act" diye işaretledi: seed patlaması bir kuyruğu emme
+testiydi, sürekli yük değil.
 
 Çıkarımlar (yalnız bu makine için): ingest kabulü işlemeden çok hızlı (12.700/sn'ye karşı ≈ 680/sn), yani bir patlamayı kuyruk
 emiyor ve sınırlayan worker; ACK gecikmesi bu yükte makine yükünden geliyor (aynı adımda kuyruk büyümedi). Disk için bağlayıcı olan
 WAL değil saklı olay başına ≈ 2,4 KB; staging ölçümündeki 1,5 KB'tan büyük, çünkü burada indeksler dolu tabloyla ve hataların
 symbolication / gruplama satırlarıyla. **Üretim biçimindeki rakam** `scripts/capacity-load/aws.sh run` ile alınacak (t4g.small, yük
 ayrı makineden, ≈ 7 saat, ≈ $1): koşulmadı, sahibin onayı gerekiyor (`aws.sh plan` ne oluşturduğunu ve maliyetini yazıyor).
+Staging'in CPU kredi kipi `unlimited` (koordinatör kontrol etti): `aws.sh`'in varsayılanı (`CREDITS=unlimited`) ona uyuyor.
+
+### G16: SDK maliyeti (2026-11-14, geliştirme makinesi)
+
+`scripts/sdk-cost/run-all.mjs` (yerel ingest taklidi, gerçek örnekler): Apple M2, Node 24.22.2, Chrome 157 headless; yük ortalaması
+başta 4. Medyan (en az–en çok), 9 / 7 tekrar.
+
+| Ölçü | Node SDK (`examples/node-basic`) | Tarayıcı SDK (`examples/web-basic`, SDK'sız sayfaya göre fark) |
+|---|---|---|
+| Soğuk başlangıç | import 15 ms, `init` 2,4 ms (+0,6 ms dosya spool'u açılışı) | navigasyon → init sonrası +9,9 ms; `ScriptDuration` +5,4 ms |
+| Bellek | RSS +7,8 MiB, heapUsed +2,3 MiB (init sonrası) | JS heap +273 KiB |
+| Paket / indirme | — | app.js +82,6 KB ham, +27,5 KB gzip |
+| Ağ, olay başına | sürekli akışta 70 B (gzip, 50 olay / istek); örnek betik 247 B | sayfa yükü 469 B, 7 tıklama 320 B (preflight dahil) |
+| CPU, olay başına | 134 µs dosya spool'uyla (emit + spool + gzip + gönderim), 46 µs bellek spool'uyla; API çağrısının kendisi 21–23 µs | — |
+
+Uzun yaşayan Node worker'ı (`node-memory-growth.mjs`, gc() sonrası heapUsed eğimi, eşik 64 KiB/dk):
+
+| Varyant | Sonuç |
+|---|---|
+| ingest açık, 600 sn, ≈ 154 olay/sn | **geçti**: 31,8 KiB/dk; RSS 24 → 111 MiB'da düzleşti |
+| SDK'sız aynı worker (`NO_SDK=1`), 600 sn | 12,1 KiB/dk; RSS 22 → 26 MiB |
+| ingest kapalı, 600 sn, ≈ 614 olay/sn — **düzeltmeden önce** | **kaldı**: 130,6 KiB/dk, bekleyen spool yazması 3.630'a kadar (ayrı denemede 500 olay/sn'de 17.650 ve artıyordu), CPU 358 ms/sn |
+| ingest kapalı, 600 sn, ≈ 497 olay/sn — **düzeltmeden sonra** (`58205cc`) | **geçti**: 11,8 KiB/dk, bekleyen yazma 0, CPU 54 ms/sn; spool 10.000 olay / 10 MiB sınırında, 294.365 düşüş sağlıkta sayıldı |
+
+**Bulunan ve düzeltilen hata (SDK):** ingest erişilemezken dosya spool'u doluyken her olay ayrı bir yazma + tam budama (≈ 10 bin
+kaydın sıralanması, silme işareti) olarak sınırsız bir zincire ekleniyordu; ≈ 150–500 olay/sn üstünde zincir ve heap kesinti sürdükçe
+büyüyordu. Artık bekleyen olaylar toplu yazılıyor (parti başına bir yazma, en çok bir budama) ve en çok 1.000 / 4 MiB bekliyor; fazlası
+spool'un kendi kuralıyla (en düşük öncelik, en eski) düşürülüp `overflow_<öncelik>` olarak sayılıyor (`packages/sdk-core/test/delivery.test.ts`,
+değişiklik kaydı `core-bounded-spool-write-backlog`). **Açık:** heapUsed küçük kalırken V8'in ayırdığı heap (`heapTotal`) 143–165 MiB'a
+çıkıyor ve RSS orada düzleşiyor (SDK'sız 26 MiB): sınırlı, sızıntı değil, ama bir uygulamaya ≈ 85 MiB (ingest açık) – 180 MiB (kapalı) RSS
+ekliyor; kaynağı (gönderim başına geçici ayırmalar) incelenmedi. Mobil frame süresi, batarya, mobil bellek: **koşulmadı** (cihaz gerekiyor).
 
 ## Ölçülmeyenler
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
