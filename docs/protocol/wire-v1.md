@@ -705,7 +705,10 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
 ### 9.2 User interactions (class `interaction`)
 
 What a reproduction has to press, never what the user typed or saw (ADR 0040). `kind: "domain"`, held in the flight
-recorder and sent only with an error, `attributes.argus_recorder = "interaction"`:
+recorder, `attributes.argus_recorder = "interaction"`. Sent with an error (like every class), and — this class alone —
+ahead of a `network` event whose request got no answer or a 5xx, when no error came with it: what the class holds
+then is taken (sent once), its evictions are left for the next error's `recorder` account, and the network event
+carries no `recorder`:
 
 ```jsonc
 { "kind": "domain", "name": "ui.click", "level": "info",

@@ -76,6 +76,19 @@ patch, timer or request exists either); `argus-build doctor --app-url` checks th
 | Session | `sessionStorage` `argus.session.v1` | `{ id, startedAt, lastActivityAt }`: a random session id and two times, nothing about the user | with the first event of a session; updated at most every 5 s of activity | when the tab closes; on consent withheld |
 | Recorder tail | `sessionStorage` `argus.recorder.v1` | the newest ≤ 50 flight-recorder entries (≤ 32 KiB, scrubbed) and the session id | once, on `pagehide`, so the next page of the same tab has the context (`recorderTail: false`: never) | read and removed by the next page load; on a back/forward-cache restore; on consent withheld |
 
+### User interactions (on by default)
+
+The SDK records what the user pressed, never what they typed or saw: clicks / taps, form submits, committed field
+changes and the keys Enter, Escape, Tab and the arrows. Each is described by its element: tag, role, test id
+(`testIdAttribute`, default `data-testid`), a short selector, the route shape of a same-origin link, and a name only
+from wording the app's own code wrote (`data-argus-name`, `aria-label`, the field's `<label>`, button / tab / menu
+item / checkbox text; never link, cell or other page text, nothing with a run of three digits). A field change carries
+its input type and a length class (`empty`, `1-8`, `9-32`, `33-256`, `257+`) — a password or file input only its type;
+the value itself is never read. They are held in memory (the flight recorder, at most 30 / 16 KiB) and **sent only
+when something fails**: with an error, or with a request that got no answer or a 5xx (once; what was sent is not sent
+again). Nothing inside an element with `data-argus-ignore` is recorded; `init({ collect: { interactions: false } })`
+turns it off for the app; disabled or with consent withheld nothing is recorded. Reproductions use them (ADR 0040).
+
 `setConsent('granted' | 'withheld')` (or `init({ consent })`) applies at run time: withheld removes the queue
 database, both `sessionStorage` keys and every listener, patch and timer; events captured while it is withheld are
 never sent, also not after consent is granted again.

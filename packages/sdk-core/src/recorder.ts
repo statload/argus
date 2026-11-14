@@ -472,13 +472,14 @@ export class FlightRecorder {
 
   /**
    * Takes what an error flushes — everything (`process`), or the entries of `traceId` and those
-   * without a trace (`trace`) — in creation order, with the account of it.
+   * without a trace (`trace`) — in creation order, with the account of it. `only`: just that class,
+   * its evictions left for the next error's account.
    */
-  take(traceId: string | undefined, errorAtMs: number): { entries: RecorderEntry[]; meta: RecorderMeta } {
+  take(traceId: string | undefined, errorAtMs: number, only?: RecorderClass): { entries: RecorderEntry[]; meta: RecorderMeta } {
     const entries: RecorderEntry[] = [];
     const classes: Partial<Record<RecorderClass, RecorderClassStats>> = {};
     const stat = (cls: RecorderClass): RecorderClassStats => (classes[cls] ??= { count: 0, bytes: 0, evicted: 0 });
-    for (const cls of RECORDER_CLASSES) {
+    for (const cls of only ? [only] : RECORDER_CLASSES) {
       const ring = this.rings[cls];
       if (ring.length === 0) continue;
       if (this.scope === 'trace') {
@@ -508,6 +509,7 @@ export class FlightRecorder {
     }
     entries.sort((a, b) => a.seq - b.seq);
     const meta: RecorderMeta = { window_ms: 0, scope: this.scope, classes };
+    if (only) return { entries, meta };
     if (this.scope === 'trace') {
       for (const key of traceId === undefined ? [''] : ['', traceId]) {
         const counts = this.evictedByTrace.get(key);

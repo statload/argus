@@ -751,6 +751,12 @@ export class ArgusClient {
     if (!engine) return;
     const error = ev.kind === 'error' || ev.kind === 'crash';
     if (error) this.flushRecorder(ev, engine);
+    else if (ev.kind === 'network' && ev.outcome !== 'ok' && ev.outcome !== 'cancelled') {
+      // A request that got no answer or a 5xx, without an error of its own: the interactions that
+      // led to it go along (once; wire-v1 §9.2), so a backend failure keeps its click.
+      const st = ev.attributes?.status_code;
+      if (!(typeof st === 'number' && st > 0 && st < 500)) this.flushRecorder(ev, engine, 'interaction');
+    }
     engine.enqueue(ev);
     // An error session that never reports is "unknown" to the server (ADR 0014): the first error
     // of a while takes the SDK's own account along.
@@ -767,10 +773,10 @@ export class ArgusClient {
    * Flushes the recorder ahead of `error`, in creation order, and writes the account of it on the
    * error (`recorder`, wire-v1 §3.1). The entries are scrubbed here, on their way to the spool.
    */
-  private flushRecorder(error: ArgusEvent, engine: DeliveryEngine): void {
+  private flushRecorder(error: ArgusEvent, engine: DeliveryEngine, only?: RecorderClass): void {
     if (!this.recorder.enabled) return;
     const at = Date.parse(error.occurred_at);
-    const { entries, meta } = this.recorder.take(error.trace_id, Number.isFinite(at) ? at : this.clock.now());
+    const { entries, meta } = this.recorder.take(error.trace_id, Number.isFinite(at) ? at : this.clock.now(), only);
     for (const entry of entries) {
       const out = this.materialize(entry);
       if (out) engine.enqueue(out);
@@ -783,7 +789,7 @@ export class ArgusClient {
         }
       }
     }
-    error.recorder = meta;
+    if (!only) error.recorder = meta;
     if (this.persister) {
       this.persister.remove(entries);
       // What was just handed to the spool must not be read back as pre-crash context of a later crash.

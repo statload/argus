@@ -146,6 +146,31 @@ describe('interaction collector', () => {
     expect(perClickUs).toBeLessThan(2000);
   });
 
+  it('go along with a request that got no answer or a 5xx, once, and never with a 4xx', async () => {
+    const { client, events } = makeClient();
+    uninstall = installInteractionCollector(client, window);
+    page(`<button data-testid="save">Save</button>`);
+    const failed = (status: number, outcome: 'error' | 'timeout' = 'error') =>
+      client.emit({ kind: 'network', name: 'http.client', level: 'warning', outcome, attributes: { method: 'POST', host: 'app', route: '/save', status_code: status } });
+    const sent = async () => (await events()).filter((e: any) => e.attributes?.argus_recorder === 'interaction').length;
+    click(document.querySelector('button')!);
+    failed(404);
+    expect(await sent()).toBe(0);
+    failed(503);
+    expect(await sent()).toBe(1);
+    // Taken once: the next failure carries only what was pressed since.
+    failed(0);
+    expect(await sent()).toBe(1);
+    click(document.querySelector('button')!);
+    failed(0, 'timeout');
+    const all: any[] = await events();
+    expect(all.filter((e) => e.attributes?.argus_recorder === 'interaction')).toHaveLength(2);
+    // The interaction is sent ahead of the request it led to; the request carries no recorder account.
+    const i = all.findIndex((e) => e.attributes?.argus_recorder === 'interaction');
+    expect(all[i + 1]).toMatchObject({ kind: 'network', attributes: { status_code: 503 } });
+    expect(all.every((e) => e.kind !== 'network' || e.recorder === undefined)).toBe(true);
+  });
+
   it('length classes say how long a value was, never what it was', () => {
     expect([0, 1, 8, 9, 32, 33, 256, 257].map(lengthClass)).toEqual(['empty', '1-8', '1-8', '9-32', '9-32', '33-256', '33-256', '257+']);
   });
