@@ -1,0 +1,388 @@
+{
+ "platform": "android",
+ "device": {
+  "class": "android-device",
+  "manufacturer": "General Mobile",
+  "model": "G510",
+  "os": "Android 12 (API 31)",
+  "serial": "U1793603059"
+ },
+ "build": "core_on",
+ "matrix_version": 1,
+ "started": "20261114-123706",
+ "cells": [
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-device",
+    "manufacturer": "General Mobile",
+    "model": "G510",
+    "os": "Android 12 (API 31)",
+    "serial": "U1793603059"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "failed",
+   "captured": true,
+   "event_id": "ed5f5921-3998-5dbe-bd3e-cc891827eb8a",
+   "classification": "crash",
+   "exit_reason": null,
+   "exit_kind": "crash",
+   "evidence": "in_process_handler",
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "21d7b6b1-e725-4f82-8d29-eda0ce2ccbbe",
+    "session_id": "01a1d96b-837b-752e-b14c-4597de14fb9a",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-6f0a389903174ba9bffa88aa2392c2c7"
+   },
+   "frame": "CrashLabModule.kt:25 crashOnMainThread$lambda$0",
+   "retrace": "20 lines equal",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": null
+   },
+   "observed": [
+    "crash:crash:-",
+    "crash:crash:CRASH"
+   ],
+   "failures": [
+    "expected 1 occurrence(s) of crash, found 2; observed ['crash:crash:-', 'crash:crash:CRASH']"
+   ],
+   "notes": [
+    "local store not inspected (no access)"
+   ],
+   "window": [
+    "2026-11-14T09:37:37.867190+00:00",
+    "2026-11-14T09:38:14.874753+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-device",
+    "manufacturer": "General Mobile",
+    "model": "G510",
+    "os": "Android 12 (API 31)",
+    "serial": "U1793603059"
+   },
+   "build": "core_on",
+   "configuration": "core-nohook",
+   "scenario": "corrupt_reports",
+   "title": "the stored native crash report is overwritten before the next launch reads it",
+   "result": "passed",
+   "captured": true,
+   "event_id": "78be3c27-18c7-5dc4-90ca-4a619e8a82e2",
+   "classification": "crash",
+   "exit_reason": "CRASH",
+   "exit_kind": "crash",
+   "evidence": "os_exit_record",
+   "stack_unavailable": "the OS exit record carries no stack (the uncaught-exception record of this crash was not available)",
+   "symbolication": "not_applicable",
+   "identity": {
+    "process_run_id": "fee0e4b3-834b-426b-9b5e-ea3035b7f418",
+    "session_id": "01a1d96c-17ee-7596-8707-bf7e0a18a7bd",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-6f0a389903174ba9bffa88aa2392c2c7"
+   },
+   "stack": "not_available: the uncaught record was unreadable; the OS exit record has no stack",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": null
+   },
+   "observed": [
+    "crash:crash:CRASH",
+    "error:-:-"
+   ],
+   "failures": [],
+   "notes": [
+    "local store not inspected (no access)"
+   ],
+   "window": [
+    "2026-11-14T09:38:15.478795+00:00",
+    "2026-11-14T09:39:10.092096+00:00"
+   ]
+  }
+ ],
+ "proxy_log": [
+  {
+   "t": 1794649040.52772,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96b-2071-7361-99fa-215e6a1c0fec",
+    "01a1d96b-2072-70e4-a6bc-4cd9cb4dbda7",
+    "01a1d96b-20de-7024-87a8-eff0f679fbff",
+    "01a1d96b-20e0-7240-a1dd-cf9c944d1691",
+    "01a1d96b-20e2-779e-864a-125d38e28575"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96b-2071-7361-99fa-215e6a1c0fec": "accepted",
+    "01a1d96b-2072-70e4-a6bc-4cd9cb4dbda7": "accepted",
+    "01a1d96b-20de-7024-87a8-eff0f679fbff": "accepted",
+    "01a1d96b-20e0-7240-a1dd-cf9c944d1691": "accepted",
+    "01a1d96b-20e2-779e-864a-125d38e28575": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649040.609181,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96b-2738-722b-995f-195cac8e665b"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96b-2738-722b-995f-195cac8e665b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649076.9726248,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96b-837b-752f-b261-27526c2d6c4e",
+    "01a1d96b-837b-7530-809c-c32b091864d5",
+    "01a1d96b-83e3-7557-9df3-d2ecb34ac293",
+    "01a1d96b-83e4-7334-b831-449dc31d1e0a",
+    "01a1d96b-83e6-73a8-9ca9-1f59ba7c6289",
+    "01a1d96b-b55a-70b2-9b55-819d4e9bb3a9",
+    "01a1d96b-b55b-7430-a145-86e985be4e0d"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96b-837b-752f-b261-27526c2d6c4e": "accepted",
+    "01a1d96b-837b-7530-809c-c32b091864d5": "accepted",
+    "01a1d96b-83e3-7557-9df3-d2ecb34ac293": "accepted",
+    "01a1d96b-83e4-7334-b831-449dc31d1e0a": "accepted",
+    "01a1d96b-83e6-73a8-9ca9-1f59ba7c6289": "accepted",
+    "01a1d96b-b55a-70b2-9b55-819d4e9bb3a9": "accepted",
+    "01a1d96b-b55b-7430-a145-86e985be4e0d": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649077.104953,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96b-b5cf-733a-8a22-5f8e51a9c78a",
+    "01a1d96b-b5d0-7023-b812-6917ace32e34",
+    "01a1d96b-b5d2-7228-94c4-438a0b0ae03f"
+   ],
+   "kinds": [
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96b-b5cf-733a-8a22-5f8e51a9c78a": "accepted",
+    "01a1d96b-b5d0-7023-b812-6917ace32e34": "accepted",
+    "01a1d96b-b5d2-7228-94c4-438a0b0ae03f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649077.17662,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "ed5f5921-3998-5dbe-bd3e-cc891827eb8a",
+    "9cbd292e-fb71-549e-81d7-ca5f51f0c6de"
+   ],
+   "kinds": [
+    "crash",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "ed5f5921-3998-5dbe-bd3e-cc891827eb8a": "accepted",
+    "9cbd292e-fb71-549e-81d7-ca5f51f0c6de": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649078.758991,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96b-bc34-75d7-8226-2fd6b4bfea60"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96b-bc34-75d7-8226-2fd6b4bfea60": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649115.781201,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96c-17ee-7597-a35f-2402e53905a3",
+    "01a1d96c-17ef-703c-a02e-23b0a00c68ae",
+    "01a1d96c-1861-73e1-a2d8-16110acae3b6",
+    "01a1d96c-1863-7203-a38f-202309145e91",
+    "01a1d96c-1865-737b-8911-14017cbc86fa",
+    "01a1d96c-4ceb-7301-a90b-d7481de74d43",
+    "01a1d96c-4cec-7623-aef6-08b3ecadc957"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96c-17ee-7597-a35f-2402e53905a3": "accepted",
+    "01a1d96c-17ef-703c-a02e-23b0a00c68ae": "accepted",
+    "01a1d96c-1861-73e1-a2d8-16110acae3b6": "accepted",
+    "01a1d96c-1863-7203-a38f-202309145e91": "accepted",
+    "01a1d96c-1865-737b-8911-14017cbc86fa": "accepted",
+    "01a1d96c-4ceb-7301-a90b-d7481de74d43": "accepted",
+    "01a1d96c-4cec-7623-aef6-08b3ecadc957": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649115.897794,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96c-4d5e-7508-878f-68a4a7927ecb",
+    "01a1d96c-4d60-7137-9471-1f6576f76074",
+    "01a1d96c-4d62-7666-ab62-28437bf0feff"
+   ],
+   "kinds": [
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96c-4d5e-7508-878f-68a4a7927ecb": "accepted",
+    "01a1d96c-4d60-7137-9471-1f6576f76074": "accepted",
+    "01a1d96c-4d62-7666-ab62-28437bf0feff": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649117.46433,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "78be3c27-18c7-5dc4-90ca-4a619e8a82e2"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "78be3c27-18c7-5dc4-90ca-4a619e8a82e2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649117.5566888,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96c-53ce-7182-b9ef-13fc67c5eecc"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96c-53ce-7182-b9ef-13fc67c5eecc": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649135.0764642,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96c-91db-71c5-9790-d1682788209a",
+    "01a1d96c-91dc-7683-b0aa-138638a39ec5",
+    "01a1d96c-923e-7002-bbf3-62956c304012",
+    "01a1d96c-9240-7000-8a29-3280851360e6",
+    "01a1d96c-9242-7620-a034-8e2d523fb6bd",
+    "01a1d96c-926f-771b-8951-0aaf4c2f65ce",
+    "01a1d96c-9290-728e-9f98-19ee5512f729"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "health"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96c-91db-71c5-9790-d1682788209a": "accepted",
+    "01a1d96c-91dc-7683-b0aa-138638a39ec5": "accepted",
+    "01a1d96c-923e-7002-bbf3-62956c304012": "accepted",
+    "01a1d96c-9240-7000-8a29-3280851360e6": "accepted",
+    "01a1d96c-9242-7620-a034-8e2d523fb6bd": "accepted",
+    "01a1d96c-926f-771b-8951-0aaf4c2f65ce": "accepted",
+    "01a1d96c-9290-728e-9f98-19ee5512f729": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794649135.1654432,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d96c-98ad-751e-9cb5-f6f9629c30df"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d96c-98ad-751e-9cb5-f6f9629c30df": "accepted"
+   },
+   "http": 200
+  }
+ ]
+}

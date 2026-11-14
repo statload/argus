@@ -179,7 +179,7 @@ emülatör (AVD CBM34'ün salt-okunur kopyası). Yerel sunucu (Postgres 18). Mak
 | iOS, core açık | 33 geçti, 2 `covered_by`, 1 `not_applicable`; `core-native/prejs` tam koşuda kaldı, tek başına geçti | Kalan: arma adımı 45 sn sürdü, çökme hiç kurulmadı (düzenek; artık "harness" diye ayrı raporlanıyor). Önceki koşular: `op_logout` (düzenek, tek başına geçti), `prejs` belirsiz bağlam ve `ack_loss` fazladan gönderim → SDK hataları, düzeltildi |
 | Android, core kapalı | 44/44 (`full_disk` ikinci koşuda) | Google `retrace` ile 20 satır birebir; ANR → `anr` + OS thread dump metni; SIGKILL → `observation` (SIGNALED), issue değil; OOM → `OutOfMemoryError` crash; tombstone + kendi `.so` (`crashlab.cpp:9`) |
 | Android, core açık | 36 geçti, 1 `not_applicable` | `core-native`: native kod raporu JS'ten önce kuyruğa aldı (`moved_reports` 2: uncaught kaydı + çıkış kaydı) |
-| Fiziksel iPhone, fiziksel Android | koşulmadı | Bağlı telefon sahibinin; dokunulmadı. Tek komut: `scripts/crash-matrix-device.sh android <seri>` |
+| Fiziksel Android (G510, Android 12) | bkz. "G6 fiziksel" (2026-11-14): her iki build, `sigkill` koşulmadı (root) | Fiziksel iPhone: koşulmadı (imzalama) |
 
 **Matrisin bulduğu ve düzeltilen hatalar.**
 
@@ -216,9 +216,104 @@ adım MetricKit (`MXCrashDiagnostic` watchdog'u içerir) — cihaz ister.
 
 **JS hiç başlamazsa native gönderim:** tasarım ADR 0023 §5 (kurulmadı).
 
-Kalan: fiziksel iPhone ve farklı üreticiden Android'ler (hücreler "koşulmadı"); iOS OOM / watchdog / SIGKILL kanıtı
+Kalan: fiziksel iPhone ve başka üreticilerden Android'ler (G510 koşuldu: "G6 fiziksel"); iOS OOM / watchdog / SIGKILL kanıtı
 cihaz ister; Rust core kuyruk dosyası için disk dolu enjeksiyonu yok; native kayıt deposunun (KSCrash / uncaught)
 disk dolu davranışı koşulmadı; Swift / Kotlin birim testleri hâlâ CI'da değil.
+
+## G6 fiziksel: çökme matrisi gerçek Android telefonda (2026-11-14)
+
+Kanıt: `docs/evidence/g6-crash-matrix-physical-2026-11-14/` (VERIFICATION anahtarı G6-PHYS). Cihaz: **General Mobile
+G510, Android 12 / API 31**, arm64-v8a, MediaTek, root yok, USB + `adb reverse`; yerel Argus. Tek komut
+`scripts/crash-matrix-device.sh android U1793603059`, iki build (Rust core kapalı / açık), aynı matris (ADR 0023).
+
+| Build | Sonuç | Not |
+|---|---|---|
+| core kapalı | 42 geçti, 1 `not_run` (`sigkill`: root gerekiyor), 1 kaldı (`corrupt_reports`) | kalan hücre düzenek: telefonun "uygulama durdu" diyaloğu (aşağıda); düzeltmeden sonra geçti |
+| core açık | 35 geçti, 1 `not_applicable`, 1 kaldı (`corrupt_reports`, aynı neden) | düzeltmeden sonra 3 koşuda geçti |
+
+**Emülatörde görünmeyen, telefonda görünen:**
+
+| Bulgu | Tür | Sonuç |
+|---|---|---|
+| Play Protect yerel APK'nın her `adb install`'ını "Send app for a security check?" diyaloğunda tutuyor | düzenek | `scripts/android-play-protect.py` yalnız bu uygulamanın diyaloğuna "Don't send" diyor (`run.py`, `android-build-example.sh`) |
+| Çöken süreç "uygulama durdu" diyaloğu cevaplanana kadar yaşıyor; o sırada `force-stop` gelirse Android çıkışı `USER_REQUESTED` kaydediyor, `CRASH` değil | cihaz davranışı | uncaught kaydı sağlamken etkisiz (tüm crash hücreleri geçti); `corrupt_reports`'ta tek kanıt OS kaydı olduğundan crash kalmıyordu. Düzenek diyaloğa kullanıcı gibi "Close app" diyor |
+| **Tek çökme iki issue**: diyalog 10 sn'den geç cevaplanınca OS çıkış kaydı modülün kesin eşleşme penceresinin dışında kalıyor; modül "muhtemelen aynı → gözlem" diyordu ama bu karar cihazdan çıkmıyordu, sunucu kaydı ikinci crash sayıyordu (`native`, iki kez yeniden üretildi) | **ürün hatası, düzeltildi** | modül payload'a `match_uncertain` yazıyor (wire-v1 §5), sunucu böyle kaydı gözlem sayıyor (`crates/symbolication` `exit_info_classification`); telefonda doğrulandı: 17,5 sn sonra kapanan diyalog → bir crash + bir gözlem |
+| Gerçek ANR diyaloğu çıktı ve "Close app" ile cevaplandı | — | `anr` + OS thread dump, emülatördeki gibi |
+| Üretici `ApplicationExitInfo` nedenleri standart (`APP CRASH(EXCEPTION)`, `APP CRASH(NATIVE)`, `ANR`, `USER REQUESTED`, `EXIT_SELF`); API 31 tombstone okunuyor; pil optimizasyonu koşular sırasında uygulamayı öldürmedi (ekran açık tutuldu) | — | — |
+
+Kalan: fiziksel iPhone (imzalama), başka üreticiler (Samsung, Xiaomi …), `sigkill` (root).
+
+## Full-stack: telefon → tRPC backend → Postgres / Redis / HTTP → BullMQ, gerçek cihazda (2026-11-14)
+
+Kanıt: `docs/evidence/fullstack-device-2026-11-14/` (VERIFICATION anahtarı FULLSTACK-DEV). Tanım veri olarak:
+`scripts/fullstack-matrix/matrix.json` (40 senaryo), sürücü `run.mjs`; backend `backend.mjs` (tRPC 11 HTTP batch,
+`@getargus/node`: tRPC middleware `classify` + `subject`, `instrumentPg`, `instrumentRedis`, `instrumentHttp`,
+`instrumentBullmq` + üreticide `withJobTrace`), iki BullMQ worker süreci (`jobs.mjs`), gerçek Postgres 18, iki
+redis-server, partner API taklidi. Telefon: G510 (Android 12), `examples/rn-expo`'nun yeni "Full stack" ekranı
+(`src/fullstack.ts`, gerçek `@trpc/client`), intent ile sürülüyor — ekrana dokunulmuyor. Her koşu kendi projesinde;
+semboller build'in kendi yüklemesinden. Geri okuma: uygulamanın kendi gözlemi (cihaz günlüğündeki `FSAPP` satırları),
+veritabanı, event API, telefon hatasının causal graph'ı, backend hatasının dependency bağlamı, job trace'leri,
+monitörler, `argus-build doctor`, `argus diagnose`; sonunda tüm proje üzerinde gruplama denetimi ve gizlilik taraması
+(projenin tüm satırları, okunan her API cevabı, her MCP aracının çıktısı, artifact dışı veri dizini).
+
+**Üç koşu: 37 geçti, 3 kaldı — üçünde de aynı hücreler** (bazen geçip bazen kalan yok).
+
+| Grup | Senaryolar | Sonuç (3/3 koşu) |
+|---|---|---|
+| Yerel hatalar | handled, fatal JS, rejection, render (boundary), native crash, init öncesi hata, izin esirgenmiş | geçti: tek issue, doğru sınıf, kullanıcı / oturum / release / artifact set, üst frame dosya:satır (JS: App.tsx, native: `CrashLabModule.kt:25`); init öncesi hata native sarmalayıcıyla tek crash (`[runtime not ready]`); izin esirgenince telefondan hiçbir batch çıkmadı |
+| Varmayan istekler | sunucu kapalı, DNS, uçak modu (gerçek Wi-Fi yolu), zaman aşımı, yanıt ortasında reset, proxy'den 502 HTML, yavaş yanıt + uygulama öldürüldü, dakikalarca çevrimdışı + 3 açılış + öldürme | geçti: her biri tek issue; uçak modunda hiçbir şey gelmedi, sonra bir kez; çevrimdışı 5 hata 161–170 sn sonra, yakalama sırasında, tekrar gönderim yok |
+| tRPC | validation, auth, iş kuralı (`cause` zinciri), beklenmeyen hata, tek tick'te 5 çağrı (2 batch: GET sorgular, POST mutasyonlar), retry → başarı, abort | geçti: beklenen kodlar `warning` (sunucu `classify`, uygulama politikası), her telefon hatası **kendi** prosedürünün backend hatasına `proven` bağlı, başka prosedüre değil; retry'da sunucuda 2 deneme hatası, telefonda issue yok; abort `cancelled`, issue yok |
+| Bağımlılıklar | Postgres statement timeout / unique / bağlantı koptu, Redis WRONGTYPE / kesinti, partner 503 | geçti: telefon hatası → istek → prosedür → backend hatası → bağımlılık çağrısı (`57014`, `23505`, `57P01`, `wrongtype`, `connection`, `http_5xx`) zinciri `proven` |
+| | partner bağlantıyı resetliyor | **kaldı** (aşağıda 1) |
+| BullMQ | dokunuşla başlayan job: 2 hatadan sonra başarı, deneme bitti (job içinde partner 503), stall, worker SIGKILL, kaçırılan zamanlanmış job + geç çalışan delayed job | geçti: job olayları dokunuşun trace'inde; `attempt_failed` / `retries_exhausted` / `stalled`; monitör ok → missed → ok |
+| Argus yok | ingest ~2 dk kapalı, telefon 80 çağrı + 80 hata, backend 80 hata | geçti: uygulama gecikmesi aynı (medyan 72→75, 69→55, 53→54 ms); telefon kuyruğu 334 olaya çıktı, düşen yok; açılınca 95/95 telefon ve 95/95 backend hatası geldi; backend RSS 49→53→57 MB, spool sonra 0 KB. Kuyruk sınırına (düşürme) bu sürede varılmadı: sınır **zorlanmadı** |
+| Teşhis | sağlıklı; bilinmeyen ingest anahtarı; ingest erişilemez | geçti: sağlıklıda `ok`; anahtar → `network:key` 401 + SDK `delivery_http_401`; erişilemez → `network:server` "nothing accepts connections" |
+| Gizlilik | token, parola, e-posta, telefon, TCKN, kart; girdi, başlık, URL, hata mesajı, breadcrumb, attribute, SQL'de | **kaldı** (aşağıda 2): e-posta, telefon, TCKN, kart, Bearer, URL query, SQL literal / parametre hiçbir yerde yok |
+| Gruplama | tüm proje | **kaldı** (aşağıda 3) |
+
+**Bulunan ve düzeltilen (testli):**
+1. Expo SDK 52+ global `fetch`'i native `expo/fetch`: RN SDK bunu ilk istekten öğreniyordu, yani **her koşunun ilk isteği
+   `traceparent`'sız** gidiyordu (soğuk açılıştaki çağrının hatası backend'e bağlanamıyordu). Artık yalnız `whatwg-fetch`
+   (`fetch.polyfill`) XHR'a bırakılıyor; diğerine başlık ilk istekten. `expo/fetch` iptali `AbortError` değil
+   "IOException" ile reddediyor: iptal artık sinyalden (`cancelled`), doğrudan `fetch`'e verilen `AbortSignal.timeout()`
+   → `timeout` (`packages/sdk-react-native/test/network.test.ts`). Telefonda doğrulanan: ilk istekte `traceparent`,
+   abort → `cancelled`. tRPC üzerinden verilen zaman aşımı sinyali tRPC'nin kendi sinyaline sarıldığından SDK'ya
+   iptal olarak ulaşıyor (`cancelled`, `timeout` değil): sınır, belgelendi.
+2. "Uygulama durdu" diyaloğu geç cevaplanınca tek çökme iki issue (bkz. "G6 fiziksel").
+
+**Açık bulgular (yeniden üretme: aynı matris, `--only <senaryo>`):**
+1. *Reset edilen giden fetch'in hatası ebeveyn span'sız kaydediliyor* (`dep_http_reset`): backend hatasının
+   `parent_span_id`'si yok, dependency bağlamı `same_trace_only`; 503 durumunda aynı çağrı `span_parentage` ile
+   `proven`. Telefon tarafının causal graph'ı reset'li isteği yine kök buluyor — iki görünüm tutarsız. `@getargus/node`
+   (http + tRPC bağlamı) işi; Node SDK'da başka bir işçi çalıştığı için dokunulmadı.
+2. *Serbest metindeki parola ve öneksiz token temizlenmiyor* (`privacy`): `captureException(new Error("… token
+   tok_fs_… , password Hunter2…"))` → e-posta / telefon / TCKN / kart `[…]` olurken token ve parola olduğu gibi
+   `error_events`, `events`, API, MCP çıktısında ve **triage prompt'unda** (aşağıda). Anahtar adıyla gelen alanlar
+   (`password:` attribute, URL query, başlıklar) temizleniyor. Karar sahibin: "password …" / "token …" gibi anahtar
+   kelime bitişiği kuralı (yanlış pozitif riski) mi, belgelenmiş sınır mı.
+3. *Gruplama* (`grouping`; GROUPING_VERSION değişikliği gerektirir, ADR 0005): (a) telefondaki **tüm**
+   `TRPCClientError`'lar tek issue (frame'ler yalnız kütüphane kodu: 10 farklı prosedür, `warning` ve `error` karışık,
+   başlık ilk gelenin: "TRPCClientError: ["); (b) backend'de anonim tRPC handler'larındaki aynı tipli hatalar tek issue
+   (pg `57014` + `23505` + `57P01` hep "statement timeout" başlığıyla; `flaky.ping` ile `cache.read`); (c) aynı
+   fonksiyonda atılan farklı `new Error(...)`'lar tek issue (satır imzaya girmiyor, mesaj ancak frame yoksa giriyor).
+   Öneri: frame imzası ayırt edici değilken (yalnız kütüphane / anonim) `procedure_path` / `call` ve mesaj şablonu
+   bileşene girsin. Ayrıca Zod hatalarında issue başlığı "TRPCError: [" (mesajın ilk satırı).
+4. *Teşhis*: (a) proje genelinde `argus diagnose` düz Node backend hatalarını (build adımı yok, frame'ler zaten kaynak)
+   "symbolication: no_artifact_set_id" diye **fail** sayıyor — sağlıklı projede yanlış neden; `--platform android` ile
+   kapsanınca doğru; (b) `trace_link` yalnız tarayıcıya bakıyor: mobil → backend bağı "unknown"; (c) saat kayması
+   `occurred_at − received_at` medyanından: çevrimdışı gönderilen olaylar saat kayması gibi görünüyor (−165 sn ölçüldü;
+   3 dk eşiği aşınca yanlış "clock" uyarısı verir, batch `sent_at` kullanılmıyor); (d) RN'de `delivery_fetch_failed`
+   metni tarayıcıya göre ("CORS, CSP").
+5. *Gözlem, hata değil*: izin esirgenmişken telefon kendi backend'ine `traceparent` göndermeye devam ediyor (rastgele
+   id, Argus'a değil); işçisi kaldırılan bir monitör kaçan her 30 sn'lik slot için yeni occurrence üretiyor (koşudan sonraki saatte 113); `instrumentBullmq` üretici tarafını otomatik bağlamıyor — README'deki `withJobTrace` şart.
+
+**Triage (gerçek sağlayıcı): koşulamadı.** Anahtar SSM'den sürecin ortamına okundu (yazdırılmadı, dosyaya yazılmadı),
+varsayılan model `claude-sonnet-5-5`, bütçe tavanı 500 sent, istekler loopback kayıtçısından (`provider-capture.mjs`,
+yalnız gövde). Sağlayıcı ilk çağrıyı reddetti: "This API key is not scoped to a workspace, so this request must include
+the anthropic-workspace-id header". Argus'ta bu başlık için ayar yok; 12 issue'nun 12 koşusu `provider_error`, **harcama
+0 USD**, token 0. Kaydedilen ilk tur prompt'larından: 12'nin 2'sinde yukarıdaki parola ve token (aynı saklı mesajdan);
+e-posta, telefon, TCKN, kart, Bearer hiçbirinde yok. Sahibin işi: workspace'e bağlı bir anahtar, ya da workspace id
+(ayar eklemek küçük bir değişiklik, `ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID` önerisi).
 
 ## G9: tRPC — eşzamanlı çok batch, çağrı başına neden, sınıflandırma (2026-11-14)
 

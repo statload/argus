@@ -483,8 +483,8 @@
       "group": "Mobile SDKs",
       "component": "Android",
       "version": "12 / API 31, physical General Mobile G510",
-      "status": "Supported (one run)",
-      "evidence": "AND-PHYS at `b8cad8e`: crash matrix 7/7; later SDK changes (recorder, flags, Rust core) not run on it",
+      "status": "Supported",
+      "evidence": "G6-PHYS (2026-11-14): G6 crash matrix both builds (core off / on) on the phone, `sigkill` not run (no root); full-stack matrix FULLSTACK-DEV; earlier AND-PHYS at `b8cad8e`",
       "class": "supported"
     },
     {
