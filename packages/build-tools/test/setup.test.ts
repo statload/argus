@@ -200,6 +200,16 @@ describe('discovery', () => {
       'packages/api/src/handler.ts': "import { fetchRequestHandler } from '@trpc/server/adapters/fetch';\nimport { appRouter } from './root';\nexport const handle = (req: Request) => fetchRequestHandler({ endpoint: '/api/trpc', req, router: appRouter, onError: () => {} });\n",
     });
 
+  it('instrumentBullmq(bullmq) once at startup: every worker reports, factories included; no BullMQ gap', () => {
+    const dir = monorepo();
+    writeFileSync(join(dir, 'apps/worker/src/instrument.ts'), "import * as Argus from '@getargus/node/compat';\nimport * as bullmq from 'bullmq';\nimport { instrumentBullmq } from '@getargus/node/bullmq';\nif (process.env.ARGUS_DSN) Argus.init({ dsn: process.env.ARGUS_DSN, release: process.env.GIT_SHA });\ninstrumentBullmq(bullmq);\n");
+    const worker = discover({ dir }).apps.find((a) => a.path === 'apps/worker')!;
+    expect(worker.bullmq!.processWide).toMatchObject({ file: expect.stringMatching(/apps\/worker\/src\/instrument\.ts$/), line: 5 });
+    expect(worker.bullmq!.workers.map((w) => [w.name, w.instrumentWorker, w.wrapProcessor])).toEqual([['mail', true, true], ['billing', true, true]]);
+    expect(worker.bullmq!.factories.every((f) => f.instrumented)).toBe(true);
+    expect(worker.gaps.map((g) => g.id)).not.toContain('bullmq');
+  });
+
   it('counts connected and unconnected entry points without false "connected"', () => {
     const r = discover({ dir: monorepo() });
     const app = (p: string) => r.apps.find((a) => a.path === p)!;
@@ -217,7 +227,7 @@ describe('discovery', () => {
     // Workers built by a factory, names followed through a workspace package; none reports to Argus.
     expect(worker.bullmq!.workers.map((w) => [w.name, w.via, w.instrumentWorker])).toEqual([['mail', 'createWorker', false], ['billing', 'createWorker', false]]);
     expect(worker.bullmq!.schedulers).toMatchObject([{ kind: 'upsertJobScheduler', id: 'nightly' }]);
-    expect(worker.versions.find((v) => v.package === 'bullmq')).toMatchObject({ installed: '5.76.9', source: 'pnpm-lock.yaml', support: { class: 'expected-unverified', row: 'BullMQ other' } });
+    expect(worker.versions.find((v) => v.package === 'bullmq')).toMatchObject({ installed: '5.76.9', source: 'pnpm-lock.yaml', support: { class: 'supported', row: 'BullMQ 5.76.9' } });
     expect(worker.gaps.map((g) => g.id)).toContain('bullmq');
 
     const mobile = app('apps/mobile');

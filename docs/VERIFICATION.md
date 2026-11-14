@@ -131,11 +131,14 @@ noted, and is not production).
 | Browser | Safari, Firefox, mobile browsers | Unverified | happy-dom unit tests only (CI-js); STATUS "P1" lists them as not covered |
 | tRPC | 11.28.0 | Supported | P1 (HTTP batch included); CI-js |
 | tRPC | other | Unverified | no peer range declared |
-| BullMQ | 6.7.5 | Supported | P1 (attempts, worker); SDK unit tests use structural fakes |
+| BullMQ | 6.7.5 | Supported | P1 (attempts, worker); G10-MATRIX (faults: retries, stalled, Redis outage, schedulers, SIGTERM) |
+| BullMQ | 5.76.9 | Supported | G10-MATRIX (the version SNK runs) |
 | BullMQ | other | Unverified | no peer range declared |
 | `pg` | 8.23.1 | Supported | P1; real-driver SDK test runs locally only (skipped in CI-js) |
 | `ioredis` | 5.11.1 | Supported | P1; real-driver SDK test runs locally only (skipped in CI-js) |
-| `postgres` (porsager), `pg-native`, `pg-cursor`, Prisma / Drizzle themselves, Redis Cluster | — | Unsupported | not instrumented or never tried (ADR 0016; backlog F11) |
+| `postgres` (porsager, postgres.js) | 3.4.9 | Supported | G10: real-driver SDK test (local; skipped in CI-js), G10-MATRIX |
+| Drizzle ORM over postgres.js | 0.45.2 | Supported | G10: real-driver SDK test (local; skipped in CI-js), G10-MATRIX; over `pg` never run |
+| `pg-native`, `pg-cursor`, postgres.js `.cursor()` / `.forEach()` / streams, Prisma, Redis Cluster | — | Unsupported | not instrumented or never tried (ADR 0016, ADR 0024) |
 | **Mobile SDKs** | | | |
 | Expo SDK | 57 | Supported | IOS-SIM, AND-EMU, AND-PHYS (example pins `~57.0.0`, installed without a lockfile: exact patch not recorded) |
 | Expo SDK | 56 or 58 | Unsupported | outside `@getargus/expo` peer range |
@@ -156,7 +159,7 @@ noted, and is not production).
 | Android | other vendors (Samsung, Xiaomi, Huawei …) | Unverified | SNK reports a Samsung Galaxy S21 FE Debug build that starts without crashing; delivery from it to Argus not verified |
 | Expo Go / web target | — | Unverified | native module should report unavailable; device checklist item never run |
 
-Rows by status: 19 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 2 "Partly verified", 1 "Limited", 9 "Unverified", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 21 supported, 20 expected-unverified, 4 unsupported.
+Rows by status: 22 "Supported", 7 "Expected, unverified", 1 "Development only", 4 "Unsupported", 2 "Partly verified", 1 "Limited", 9 "Unverified", 1 "Supported on Android", 1 "Supported (one run)". As `argus-build discover` reports them: 24 supported, 20 expected-unverified, 4 unsupported.
 <!-- /doc-facts:matrix -->
 
 ## Protocol compatibility

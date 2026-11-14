@@ -26,6 +26,8 @@ export interface BullmqReport {
   workers: WorkerRef[];
   schedulers: { kind: 'upsertJobScheduler' | 'repeat'; id: string | undefined; file: string; line: number }[];
   producersWithTrace: number;
+  /** `instrumentBullmq(bullmq)`: every worker of the process reports, whatever builds it. */
+  processWide?: { file: string; line: number } | undefined;
   factories: { file: string; name: string; line: number; instrumented: boolean }[];
 }
 
@@ -164,6 +166,19 @@ export function discoverBullmq(graph: ModuleGraph, files: Iterable<string>): Bul
         });
       });
     }
+  }
+  // `instrumentBullmq(bullmq)` patches the Worker class: processor boundary and events of every
+  // worker, those of factories included.
+  for (const file of list) {
+    const info = graph.info(file);
+    if (!info.parsed || report.processWide) continue;
+    walk(info.parsed.program, (n) => {
+      if (!report.processWide && n.type === 'CallExpression' && isArgus(file, n, 'instrumentBullmq')) report.processWide = { file, line: lineOf(n) };
+    });
+  }
+  if (report.processWide) {
+    for (const w of report.workers) w.instrumentWorker = w.wrapProcessor = true;
+    for (const f of factories.values()) f.instrumented = f.wrapped = true;
   }
   report.factories = [...factories.values()].map((f) => ({ file: f.file, name: f.name, line: f.line, instrumented: f.instrumented }));
   if (report.queues.length + report.workers.length + report.schedulers.length + report.factories.length === 0) return undefined;

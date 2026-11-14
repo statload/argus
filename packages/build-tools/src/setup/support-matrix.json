@@ -260,10 +260,22 @@
       "component": "BullMQ",
       "version": "6.7.5",
       "status": "Supported",
-      "evidence": "P1 (attempts, worker); SDK unit tests use structural fakes",
+      "evidence": "P1 (attempts, worker); G10-MATRIX (faults: retries, stalled, Redis outage, schedulers, SIGTERM)",
       "match": {
         "package": "bullmq",
         "range": "6.7.5"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "BullMQ",
+      "version": "5.76.9",
+      "status": "Supported",
+      "evidence": "G10-MATRIX (the version SNK runs)",
+      "match": {
+        "package": "bullmq",
+        "range": "5.76.9"
       },
       "class": "supported"
     },
@@ -305,10 +317,34 @@
     },
     {
       "group": "Node / web SDKs",
-      "component": "`postgres` (porsager), `pg-native`, `pg-cursor`, Prisma / Drizzle themselves, Redis Cluster",
+      "component": "`postgres` (porsager, postgres.js)",
+      "version": "3.4.9",
+      "status": "Supported",
+      "evidence": "G10: real-driver SDK test (local; skipped in CI-js), G10-MATRIX",
+      "match": {
+        "package": "postgres",
+        "range": "3.4.9"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "Drizzle ORM over postgres.js",
+      "version": "0.45.2",
+      "status": "Supported",
+      "evidence": "G10: real-driver SDK test (local; skipped in CI-js), G10-MATRIX; over `pg` never run",
+      "match": {
+        "package": "drizzle-orm",
+        "range": "0.45.2"
+      },
+      "class": "supported"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "`pg-native`, `pg-cursor`, postgres.js `.cursor()` / `.forEach()` / streams, Prisma, Redis Cluster",
       "version": "—",
       "status": "Unsupported",
-      "evidence": "not instrumented or never tried (ADR 0016; backlog F11)",
+      "evidence": "not instrumented or never tried (ADR 0016, ADR 0024)",
       "class": "unsupported"
     },
     {
