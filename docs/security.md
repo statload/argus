@@ -186,6 +186,8 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/alert-rules` | read / admin / fix key, dashboard session | probe matrix |
 | POST | `/api/v1/projects/{project}/alert-rules` | admin key, dashboard writer + CSRF | probe matrix |
 | POST | `/api/v1/projects/{project}/alert-rules/{rule_id}/test` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/alert-rules/{rule_id}/delivery` | read / admin / fix key, dashboard session | probe matrix |
+| PUT | `/api/v1/projects/{project}/alert-rules/{rule_id}/delivery` | admin key, dashboard writer + CSRF | probe matrix |
 | PATCH | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | DELETE | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/alert-rules/{rule_id}/deliveries` | read / admin / fix key, dashboard session | probe matrix |
@@ -194,6 +196,14 @@ caddy and postgres containers keep default capabilities.
 | DELETE | `/api/v1/projects/{project}/monitors/{slug}` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/settings/ingest` | read / admin / fix key, dashboard session | probe matrix |
 | PUT | `/api/v1/projects/{project}/settings/ingest` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/settings/event-budget` | read / admin / fix key, dashboard session | probe matrix |
+| PUT | `/api/v1/projects/{project}/settings/event-budget` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/issues/{issue}/mute` | read / admin / fix key, dashboard session | probe matrix |
+| DELETE | `/api/v1/projects/{project}/issues/{issue}/mute` | admin key, dashboard writer + CSRF | probe matrix |
+| PUT | `/api/v1/projects/{project}/issues/{issue}/mute` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/issues/{issue}/sampling` | read / admin / fix key, dashboard session | probe matrix |
+| DELETE | `/api/v1/projects/{project}/issues/{issue}/sampling` | admin key, dashboard writer + CSRF | probe matrix |
+| PUT | `/api/v1/projects/{project}/issues/{issue}/sampling` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/stats/ingest-drops` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/stats/flood` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/priorities` | read / admin / fix key, dashboard session | probe matrix |
@@ -297,6 +307,7 @@ caddy and postgres containers keep default capabilities.
 | `dependency_windows` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `error_event_waits` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `error_events` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `event_budget_usage` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `event_dedup` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `events` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `fix_attempts` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
@@ -310,7 +321,10 @@ caddy and postgres containers keep default capabilities.
 | `ingest_rejections` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `ingest_settings_history` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_fingerprints` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `issue_mutes` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `issue_sampled_hours` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `issue_sampling` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `job_metrics` | off | tenant_id, project_id | no RLS: worker counters (ADR 0027): counts and durations per minute, lane and kind, no payload; the API reads one project with tenant and project in the WHERE clause, admin only |
 | `jobs` | off | tenant_id, project_id | no RLS: infrastructure queue (ADR 0004): payload carries ids only; the worker re-enters the job's tenant with tenant_tx |
@@ -319,6 +333,7 @@ caddy and postgres containers keep default capabilities.
 | `memberships` | off | tenant_id | no RLS: user ↔ tenant; read for the signed-in user only |
 | `monitoring_runs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `monitors` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `noise_settings_history` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `oauth_clients` | off | — | no RLS: anonymous OAuth registrations, before any tenant is known; hold no secret |
 | `occurrence_flags` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `outcome_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |

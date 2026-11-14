@@ -461,7 +461,7 @@ impl ArgusMcp {
 
     #[tool(
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
-        description = "Get one issue: its priority (level, one-sentence summary, reasons as data), lifecycle state, fingerprints, impact (affected sessions, subjects and business operations, with lower-bound labels in coverage), the verdict each release gave it (introduced / regressed / escalated), fix verification, release distribution, symbolication status mix and sample event ids."
+        description = "Get one issue: its priority (level, one-sentence summary, reasons as data), lifecycle state, fingerprints, impact (affected sessions, subjects and business operations, with lower-bound labels in coverage), the verdict each release gave it (introduced / regressed / escalated), fix verification, release distribution, symbolication status mix and sample event ids; `mute` (alerts paused until a date, a regression or N more people; events still stored and counted) and `sampling` (first N events per hour kept whole, the rest counted) when set."
     )]
     async fn get_issue(&self, Parameters(p): Parameters<IssueRef>) -> String {
         self.get(p.project.as_deref(), &format!("/issues/{}", enc(&p.issue_id)), vec![]).await

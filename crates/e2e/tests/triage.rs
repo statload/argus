@@ -235,7 +235,7 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     assert_eq!(delivered.lock().await.len(), 2);
     assert_eq!(h.count("SELECT count(*) FROM alert_deliveries").await, 2);
 
-    // A regression is the second automatic trigger; the first result stays in the history.
+    // A regression of an issue that already had its automatic run costs nothing more (docs/adr/0041 §5).
     let res = h
         .http
         .patch(h.url(&format!("/api/v1/projects/app/issues/{issue}")))
@@ -256,11 +256,13 @@ async fn a_new_issue_is_triaged_into_ranked_hypotheses_whose_refs_resolve() {
     assert_eq!(status, 200);
     h.drain().await;
     let again = triage_of(&h, &issue).await;
+    assert_eq!(h.get(&format!("/issues/{issue}")).await["data"]["state"], "regressed");
     let runs = again["data"]["runs"].as_array().unwrap();
-    assert_eq!(runs.len(), 2);
-    assert_eq!((runs[0]["trigger"].as_str(), runs[0]["outcome"].as_str()), (Some("regression"), Some("hypotheses")));
+    assert_eq!(runs.len(), 1, "one automatic run per fingerprint group: {again}");
+    assert_eq!((runs[0]["trigger"].as_str(), runs[0]["run_kind"].as_str()), (Some("new_issue"), Some("automatic")));
+    assert_eq!(again["data"]["automatic_run"]["run_id"], runs[0]["run_id"]);
     assert_eq!(again["data"]["result_run"]["run_id"], runs[0]["run_id"]);
-    assert_eq!(again["data"]["budget"]["model_calls"], 4);
+    assert_eq!(again["data"]["budget"]["model_calls"], 2);
 }
 
 #[tokio::test]

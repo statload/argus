@@ -673,6 +673,17 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         let ev: Value = serde_json::from_str(&text_as(&h, &h.a.read_key, &format!("/api/v1/projects/app/events/{error_id}")).await.1).unwrap();
         ev["data"]["issue_id"].as_str().map(str::to_string).unwrap_or(issue)
     };
+    // A mute reason is free text a person typed (docs/adr/0041): the corpus in it is scrubbed
+    // before it is stored, in the mute and in the history of the change.
+    let res = h
+        .http
+        .put(h.url(&format!("/api/v1/projects/app/issues/{error_issue}/mute")))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "until_regression": true, "reason": joined("mute") }))
+        .send()
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "{}", res.text().await.unwrap());
     let p = "/api/v1/projects/app";
     let mut paths: Vec<String> = vec![
         format!("{p}/issues"),
@@ -735,6 +746,8 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
             "/triage",
             "/flow-impact",
             "/outcome",
+            "/mute",
+            "/sampling",
         ] {
             paths.push(format!("{p}/issues/{id}{suffix}"));
         }

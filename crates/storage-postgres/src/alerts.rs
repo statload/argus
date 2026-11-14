@@ -208,6 +208,7 @@ async fn rules(tx: &mut Tx, project_id: Uuid, rule_id: Option<Uuid>) -> Result<V
           'channel', r.channel, 'notify_recovery', r.notify_recovery,
           'dep_error_rate', r.dep_error_rate, 'dep_p95_ms', r.dep_p95_ms, 'dep_min_calls', r.dep_min_calls,
           'dep_window_secs', r.dep_window_secs, 'dep_system', r.dep_system,
+          'delivery', jsonb_build_object('digest_minutes', r.digest_minutes, 'quiet_hours', r.quiet_hours),
           'webhook_host', substring(r.webhook_url from '^[a-z]+://([^/:?#]+)'),
           'email_to', (SELECT jsonb_agg(regexp_replace(a, '^(.)[^@]*', '\1***')) FROM unnest(r.email_to) AS a),
           'deliveries', (SELECT COALESCE(jsonb_object_agg(s.state, s.n), '{}'::jsonb)
