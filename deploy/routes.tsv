@@ -88,6 +88,9 @@ private    PUT      /api/v1/projects/{project}/issues/{issue}/sampling
 private    DELETE   /api/v1/projects/{project}/issues/{issue}/sampling
 private    GET      /api/v1/projects/{project}/alert-rules/{rule_id}/delivery
 private    PUT      /api/v1/projects/{project}/alert-rules/{rule_id}/delivery
+private    GET      /api/v1/projects/{project}/noise
+private    POST     /api/v1/projects/{project}/noise/suggestions/{suggestion}/dismiss
+private    DELETE   /api/v1/projects/{project}/noise/suggestions/{suggestion}/dismiss
 private    GET      /api/v1/projects/{project}/stats/ingest-drops
 private    GET      /api/v1/projects/{project}/stats/flood
 private    GET      /api/v1/projects/{project}/priorities

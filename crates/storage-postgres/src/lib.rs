@@ -31,6 +31,7 @@ pub mod migrate;
 pub mod monitoring;
 pub mod monitors;
 pub mod noise;
+pub mod noise_view;
 pub mod ops;
 pub mod outcomes;
 pub mod priority;

@@ -715,6 +715,9 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/jobs/dead"),
         format!("{p}/jobs/metrics?minutes=60"),
         format!("{p}/alert-rules"),
+        // The "Noise and budget" view: issue titles, the mute reason in its history (docs/adr/0041).
+        format!("{p}/noise"),
+        format!("{p}/noise?days=30"),
         format!("{p}/dependencies"),
         format!("{p}/dependencies?window=1h"),
         format!("{p}/dependencies?window=7d"),

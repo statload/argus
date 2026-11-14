@@ -143,6 +143,10 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Read),
     r("DELETE", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Write),
     r("PUT", "/api/v1/projects/{project}/issues/{issue}/sampling", Gate::Write),
+    // The "Noise and budget" view and dismissing one of its suggestions (docs/adr/0041).
+    r("GET", "/api/v1/projects/{project}/noise", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/noise/suggestions/{suggestion}/dismiss", Gate::Write),
+    r("DELETE", "/api/v1/projects/{project}/noise/suggestions/{suggestion}/dismiss", Gate::Write),
     r("GET", "/api/v1/projects/{project}/stats/ingest-drops", Gate::Read),
     r("GET", "/api/v1/projects/{project}/stats/flood", Gate::Read),
     r("GET", "/api/v1/projects/{project}/priorities", Gate::Read),
@@ -373,6 +377,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
         "compare_releases" => vec![json!({ "base": ids.release, "target": ids.release2 })],
         "get_release_regressions" => vec![json!({ "release": ids.release2 })],
         "get_release_monitoring" => vec![json!({}), json!({ "release": ids.release2 })],
+        "get_noise_budget" => vec![json!({}), json!({ "days": 30 })],
         "get_fix_verification" => vec![i(), json!({})],
         "get_artifact_status" => vec![json!({ "artifact_set_id": ids.set_id })],
         "get_investigation_bundle" => vec![json!({ "issue_id": ids.issue, "max_bytes": 4000 }), json!({ "issue_id": ids.issue, "max_bytes": 200000 })],
@@ -546,7 +551,8 @@ fn fill(template: &str, project: &str, ids: &Ids) -> String {
         .replace("{attempt}", &ids.attempt)
         .replace("{name}", &ids.flow)
         .replace("{sha256}", &ids.sha)
-        .replace("{fingerprint}", &ids.dep);
+        .replace("{fingerprint}", &ids.dep)
+        .replace("{suggestion}", &format!("digest_busy_rule:{}", ids.rule));
     if template.ends_with("/releases/compare") {
         path.push_str(&format!("?base={}&target={}", ids.release, ids.release2));
     }
@@ -1340,6 +1346,8 @@ async fn isolation_scenario(plain_owner: bool) {
             ("PUT", "/v1/artifact-sets/{set_id}/files/{sha256}") => Some(422),
             // The victim's release is recorded as built from its own commit; the probe names another.
             ("POST", "/v1/releases/{release}/commits") => Some(409),
+            // The victim's view makes no digest suggestion for its rule: there is nothing to dismiss.
+            ("POST", "/api/v1/projects/{project}/noise/suggestions/{suggestion}/dismiss") => Some(404),
             _ => None,
         };
         match expected_refusal {

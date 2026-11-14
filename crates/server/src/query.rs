@@ -63,6 +63,7 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::triage::api::router())
         // noise and budget controls: mute, per-issue sampling, alert digest / quiet hours, event budget (docs/adr/0041)
         .merge(crate::noise::router())
+        .merge(crate::noise_view::router())
         .merge(crate::grouping::router())
         .merge(crate::jobs::router())
         // "why does Argus not show my error?" — the server's side of the integration diagnosis

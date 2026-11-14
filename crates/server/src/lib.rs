@@ -20,6 +20,7 @@ pub mod metrics;
 pub mod outcomes;
 pub mod monitoring;
 pub mod noise;
+pub mod noise_view;
 pub mod priority;
 pub mod query;
 pub mod quota;
