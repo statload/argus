@@ -7,6 +7,8 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { Root } from '../App';
+import { setTransport } from '../api/client';
+import { mockFetch } from '../mock/handler';
 import type { EvidenceLimits } from '../api/types';
 import { EvidenceLimit } from '../components/EvidenceLimit';
 import serverOutput from '../../../../fixtures/limits/medium-failed-request.json?raw';
@@ -35,13 +37,24 @@ describe('EvidenceLimit', () => {
     expect(within(panel).getByText('not known to be complete')).toBeTruthy();
   });
 
-  it('is on the issue page, from the coverage answer', async () => {
+  it('is in "What is missing" on the issue page, from the coverage answer, and decides the evidence lead', async () => {
+    // The recorded answers predate the block: add the server's own block to the coverage answer.
+    setTransport(async (input, init) => {
+      const res = await mockFetch(input, init);
+      if (!/\/issues\/[^/]+\/coverage$/.test(new URL(input, 'http://x').pathname)) return res;
+      const body = (await res.json()) as { data: Record<string, unknown> };
+      body.data.limits = medium;
+      return new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
+    });
     render(
       <MemoryRouter initialEntries={['/p/atlas/issues/412']}>
         <Root />
       </MemoryRouter>,
     );
     const panel = await screen.findByRole('region', { name: 'Limit of conclusions' });
-    expect(panel.textContent).toContain('Limited: part of what happened is known to be unobserved.');
+    expect(panel.closest('#coverage')).toBeTruthy();
+    expect(panel.textContent).toContain(medium.statement);
+    expect(screen.queryByText('complete enough')).toBeNull();
+    setTransport(mockFetch);
   });
 });

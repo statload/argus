@@ -13,6 +13,7 @@ import {
 } from '../lib/plain';
 import { useQuery, type QueryState } from '../lib/useQuery';
 import { CausalPanelBody } from './CausalView';
+import { EvidenceLimit } from './EvidenceLimit';
 import { Badge, Disclosure, Empty, ErrorPanel, Loading, Mono, Notices, Panel, Time } from './ui';
 
 export interface Investigation {
@@ -119,7 +120,10 @@ function leads(project: string, inv: Investigation): { leads: Lead[]; pending: n
     out.push({
       key: 'coverage', kind: 'Evidence', href: '#coverage',
       text: <>{SCORE_LABEL[cov.score.level] ?? cov.score.level}{gaps > 0 ? <span className="dim"> · {fmtInt(gaps)} {gaps === 1 ? 'thing' : 'things'} missing or uncertain</span> : null}</>,
-      badge: <Badge tone={cov.score.level === 'high' ? 'good' : 'hatched'}>{cov.score.level === 'high' ? 'complete enough' : 'gaps'}</Badge>,
+      // Complete only when the server says so (`limits.known_complete`): a high score with a runtime that never reported is not.
+      badge: cov.limits?.known_complete
+        ? <Badge tone="good">complete enough</Badge>
+        : cov.score.level === 'high' ? <Badge tone="outline" plain>not known to be complete</Badge> : <Badge tone="hatched">gaps</Badge>,
     });
   }
   return { leads: out, pending };
@@ -207,8 +211,10 @@ export function MissingEvidence({ inv }: { inv: Investigation }) {
             return (
               <>
                 <p className="coverage-score" data-score={env.data.score.level}>{SCORE_LABEL[env.data.score.level] ?? env.data.score.level}</p>
+                {/* The limit of any conclusion, as the server states it on every surface (docs/adr/0029). */}
+                {env.data.limits && <EvidenceLimit limits={env.data.limits} />}
                 {fine.length > 0 && <p className="cell-sub" style={{ marginBottom: 8 }}>Complete: {fine.map(([n]) => dimensionLabel(n)).join(', ')}.</p>}
-                {open.length === 0 && <p className="dim">No known gap limits what can be concluded. Loss nobody reported cannot be seen from here.</p>}
+                {open.length === 0 && !env.data.limits && <p className="dim">No known gap limits what can be concluded. Loss nobody reported cannot be seen from here.</p>}
                 <ul className="evidence-list">
                   {open.map(([name, d]) => (
                     <li key={name} data-status={d.status}>

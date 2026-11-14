@@ -344,13 +344,6 @@ export interface EvidenceLimits {
   rule: string;
 }
 
-export interface CoverageDocument {
-  schema: 'argus.coverage';
-  schema_version: number;
-  limits: EvidenceLimits;
-  [key: string]: Json | EvidenceLimits | undefined;
-}
-
 export interface EventCoverage {
   processed?: boolean;
   symbolication_status?: SymbolicationStatus;

@@ -12,6 +12,7 @@
 //   crates/server/src/diagnose/            integration diagnosis (docs/protocol/diagnosis-v1.md)
 //   crates/server/src/symbolication_report.rs, quota.rs, jobs.rs
 // Only the fields the screens read are typed; the server may send more. Nullable where SQL can leave NULL.
+import type { EvidenceLimits } from './types';
 
 import type { Json } from './types';
 
@@ -268,6 +269,8 @@ export interface IssueCoverage {
   /** An ordinal from fixed rules, never a probability; `lowered_by` are the gaps that capped it. */
   score: { level: 'high' | 'medium' | 'low' | string; lowered_by: CoverageGap[] };
   dimensions: Record<string, CoverageDimension>;
+  /** `argus.limits` (docs/adr/0029), shown unchanged; absent from servers before G12. */
+  limits?: EvidenceLimits;
 }
 
 // ---- dependencies of an issue ---------------------------------------------------------------

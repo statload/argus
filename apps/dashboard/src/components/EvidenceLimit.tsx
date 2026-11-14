@@ -9,12 +9,12 @@ import { Badge } from './ui';
 export function EvidenceLimit({ limits }: { limits: EvidenceLimits }) {
   const tone = limits.level === 'low' ? 'bad' : limits.level === 'medium' ? 'warn' : limits.known_complete ? 'good' : 'hatched';
   return (
-    <section className="panel" aria-label="Limit of conclusions" data-level={limits.level} data-known-complete={limits.known_complete}>
+    <section className="evidence-limit" aria-label="Limit of conclusions" data-level={limits.level} data-known-complete={limits.known_complete}>
       <div className="tags">
         <Badge tone={tone}>Coverage: {limits.level}</Badge>
         {!limits.known_complete && <Badge tone="outline" plain>not known to be complete</Badge>}
       </div>
-      <p style={{ marginTop: 8 }}>{limits.statement}</p>
+      <p style={{ marginTop: 6 }}>{limits.statement}</p>
       {(limits.lowered_by.length > 0 || limits.not_assessed.length > 0 || (limits.evidence_gone ?? []).length > 0) && (
         <ul className="notices" style={{ display: 'block', border: 0, background: 'none', fontSize: 13 }}>
           {limits.lowered_by.map((g) => <li key={`${g.code}:${g.message}`}><b>{g.dimension}</b> (caps at {g.caps_score_at}): {g.message}</li>)}

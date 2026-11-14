@@ -515,21 +515,6 @@ const routes: Array<[method: string, pattern: RegExp, handler: Handler]> = [
       },
     );
   }],
-  ['GET', /^\/issues\/([^/]+)\/coverage$/, ({ m }) => {
-    const seed = findIssue(m[1]!);
-    if (!seed) return notFound('issue');
-    const issue = issueDetail(seed);
-    // The shape of `data.limits` (argus.limits v1); the wording is the server's.
-    const limits = {
-      schema: 'argus.limits', schema_version: 1, level: 'medium', known_complete: false,
-      statement: 'Limited: part of what happened is known to be unobserved. Conclusions hold only for what was seen; an absence in this evidence proves nothing.',
-      lowered_by: [{ dimension: 'backend_linkage', code: 'failed_request_without_backend_handling', caps_score_at: 'medium',
-                     message: 'The browser request POST /api/offers has no matching backend handling — the called service is not instrumented, or its telemetry was dropped or sampled out.' }],
-      not_assessed: [], evidence_gone: [], rule: 'Every surface carries this block unchanged.',
-    };
-    return env({ schema: 'argus.coverage', schema_version: 1, scope: { kind: 'issue', issue_id: issue.id }, limits } as unknown as Record<string, Json>,
-      { evidence_refs: [`issue:${issue.id}`], warnings: [UNTRUSTED_NOTICE] });
-  }],
   ['GET', /^\/events\/([^/]+)$/, ({ m }) => {
     if (!isUuid(m[1]!)) return notFound('event');
     const stored = findEvent(m[1]!);

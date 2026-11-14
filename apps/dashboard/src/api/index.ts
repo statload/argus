@@ -5,7 +5,6 @@ import type {
   AlertRuleCreated,
   AlertRuleInput,
   ArtifactSet,
-  CoverageDocument,
   DependencyDetail,
   DependencyList,
   DependencyListCoverage,
@@ -81,9 +80,6 @@ export const api = {
     envelope<IssueOccurrence[]>('GET', `${p(project)}/issues/${seg(issue)}/events`, { query: params, ...o }),
   issueBundle: (project: string, issue: string, o: Opt = {}) =>
     envelope<Record<string, Json>>('GET', `${p(project)}/issues/${seg(issue)}/bundle`, o),
-  /** How much of the truth was observed (`argus.coverage`); `data.limits` is what the issue page shows. */
-  issueCoverage: (project: string, issue: string, o: Opt = {}) =>
-    envelope<CoverageDocument>('GET', `${p(project)}/issues/${seg(issue)}/coverage`, o),
 
   // ---- events ----
   getEvent: (project: string, eventId: string, o: Opt = {}) =>
