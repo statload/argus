@@ -70,7 +70,9 @@ pub async fn assess_project(db: &Db, project: &Project, begun: &store::Begun) ->
     for chunk in facts.chunks(CHUNK) {
         let mut tx = db.tenant_tx(project.tenant_id).await?;
         for f in chunk {
-            let refresh = expensive_ids.contains(&f.id) || expensive_stale_after_change(f, now);
+            // Due ones always; stale ones after a new occurrence within a bound per run (the rest
+            // keep their cached limit and are due later, most important first).
+            let refresh = expensive_ids.contains(&f.id) || (expensive_stale_after_change(f, now) && counts.expensive < 2 * store::EXPENSIVE_BATCH as usize);
             let expensive = if refresh && f.grouping_version > 0 && f.state != "resolved" {
                 counts.expensive += 1;
                 read_expensive(&mut tx, project, f.id).await?

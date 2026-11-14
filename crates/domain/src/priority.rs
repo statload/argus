@@ -356,13 +356,16 @@ pub const RULES: &[Rule] = &[
     Rule { id: "flow_regressed", level: Level::High, all: &[FlowSignal(false)] },
     Rule { id: "crash", level: Level::High, all: &[Crash] },
     Rule { id: "regressed_after_fix", level: Level::High, all: &[Unexpected, RegressedAfterFix] },
-    Rule { id: "new_in_release", level: Level::High, all: &[Unexpected, NewInLatestRelease] },
+    // Five affected units: what release health needs before a new issue makes a release
+    // `regressed` (ADR 0030 §2); fewer is a medium "new in release" below.
+    Rule { id: "new_in_release", level: Level::High, all: &[Unexpected, NewInLatestRelease, Users(5)] },
     Rule { id: "many_users", level: Level::High, all: &[Unexpected, Share(0.01, 5)] },
     Rule { id: "many_users_no_share", level: Level::High, all: &[Unexpected, People(50)] },
     Rule { id: "monitor_failing", level: Level::High, all: &[Monitor] },
     Rule { id: "dependency_failing", level: Level::High, all: &[Dependency] },
     // -- medium: real, recurring, worth a slot this week.
     Rule { id: "flow_hit", level: Level::Medium, all: &[Unexpected, FlowUsers(1)] },
+    Rule { id: "new_in_release_few", level: Level::Medium, all: &[Unexpected, NewInLatestRelease] },
     Rule { id: "recurring", level: Level::Medium, all: &[Unexpected, Users(2)] },
     Rule { id: "performance_regressed", level: Level::Medium, all: &[PerformanceSignal] },
     Rule { id: "expected_widespread", level: Level::Medium, all: &[People(10)] },
@@ -519,7 +522,7 @@ fn rule_text(rule: &str, i: &Inputs) -> String {
         }
         "crash" => format!("{}{} for {}{}", capitalize(crash_word(i)), platform_text(i), users_text(i, i.users), since_release(i)),
         "regressed_after_fix" => format!("Came back after {}, {}", fix_text(i.fix.as_ref()), users_text(i, i.users)),
-        "new_in_release" => {
+        "new_in_release" | "new_in_release_few" => {
             let r = i.release.as_ref().map(|r| (r.release.as_str(), r.verdict)).unwrap_or(("the newest release", Verdict::Introduced));
             match r.1 {
                 Verdict::Escalated => format!("Much more frequent in release {}, {}", r.0, users_text(i, i.users)),
@@ -757,7 +760,7 @@ fn supporting(i: &Inputs, rule: &str, out: &mut Vec<Reason>) {
         });
     }
     if let Some(r) = &i.release
-        && !matches!(rule, "new_in_release" | "crash_after_release")
+        && !matches!(rule, "new_in_release" | "new_in_release_few" | "crash_after_release")
     {
         let text = match r.verdict {
             Verdict::Introduced => format!("New in release {}", r.release),
@@ -881,6 +884,22 @@ mod tests {
         let a = assess(&i, None);
         assert_eq!((a.level, a.rule), (Level::Urgent, "crash_after_release"));
         assert_eq!(a.summary, "New crash on Android in release 1.4.2, 3 users so far.");
+    }
+
+    #[test]
+    fn new_in_the_newest_release_needs_five_affected_to_be_high() {
+        let mut i = Inputs {
+            users: 1,
+            release: Some(ReleaseFact { release: "worker@1.39.0".into(), platform: None, verdict: Verdict::Introduced, latest: true }),
+            ..Inputs::error()
+        };
+        let a = assess(&i, None);
+        assert_eq!((a.level, a.summary.as_str()), (Level::Medium, "New in release worker@1.39.0, 1 user."));
+        i.users = 5;
+        assert_eq!(assess(&i, None).level, Level::High);
+        // Not the newest release any more: an older introduction is history.
+        i.release.as_mut().unwrap().latest = false;
+        assert_eq!(assess(&i, None).level, Level::Medium);
     }
 
     #[test]

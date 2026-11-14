@@ -374,13 +374,16 @@ async fn assess_priorities(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         let tx = worker.db.tenant_tx(job.tenant_id).await?;
         return finish(tx, worker, job).await;
     };
+    let started = std::time::Instant::now();
     let c = argus_server::priority::assess_project(&worker.db, &project, &begun).await?;
+    let elapsed_ms = started.elapsed().as_millis() as u64;
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
-    let counts =
-        serde_json::json!({ "assessed": c.assessed, "changed": c.changed, "evidence_read": c.expensive, "urgent_alerts": c.urgent_alerts, "more": c.more });
+    let counts = serde_json::json!({ "assessed": c.assessed, "changed": c.changed, "evidence_read": c.expensive, "urgent_alerts": c.urgent_alerts,
+                                     "more": c.more, "sweep": begun.sweep, "elapsed_ms": elapsed_ms });
     priority::finish(&mut tx, project_id, begun.sweep && !c.more, &counts).await?;
     if c.changed > 0 || c.urgent_alerts > 0 {
-        tracing::info!(project = %project_id, assessed = c.assessed, changed = c.changed, urgent_alerts = c.urgent_alerts, more = c.more, "issue priorities updated");
+        tracing::info!(project = %project_id, assessed = c.assessed, changed = c.changed, evidence_read = c.expensive, urgent_alerts = c.urgent_alerts, more = c.more,
+                       elapsed_ms, "issue priorities updated");
     }
     if !jobs::complete_in_tx(&mut tx, job, &worker.config.owner).await? {
         tx.rollback().await?;

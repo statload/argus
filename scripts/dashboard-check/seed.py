@@ -344,8 +344,14 @@ def burst_network(url, ingest_key):
 # bulk
 
 
-def seed_bulk(url, ingest_key, n):
-    snd = Sender(url, ingest_key)
+def seed_bulk(url, keys, n):
+    # Volume, not an attack: the flood caps (docs/adr/0034, 200 new issues an hour by default) would hold all but the
+    # first 200 of these distinct fingerprints, so the bulk project raises them for the seed.
+    s, out = http("PUT", f"{url}/api/v1/projects/bulk/settings/ingest", keys["admin_key"],
+                  {"flood": {"new_issues_per_hour": n + 1000, "subject_new_issues_per_hour": n + 1000}})
+    if s != 200:
+        sys.exit(f"bulk flood caps: HTTP {s} {out}")
+    snd = Sender(url, keys["ingest_key"])
     for k in range(n):
         age = RNG.uniform(60, 6 * DAY)
         snd.add({"event_id": uuid7(age), "kind": "error", "occurred_at": iso(age), "session_id": uuid7(age), "platform": "node",
@@ -380,7 +386,7 @@ def main():
     print(f"shop burst: {b.sent} sent, not accepted: {b.rejected}")
     fix_attempt(a.url, shop["admin_key"], shop["read_key"], "shop")
     if not a.skip_bulk:
-        bk = seed_bulk(a.url, keys["bulk"]["ingest_key"], a.bulk_issues)
+        bk = seed_bulk(a.url, keys["bulk"], a.bulk_issues)
         print(f"bulk: {bk.sent} sent, not accepted: {bk.rejected}")
 
 
