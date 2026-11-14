@@ -726,3 +726,45 @@ export interface AlertTestResult {
   delivery_id: string;
   state: string;
 }
+
+// ---- reproduction (docs/adr/0040) ---------------------------------------------------------------
+
+export type ReproStatus = 'reproduced' | 'failed_differently' | 'passed' | 'blocked' | 'not_run';
+
+export interface ReproRun {
+  id: string;
+  issue_id: string;
+  state: 'queued' | 'done';
+  purpose: 'reproduce' | 'verify_fix';
+  status: Exclude<ReproStatus, 'not_run'> | null;
+  base_url: string | null;
+  build: { release?: string | null; artifact_set_id?: string | null; commit?: string | null };
+  test_sha256: string | null;
+  fix_attempt_id: string | null;
+  evidence: { verdict?: { why?: string; reason?: string }; path?: { followed?: boolean } } | null;
+  outcome: { blocked?: { reason?: string | null; step?: number | null; detail?: string | null } | null } | null;
+  requested_by: string | null;
+  reported_by: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface ReproRuns {
+  reproduction: { status: ReproStatus; statement: string; why?: string | null; base_url?: string | null; last_reproduced?: { at: string | null } };
+  fix_check: { status: 'passes_on_fixed_build' | 'still_reproduces' | 'inconclusive' } | null;
+  runs: ReproRun[];
+  runner?: { allowed_base_urls: string[] };
+}
+
+export interface ReproTests {
+  manifest: {
+    status: 'generated' | 'not_generated';
+    reason?: string;
+    interactions_recorded?: number;
+    fixtures_needed?: { what: string; supply: string }[];
+    values_withheld?: { step: number; kind?: string | null; length?: string | null; supply: string }[];
+    faults_staged?: { step: number; request: string }[];
+  };
+  files: { path: string; role: string; text: string }[];
+  test_sha256: string | null;
+}

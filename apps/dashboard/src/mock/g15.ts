@@ -39,6 +39,10 @@ export const g15State = {
   flowTimeouts: new Map<string, number | null>(),
   /** A test's triage answer (`data` of GET …/triage) instead of the recorded one: a configured provider. */
   triage: null as Json | null,
+  /** Reproduction runs per issue id (synthetic: the recording predates reproduction runs). */
+  repro: new Map<string, Json[]>(),
+  /** The newest run's status a test sets up for every issue (`null`: no run). */
+  reproStatus: null as string | null,
 };
 
 export function resetG15(): void {
@@ -48,6 +52,8 @@ export function resetG15(): void {
   g15State.rerun.clear();
   g15State.flowTimeouts.clear();
   g15State.triage = null;
+  g15State.repro.clear();
+  g15State.reproStatus = null;
 }
 
 type Ctx = { q: URLSearchParams; body: unknown; m: RegExpExecArray; hasCsrf: boolean };
@@ -93,6 +99,39 @@ export function g15Routes(h: G15Helpers): Route[] {
       };
       g15State.attempts.set(issue.id, [attempt, ...(g15State.attempts.get(issue.id) ?? [])]);
       return h.json(201, { schema_version: 1, data: attempt, evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] });
+    }],
+    // Reproduction (docs/adr/0040): synthetic answers in the server's shape.
+    ['GET', /^\/issues\/([^/]+)\/repro\/runs$/, ({ m }) => {
+      const issue = h.findIssue(m[1]!);
+      if (!issue) return h.fail(404, 'not_found', 'issue not found');
+      const done = g15State.reproStatus
+        ? [{ id: 'run-1', issue_id: issue.id, state: 'done', purpose: 'reproduce', status: g15State.reproStatus, base_url: 'https://staging.atlas.example', build: {}, test_sha256: null,
+             fix_attempt_id: null, evidence: { verdict: { why: g15State.reproStatus === 'reproduced' ? "An observed failure has this issue's fingerprint: the run produced the failure production recorded." : 'The steps ran as recorded and the failure did not occur on this build.' } },
+             outcome: {}, requested_by: null, reported_by: 'key:ci', created_at: new Date().toISOString(), finished_at: new Date().toISOString() }]
+        : [];
+      const runs = [...(g15State.repro.get(issue.id) ?? []), ...done];
+      const newest = done[0] as { status: string } | undefined;
+      const statement = !newest ? 'Not run: no run of a generated test has been reported.' : newest.status === 'reproduced'
+        ? "Reproduced: a run of the generated test produced this issue's failure (the same grouping fingerprint)." : 'Not reproduced: the run carried out the steps and the failure did not occur.';
+      return h.json(200, { schema_version: 1, data: { reproduction: { status: newest?.status ?? 'not_run', statement, why: (done[0] as { evidence: { verdict: { why: string } } } | undefined)?.evidence.verdict.why ?? null,
+        base_url: newest ? 'https://staging.atlas.example' : null }, fix_check: null, runs, runner: { allowed_base_urls: ['https://staging.atlas.example'] } },
+        evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] });
+    }],
+    ['GET', /^\/issues\/([^/]+)\/repro\/tests$/, () => h.json(200, { schema_version: 1, data: {
+      manifest: { status: 'generated', interactions_recorded: 3, fixtures_needed: [], values_withheld: [{ step: 4, kind: 'email', length: '9-32', supply: 'values["input:role=textbox name=E-mail"] in argus-repro.config.json' }], faults_staged: [] },
+      files: [{ path: 'argus-repro-412.spec.mjs', role: 'test', text: '// test' }, { path: 'argus-repro-412.steps.mjs', role: 'steps', text: '// steps' }, { path: 'argus-repro-412.manifest.json', role: 'manifest', text: '{}' }],
+      test_sha256: null }, evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] })],
+    ['POST', /^\/issues\/([^/]+)\/repro\/run-requests$/, ({ m, body, hasCsrf }) => {
+      const refused = h.refuseWrite(hasCsrf);
+      if (refused) return refused;
+      const issue = h.findIssue(m[1]!);
+      if (!issue) return h.fail(404, 'not_found', 'issue not found');
+      const b = (body ?? {}) as { base_url?: string };
+      if (b.base_url !== 'https://staging.atlas.example') return h.fail(403, 'forbidden', "base_url is not one of this project's runner.allowed_base_urls");
+      const run = { id: `queued-${(g15State.repro.get(issue.id) ?? []).length + 1}`, issue_id: issue.id, state: 'queued', purpose: 'reproduce', status: null, base_url: b.base_url, build: {},
+                    test_sha256: null, fix_attempt_id: null, evidence: {}, outcome: {}, requested_by: 'user:deniz@atlas.example', reported_by: null, created_at: new Date().toISOString(), finished_at: null };
+      g15State.repro.set(issue.id, [run, ...(g15State.repro.get(issue.id) ?? [])]);
+      return h.json(200, { schema_version: 1, data: run, evidence_refs: [], coverage: {}, truncated: false, next_cursor: null, warnings: [] });
     }],
     ['GET', /^\/flows$/, () => answer('flows')],
     ['GET', /^\/flows\/([^/]+)$/, ({ m }) => answer(`flow_${decodeURIComponent(m[1]!)}`, (e) => {

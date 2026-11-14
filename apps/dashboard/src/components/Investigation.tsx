@@ -14,6 +14,7 @@ import {
 import { useQuery, type QueryState } from '../lib/useQuery';
 import { CausalPanelBody } from './CausalView';
 import { EvidenceLimit } from './EvidenceLimit';
+import { Reproduction } from './Reproduction';
 import { Badge, Disclosure, Empty, ErrorPanel, Loading, Mono, Notices, Panel, Time } from './ui';
 
 export interface Investigation {
@@ -494,6 +495,7 @@ export function HandOver({ project, issue, bundle }: { project: string; issue: I
           <a className="btn btn-quiet" href={api.reproUrl(project, issue.id)} download={`argus-issue-${issue.short_id}-repro.md`}>Reproduction steps</a>
         </div>
         <p className="muted" style={{ fontSize: 12.5 }}>The handoff lists what is known, what is missing and where to look, with every claim tied to its evidence. Paste it into a ticket or give it to a coding agent.</p>
+        <Reproduction project={project} issueId={issue.id} />
         {bundle}
       </div>
     </Panel>

@@ -40,6 +40,7 @@ import type {
 } from './types';
 import type {
   AlertTestResult, CausalGraph, DeadJob, Diagnosis, FixAttempt, FixAttemptInput, FixVerification, FlowDetail, FlowList, FlowTimeout, Impact, IngestDrops, IngestSettings, FloodStats,
+  ReproRun, ReproRuns, ReproTests,
   IngestSettingsValue, IssueCoverage, IssueDependencies, IssueFlags, JobMetrics, ProjectAlarms, ReleaseCommits, ReleaseFlowImpact, ReleaseRegressions,
   SuspectCommits, SymbolicationReport, TriageState,
 } from './investigation';
@@ -157,6 +158,10 @@ export const api = {
   /** Same-origin download links: the session cookie authorizes them. */
   handoffUrl: (project: string, issue: string, format: 'markdown' | 'json') => `/api/v1${p(project)}/issues/${seg(issue)}/handoff?format=${format}`,
   reproUrl: (project: string, issue: string) => `/api/v1${p(project)}/issues/${seg(issue)}/repro?format=markdown`,
+  reproRuns: (project: string, issue: string, o: Opt = {}) => envelope<ReproRuns>('GET', `${p(project)}/issues/${seg(issue)}/repro/runs`, o),
+  reproTests: (project: string, issue: string, o: Opt = {}) => envelope<ReproTests>('GET', `${p(project)}/issues/${seg(issue)}/repro/tests`, o),
+  requestReproRun: (project: string, issue: string, baseUrl: string) =>
+    envelope<ReproRun>('POST', `${p(project)}/issues/${seg(issue)}/repro/run-requests`, { body: { base_url: baseUrl } }),
 
   // ---- flows ----
   listFlows: (project: string, o: Opt = {}) => envelope<FlowList>('GET', `${p(project)}/flows`, o),

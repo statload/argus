@@ -98,6 +98,30 @@ describe('investigation screen', () => {
   });
 });
 
+describe('reproduction block', () => {
+  it('shows a reproduction only when a run reproduced the failure, with its proof, and lets an admin queue a run for an allowed origin', async () => {
+    resetMock();
+    g15State.reproStatus = 'reproduced';
+    open('/p/atlas/issues/409');
+    const hand = await screen.findByRole('region', { name: 'Hand over' });
+    expect((await within(hand).findAllByText('Reproduced')).length).toBeGreaterThan(0);
+    expect(within(hand).getByText(/Proof: An observed failure has this issue's fingerprint/)).toBeTruthy();
+    expect(within(hand).getByRole('button', { name: 'argus-repro-412.spec.mjs' })).toBeTruthy();
+    fireEvent.click(within(hand).getByRole('button', { name: 'Queue the run' }));
+    await within(hand).findByText(/Queued: a runner with a fix key picks it up/);
+  });
+
+  it('never calls a run that did not reproduce the failure a reproduction, and a viewer cannot queue one', async () => {
+    resetMock({ canWrite: false });
+    g15State.reproStatus = 'passed';
+    open('/p/atlas/issues/409');
+    const hand = await screen.findByRole('region', { name: 'Hand over' });
+    expect((await within(hand).findAllByText('Not reproduced — passed')).length).toBeGreaterThan(0);
+    expect(within(hand).queryByText('Reproduced')).toBeNull();
+    expect(within(hand).queryByRole('button', { name: 'Queue the run' })).toBeNull();
+  });
+});
+
 describe('flows', () => {
   it('lists flows with health and opens one with runs that did not finish and their last step', async () => {
     open('/p/atlas/flows');
