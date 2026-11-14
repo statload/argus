@@ -148,9 +148,8 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
     let monitoring = p["trigger"].as_str() == Some("monitoring_unproven");
     let page = if test {
         "alerts".to_string()
-    } else if monitoring {
-        "intake".to_string()
-    } else if flood {
+    } else if monitoring || flood {
+        // Data intake shows both what the flood caps held and each release's monitoring check.
         "intake".to_string()
     } else {
         format!("issues/{short_id}")
