@@ -154,6 +154,14 @@ describe('Next onRequestError', () => {
     expect(json).not.toContain('preview');
   });
 
+  it('a path that carries a token: `:token` in `path`; the route is Next’s template', async () => {
+    const { events } = fresh();
+    const token = 'cRk4Tq9-Lm2xZ7vB_Np3sW8aYf6Hd1Jg';
+    await createOnRequestError({ awaitFlush: false })(new Error('x'), { path: `/reset/${token}`, method: 'GET', headers: {} }, { routePath: '/reset/[token]' });
+    const [e] = (await events()).filter((x) => x.kind === 'error');
+    expect(e!.attributes).toMatchObject({ route: '/reset/[token]', path: '/reset/:token' });
+  });
+
   it('awaits a bounded flush on serverless and never throws', async () => {
     const { transport } = fresh();
     const onRequestError = createOnRequestError({ flushTimeoutMs: 500 });

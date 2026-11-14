@@ -42,6 +42,20 @@ describe('route on server and consumer spans', () => {
     expect(routes).toEqual(['/api/listings/:id', '/api/listings/[id]']);
   });
 
+  it('an unmatched URL is the client’s text: opaque tokens → `:token`, a method that is no HTTP method → OTHER', async () => {
+    const token = 'cRk4Tq9-Lm2xZ7vB_Np3sW8aYf6Hd1Jg';
+    const { events } = fresh();
+    await wrapFetchHandler(async () => ({ status: 404 }))({ method: 'FOOZQ', url: `https://app.example/reset/${token}/confirm`, headers: {} });
+    const r = Object.assign(new EventEmitter(), { statusCode: 404 });
+    wrapHttpHandler((_req: any, rr: typeof r) => rr.emit('finish'))({ method: 'get', url: `/download/${token}?sig=1`, headers: {} }, r);
+    const spans = (await events()).filter((e) => e.span?.kind === 'server');
+    expect(spans.map((e) => [e.name, e.attributes?.method, e.attributes?.route])).toEqual([
+      ['OTHER /reset/:token/confirm', 'OTHER', '/reset/:token/confirm'],
+      ['GET /download/:token', 'GET', '/download/:token'],
+    ]);
+    expect(JSON.stringify(spans)).not.toContain(token);
+  });
+
   it('tRPC: the procedure span carries the procedure path; it is the server span when no request span encloses it', async () => {
     const { events } = fresh();
     const mw = createTrpcMiddleware();

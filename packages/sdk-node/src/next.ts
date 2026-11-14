@@ -17,8 +17,9 @@
  *
  * Process capture guarantees are for the Node runtime only; the Edge runtime has no process/FS.
  */
-import { captureException, flush, getClient, normalizePath, parseTraceparent, type ArgusClient, type CaptureOptions } from '@getargus/core';
+import { captureException, flush, getClient, parseTraceparent, type ArgusClient, type CaptureOptions } from '@getargus/core';
 import { init, type NodeOptions } from './index';
+import { routeOf } from './route';
 import { getHeader, type HeadersLike } from './spans';
 
 // Runtime browser DSN (one image, several environments): meta tags + CSP origin.
@@ -98,7 +99,7 @@ export function createOnRequestError(options: OnRequestErrorOptions = {}) {
         revalidate_reason: context.revalidateReason,
         runtime: process.env.NEXT_RUNTIME ?? 'nodejs',
         method: request.method,
-        path: request.path ? normalizePath(request.path) : undefined,
+        path: request.path ? routeOf(request.path) : undefined,
         // The digest is what the browser sees for this error; it is the client↔server join key.
         digest: typeof digest === 'string' ? digest.slice(0, 128) : undefined,
       };

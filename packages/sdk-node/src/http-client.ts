@@ -16,9 +16,12 @@
 import http from 'node:http';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
-import { getClient, linkToRequest, normalizePath, type Outcome, type Unsubscribe } from '@getargus/core';
+import { getClient, linkToRequest, type Outcome, type Unsubscribe } from '@getargus/core';
 import { beginCall, endCall, errnoOf, patched, sdkOff, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
+import { routeOf } from './route';
 import { fingerprintOf } from './sql-normalize';
+
+export { isOpaqueSegment, routeOf } from './route';
 
 export interface HttpOptions extends DependencyOptions {
   /** Default 1000 ms (to the response headers). */
@@ -45,54 +48,6 @@ export interface HttpOptions extends DependencyOptions {
 
 const DEFAULT_SLOW_MS = 1000;
 
-const RE_TOKEN_ALPHABET = /^[A-Za-z0-9_\-.:~=+%]+$/;
-
-function charClass(c: number): number {
-  if (c >= 97 && c <= 122) return 0; // a-z
-  if (c >= 65 && c <= 90) return 1; // A-Z
-  if (c >= 48 && c <= 57) return 2; // 0-9
-  return 3;
-}
-
-/**
- * An opaque token as a path segment: a push endpoint's registration token
- * (`/fcm/send/<token>`), a signed download key, an API key in the path. The rule: at least 16
- * characters of the base64url / token alphabet, and one of
- *  - the character class (lower, upper, digit, other) changes between at least 35 % of
- *    neighbouring characters — random base64url changes at about 64 %, while words,
- *    `kebab-case`, `snake_case` and `camelCase` names change at 5–27 %
- *    (`create-subscription-with-payment-method` 20 %, `getAllUsersByOrg` 27 %);
- *  - letters with at least three separate runs of digits (`k3j9x2…`: random base36 / base32);
- *    names hold at most two (`IMG_20241114_123456.jpg`, `my-project-123`);
- *  - 48 characters or longer with a digit (no route name is that long).
- * Measured in http-route tests on random tokens and real-looking API paths: a false positive
- * costs a coarser route, a false negative sends the token.
- */
-export function isOpaqueSegment(seg: string): boolean {
-  const n = seg.length;
-  if (n < 16 || !RE_TOKEN_ALPHABET.test(seg)) return false;
-  if (n >= 48 && /\d/.test(seg)) return true;
-  let changes = 0;
-  let digitRuns = 0;
-  let letters = false;
-  let prev = -1;
-  for (let i = 0; i < n; i++) {
-    const c = charClass(seg.charCodeAt(i));
-    if (c === 2 && prev !== 2) digitRuns++;
-    if (c < 2) letters = true;
-    if (prev >= 0 && c !== prev) changes++;
-    prev = c;
-  }
-  return changes >= 0.35 * (n - 1) || (letters && digitRuns >= 3);
-}
-
-/** The reported route of a path: `normalizePath` (ids → `:id`), then opaque tokens → `:token`. */
-export function routeOf(pathname: string): string {
-  return normalizePath(pathname)
-    .split('/')
-    .map((seg) => (isOpaqueSegment(seg) ? ':token' : seg))
-    .join('/');
-}
 const PATCHED = Symbol.for('argus.http.patched');
 const RETRY_HEADERS = ['x-retry-count', 'x-stainless-retry-count'];
 const RE_METHOD = /^[A-Z]{1,12}$/;

@@ -1,6 +1,5 @@
 import {
   getClient,
-  normalizePath,
   parseTraceparent,
   formatTraceparent,
   type EventInput,
@@ -9,6 +8,7 @@ import {
   type SpanStatus,
 } from '@getargus/core';
 import { getContext, runWithContext, type ArgusContext } from './context';
+import { routeOf } from './route';
 
 export type HeadersLike =
   | { get(name: string): string | null }
@@ -161,7 +161,8 @@ export function withSpan<T>(name: string, opts: SpanOptions, fn: (span: SpanHand
 /**
  * `attributes.route` of a request span: the server keys route latency by it (docs/adr/0013), so it
  * must be a low-cardinality template. The app's template when given (ids it left in are still
- * replaced, the query cut), else the normalised path. A throwing `route` option falls back.
+ * replaced, the query cut), else the normalised path: ids → `:id`, opaque tokens → `:token` (`routeOf`:
+ * an unmatched URL is text the client chose and may carry a token). A throwing `route` option falls back.
  */
 function requestRoute(custom: (() => string | undefined) | undefined, path: string): string {
   let r: string | undefined;
@@ -170,7 +171,15 @@ function requestRoute(custom: (() => string | undefined) | undefined, path: stri
   } catch {
     r = undefined;
   }
-  return normalizePath(typeof r === 'string' && r !== '' ? r.slice(0, 200) : path);
+  return routeOf(typeof r === 'string' && r !== '' ? r.slice(0, 200) : path);
+}
+
+const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'CONNECT', 'OPTIONS', 'TRACE', 'PATCH'];
+
+/** The request's method, or `OTHER`: a fetch `Request` accepts any token the client sends. */
+function requestMethod(method: string | undefined): string {
+  const m = (method ?? 'GET').toUpperCase();
+  return METHODS.includes(m) ? m : 'OTHER';
 }
 
 interface IncomingLike {
@@ -197,7 +206,7 @@ export function wrapHttpHandler<Req extends IncomingLike, Res extends ServerResp
     let span: SpanHandle;
     let ctx: ArgusContext;
     try {
-      const method = (req.method ?? 'GET').toUpperCase();
+      const method = requestMethod(req.method);
       const route = requestRoute(opts.route && (() => opts.route!(req)), req.url ?? '/');
       span = startSpan(`${method} ${route}`, {
         kind: 'server',
@@ -245,7 +254,7 @@ export function wrapFetchHandler<Req extends FetchRequestLike, Rest extends unkn
     let span: SpanHandle;
     let ctx: ArgusContext;
     try {
-      const method = (req.method ?? 'GET').toUpperCase();
+      const method = requestMethod(req.method);
       let path = '/';
       try {
         path = new URL(req.url, 'http://localhost').pathname;

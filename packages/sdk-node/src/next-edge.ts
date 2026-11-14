@@ -3,7 +3,8 @@
  * filesystem, memory spool with a bounded awaited flush. Use it from instrumentation.ts when
  * `process.env.NEXT_RUNTIME === 'edge'`.
  */
-import { captureException, flush, getClient, init, normalizePath, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@getargus/core';
+import { captureException, flush, getClient, init, parseTraceparent, type ArgusClient, type ArgusOptions, type CaptureOptions } from '@getargus/core';
+import { routeOf } from './route';
 
 // Middleware runs on Edge: the CSP origin / meta helpers must be importable from here too.
 export { ARGUS_META, argusBrowserConfig, argusConnectSrc, argusMetaHtml, argusMetaTags } from './browser-config';
@@ -61,7 +62,7 @@ export async function onRequestError(
         render_source: context.renderSource,
         runtime: 'edge',
         method: request.method,
-        path: request.path ? normalizePath(request.path) : undefined,
+        path: request.path ? routeOf(request.path) : undefined,
         digest: typeof digest === 'string' ? digest.slice(0, 128) : undefined,
       },
     };
