@@ -11,6 +11,12 @@
 #             tunnel's path rule from these lines); every one of them checks its credential itself.
 #   private   private hostname behind the Access login (owner's e-mail only); the tunnel refuses a
 #             request without a valid Access token. Also the dashboard pages (static files).
+#   pipeline  what a build pipeline (CI, EAS) calls with its own Argus credential besides the uploads:
+#             private like the class above on the private hostname, and ALSO served on the public
+#             ingest hostname when the operator sets ARGUS_INGEST_PIPELINE=on (old name
+#             ARGUS_INGEST_UPLOADS=on), together with the machine routes under /v1/ (artifact and
+#             commit uploads). Every one checks its key itself (the upload key, or the key it took
+#             before); docs/adr/0038 "The pipeline routes in the split deployment".
 #   internal  never served on a public path (Caddy answers 404 on both hostnames).
 #
 # Columns: class, method (* = any), path as the server's router spells it ({param} = one segment).
@@ -91,10 +97,8 @@ private    GET      /api/v1/projects/{project}/settings/grouping
 private    PUT      /api/v1/projects/{project}/settings/grouping
 private    GET      /api/v1/projects/{project}/settings/repro
 private    PUT      /api/v1/projects/{project}/settings/repro
-# CI reports a fix attempt's PR / merge / deploy here with a fix or admin key. Private for now: on a split
-# install CI cannot pass the Access login, so the report must be sent from inside (or this route moves to
-# the ingest hostname behind ARGUS_INGEST_UPLOADS like the artifact uploads); open item in docs/operations.md.
-private    POST     /api/v1/projects/{project}/fix-attempts/report
+# CI reports a fix attempt's PR / merge / deploy here (upload, fix or admin key).
+pipeline   POST     /api/v1/projects/{project}/fix-attempts/report
 private    GET      /api/v1/projects/{project}/issues/{issue}/triage
 private    POST     /api/v1/projects/{project}/issues/{issue}/triage
 private    GET      /api/v1/projects/{project}/jobs/dead
@@ -132,11 +136,14 @@ private    GET      /api/v1/projects/{project}/dependencies
 private    GET      /api/v1/projects/{project}/dependencies/{fingerprint}
 private    GET      /api/v1/projects/{project}/issues/{issue}/symbolication
 private    GET      /api/v1/projects/{project}/diagnose
-private    POST     /api/v1/projects/{project}/canaries
-private    GET      /api/v1/projects/{project}/canaries/{id}
-private    GET      /api/v1/projects/{project}/releases/{release}/monitoring
+# The release proof of a build pipeline (`argus-build verify --release`, docs/adr/0038): register and read
+# back a canary, read the release's monitoring state, resolve a known frame of the build (upload key, or a
+# read key / dashboard session as before). The project-wide monitoring list stays private.
+pipeline   POST     /api/v1/projects/{project}/canaries
+pipeline   GET      /api/v1/projects/{project}/canaries/{id}
+pipeline   GET      /api/v1/projects/{project}/releases/{release}/monitoring
 private    GET      /api/v1/projects/{project}/monitoring
-private    POST     /api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check
+pipeline   POST     /api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check
 private    GET      /api/v1/projects/{project}/events/{event_id}/symbolication
 private    GET      /api/v1/projects/{project}/issues/{issue}/flags
 private    GET      /api/v1/projects/{project}/flows

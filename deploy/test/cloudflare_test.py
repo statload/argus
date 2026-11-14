@@ -253,7 +253,7 @@ class SetupScript(unittest.TestCase):
         fill = lambda p: re.sub(r"\{[a-z0-9_]+\}", "x-1.2", p)  # noqa: E731
         for _, path in routes.by_class["machine"]:
             self.assertTrue(rx.search(fill(path)), path)
-        for cls in ("private", "ingest", "internal"):
+        for cls in ("private", "pipeline", "ingest", "internal"):
             for _, path in routes.by_class[cls]:
                 self.assertFalse(rx.search(fill(path)), f"{cls} {path} must need an Access token")
         for sneaky in ["/", "/mcp/x", "/mcpx", "/oauth/authorize", "/oauth/consent", "/v1/releases/a/b/commits", "/v1/artifact-sets/a;b/finalize",

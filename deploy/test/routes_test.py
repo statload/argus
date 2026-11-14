@@ -5,8 +5,10 @@
   route fails here and in crates/e2e/tests/security_isolation.rs until it is classed in both);
 * routes.tsv and the isolation inventory list the same routes;
 * every machine route lies under an Access bypass path, and nothing else starts with one;
-* Caddyfile.split's public @ingest matchers are exactly the ingest class; /metrics and /ready
-  are refused on the private listener; its security headers are those of the single-host Caddyfile;
+* Caddyfile.split's public @ingest matchers are exactly the ingest class; its @pipeline_* matchers
+  (ARGUS_INGEST_PIPELINE=on) are exactly the machine routes under /v1/ plus the pipeline class, per
+  method; /metrics and /ready are refused on the private listener; its security headers are those of
+  the single-host Caddyfile;
 * compose publishes 80/443 only, and only Caddy publishes anything.
 
     python3 -I deploy/test/routes_test.py
@@ -86,9 +88,9 @@ class RouteClasses(unittest.TestCase):
         self.assertGreater(len(source), 80)
         missing = sorted(source - tsv.keys())
         stale = sorted(tsv.keys() - source)
-        self.assertEqual(missing, [], "served by crates/server but not classed in deploy/routes.tsv (ingest / machine / private / internal)")
+        self.assertEqual(missing, [], "served by crates/server but not classed in deploy/routes.tsv (ingest / machine / pipeline / private / internal)")
         self.assertEqual(stale, [], "listed in deploy/routes.tsv but not served")
-        self.assertEqual(set(tsv.values()), {"ingest", "machine", "private", "internal"})
+        self.assertEqual(set(tsv.values()), {"ingest", "machine", "pipeline", "private", "internal"})
 
     def test_same_routes_as_the_isolation_inventory(self) -> None:
         self.assertEqual(sorted(inventory() ^ classified().keys()), [])
@@ -124,6 +126,36 @@ class RouteClasses(unittest.TestCase):
         found = re.search(r"@internal path ([^\n]+)\n\trespond @internal 404", private)
         self.assertTrue(found, "the private listener must refuse the internal routes")
         self.assertEqual(sorted(found.group(1).split()), internal)
+
+    def test_caddy_pipeline_matchers_are_the_pipeline_routes(self) -> None:
+        text = (DEPLOY / "Caddyfile.split").read_text()
+        public = text[text.index("{$ARGUS_INGEST_DOMAIN} {") : text.index("http://:{$ARGUS_PRIVATE_PORT")]
+        blocks = re.findall(r"@(pipeline_\w+) \{\n\t\tpath_regexp `([^`]+)`\n\t\tmethod ([A-Z]+)\n\t\texpression ([^\n]+)\n\t\}", public)
+        # What a build pipeline calls with its own key: the uploads (machine routes under /v1/) and
+        # the pipeline class. Nothing else of the private API.
+        want: dict[str, set[str]] = {}
+        for (m, p), cls in classified().items():
+            if cls == "pipeline" or (cls == "machine" and p.startswith("/v1/")):
+                self.assertNotEqual(m, "*", p)
+                want.setdefault(m, set()).add(cloudflare.route_regex(p))
+        self.assertEqual(sorted(m for _, _, m, _ in blocks), sorted(want))
+        switch = '`"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`'
+        for name, rx, method, expr in blocks:
+            self.assertEqual(name, f"pipeline_{method.lower()}")
+            self.assertEqual(rx, "^(?:" + "|".join(sorted(want[method])) + ")$", f"@{name} must match exactly the {method} pipeline routes of routes.tsv")
+            self.assertEqual(expr, switch, f"@{name} must be off unless ARGUS_INGEST_PIPELINE (or the old ARGUS_INGEST_UPLOADS) is on")
+            self.assertIn(f"handle @{name} {{\n\t\treverse_proxy {{$ARGUS_UPSTREAM:server:8787}}\n\t}}", public)
+            # The expression is anchored and every parameter is one segment: the route regexes do not
+            # match a longer path, another route or a traversal.
+            compiled = re.compile(rx)
+            fill = lambda p: re.sub(r"\{[a-z0-9_]+\}", "x-1.2", p)  # noqa: E731
+            for (m, p), cls in classified().items():
+                if m in (method, "*") and cls not in ("pipeline",) and not (cls == "machine" and p.startswith("/v1/")):
+                    self.assertIsNone(compiled.match(fill(p)), f"@{name} also matches {cls} {m} {p}")
+            for sneaky in ["/api/v1/projects/a/b/canaries", "/api/v1/projects/a;b/canaries", "/api/v1/projects/x/canaries/y/z", "/api/v1/projects/x/monitoring",
+                           "/api/v1/projects/x/releases/r/monitoring/z", "/api/v1/projects/x/issues/i/fix-attempts", "/v1/artifact-sets/x/files/y/z", "/api/v1/projects"]:
+                self.assertIsNone(compiled.match(sneaky), f"@{name} matches {sneaky}")
+        self.assertNotIn("@uploads", public)
 
     def test_security_headers_equal_the_single_host_caddyfile(self) -> None:
         def headers(text: str) -> list[str]:

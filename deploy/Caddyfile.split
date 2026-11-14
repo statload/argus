@@ -2,7 +2,8 @@
 # compose mounts this file instead of Caddyfile when ARGUS_CADDYFILE=Caddyfile.split (install.sh sets
 # it with ARGUS_INGEST_DOMAIN).
 #
-#   https://$ARGUS_INGEST_DOMAIN  public, port 443, Let's Encrypt: the ingest routes only, 404 for the rest.
+#   https://$ARGUS_INGEST_DOMAIN  public, port 443, Let's Encrypt: the ingest routes only, 404 for the rest
+#                                 (plus a build pipeline's routes with ARGUS_INGEST_PIPELINE=on).
 #   http://:8080                  the private hostname $ARGUS_DOMAIN, reached ONLY through the Cloudflare
 #                                 Tunnel (cloudflared in compose). Never published on the host: the
 #                                 origin IP does not serve the private hostname at all. Cloudflare
@@ -48,14 +49,32 @@
 		path /health
 		method GET HEAD
 	}
-	# Uploads from builds over the public hostname instead of through Cloudflare (whose plans
-	# refuse request bodies over 100 MB): only with ARGUS_INGEST_UPLOADS=on. They need the upload
-	# key either way; docs/operations.md says when to turn it on.
-	@uploads {
-		path /v1/artifact-sets /v1/artifact-sets/* /v1/releases/*/commits
-		expression `"{$ARGUS_INGEST_UPLOADS:off}" == "on"`
+	# What a build pipeline (CI, EAS) calls with its own Argus key, over the public hostname instead
+	# of through Cloudflare (CI cannot pass the Access login; Cloudflare refuses bodies over 100 MB):
+	# the artifact and commit uploads (routes.tsv machine routes under /v1/) and the routes of class
+	# "pipeline" (canary, release monitoring, resolve-check, fix-attempt report). Only with
+	# ARGUS_INGEST_PIPELINE=on (ARGUS_INGEST_UPLOADS=on is the old name of the same switch). Exactly
+	# these paths and methods (routes_test.py derives the expressions from routes.tsv); every route
+	# checks its key itself. docs/operations.md says when to turn it on.
+	@pipeline_get {
+		path_regexp `^(?:/api/v1/projects/[^/\\;]+/canaries/[^/\\;]+|/api/v1/projects/[^/\\;]+/releases/[^/\\;]+/monitoring|/v1/artifact-sets/[^/\\;]+|/v1/releases/[^/\\;]+/commits)$`
+		method GET
+		expression `"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`
 	}
-	request_body @uploads {
+	@pipeline_post {
+		path_regexp `^(?:/api/v1/projects/[^/\\;]+/artifact-sets/[^/\\;]+/resolve-check|/api/v1/projects/[^/\\;]+/canaries|/api/v1/projects/[^/\\;]+/fix-attempts/report|/v1/artifact-sets|/v1/artifact-sets/[^/\\;]+/finalize|/v1/releases/[^/\\;]+/commits)$`
+		method POST
+		expression `"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`
+	}
+	@pipeline_put {
+		path_regexp `^(?:/v1/artifact-sets/[^/\\;]+/files/[^/\\;]+)$`
+		method PUT
+		expression `"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`
+	}
+	request_body @pipeline_post {
+		max_size 600MB
+	}
+	request_body @pipeline_put {
 		max_size 600MB
 	}
 
@@ -66,7 +85,13 @@
 	handle @ingest_health {
 		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
 	}
-	handle @uploads {
+	handle @pipeline_get {
+		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
+	}
+	handle @pipeline_post {
+		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
+	}
+	handle @pipeline_put {
 		reverse_proxy {$ARGUS_UPSTREAM:server:8787}
 	}
 	handle {

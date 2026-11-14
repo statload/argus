@@ -37,7 +37,7 @@ export XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" \
   ARGUS_INGEST_DOMAIN="$INGEST" ARGUS_CADDY_TLS="tls internal" ARGUS_HTTP_PORT="$HTTP" ARGUS_HTTPS_PORT="$HTTPS" \
   ARGUS_PRIVATE_PORT="$PRIV" ARGUS_CADDY_ADMIN="localhost:$ADMIN" ARGUS_CADDY_GLOBAL=skip_install_trust \
   ARGUS_UPSTREAM="127.0.0.1:$UP"
-unset ARGUS_INGEST_UPLOADS
+unset ARGUS_INGEST_UPLOADS ARGUS_INGEST_PIPELINE
 
 for port in "$HTTPS" "$HTTP" "$PRIV" "$UP" "$ADMIN"; do
   ! curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$port/" || { echo "port $port is in use (set ARGUS_TEST_PORT_BASE)"; exit 2; }
@@ -77,7 +77,7 @@ while read -r m p; do
   [ "$m" = "*" ] && m=POST
   check "ingest host serves $m $p" "200 upstream" "$(pub "$m" "$p" -d '{}')"
 done < <(route_lines ingest)
-for class in machine private internal; do
+for class in machine pipeline private internal; do
   while read -r m p; do
     [ "$m" = "*" ] && m=POST
     check "ingest host refuses $class $m $p" "404 caddy" "$(pub "$m" "$p")"
@@ -115,23 +115,56 @@ check "public 80: ingest hostname redirects to https" "308 https://$INGEST/v1/ev
 code="$(curl -s -o "$WORK/body" -w '%{http_code}' "http://127.0.0.1:$HTTP/")"
 check "public 80: bare origin IP not proxied" "no" "$(grep -q '"upstream": true' "$WORK/body" && echo yes || echo no)"
 
-# --- uploads over the ingest hostname (ARGUS_INGEST_UPLOADS=on) -------------------------------
-ARGUS_INGEST_UPLOADS=on "$CADDY" reload --config "$DEPLOY/Caddyfile.split" --adapter caddyfile --address "localhost:$ADMIN" >"$WORK/reload.log" 2>&1 ||
-  { echo "reload failed"; cat "$WORK/reload.log"; }
-while read -r m p; do
-  case "$p" in
-    /v1/*) check "uploads on: ingest host serves $m $p" "200 upstream" "$(pub "$m" "$p" -d '{}')" ;;
-    *) check "uploads on: ingest host still refuses $m $p" "404 caddy" "$(pub "$m" "$p")" ;;
-  esac
-done < <(route_lines machine)
-check "uploads on: private API still refused" "404 caddy" "$(pub GET /api/v1/projects)"
-check "uploads on: traversal out of /v1/artifact-sets" "404 caddy" "$(pub GET /v1/artifact-sets/../../api/v1/projects)"
-"$CADDY" reload --config "$DEPLOY/Caddyfile.split" --adapter caddyfile --address "localhost:$ADMIN" >"$WORK/reload.log" 2>&1 ||
-  { echo "reload failed"; cat "$WORK/reload.log"; }
-check "uploads off again" "404 caddy" "$(pub POST /v1/artifact-sets -d '{}')"
+# --- a build pipeline's routes over the ingest hostname (ARGUS_INGEST_PIPELINE=on) ---------------
+# pipeline_on NAME: what the switch serves (machine routes under /v1/ and the pipeline class, with their
+# own method only) and what it never serves.
+pipeline_on() {
+  local what="$1" m p other
+  while read -r m p; do
+    case "$p" in
+      /v1/*) check "$what: ingest host serves $m $p" "200 upstream" "$(pub "$m" "$p" -d '{}')" ;;
+      *) check "$what: ingest host still refuses $m $p" "404 caddy" "$(pub "$m" "$p")" ;;
+    esac
+  done < <(route_lines machine)
+  while read -r m p; do
+    check "$what: ingest host serves $m $p" "200 upstream" "$(pub "$m" "$p" -d '{}')"
+    other=GET; [ "$m" = GET ] && other=POST
+    check "$what: ingest host refuses $other $p" "404 caddy" "$(pub "$other" "$p" -d '{}')"
+  done < <(route_lines pipeline)
+  for class in private internal; do
+    while read -r m p; do
+      [ "$m" = "*" ] && m=POST
+      check "$what: ingest host still refuses $class $m $p" "404 caddy" "$(pub "$m" "$p")"
+    done < <(route_lines "$class")
+  done
+  check "$what: private API still refused" "404 caddy" "$(pub GET /api/v1/projects)"
+  check "$what: traversal out of /v1/artifact-sets" "404 caddy" "$(pub GET /v1/artifact-sets/../../api/v1/projects)"
+  check "$what: traversal out of a canary" "404 caddy" "$(pub GET /api/v1/projects/x1/canaries/../issues)"
+  check "$what: encoded traversal out of a canary" "404 caddy" "$(pub GET /api/v1/projects/x1/canaries/%2e%2e/issues)"
+  check "$what: a second segment in the project" "404 caddy" "$(pub POST /api/v1/projects/a/b/canaries -d '{}')"
+  check "$what: a semicolon in the project" "404 caddy" "$(pub POST '/api/v1/projects/a;b/canaries' -d '{}')"
+  check "$what: below the monitoring state" "404 caddy" "$(pub GET /api/v1/projects/x1/releases/r1/monitoring/x)"
+  check "$what: the project-wide monitoring list stays private" "404 caddy" "$(pub GET /api/v1/projects/x1/monitoring)"
+  check "$what: a fix attempt of an issue stays private" "404 caddy" "$(pub POST /api/v1/projects/x1/issues/i1/fix-attempts -d '{}')"
+}
+reload_caddy() {
+  "$CADDY" reload --config "$DEPLOY/Caddyfile.split" --adapter caddyfile --address "localhost:$ADMIN" >"$WORK/reload.log" 2>&1 ||
+    { echo "reload failed"; cat "$WORK/reload.log"; }
+}
+ARGUS_INGEST_PIPELINE=on reload_caddy
+pipeline_on "pipeline on"
+reload_caddy
+check "pipeline off again: uploads" "404 caddy" "$(pub POST /v1/artifact-sets -d '{}')"
+check "pipeline off again: canary" "404 caddy" "$(pub POST /api/v1/projects/x1/canaries -d '{}')"
+ARGUS_INGEST_PIPELINE=yes reload_caddy
+check "only \"on\" turns it on" "404 caddy" "$(pub POST /api/v1/projects/x1/canaries -d '{}')"
+# The old name of the switch serves the same.
+ARGUS_INGEST_UPLOADS=on reload_caddy
+pipeline_on "old name ARGUS_INGEST_UPLOADS=on"
+reload_caddy
 
 # --- private listener (what the tunnel reaches) -------------------------------------------------
-for class in machine private; do
+for class in machine pipeline private; do
   while read -r m p; do
     [ "$m" = "*" ] && m=POST
     check "private listener serves $class $m $p" "200 upstream" "$(priv "$m" "$p")"

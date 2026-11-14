@@ -53,7 +53,7 @@ remote() {
   local dir="$1"; shift
   mkdir -p "$dir"; touch "$dir/.provisioned"
   env PATH="$WORK/bin:$PATH" CALLS="$dir/calls" ARGUS_TEST_DIR="$dir" NAME=argus-test REGION=eu-central-1 \
-    IMAGE=registry.example/argus@sha256:abc MCP_REMOTE="" PROJECT=app ADMIN_EMAIL=owner@example.com \
+    IMAGE=registry.example/argus@sha256:abc MCP_REMOTE="" PIPELINE="" PROJECT=app ADMIN_EMAIL=owner@example.com \
     COMPOSE_B64="$(b64 "$DEPLOY/compose.yaml")" CADDY_B64="$(b64 "$DEPLOY/Caddyfile")" CADDY_SPLIT_B64="$(b64 "$DEPLOY/Caddyfile.split")" \
     INGEST="" RET_TIMELINE="" RET_ERROR="" "$@" bash "$WORK/remote.sh" 2>&1
 }
@@ -88,6 +88,14 @@ check "split: cloudflared pulled" 1 "$(grep -c 'pull -q cloudflared' "$P/calls")
 check "split: Caddyfile.split written" yes "$(yes_no cmp -s "$P/Caddyfile.split" "$DEPLOY/Caddyfile.split")"
 remote "$P" DOMAIN=argus.example.com INGEST=argus-in.example.com FAKE_TOKEN="$TOKEN" >/dev/null
 check "split: a redeploy keeps one line per setting" "1 1 1 1" "$(for k in ARGUS_INGEST_DOMAIN ARGUS_CADDYFILE ARGUS_TUNNEL_TOKEN COMPOSE_PROFILES; do grep -c "^$k=" "$P/.env"; done | tr '\n' ' ' | sed 's/ $//')"
+echo "ARGUS_INGEST_UPLOADS=on" >>"$P/.env"
+remote "$P" DOMAIN=argus.example.com INGEST=argus-in.example.com FAKE_TOKEN="$TOKEN" >/dev/null
+check "split: an old ARGUS_INGEST_UPLOADS is kept while the switch is not given" "ARGUS_INGEST_UPLOADS=on" "$(grep '^ARGUS_INGEST_' "$P/.env" | grep -v DOMAIN | tr '\n' ' ' | sed 's/ $//')"
+remote "$P" DOMAIN=argus.example.com INGEST=argus-in.example.com FAKE_TOKEN="$TOKEN" PIPELINE=on >/dev/null
+remote "$P" DOMAIN=argus.example.com INGEST=argus-in.example.com FAKE_TOKEN="$TOKEN" >/dev/null
+check "split: pipeline switch set once (replacing the old name), kept when not given" "ARGUS_INGEST_PIPELINE=on" "$(grep '^ARGUS_INGEST_' "$P/.env" | grep -v DOMAIN | tr '\n' ' ' | sed 's/ $//')"
+remote "$P" DOMAIN=argus.example.com INGEST=argus-in.example.com FAKE_TOKEN="$TOKEN" PIPELINE=off >/dev/null
+check "split: pipeline switch off" "ARGUS_INGEST_PIPELINE=off" "$(grep '^ARGUS_INGEST_PIPELINE' "$P/.env")"
 before="$(cat "$P/.env")"
 out="$(remote "$P" DOMAIN=1-2-3-4.sslip.io)"; rc=$?
 check "split: a run without ARGUS_INGEST_DOMAIN is refused" 1 "$rc"

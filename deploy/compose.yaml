@@ -127,6 +127,8 @@ services:
     environment:
       ARGUS_DOMAIN: ${ARGUS_DOMAIN}
       ARGUS_INGEST_DOMAIN: ${ARGUS_INGEST_DOMAIN:-}
+      # A build pipeline's routes on the ingest hostname too (Caddyfile.split); ARGUS_INGEST_UPLOADS is its old name.
+      ARGUS_INGEST_PIPELINE: ${ARGUS_INGEST_PIPELINE:-off}
       ARGUS_INGEST_UPLOADS: ${ARGUS_INGEST_UPLOADS:-off}
       ARGUS_CADDY_TLS: ${ARGUS_CADDY_TLS:-}
     volumes:

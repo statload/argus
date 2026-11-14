@@ -14,6 +14,8 @@
 # read ON the server from SSM /argus/<name>/tunnel-token (deploy/cloudflare/setup.sh puts it there):
 #
 #   ARGUS_DOMAIN=argus.example.com ARGUS_INGEST_DOMAIN=argus-in.example.com deploy/aws/deploy.sh argus-prod
+#   ARGUS_INGEST_PIPELINE=on …  # a build pipeline's routes (uploads, release proof, fix-attempt report) on the
+#                               # ingest hostname too (or off); unset keeps the server's setting
 #
 # A split installation stays split: a later run without ARGUS_INGEST_DOMAIN is refused instead of
 # turning the private dashboard into a public one.
@@ -98,6 +100,9 @@ if [ -n "$MCP_REMOTE" ]; then sed -i "/^ARGUS_MCP_REMOTE=/d" .env; echo "ARGUS_M
 # Retention in days (disk choice, docs/operations.md "Disk and retention"): only changed when given.
 if [ -n "$RET_TIMELINE" ]; then sed -i "/^ARGUS_RETENTION_TIMELINE_DAYS=/d" .env; echo "ARGUS_RETENTION_TIMELINE_DAYS=$RET_TIMELINE" >> .env; fi
 if [ -n "$RET_ERROR" ]; then sed -i "/^ARGUS_RETENTION_ERROR_DAYS=/d" .env; echo "ARGUS_RETENTION_ERROR_DAYS=$RET_ERROR" >> .env; fi
+# The routes of a build pipeline on the ingest hostname (Caddyfile.split): only changed when given; the old
+# name ARGUS_INGEST_UPLOADS is replaced by it.
+if [ -n "$PIPELINE" ]; then sed -i "/^ARGUS_INGEST_PIPELINE=/d;/^ARGUS_INGEST_UPLOADS=/d" .env; echo "ARGUS_INGEST_PIPELINE=$PIPELINE" >> .env; fi
 if [ -n "$INGEST" ]; then
   # Split: Caddy serves only ingest on 80/443; the private hostname comes through the tunnel.
   sed -i "/^ARGUS_INGEST_DOMAIN=/d;/^ARGUS_CADDYFILE=/d;/^ARGUS_TUNNEL_TOKEN=/d;/^COMPOSE_PROFILES=/d" .env
@@ -110,8 +115,6 @@ if [ -n "$INGEST" ]; then
   fi
   unset TOKEN
 fi
-# Artifact uploads through the ingest hostname (split mode; files over the Cloudflare body limit): only changed when given.
-if [ -n "${INGEST_UPLOADS:-}" ]; then sed -i "/^ARGUS_INGEST_UPLOADS=/d" .env; echo "ARGUS_INGEST_UPLOADS=$INGEST_UPLOADS" >> .env; fi
 # Triage provider: the key and the workspace id live in SSM (/argus/$NAME/triage-anthropic-api-key, SecureString;
 # /argus/$NAME/triage-anthropic-workspace-id) and are read here, on the server; absent parameters leave triage without
 # a provider. Whether triage runs, with which model and budget, is a project setting (PUT …/settings/triage).
@@ -143,11 +146,13 @@ SH
 )"
 MCP_REMOTE="${ARGUS_MCP_REMOTE:-}"
 case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true or false"; exit 1 ;; esac
-INGEST_UPLOADS="${ARGUS_INGEST_UPLOADS:-}"
-case "$INGEST_UPLOADS" in ""|on|off) ;; *) echo "ARGUS_INGEST_UPLOADS must be on or off"; exit 1 ;; esac
+# ARGUS_INGEST_UPLOADS is the old name of the switch: it still works when the new one is not given.
+PIPELINE="${ARGUS_INGEST_PIPELINE:-${ARGUS_INGEST_UPLOADS:-}}"
+case "$PIPELINE" in ""|on|off) ;; *) echo "ARGUS_INGEST_PIPELINE must be on or off"; exit 1 ;; esac
+[ -z "$PIPELINE" ] || [ -n "$INGEST" ] || { echo "ARGUS_INGEST_PIPELINE belongs to a split deployment (ARGUS_INGEST_DOMAIN)"; exit 1; }
 RET_TIMELINE="${ARGUS_RETENTION_TIMELINE_DAYS:-}"; RET_ERROR="${ARGUS_RETENTION_ERROR_DAYS:-}"
 for v in "$RET_TIMELINE" "$RET_ERROR"; do case "$v" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "ARGUS_RETENTION_*_DAYS must be a number of days (1-999)"; exit 1 ;; esac; done
-ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' RET_TIMELINE='$RET_TIMELINE' RET_ERROR='$RET_ERROR' INGEST_UPLOADS='$INGEST_UPLOADS' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
+ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' RET_TIMELINE='$RET_TIMELINE' RET_ERROR='$RET_ERROR' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PIPELINE='$PIPELINE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
 for _ in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
