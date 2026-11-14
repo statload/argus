@@ -1,0 +1,1091 @@
+{
+ "round": 3,
+ "note": "rebased on main 149798e; interactions also sent with a failed request (no answer / 5xx); every case driven and run again",
+ "cases": [
+  {
+   "id": "W1",
+   "cause": "uncaught TypeError: priceOf on a listing without price (click Throw)",
+   "flow": "throw",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 1,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "TypeError",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "W2",
+   "cause": "unhandled rejection (click Reject)",
+   "flow": "reject",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 2,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "W3",
+   "cause": "handled SyntaxError captured by the app (click Handled error)",
+   "flow": "handled",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 3,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "SyntaxError",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "W4",
+   "cause": "G14 flow 1: navigate, 404 fetch, uncaught TypeError",
+   "flow": "navigate,fetch-404,throw",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 1,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 3,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ],
+    [
+     5,
+     "route",
+     "inferred"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ],
+    [
+     7,
+     "request",
+     "recorded"
+    ],
+    [
+     8,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "TypeError",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "W5",
+   "cause": "G14 flow 3: refused fetch, unhandled rejection",
+   "flow": "fetch-fail,reject",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 2,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 2,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "staged"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "W6",
+   "cause": "G14 flow 2: two navigations, handled error",
+   "flow": "navigate,navigate,handled",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 3,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 3,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ],
+    [
+     5,
+     "route",
+     "inferred"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ],
+    [
+     7,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "SyntaxError",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "C1",
+   "cause": "control: W4's test against the fixed build (priceOf guards a missing price)",
+   "flow": "navigate,fetch-404,throw",
+   "start": null,
+   "run_base": "http://127.0.0.1:58102",
+   "verify_fix": null,
+   "issue_short_id": 1,
+   "status": "passed",
+   "why": "The steps ran as recorded and the failure did not occur on this build.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 3,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ],
+    [
+     5,
+     "route",
+     "inferred"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ],
+    [
+     7,
+     "request",
+     "recorded"
+    ],
+    [
+     8,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": []
+  },
+  {
+   "id": "C2",
+   "cause": "control: W1's test against a build whose Throw raises a RangeError",
+   "flow": "throw",
+   "start": null,
+   "run_base": "http://127.0.0.1:58103",
+   "verify_fix": null,
+   "issue_short_id": 1,
+   "status": "failed_differently",
+   "why": "The run failed with a failure no issue of this project has: not the one production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "RangeError",
+     null
+    ],
+    [
+     "RangeError",
+     null
+    ]
+   ]
+  },
+  {
+   "id": "C3",
+   "cause": "fix check: W1's test against the fixed build",
+   "flow": "throw",
+   "start": null,
+   "run_base": "http://127.0.0.1:58102",
+   "verify_fix": true,
+   "issue_short_id": 1,
+   "status": "passed",
+   "why": "The steps ran as recorded and the failure did not occur on this build.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": []
+  },
+  {
+   "id": "C4",
+   "cause": "control: W3's test against the fixed build (the handled error is still there)",
+   "flow": "handled",
+   "start": null,
+   "run_base": "http://127.0.0.1:58102",
+   "verify_fix": null,
+   "issue_short_id": 3,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "skip",
+     "recorded"
+    ],
+    [
+     4,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "SyntaxError",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "N1",
+   "cause": "next-matrix uncaught: TypeError in a click handler",
+   "flow": "#uncaught,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 1,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "TypeError",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "N2",
+   "cause": "next-matrix rejection: unhandled rejection after a click",
+   "flow": "#rejection,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 2,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "N3",
+   "cause": "next-matrix boundary: client render error caught by error.tsx",
+   "flow": "#boundary,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 3,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "N4",
+   "cause": "next-matrix navigation: client navigation, the destination fails",
+   "flow": "#to-nav-target,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 4,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ],
+    [
+     7,
+     "route",
+     "inferred"
+    ],
+    [
+     8,
+     "request",
+     "recorded"
+    ],
+    [
+     9,
+     "open",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     4
+    ],
+    [
+     "Error",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "N5",
+   "cause": "next-matrix global_error: the root layout fails on page load",
+   "flow": "wait:4000",
+   "start": "/global-boom",
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 5,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 0,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     5
+    ],
+    [
+     "Error",
+     5
+    ]
+   ]
+  },
+  {
+   "id": "N6",
+   "cause": "next-matrix offline: the error happens while offline",
+   "flow": "offline:on,#offline,wait:500,offline:off,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 6,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "offline",
+     "recorded"
+    ],
+    [
+     7,
+     "click",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     6
+    ]
+   ]
+  },
+  {
+   "id": "N7",
+   "cause": "next-matrix chunk: a lazy chunk's request is refused",
+   "flow": "block:/_next/static/chunks/,#load-panel,wait:4000",
+   "start": "/chunk",
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 7,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "click",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "staged"
+    ]
+   ],
+   "observed": [
+    [
+     "ChunkLoadError",
+     7
+    ]
+   ]
+  },
+  {
+   "id": "N8",
+   "cause": "next-matrix hydration: server and client render differ",
+   "flow": "wait:4000",
+   "start": "/hydration",
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 8,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 0,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     "Error",
+     8
+    ],
+    [
+     "Error",
+     8
+    ]
+   ]
+  },
+  {
+   "id": "N9",
+   "cause": "next-matrix rsc: a server component fails (backend failure)",
+   "flow": "#to-rsc,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 9,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 0,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "open",
+     "recorded"
+    ],
+    [
+     7,
+     "request",
+     "recorded"
+    ],
+    [
+     8,
+     "open",
+     "recorded"
+    ],
+    [
+     9,
+     "skip",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     null,
+     9
+    ],
+    [
+     null,
+     9
+    ]
+   ]
+  },
+  {
+   "id": "N10",
+   "cause": "next-matrix action: a server action fails (backend failure)",
+   "flow": "#action,wait:4000",
+   "start": null,
+   "run_base": null,
+   "verify_fix": null,
+   "issue_short_id": 10,
+   "status": "reproduced",
+   "why": "An observed failure has this issue's fingerprint: the run produced the failure production recorded.",
+   "reason": null,
+   "path": {
+    "ambiguous": [],
+    "followed": true,
+    "unconfirmed": []
+   },
+   "interactions": 1,
+   "steps": [
+    [
+     1,
+     "open",
+     "recorded"
+    ],
+    [
+     2,
+     "skip",
+     "recorded"
+    ],
+    [
+     3,
+     "request",
+     "recorded"
+    ],
+    [
+     4,
+     "request",
+     "recorded"
+    ],
+    [
+     5,
+     "request",
+     "recorded"
+    ],
+    [
+     6,
+     "click",
+     "recorded"
+    ],
+    [
+     7,
+     "request",
+     "recorded"
+    ]
+   ],
+   "observed": [
+    [
+     null,
+     10
+    ]
+   ]
+  }
+ ]
+}

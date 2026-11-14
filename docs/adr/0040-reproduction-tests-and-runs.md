@@ -28,7 +28,8 @@ nothing could tell a test that fails for the production reason from one that fai
 
 The browser SDK records `ui.click` (also taps), `ui.submit`, `ui.input` (a committed field change) and `ui.key` (Enter, Escape,
 Tab, arrows; never a character) as `domain` events in a new recorder class `interaction` (30 entries / 16 KiB), held like
-breadcrumbs and sent only with an error (wire-v1 §9.2). The target is described, never its content:
+breadcrumbs and sent only when something fails: with an error, or (this class alone, once) ahead of a request that got
+no answer or a 5xx when no error came with it (wire-v1 §9.2). The target is described, never its content:
 
 * `tag`, `role` (explicit or implicit), `test_id` (`testIdAttribute`, default `data-testid`), `href` (route shape of a same-origin
   link), `selector` (nearest test id / stable id, else up to three levels of `tag[name]` / `tag[type]` with `:nth-of-type` when the
@@ -121,7 +122,8 @@ Argus (this branch, Postgres 18), then generated and run with `argus repro run` 
 | Round | reproduced | failed differently | passed | blocked | not generated |
 |---|---:|---:|---:|---:|---:|
 | 1 (first generator) — 16 cases | 12 (2 on a diverged path) | 0 | 0 | 1 | 2 (+1 not measured) |
-| 2 (after the fixes below) — 16 cases | **15** | 0 | 0 | 1 | 0 |
+| 2 (after the fixes below) — 16 cases | 15 | 0 | 0 | 1 | 0 |
+| 3 (interactions also with a failed request; rebased on main 149798e) — 16 cases | **16** | 0 | 0 | 0 | 0 |
 
 Fixed between the rounds: a target without test id, id or usable name was `p > button` (eight buttons; "Fetch → 404" loses its
 name to the three-digit rule) — the selector now carries `:nth-of-type`; a refused chunk was waited for, not staged — network
@@ -132,8 +134,8 @@ the fixed build, `reproduced`.
 
 ## Limits (stated, not hidden)
 
-* **Interactions travel only with a client error.** A backend failure the browser does not see as an error (a server action)
-  leaves the click in the browser: the recipe has the requests, not the click; measured as `blocked` (N10).
+* Interactions travel with a client error or a failed request (no answer / 5xx). A backend failure that answers 2xx–4xx
+  with no client error (an RSC payload carrying the error) still leaves the click in the browser.
 * Auth walls: a signed-in session needs `storageState`; without it the run is `blocked (auth)`.
 * Data-dependent failures: route parameters and stored state are fixtures; a field value is a placeholder of the recorded kind and
   length unless `values` supplies one.
@@ -151,7 +153,8 @@ the fixed build, `reproduced`.
 1. Interaction capture on by default in `@getargus/browser` (as built), or opt-in.
 2. The budget raise (core 161 KiB, browser 54 KiB tarball, bundle 34.5 KiB gzip), or a separate entry point that keeps the default
    bundle where it was.
-3. Send the interaction class with a failed request (5xx / no answer), not only with an error, so backend failures keep their click.
+3. Decided 2026-11-15 (coordinator, reversible): interactions also go with a failed request (no answer / 5xx), once, nothing but
+   that class; capture stays on by default (decision 1).
 4. React Native: a touch boundary that reads React's fiber tree for `testID` / `accessibilityLabel`, or an explicit API only.
 5. Node SDK: capture the input shape of a failed tRPC call / BullMQ job (keys, types, sizes; values only for fields the app marks
    safe), the prerequisite of the server-test layer.

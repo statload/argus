@@ -43,11 +43,18 @@ from that session and ran it against the real app with `argus repro run <issue> 
   backend failure needs the backend to have reported in the run's traces (else `blocked: backend_unobserved`): N9;
 * N8's case looks for `418`.
 
-See `round-2.json` for the statuses and the table in ADR 0040 for the counts.
+See `round-2.json` for the statuses and the table in ADR 0040 for the counts: 15 of 16 reproduced, N10 blocked.
+
+## Round 3 — interactions also go with a failed request (rebased on main 149798e)
+
+The browser SDK now also sends the recorded interactions with a request that got no answer or a 5xx when no client error
+comes with it (decision of 2026-11-15). Fresh database, every case driven and run again (`round-3.json`): **16 of 16
+reproduced**, every path followed; N10's recipe now has the click on the server-action button (step 6) before the failed
+`POST /`. Controls unchanged: C1 passed, C2 failed differently, C3 (fix check) passed, C4 reproduced.
 
 ## Limits seen
 
-* N10: the click on the server-action button stays in the browser — interactions are sent only with a client error, and
-  the server action's failure is not one in the browser. The recipe has the requests, not the click: `blocked (path)`.
+* N10 (rounds 1–2): the click on the server-action button stayed in the browser — interactions were sent only with a
+  client error. Fixed in round 3 (above).
 * Not run: `scripts/fullstack-matrix` backend failures, the tRPC load app, `scripts/bullmq-matrix` — they have no client
   session, and the server-test layer is not built (ADR 0040, limits). Firefox and WebKit, CI.

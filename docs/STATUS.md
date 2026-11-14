@@ -1139,10 +1139,11 @@ ADR 0040, migration 0035, kanıt `docs/evidence/repro-runs-2026-11-15/`, VERIFIC
   12/16 yeniden üretildi (2'si sapmış yolda), 1 engellendi (chunk), 2 üretilmedi (arka uç, oturum yok), 1 ölçülmedi (vaka eşleşmesi
   hatası). Düzeltilenler: `p > button` sekiz butonu birden adlandırıyordu (`:nth-of-type`), reddedilen chunk bekleniyordu
   (sahneleme), arka uç hatasının oturumu yoktu (trace üzerinden istemci oturumu), sayfa yüklemesinde trace yoktu (koşu ekliyor).
-  Tur 2: **15/16 reproduced**, 1 blocked (server action: tıklama istemci hatası olmadan gönderilmiyor). Kontroller: düzeltilmiş
+  Tur 2: 15/16 reproduced, 1 blocked (server action: tıklama istemci hatası olmadan gönderilmiyordu). Tur 3 (etkileşimler
+  yanıtsız / 5xx istekle de gidiyor, main 149798e üzerine yeniden): **16/16 reproduced**, her yol izlendi. Kontroller: düzeltilmiş
   build'de `passed` (düzeltme denetimi `passes_on_fixed_build`), başka hata atan build'de `failed_differently`, düzeltilmiş build'de de
   duran handled hata `reproduced`.
-- **Sınırlar:** etkileşimler yalnız istemci hatasıyla gidiyor; oturum açma `storageState` ister; veri bağımlı hatalar fixture ister;
+- **Sınırlar:** etkileşimler istemci hatası ya da yanıtsız / 5xx istekle gidiyor (2xx–4xx dönen arka uç hatasında gitmiyor); oturum açma `storageState` ister; veri bağımlı hatalar fixture ister;
   zamanlama / yarış tesadüfen tekrarlar; üçüncü taraf iframe'ler kaydedilmiyor; native çökmeler ve React Native etkileşimi yok;
   istemci oturumu olmayan arka uç hataları (iş kuyruğu, cron, BullMQ, salt API) için test **üretilmiyor** — sunucu test katmanı
   (vitest / jest / node:test + supertest / tRPC çağırıcı, girdi biçimi ve bağımlılık arızası sahnelenmiş) tasarlandı, **kurulmadı**:
