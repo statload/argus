@@ -81,8 +81,8 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("mcp_tools is 24 in the code")
 
     def test_a_stale_prompt_version_in_the_document(self):
-        self.edit("docs/VERIFICATION.md", "| Triage `PROMPT_VERSION` | 7 |", "| Triage `PROMPT_VERSION` | 6 |")
-        self.assertDrift("prompt_version is 7 in the code, the document says 6")
+        self.edit("docs/VERIFICATION.md", "| Triage `PROMPT_VERSION` | 8 |", "| Triage `PROMPT_VERSION` | 6 |")
+        self.assertDrift("prompt_version is 8 in the code, the document says 6")
 
     def test_a_migration_that_is_not_embedded(self):
         # A number no real migration will take: the test must not depend on how many exist today.
