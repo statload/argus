@@ -60,6 +60,37 @@ export class IndexedDbSpool implements Spool {
     });
   }
 
+  /** Deletes the database (never creates one). Resolves however that ends. */
+  static delete(name: string, factory: IDBFactory | undefined = (globalThis as { indexedDB?: IDBFactory }).indexedDB): Promise<void> {
+    return new Promise((resolve) => {
+      try {
+        const req = factory!.deleteDatabase(name);
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  /**
+   * Deletes the database when it exists and holds nothing (one an older SDK created although it
+   * was disabled). Only where `indexedDB.databases()` can tell that it exists: opening it to look
+   * would create it. Never rejects.
+   */
+  static async removeIfEmpty(name: string, factory: IDBFactory | undefined = (globalThis as { indexedDB?: IDBFactory }).indexedDB): Promise<boolean> {
+    try {
+      if (!(await factory?.databases?.())?.some((d) => d.name === name)) return false;
+      const spool = await IndexedDbSpool.open(name, factory);
+      const { count } = await spool.size();
+      await spool.close();
+      if (count > 0) return false;
+      await IndexedDbSpool.delete(name, factory);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private tx(mode: IDBTransactionMode): { tx: IDBTransaction; store: IDBObjectStore } {
     const tx = this.db.transaction(STORE, mode);
     return { tx, store: tx.objectStore(STORE) };

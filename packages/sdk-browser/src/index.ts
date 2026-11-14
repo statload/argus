@@ -24,7 +24,7 @@ import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
 import { installWebVitalsCollector, webVitalsSupported, type WebVitalsOptions } from './collectors/web-vitals';
 import { IndexedDbSpool } from './idb-spool';
-import { installRecorderTail, restoreRecorderTail } from './recorder-tail';
+import { RECORDER_TAIL_KEY, installRecorderTail, restoreRecorderTail } from './recorder-tail';
 import { createBrowserTransport } from './transport';
 
 export const SDK_NAME = 'argus-browser';
@@ -124,29 +124,28 @@ export function createFlushLock(name: string, win: Window = window): FlushLock |
   };
 }
 
-let teardown: Unsubscribe[] = [];
-
 /**
  * Initialises the browser SDK. Call as early as possible (before the framework boots) so the
  * global error/rejection listeners are in place. Safe to call on the server (returns a
  * disabled client) and never throws.
+ *
+ * Disabled (no DSN, `enabled: false`) or with consent withheld it installs nothing and touches no
+ * storage: the IndexedDB queue is opened by the first delivery of an active client, and the
+ * collectors are installed when consent is granted (README, "What the SDK stores on the device").
  */
 export function init(options: BrowserOptions): ArgusClient {
-  for (const t of teardown.splice(0)) {
-    try {
-      t();
-    } catch {
-      /* ignore */
-    }
-  }
+  // Before the native fetch is captured below: the previous client's patches are removed first.
+  close();
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return coreInit({ ...options, enabled: false });
   }
   const win = window;
-  let client: ArgusClient;
+  let client: ArgusClient | undefined;
   let storageError = false;
+  let spoolName: string | undefined;
+  let opts: ArgusOptions;
   try {
-    const opts: ArgusOptions = { platform: 'web', sdk: { name: SDK_NAME, version: SDK_VERSION }, ...options };
+    opts = { platform: 'web', sdk: { name: SDK_NAME, version: SDK_VERSION }, ...options };
     let scope = 'default';
     if (!opts.transport) {
       let base = options.endpoint;
@@ -165,11 +164,14 @@ export function init(options: BrowserOptions): ArgusClient {
       }
     }
     if (!opts.spool && options.persist !== false) {
-      opts.spool = new FallbackSpool(IndexedDbSpool.open(`argus-spool-${scope}`), {
+      const name = (spoolName = `argus-spool-${scope}`);
+      // Opened by the first spool operation of an active client, not here.
+      opts.spool = new FallbackSpool(() => IndexedDbSpool.open(name), {
         onDegrade: () => {
           storageError = true;
-          coreClient()?.setCapability('durable_spool', false);
+          client?.setCapability('durable_spool', false);
         },
+        discard: () => IndexedDbSpool.delete(name),
       });
       if (!opts.flushLock) {
         const lock = createFlushLock(`argus-flush-${scope}`, win);
@@ -179,38 +181,72 @@ export function init(options: BrowserOptions): ArgusClient {
     opts.sessionStore ??= createSessionStore(win);
     opts.lifecycle ??= createLifecycle(win);
     client = coreInit(opts);
-    if (client.enabled && options.recorderTail !== false) {
-      // Before any collector records: what the previous document left comes first.
-      let session;
-      try {
-        session = opts.sessions === false ? undefined : opts.sessionStore.load();
-      } catch {
-        session = undefined;
-      }
-      const restored = restoreRecorderTail(client, win, session, opts.sessionTimeoutMs ?? LIMITS.SESSION_TIMEOUT_MS);
-      if (restored > 0) client.setCapability('recorder_restored', restored);
-    }
   } catch {
     return coreInit({ ...options, enabled: false });
   }
-  const coreClient = (): ArgusClient | undefined => client;
-  if (!client.enabled) return client;
+  const c = client;
+  if (!c.enabled) {
+    // SDK versions before this one created the database although they were disabled: an empty one goes.
+    if (spoolName) void IndexedDbSpool.removeIfEmpty(spoolName);
+    return c;
+  }
+  if (!c.active) forget(win);
+  let first = true;
+  c.whenActive(() => {
+    const undo = activate(c, options, opts, win, first, () => storageError);
+    first = false;
+    return () => {
+      undo();
+      if (c.getConsent() === 'withheld') forget(win);
+    };
+  });
+  return c;
+}
 
-  const doc = document;
+/** Consent withheld: the session id and the recorder tail leave `sessionStorage`. */
+function forget(win: Window): void {
+  try {
+    win.sessionStorage.removeItem(SESSION_KEY);
+    win.sessionStorage.removeItem(RECORDER_TAIL_KEY);
+  } catch {
+    /* storage blocked: nothing was stored either */
+  }
+}
+
+/** Installs the collectors of an active client; returns what removes them. */
+function activate(client: ArgusClient, options: BrowserOptions, opts: ArgusOptions, win: Window & typeof globalThis, first: boolean, storageError: () => boolean): Unsubscribe {
+  const teardown: Unsubscribe[] = [];
+  const doc = win.document;
   const collect = options.collect ?? {};
-  const cap = (name: string, value: boolean | string): void => client.setCapability(name, value);
-  cap('durable_spool', options.persist !== false && !options.spool ? !storageError : options.spool !== undefined);
+  const cap = (name: string, value: boolean | string | number): void => client.setCapability(name, value);
+  if (options.recorderTail !== false) {
+    // Before any collector records: what the previous document left comes first.
+    let session;
+    try {
+      session = opts.sessions === false ? undefined : opts.sessionStore!.load();
+    } catch {
+      session = undefined;
+    }
+    const restored = restoreRecorderTail(client, win, session, opts.sessionTimeoutMs ?? LIMITS.SESSION_TIMEOUT_MS);
+    if (restored > 0) cap('recorder_restored', restored);
+  }
+  cap('durable_spool', options.persist !== false && !options.spool ? !storageError() : options.spool !== undefined);
   cap('gzip', typeof CompressionStream !== 'undefined');
   cap('beacon', typeof win.navigator.sendBeacon === 'function');
-  const safely = (name: string, enabled: boolean, install: () => Unsubscribe): void => {
+  const safely = (name: string, enabled: boolean, install: () => Unsubscribe | void): void => {
     if (!enabled) return cap(name, false);
     try {
-      teardown.push(install());
+      const undo = install();
+      if (undo) teardown.push(undo);
       cap(name, true);
     } catch {
       client.health.sdkError();
       cap(name, false);
     }
+  };
+  const on = <E extends Event>(target: EventTarget, type: string, fn: (e: E) => void, capture?: boolean): void => {
+    target.addEventListener(type, fn as EventListener, capture);
+    teardown.push(() => target.removeEventListener(type, fn as EventListener, capture));
   };
   safely('errors', collect.errors !== false, () =>
     installErrorCollectors(client, { unhandledRejections: collect.unhandledRejections !== false, resourceErrors: collect.resourceErrors !== false }, win),
@@ -220,30 +256,21 @@ export function init(options: BrowserOptions): ArgusClient {
     const net: NetworkCollectorOptions = { fetch: collect.fetch !== false, xhr: collect.xhr !== false };
     if (options.networkHosts) net.networkHosts = options.networkHosts;
     if (options.ignoreUrls) net.ignoreUrls = options.ignoreUrls;
-    return installNetworkCollectors(client, net, win as Window & typeof globalThis);
+    return installNetworkCollectors(client, net, win);
   });
   safely('navigation', collect.navigation !== false, () => installNavigationCollector(client, win));
   safely('lifecycle', collect.lifecycle !== false, () => {
-    client.emit({ kind: 'lifecycle', name: 'app.cold_start', level: 'info' });
-    const onVisibility = (): void => {
-      client.emit({ kind: 'lifecycle', name: document.visibilityState === 'hidden' ? 'app.background' : 'app.foreground', level: 'info' });
-    };
+    // Once per page: consent granted later in the page is not a second start.
+    if (first) client.emit({ kind: 'lifecycle', name: 'app.cold_start', level: 'info' });
     // Capture: queued before the client's own background flush (registered earlier on the same
     // target), so the going-away request of this turn carries it.
-    document.addEventListener('visibilitychange', onVisibility, true);
-    return () => document.removeEventListener('visibilitychange', onVisibility, true);
+    on(doc, 'visibilitychange', () => client.emit({ kind: 'lifecycle', name: doc.visibilityState === 'hidden' ? 'app.background' : 'app.foreground', level: 'info' }), true);
   });
   safely('connectivity', collect.connectivity !== false, () => {
     // State marks, not events: they cost nothing unless an error follows, and "the device was
     // offline when it failed" is the first thing asked about a failed request.
-    const offline = (): void => client.mark('network.offline');
-    const online = (): void => client.mark('network.online');
-    win.addEventListener('offline', offline);
-    win.addEventListener('online', online);
-    return () => {
-      win.removeEventListener('offline', offline);
-      win.removeEventListener('online', online);
-    };
+    on(win, 'offline', () => client.mark('network.offline'));
+    on(win, 'online', () => client.mark('network.online'));
   });
   const consoleLevels = options.recorder?.console;
   safely('recorder_console', consoleLevels !== undefined && consoleLevels !== false, () =>
@@ -254,33 +281,30 @@ export function init(options: BrowserOptions): ArgusClient {
   // error the page cannot tell from CORS or offline; the violation event names it (G5).
   const ingest = /^\w+:\/\/[^/]+/.exec(client.ingestUrl ?? '')?.[0];
   if (ingest) {
-    const onViolation = (e: SecurityPolicyViolationEvent): void => {
+    on(doc, 'securitypolicyviolation', (e: SecurityPolicyViolationEvent) => {
       if (typeof e.blockedURI !== 'string' || !e.blockedURI.startsWith(ingest)) return;
-      client.setCapability('csp_blocked', String(e.effectiveDirective || e.violatedDirective || 'connect-src').slice(0, 40));
+      cap('csp_blocked', String(e.effectiveDirective || e.violatedDirective || 'connect-src').slice(0, 40));
       client.health.failure('network', 'csp');
-    };
-    doc.addEventListener('securitypolicyviolation', onViolation);
-    teardown.push(() => doc.removeEventListener('securitypolicyviolation', onViolation));
+    });
   }
   // After navigation/lifecycle: their first events have created the session the sampling hashes.
   const vitals = options.webVitals ?? true;
   safely('web_vitals', vitals !== false && webVitalsSupported(win), () => installWebVitalsCollector(client, vitals === true ? {} : (vitals as WebVitalsOptions), win));
-  return client;
+  return () => {
+    for (const t of teardown.splice(0).reverse()) {
+      try {
+        t();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
 }
 
 /** Removes every listener/patch installed by `init` and stops the client. */
 export function close(): void {
-  for (const t of teardown.splice(0)) {
-    try {
-      t();
-    } catch {
-      /* ignore */
-    }
-  }
-  teardown = [];
   getClient()?.close();
 }
-
 
 export { IndexedDbSpool } from './idb-spool';
 export { installRecorderTail, saveRecorderTail, restoreRecorderTail, RECORDER_TAIL_KEY, RECORDER_TAIL_MAX_ENTRIES, RECORDER_TAIL_MAX_BYTES } from './recorder-tail';
@@ -315,11 +339,13 @@ export {
   getClient,
   emit,
   linkErrorToResponse,
+  setConsent,
 } from '@getargus/core';
 export type {
   ArgusClient,
   ArgusOptions,
   ArgusEvent,
+  ConsentState,
   CaptureOptions,
   TrackOptions,
   OperationHandle,
