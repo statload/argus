@@ -14,6 +14,10 @@
 #   split        DSN = Caddyfile.split's ingest listener in a real     exit 0 with the upload key alone; switch off:
 #                Caddy (ARGUS_INGEST_PIPELINE=on, then off), ARGUS_URL exit 1 naming ARGUS_INGEST_PIPELINE=on
 #                unreachable (needs CADDY or caddy on PATH)
+#   plain-node   a Node service without Next.js: a plain `http` server  exit 0, the canary through handleVerifyRequest of
+#                with examples/node-basic's @getargus/node, no route     @getargus/node, source line skipped with the reason;
+#                file in --dir                                         without ARGUS_VERIFY=1 the path answers the app's 404
+#   (PLAIN_NODE_ONLY=1 runs only this case: no Next.js build, no Chrome)
 #
 # Needs: Postgres on $PG_PORT (scripts/dev-pg.sh), Chrome, `cargo build --bin argus` (target/debug/argus), the SDKs
 # built (pnpm --filter "./packages/*" build) and examples/next-trpc installed (pnpm install).
@@ -22,13 +26,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$ROOT/target/debug:$PATH"
-: "${PG_PORT:=54502}" "${ARGUS_PORT:=57910}" "${APP_PORT:=57911}"
+: "${PG_PORT:=54502}" "${ARGUS_PORT:=57910}" "${APP_PORT:=57911}" "${NODE_PORT:=57912}"
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 PGBIN="${PGBIN:-$(dirname "$(command -v psql 2>/dev/null || echo /opt/homebrew/opt/postgresql@18/bin/psql)")}"
 RUN="$(date +%s)"
 WORK="${PROOF_WORK:-$ROOT/.dev/release-proof-$RUN}"
 # The copy sits two levels below the repository, as examples/next-trpc does, so its pnpm links resolve unchanged.
 APP="$ROOT/.dev/proof-app-$RUN"
+NODE_APP="$ROOT/.dev/proof-node-$RUN"
 BUILD="node $ROOT/packages/build-tools/bin/argus-build.cjs"
 mkdir -p "$WORK/data"
 PIDS=()
@@ -39,12 +44,12 @@ cleanup() {
   wait 2>/dev/null || true
   [ -n "${STARTED:-}" ] || return 0
   # next-server renames itself; make sure nothing of this run still holds its ports.
-  for port in "$APP_PORT" "$ARGUS_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; done
-  rm -rf "$APP"
+  for port in "$APP_PORT" "$ARGUS_PORT" "$NODE_PORT" "$((NODE_PORT + 1))"; do lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; done
+  rm -rf "$APP" "$NODE_APP"
 }
 trap cleanup EXIT
 fail() { echo "FAIL: $*"; exit 1; }
-for port in "$ARGUS_PORT" "$APP_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN > /dev/null 2>&1 && { echo "port $port is in use"; exit 1; }; done
+for port in "$ARGUS_PORT" "$APP_PORT" "$NODE_PORT" "$((NODE_PORT + 1))"; do lsof -ti "tcp:$port" -sTCP:LISTEN > /dev/null 2>&1 && { echo "port $port is in use"; exit 1; }; done
 [ -x "$ROOT/target/debug/argus" ] || fail "no target/debug/argus: run cargo build --bin argus"
 
 DB="argus_proof_$RUN"
@@ -127,6 +132,46 @@ PY
 expect_missing() { # case, check id: the verdict lists it
   python3 -c "import json,sys;r=json.load(open(sys.argv[1]));ids=[m['id'] for m in r['verdict']['missing']];assert sys.argv[2] in ids, ids" "$WORK/$1.json" "$2" || fail "$1: $2 not named as missing"
 }
+
+echo "== plain-node: a Node service without Next.js, the check through handleVerifyRequest of @getargus/node"
+# examples/node-basic's dependencies (its @getargus/node is the workspace package, built); the service is a plain http
+# server, one line for the check, its own 404 for everything else. No route file in --dir.
+mkdir -p "$NODE_APP"
+ln -s "$ROOT/examples/node-basic/node_modules" "$NODE_APP/node_modules"
+cat > "$NODE_APP/server.mjs" <<'JS'
+import http from 'node:http';
+import { init, handleVerifyRequest } from '@getargus/node';
+init(); // ARGUS_DSN, ARGUS_RELEASE, ARGUS_ENVIRONMENT
+http.createServer((req, res) => {
+  if (handleVerifyRequest(req, res)) return;
+  res.statusCode = 404;
+  res.end('not found');
+}).listen(Number(process.env.PORT), '127.0.0.1');
+JS
+REL_NODE="node-basic@proof-$RUN"
+start_node() { # $1 = port, $2 = ARGUS_VERIFY
+  (cd "$NODE_APP" && exec env ARGUS_DSN="$DSN" ARGUS_RELEASE="$REL_NODE" ARGUS_ENVIRONMENT=proof ARGUS_VERIFY="$2" PORT="$1" \
+    node server.mjs > "$WORK/plain-node-$1.log" 2>&1) & PIDS+=($!)
+  for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$1/" && return 0; sleep 0.2; done
+  fail "plain node service on $1"
+}
+start_node "$NODE_PORT" 1
+start_node "$((NODE_PORT + 1))" ""
+set +e
+(cd "$WORK" && ARGUS_API_KEY="$READ_KEY" $BUILD verify --release "$REL_NODE" --dir "$NODE_APP" --dsn "$DSN" --url "$ARGUS_URL" --project "$PROJECT" \
+  --platform node --app-url "http://127.0.0.1:$NODE_PORT" --work-dir "$WORK" --timeout 60 --json > "$WORK/plain-node.json" 2> "$WORK/plain-node.err")
+CODE=$?
+set -e
+echo "-- plain-node: exit $CODE"
+[ "$CODE" = 0 ] || { cat "$WORK/plain-node.json"; fail "plain-node: exit $CODE, wanted 0"; }
+for id in dsn read-key ingest-key node:canary node:route node:arrived node:grouping node:release; do expect_part plain-node "$id" pass ""; done
+expect_part plain-node node:symbols skip "handleVerifyRequest"
+# The service has no traffic of its own here, and the canary is none: the server's state is no_traffic, not a failure.
+expect_part plain-node monitoring:node skip "no_traffic"
+# Without ARGUS_VERIFY=1 the check path is the app's own 404, and nothing is sent.
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$((NODE_PORT + 1))/api/argus-verify?nonce=argus-canary-0")" = 404 ] || fail "plain-node: the check answered without ARGUS_VERIFY=1"
+if grep -qF "$READ_KEY" "$WORK/plain-node.json" "$WORK/plain-node.err"; then fail "plain-node: the read key was printed"; fi
+[ -z "${PLAIN_NODE_ONLY:-}" ] || { echo "PASS plain-node only ($WORK)"; exit 0; }
 
 echo "== build 1: withArgus uploads the build's source maps (browser + server)"
 next_build "proof-$RUN" "$UPLOAD_KEY"
