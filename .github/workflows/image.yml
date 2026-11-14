@@ -109,7 +109,7 @@ jobs:
           docker tag "$IMAGE" argus:export
           docker save argus:export | gzip > argus-image-${{ matrix.arch }}.tar.gz
           ls -lh argus-image-${{ matrix.arch }}.tar.gz
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: argus-image-${{ matrix.arch }}
           path: argus-image-${{ matrix.arch }}.tar.gz
@@ -180,7 +180,7 @@ jobs:
           REPO="$(echo "$REPO" | tr '[:upper:]' '[:lower:]')"
           VERSION="$VERSION" REPO="$REPO" IMAGE_AMD64=images/argus-image-amd64.tar.gz IMAGE_ARM64=images/argus-image-arm64.tar.gz OUT=dist deploy/release/make-bundle.sh
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: argus-bundles
           path: dist/
