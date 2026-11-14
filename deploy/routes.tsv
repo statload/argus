@@ -76,6 +76,14 @@ private    GET      /api/v1/projects/{project}/stats/ingest-drops
 private    GET      /api/v1/projects/{project}/stats/flood
 private    GET      /api/v1/projects/{project}/settings/triage
 private    PUT      /api/v1/projects/{project}/settings/triage
+private    GET      /api/v1/projects/{project}/settings/grouping
+private    PUT      /api/v1/projects/{project}/settings/grouping
+private    GET      /api/v1/projects/{project}/settings/repro
+private    PUT      /api/v1/projects/{project}/settings/repro
+# CI reports a fix attempt's PR / merge / deploy here with a fix or admin key. Private for now: on a split
+# install CI cannot pass the Access login, so the report must be sent from inside (or this route moves to
+# the ingest hostname behind ARGUS_INGEST_UPLOADS like the artifact uploads); open item in docs/operations.md.
+private    POST     /api/v1/projects/{project}/fix-attempts/report
 private    GET      /api/v1/projects/{project}/issues/{issue}/triage
 private    POST     /api/v1/projects/{project}/issues/{issue}/triage
 private    GET      /api/v1/projects/{project}/jobs/dead
