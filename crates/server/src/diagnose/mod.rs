@@ -143,6 +143,10 @@ pub fn reason_fix(reason: &str, detail: Option<&str>, project: &str) -> (String,
             format!("the app sends a revoked {kind} key{d}"),
             "create a new ingest key (`argus key --kind ingest --project …`) and put it into the DSN the app is built / started with".into(),
         ),
+        "expired_key" => (
+            format!("the app sends an expired {kind} key{d}: its expiry passed, or it was rotated and the grace period ended"),
+            "put the project's current ingest key into the DSN (`argus keys list --project …` shows which are live; `argus keys rotate` issues one)".into(),
+        ),
         "wrong_key_kind" => (
             format!("the app's DSN holds {} {kind} key, not an ingest key{d}", if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }),
             "use the project's ingest key (prefix argus_pk_, printed by `argus bootstrap` as DSN) in the DSN; upload / read / admin keys are secrets and must never ship in an app".into(),
@@ -531,7 +535,10 @@ fn check_duplicates(rejections: &[Value]) -> Check {
 
 fn check_processing(lanes: &[Value], all: &[argus_storage_postgres::jobs::LaneStats]) -> Check {
     const T: &str = "processing (worker)";
-    let evidence = json!({ "project_lanes": lanes, "installation_lanes": all });
+    // This project's lanes only. The installation's counts (every tenant's jobs) decide the cause
+    // below — no worker at all, none for this lane, or behind — but are not shown: they would tell
+    // every project's key how busy the other tenants are (G17).
+    let evidence = json!({ "project_lanes": lanes });
     let lagging: Vec<&Value> =
         lanes.iter().filter(|l| l["due"].as_i64().unwrap_or(0) > 0 && l["oldest_due_age_seconds"].as_f64().unwrap_or(0.0) > LAG_THRESHOLD_SECS).collect();
     let Some(worst) = lagging
@@ -968,6 +975,7 @@ mod tests {
             "quota_exceeded",
             "sampled",
             "revoked_key:ingest",
+            "expired_key:ingest",
             "wrong_key_kind:upload",
             "invalid_schema",
             "too_old",

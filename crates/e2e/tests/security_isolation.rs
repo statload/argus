@@ -151,6 +151,7 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/dependencies", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/symbolication", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/diagnose", Gate::Read),
     r("GET", "/api/v1/projects/{project}/events/{event_id}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/flags", Gate::Read),
     r("GET", "/api/v1/projects/{project}/flows", Gate::Read),
@@ -330,6 +331,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
         "get_coverage" => vec![i(), json!({ "event_id": ids.event }), json!({ "session_id": ids.session })],
         "get_repro_recipe" => vec![i(), json!({ "session_id": ids.session })],
         "list_flows" => vec![json!({}), json!({ "release": ids.release2 })],
+        "diagnose_integration" => vec![json!({}), json!({ "event_id": ids.event }), json!({ "session_id": ids.session, "release": ids.release2 })],
         "get_flow_impact" => vec![json!({ "flow": ids.flow }), i(), json!({ "release": ids.release2 })],
         other => panic!("MCP tool {other} has no probe arguments: add it to tool_args"),
     }
@@ -339,7 +341,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
 fn every_mcp_tool_is_probed() {
     let ids = Ids::random();
     let tools = argus_mcp::ArgusMcp::tools();
-    assert!(tools.len() >= 22, "{} tools", tools.len());
+    assert!(tools.len() >= 23, "{} tools", tools.len());
     for tool in &tools {
         // Panics for a tool without probe arguments.
         let sets = tool_args(&tool.name, &ids);
@@ -479,6 +481,11 @@ fn fill(template: &str, project: &str, ids: &Ids) -> String {
         .replace("{sha256}", &ids.sha);
     if template.ends_with("/releases/compare") {
         path.push_str(&format!("?base={}&target={}", ids.release, ids.release2));
+    }
+    // The diagnosis looks an event up in the server's memory of recent ingest answers (shared by
+    // every project) and in the database: the victim's event id must find nothing elsewhere.
+    if template.ends_with("/diagnose") {
+        path.push_str(&format!("?event_id={}&session_id={}&release={}", ids.event, ids.session, ids.release2));
     }
     path
 }
@@ -865,6 +872,13 @@ async fn isolation_scenario(plain_owner: bool) {
         .collect();
     h.ingest(baseline, web(&ids.release)).await;
     h.ingest(checkout_events(&ids, &ids.event, &victim_text), web(&ids.release2)).await;
+    // What the ingest diagnosis keeps of the victim: a retried batch (its events answered
+    // `duplicate`, held in the server's recent-answer memory) and a revoked ingest key the app
+    // still sends (counted in `ingest_rejections` for the key's own project).
+    h.ingest(checkout_events(&ids, &ids.event, &victim_text)[5..6].to_vec(), web(&ids.release2)).await;
+    let revoked = h.db.issue_api_key(a.tenant_id, a.project_id, KeyKind::Ingest, "old build", None, "operator:cli").await.unwrap();
+    h.db.revoke_api_key_as(a.tenant_id, &revoked[..17], "operator:cli").await.unwrap();
+    assert_eq!(h.ingest_as(&revoked, vec![], json!({})).await.0, 401);
     let (status, body) =
         send(&h, &a_upload, "POST", &format!("/v1/releases/{}/commits", ids.release2), Some(&commits_body("victim", &format!("{MARK} change")))).await;
     assert!(status == 200 || status == 201, "{body}");
@@ -1021,7 +1035,7 @@ async fn isolation_scenario(plain_owner: bool) {
             }
         }
     }
-    assert!(tool_calls >= 22 * 12, "{tool_calls} tool calls");
+    assert!(tool_calls >= 23 * 12, "{tool_calls} tool calls");
 
     // ---- 2. every route × every attacker × every project reference ----------------------------
     // Reads first: an attacker's own writes below may reuse the victim's names in its own project
@@ -1092,6 +1106,27 @@ async fn isolation_scenario(plain_owner: bool) {
         let results = body["results"].as_array().unwrap();
         assert!(results.iter().all(|r| r["status"] == "accepted" || r["reason"] == "subject_deleted"), "{body}");
         assert!(results.iter().any(|r| r["status"] == "accepted"), "{body}");
+        // Refused credentials of the attacker's own project (revoked ingest key, a read key sent to
+        // ingest), the victim's event ids answered `duplicate` there, and a request marked as a
+        // doctor probe: the diagnosis counts each for the credential's own project only.
+        let revoked = h.db.issue_api_key(t.tenant_id, t.project_id, KeyKind::Ingest, "old", None, "operator:cli").await.unwrap();
+        h.db.revoke_api_key_as(t.tenant_id, &revoked[..17], "operator:cli").await.unwrap();
+        for refused in [&revoked, &t.read_key] {
+            let res = h.http.post(h.url("/v1/events")).bearer_auth(refused).json(&json!({ "schema_version": 1, "events": [] })).send().await.unwrap();
+            assert!(res.status() == 401 || res.status() == 403);
+        }
+        let probe = h
+            .http
+            .post(h.url("/v1/events"))
+            .bearer_auth(&revoked)
+            .header("x-argus-probe", "1")
+            .json(&json!({ "schema_version": 1, "events": [] }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(probe.status(), 401);
+        let (status, _) = h.ingest_as(&t.ingest_key, checkout_events(&ids, &ids.event, "attacker note")[5..6].to_vec(), web(&ids.release2)).await;
+        assert_eq!(status, 200);
         let (status, body) = h.ingest_as(&t.ingest_key, checkout_events(&ids, &Uuid::now_v7().to_string(), "attacker note"), web(&ids.release)).await;
         assert_eq!(status, 200, "{body}");
         // The probe matrix already gave this release a commit set in the attacker's project; a
@@ -1178,6 +1213,7 @@ async fn isolation_scenario(plain_owner: bool) {
     }
 
     // ---- 5. tables, policies, definer functions and grants, enumerated from the catalog -------
+    h.server.ledger.flush(&h.db).await.unwrap();
     check_catalog(&h, a.tenant_id, b.tenant_id).await;
 }
 
@@ -1285,6 +1321,7 @@ const NOT_FORCED: &[(&str, &str)] = &[
 /// SECURITY DEFINER functions the runtime role may execute.
 const DEFINERS: &[(&str, &str)] = &[
     ("argus_resolve_api_key", "credential → tenant, before the tenant is known"),
+    ("argus_api_key_status", "a refused credential → its own project, kind, revocation / expiry (ingest diagnosis, ADR 0022); ids and times only"),
     ("argus_resolve_mcp_access", "MCP access token → grant, before the tenant is known"),
     ("argus_find_mcp_refresh", "refresh token → grant, before the tenant is known"),
     ("argus_ensure_event_partitions", "creates future weekly partitions (owner-owned)"),

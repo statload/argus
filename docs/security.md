@@ -172,6 +172,7 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/sessions/{session_id}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/diagnose` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/flags` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/flows` | read / admin / fix key, dashboard session | probe matrix |
@@ -226,6 +227,7 @@ caddy and postgres containers keep default capabilities.
 | `flow_runs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `flows` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `ingest_drops` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `ingest_rejections` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_fingerprints` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issue_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
