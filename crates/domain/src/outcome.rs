@@ -31,10 +31,14 @@ pub const MAX_EXPECTATIONS_PER_PROJECT: i64 = 200;
 /// Rules a project configures over its existing events.
 pub const MAX_RULES_PER_PROJECT: i64 = 50;
 /// How long after its deadline an expectation without a fulfilment waits for evidence of lost
-/// telemetry before it is judged: an SDK reports a drop counter with its next health report
-/// (at most once a minute, when a counter changed), the server persists its drop counters every
-/// 10 s. Configurable on the worker (`outcome_settle_secs`).
-pub const DEFAULT_SETTLE_SECS: f64 = 90.0;
+/// telemetry before it is judged: an SDK reports its drop counters with its next periodic health
+/// report — every 5 minutes by default (`healthIntervalMs`), plus the batch's delivery delay —
+/// and the server persists its own drop counters every 10 s. One default interval and a minute,
+/// so a drop on the fulfilling side is known before an expectation is called unmet. Configurable
+/// on the worker (`outcome_settle_secs`); a fulfilling worker that reports more often
+/// (`healthIntervalMs: 60_000`) allows a shorter one. Measured in scripts/outcome-matrix: a
+/// report sent 1 s after the drop arrived 5 s later.
+pub const DEFAULT_SETTLE_SECS: f64 = 360.0;
 /// A fulfilment that arrives before its expectation waits this long for it.
 pub const ORPHAN_TTL_DAYS: i64 = 7;
 /// Domain separation of the digests: a digest of a key never equals a digest of a value.
