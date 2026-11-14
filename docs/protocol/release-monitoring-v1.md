@@ -73,6 +73,13 @@ release × app checked in the last 24 hours, newest first, at most 100; each app
 * A release not checked yet answers `apps: []` and a warning; the worker checks a release within about a minute of
   its first event, canary or uploaded build.
 
+## Retention
+
+A canary that expired more than 30 days ago (the error retention) is deleted with its arrivals: `GET …/canaries/{id}`
+then answers 404. The stored check of a release × app not evaluated for 14 days (the timeline retention) is deleted,
+so its release answers `apps: []` again, except the newest release of each app (environment × platform), kept as the
+next release's baseline for `expected_kinds`. Deleted by the worker's hourly maintenance (docs/adr/0038 "Retention").
+
 ## resolve-check
 
 `POST /projects/{p}/artifact-sets/{set_id}/resolve-check`

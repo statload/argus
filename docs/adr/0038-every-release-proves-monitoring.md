@@ -10,7 +10,8 @@ caps), ADR 0037 (issue priority) · Migration 0031 · Code: `crates/domain/src/c
 `crates/server/src/monitoring/mod.rs` (routes, `evaluate_project`, the alarm), `crates/server/src/artifact_resolve.rs`
 (the artifact lookups the worker and `resolve-check` share), `crates/storage-postgres/src/alerts.rs`
 (`fan_out_monitoring`), `crates/storage-postgres/src/ops.rs` (`argus alarms` / `GET …/alarms`),
-`crates/mcp/src/lib.rs` (`get_release_monitoring`) · Tests: `crates/server/src/monitoring/check.rs` (unit),
+`crates/mcp/src/lib.rs` (`get_release_monitoring`), `crates/storage-postgres/src/maintenance.rs` (retention),
+`packages/sdk-node/src/verify.ts` (`handleVerifyRequest`) · Tests: `crates/server/src/monitoring/check.rs` (unit),
 `crates/domain/src/canary.rs` (unit), `crates/e2e/tests/release_monitoring.rs` (real ingest + worker + API + MCP +
 alert delivery), `crates/e2e/tests/security_isolation.rs` (routes, tables, tool) · Protocol:
 `docs/protocol/release-monitoring-v1.md`
@@ -169,6 +170,58 @@ one-segment match (Caddy matches the decoded path, so `%2F` is a second segment)
 from CI in the split deployment (the probe then names the switch); release names in Argus's own examples and tools
 have no `/`.
 
+### 7. Retention (2026-11-15)
+
+The tables stay bounded through the existing retention (`Db::retention_tenant`, the worker's hourly maintenance, in
+the same tenant transaction as the other small tables; `monitoring::retention`, counted in `CleanupReport.monitoring`
+and the maintenance log line):
+
+* **Canaries** that expired more than 30 days ago go with their arrivals. 30 days is the error retention: the
+  canary's own error event (and the `top_frame` / grouping its arrival shows) goes then too, so a canary row would
+  only point at nothing. A release still live after that shows its canary part as "no test error was sent" (unknown,
+  not missing, no alarm) until CI sends a new one.
+* **Stored checks** (`release_monitoring`) of a release × app not evaluated for 14 days go: that is the timeline
+  retention, the evidence the check was judged on. The newest release of each app (environment × platform) stays
+  whatever its age, because it is the next release's baseline for `expected_kinds` (`previous_profile`): an app that
+  ships once a month still compares with its last release. So the table holds the live releases plus one row per app.
+  A release that comes back after its row went is checked as new (and could alarm once more).
+* **The queue row** (`monitoring_runs`, one per project) of a project with nothing queued that last ran 14 days ago
+  goes; `request` creates it again on the next change.
+
+No new index: migration 0031 already has `canaries_retention (tenant_id, expires_at)` and
+`release_monitoring_retention (tenant_id, evaluated_at)`; the "newer release of the same app" test uses the primary
+key. Tested in `release_monitoring.rs::retention_removes_old_canaries_checks_and_queue_rows_keeps_recent_ones_and_each_apps_baseline`
+(old rows go, recent ones and each app's baseline stay, another tenant's old rows stay until its own run).
+
+### 8. A Node service without Next.js (2026-11-15)
+
+The probe made the app throw through the check route `setup --with-verify-route` generates, which only exists in a
+Next.js app. A plain Node service (an `http` server, Express, a worker with a health port) now gets the check from
+`@getargus/node`: `handleVerifyRequest(req, res, next?)`, one line first in the request handler
+(`if (handleVerifyRequest(req, res)) return;`) or `app.use(handleVerifyRequest)`. On `GET /api/argus-verify?nonce=<token>`
+it reports one error carrying the token through the SDK (the token kept as the route template keeps it) and answers
+500. It does nothing — returns false, calls `next()` — for every other request, and for every request while
+`ARGUS_VERIFY` is not `1` or the SDK is disabled, so the app answers as it always does (its own 404). It never throws,
+installs no process listener and changes no exit code.
+
+Why the SDK reports the error instead of throwing it out of the handler: in a plain `http` server an exception out of
+a request handler is an uncaught exception that ends the process; the check must never change the app's behaviour. So
+it proves that the running service's SDK has the DSN and release and that its events arrive and are grouped as the
+canary — not that the app's own error handling reaches Argus (the server's `events` / `symbols` parts judge the app's
+real errors). Why the same path: the probe and the Next.js route already agree on `/api/argus-verify?nonce=`, so the
+probe needs no option for the common case; `--check-path` names another path (an Express mount
+`app.use('/internal', handleVerifyRequest)`, which strips its prefix, with `--check-path /internal/api/argus-verify`).
+One function instead of a handler factory: it is the Express middleware signature too, and every export lands in
+both builds and both declaration files of a package that is now 235 bytes under its tarball budget (112 405 of
+112 640 bytes; 387 313 of 394 240 unpacked).
+
+The probe: without a Next.js check route in `--dir`, `--platform node` still registers the canary and calls the app;
+the source-line check is skipped with the reason (the canary's line is the SDK's, not the build's). The web part still
+needs the Next.js check page. Tests: `packages/sdk-node/test/verify.test.ts` (a real `http` server: the canary error,
+inert without the switch, with a disabled SDK or none, middleware and a mount, never throws, no listener added),
+`packages/build-tools/test/release-proof.test.ts` (proven without a route at `--check-path`, the 404 naming both ways),
+and the `plain-node` case of `scripts/release-proof-real-e2e.sh` (a real server, worker and SDK).
+
 ## Not decided here / open
 
 * Whether `ARGUS_INGEST_PIPELINE` should be on by default on a split install: off keeps the ingest hostname at "events
@@ -176,5 +229,5 @@ have no `/`.
 * A build that never sends anything is `not_proven` only once Argus knows the release exists (an uploaded build or a
   canary). A release nobody uploaded and that sends nothing is invisible to the server; the CI probe covers it.
 * The canary issue is shown in the default issue list (flagged). Hiding it there is a dashboard choice.
-* Retention: canaries and `release_monitoring` rows are kept with their project (no expiry job yet); they are small
-  (one row per canary / release × app).
+* Retention periods (§7) follow the error and timeline retention; whether a release live for more than 30 days should
+  keep its canary as proof (instead of asking CI for a new one) is the owner's choice.

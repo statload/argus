@@ -161,6 +161,23 @@ the app throw a test error while `ARGUS_VERIFY=1` is set, so set it on a staging
 instance only for the probe. The app must run with `ARGUS_RELEASE=<r>`, the same value as `--release`. A route
 generated before the release proof keeps only 40 characters of the token; the probe names the one-line fix.
 
+A Node service without Next.js (an `http` server, Express): one line from `@getargus/node` is its check route.
+
+```ts
+import { handleVerifyRequest } from '@getargus/node';
+
+http.createServer((req, res) => {
+  if (handleVerifyRequest(req, res)) return; // Express / Connect: app.use(handleVerifyRequest)
+  // … the service as before
+});
+```
+
+On `GET /api/argus-verify?nonce=<token>` it sends one test error carrying the token and answers 500; for every other
+request, and always unless the service runs with `ARGUS_VERIFY=1` and the SDK is on, it does nothing. Then
+`argus-build verify --release <r> --platform node --app-url <the service> --dir <the service>`; the source-line check is
+skipped (the error is thrown inside the SDK), everything else is proven as for Next.js. Mounted under a path
+(`app.use('/internal', handleVerifyRequest)`): add `--check-path /internal/api/argus-verify`.
+
 The server takes an error as the canary only when it reports exactly the registered release; when the app reports
 another one, the error arrives as an ordinary issue and the probe says so ("arrived as an ordinary issue with release
 X"), with the fix (run the app with `ARGUS_RELEASE=<r>`, and do not name a release in the code that calls `init`).
