@@ -704,7 +704,7 @@ def main():
         rate = a.seed_rate or 1e9
         secs = a.seed_events / a.seed_rate if a.seed_rate else 10 ** 6
         stats, threads = run_ingest(a.url, projects, traffic, rate, secs, a.clients, mix["batch_size"], age_range_s=(0, 7 * 86_400 - 3600), stop=stop)
-        while stats.sent < a.seed_events and any(t.is_alive() for t in threads):
+        while stats.accepted < a.seed_events and any(t.is_alive() for t in threads):
             time.sleep(0.5)
             if int(time.time() - t0) % 30 == 0:
                 print(f"  seed: sent {stats.sent}, accepted {stats.accepted}, queue {host.queue()['event_jobs']}", flush=True)
