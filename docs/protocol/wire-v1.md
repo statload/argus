@@ -115,7 +115,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `session` | `session.flags` | `flags`: the set after it changed within the session (§3.2) |
 | `domain` | `console.error` \| `console.warn` | `attributes.message`; only when the app opted in, only with an error (§9.1) |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
-| `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`; reasons: `sampled_out`, `consent`, `before_send`, `overflow_<priority>`, `ttl_expired`, `spool_error`, `spool_corrupt`, `emergency_corrupt`, `too_large`, `bad_request`, `throttled`, `native_report_invalid`, `native_report_dropped:<reason>`, `rejected:<reason>`; coverage classes in ADR 0029 §2 — an unknown reason is counted as loss), `attributes.last_success_at`, `attributes.capabilities`; since 0.6.0 also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
+| `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`; reasons: `sampled_out`, `consent`, `before_send`, `overflow_<priority>`, `ttl_expired`, `spool_error`, `spool_corrupt`, `emergency_corrupt`, `too_large`, `bad_request`, `throttled`, `native_report_invalid`, `native_report_dropped:<reason>`, `rejected:<reason>`; coverage classes in ADR 0029 §2 — an unknown reason is counted as loss), `attributes.last_success_at`, `attributes.capabilities`; since 0.6.0-rc.2 (final: 0.7.0) also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
 | `health` | `argus.dependency.stats` (reserved) | per-fingerprint call counts and duration histograms of a server runtime, see "Dependency calls" below |
 | `span` | `postgresql <VERB> …` \| `redis <COMMAND>` | a datastore call: `attributes.db.system`, `db.statement_shape`, `db.statement_fingerprint`, …; see "Dependency calls" below |
@@ -128,7 +128,8 @@ An `http.client` event **is** a span: its `trace_id` + `span_id` identify the re
   trace propagation target, or the application set its own `traceparent`), the event carries
   `attributes.trace_propagated: false` — the only value ever sent; absence means the ids travelled with the request.
   Published SDKs up to `@getargus/browser` / `react-native` 0.3.0 (and `main` before `88dc292`) omitted the ids on
-  such requests instead; the change first ships in 0.6.0 (0.5.0 was cut but never published).
+  such requests instead; the change was first published in the release candidate 0.6.0-rc.2, and its first final
+  release is 0.7.0 (0.5.0 was cut but never published; 0.6.0 exists only as that candidate).
 * An `error` event that the SDK can **prove** came from one request carries that request's `trace_id` + `span_id`
   (and no `parent_span_id`): it is reported as recorded in the request's span. Proof is object identity only — the
   error a `fetch` rejected with, or an error that references the `Response` / XHR of the request (`cause`, `response`,
@@ -142,7 +143,7 @@ One HTTP request may carry several calls (tRPC HTTP batching). Each call has its
 `span.kind: internal`, name `trpc.<path>`, a child of the request's `server` span), and the error reported for it
 (`exception.mechanism: trpc`, name `trpc.<path>`) is recorded in that span. A call that no request span encloses (the
 endpoint is not wrapped in `wrapFetchHandler`) is the server's handling of the request itself: its span is
-`span.kind: server`, the root of its trace (since the release after 0.6.0; before, `internal` without a parent). The
+`span.kind: server`, the root of its trace (since 0.7.0; before, `internal` without a parent). The
 call's span carries `attributes.route` = `procedure_path` (absent when the path is not sent). Both carry in
 `attributes`:
 
@@ -170,13 +171,13 @@ emitted while the processor runs carry in `attributes`:
 | `job_id`, `job_name` | as given to the queue — application text |
 | `execution_id` | `ex1` + 32 letters `a`–`p`: the first 16 bytes of `SHA-256(queue_namespace "\n" job id "\n" creation timestamp ms)`, each nibble as a letter. One value per execution of a job; a re-run of the same job id is another execution |
 | `attempt`, `max_attempts` | JSON numbers, `attempt` from 1 |
-| `route` | attempt span only: `<queue name>/<job name>`, a segment that looks like an id (§10) replaced by `:id` — application text, keep ids out of job names (since the release after 0.6.0) |
+| `route` | attempt span only: `<queue name>/<job name>`, a segment that looks like an id (§10) replaced by `:id` — application text, keep ids out of job names (since 0.7.0) |
 
 `execution_id` is the identity of the execution **by itself**. `job_id` and `queue_namespace` are scrubbed like any
 other string (§10) — an application may well use a phone number as a de-duplication id — and must not be needed to
 tell two executions apart. Published SDKs up to `@getargus/node` 0.3.0 (and `main` before `c2b0de6`) sent
-`execution_id` as `<job id>@<creation timestamp ms>` (the opaque id first ships in 0.6.0; 0.5.0 was cut but never
-published); the server
+`execution_id` as `<job id>@<creation timestamp ms>` (the opaque id was first published in the release candidate 0.6.0-rc.2, first final in 0.7.0;
+0.5.0 was cut but never published); the server
 still links attempts by such a value when it arrives intact, and reports `job_identity_redacted` when it does not
 (§10.1).
 
@@ -275,8 +276,8 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
     arrives; a run whose start never arrives stays counted under the step's name). Do not name steps like that there.
   * An operation name is a flow name: keep ids out of it. A project tracks at most 200 flows.
   * `attributes.operation_started_at` (RFC 3339 string in UTC with milliseconds, `2026-11-14T10:00:00.000Z`) is the
-    run's own start time: the `occurred_at` of its `<name>.started` event, on that event and on its result (since the
-    release after 0.6.0). A run whose start was dropped, sampled out or never arrived therefore still has an exact
+    run's own start time: the `occurred_at` of its `<name>.started` event, on that event and on its result (since
+    0.7.0). A run whose start was dropped, sampled out or never arrived therefore still has an exact
     window from the result alone (`operation_started_at` … `occurred_at`; `duration_ms` is the monotonic measure of
     the same interval). Set by the SDK after the app's attributes, like `operation_event`: an app attribute of that
     name is overwritten. Absent from steps and from older SDKs; a value that is not such a string means "unknown".
@@ -665,7 +666,7 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
   * it **contains** one of `password|passwd|secret|token|authorization|cookie|api_key|apikey|sessionid|session_id|creditcard|credit_card|cardnumber|card_number`, or
   * one of its **word segments** equals `pin|otp|cvv|cvc|ssn|tckn|iban|card`. Segments are produced by splitting on
     non-alphanumerics and camelCase boundaries (`userPin` → `user`,`pin`; `OTPCode` → `otp`,`code`; `shipping` is one segment and is *not* sensitive).
-* String values, replaced in this order (`\b`, `\d`, `\s` are ASCII; rules 3, 4, 7 and 8 since 0.6.0 / the server of
+* String values, replaced in this order (`\b`, `\d`, `\s` are ASCII; rules 3, 4, 7 and 8 since 0.7.0 / the server of
   2026-11-14, owner decision of that day, ADR 0031):
   1. JWT-like `eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}` → `[jwt]`
   2. `(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}` → `Bearer [redacted]`

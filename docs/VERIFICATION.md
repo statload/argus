@@ -88,33 +88,40 @@ noted, and is not production).
 ## Packages: what is on npm and what is on `main`
 
 <!-- doc-facts:packages -->
-| Package | `main` | npm (`latest`, checked 2026-11-13 with `npm view`) |
+| Package | `main` | npm (`latest`, checked 2026-11-14 with `npm view`) |
 |---|---|---|
-| `@getargus/core` | 0.6.0 | 0.4.0 |
-| `@getargus/browser` | 0.6.0 | 0.3.0 |
-| `@getargus/node` | 0.6.0 | 0.3.0 |
-| `@getargus/react-native` | 0.6.0 | 0.3.0 |
-| `@getargus/expo` | 0.6.0 | 0.3.0 |
-| `@getargus/build-tools` | 0.6.0 | 0.3.0 |
+| `@getargus/core` | 0.7.0 | 0.4.0 |
+| `@getargus/browser` | 0.7.0 | 0.3.0 |
+| `@getargus/node` | 0.7.0 | 0.3.0 |
+| `@getargus/react-native` | 0.7.0 | 0.3.0 |
+| `@getargus/expo` | 0.7.0 | 0.3.0 |
+| `@getargus/build-tools` | 0.7.0 | 0.3.0 |
 <!-- /doc-facts:packages -->
 
-* `0.6.0` on `main` is **cut and unpublished**: cut on 2026-11-14 (`7761773`, `docs/releases/releases.json`), the
-  first release after core 0.4.0 / the others 0.3.0. **0.5.0 was cut on 2026-11-13 and never published**: 15 SDK
-  changes with change records landed after that cut before anything went to npm, so 0.5.0 is skipped (a cut is
-  never replaced, `docs/releases/README.md` "A cut that was never published"). The version number 0.5.0 had been
-  set in `e77f28b` (2026-11-13 03:01) and 25 commits changed SDK sources after it without a version change, among
-  them the opaque BullMQ `execution_id` (`c2b0de6`), request-id stamping of errors (`88dc292`) and the dependency
-  spans (`d895b95`); since the first cut the number names exactly one set of sources, CI fails on any later SDK
-  source change without a change record, and the publish workflow refuses a tag whose sources differ. What 0.6.0
-  contains for someone on 0.3.0 / core 0.4.0: `docs/releases/CHANGELOG.md`, the 0.6.0 **and** the 0.5.0 sections.
+* `0.7.0` on `main` is **cut and unpublished**: cut on 2026-11-14 (`be53a92`, `docs/releases/releases.json`), the
+  first final release after core 0.4.0 / the others 0.3.0. **0.6.0 was cut on 2026-11-14 (`7761773`) and published
+  only as the release candidate `0.6.0-rc.2`** (all six under the npm dist-tag `next`; `latest` unchanged): 24 SDK
+  changes with change records landed after that cut before the candidate was promoted, so 0.6.0 never becomes a
+  final version and 0.7.0 supersedes the candidate (a cut is never replaced, `docs/releases/README.md` "A cut that
+  was never published"). **0.5.0 was cut on 2026-11-13 and never published**: 15 SDK changes landed after that cut
+  before anything went to npm, so it was skipped for 0.6.0. The version number 0.5.0 had been set in `e77f28b`
+  (2026-11-13 03:01) and 25 commits changed SDK sources after it without a version change, among them the opaque
+  BullMQ `execution_id` (`c2b0de6`), request-id stamping of errors (`88dc292`) and the dependency spans
+  (`d895b95`); since the first cut a number names exactly one set of sources, CI fails on any later SDK source
+  change without a change record, and the publish workflow refuses a tag whose sources differ. What 0.7.0
+  contains for someone on 0.3.0 / core 0.4.0: `docs/releases/CHANGELOG.md`, the 0.7.0, 0.6.0 **and** 0.5.0
+  sections; for someone on `0.6.0-rc.2`, the 0.7.0 section.
 * Published `@getargus/react-native` 0.3.0 does not load its optional modules under Metro (native bridge, AppState,
   SQLite queue); the fix is on `main`, guarded by METRO. Apps on 0.3.0 must pass those in by hand.
-* `.github/workflows/publish.yml` (tag `sdk-v*`, npm Trusted Publishing) has **never run against npm**
-  (`gh run list --workflow publish.yml` is empty): 0.3.0 and 0.4.0 were published by hand. Its scripts
+* `.github/workflows/publish.yml` (tag `sdk-v*`, npm Trusted Publishing) has run against npm **for release
+  candidates only** (`gh run list --workflow publish.yml`, 2026-11-14): `sdk-v0.6.0-rc.1` failed before anything
+  was published (type check before build, fixed in `4b2a2ed`); `sdk-v0.6.0-rc.2` published all six under `next`
+  through OIDC and installed them from npm into clean projects. The final-tag path (`--require-candidate`, the
+  promotion to `latest`) has **never run against npm**; 0.3.0 and 0.4.0 were published by hand. Its scripts
   (`scripts/sdk-release/`: dependency order, skip-if-present, read-back verification, state report, resume,
   release candidate under `next`, promotion to `latest`) ran end to end against a local registry with injected
-  failures (CI-packages). The Trusted Publisher entries on npmjs.com are not set up; that and the first real
-  publish are the owner's (`docs/releases/PUBLISHING.md`, backlog A10).
+  failures (CI-packages). The Trusted Publisher entries on npmjs.com allow `npm publish` (the rc.2 run used them);
+  whether they allow `npm dist-tag` is first tested by a promotion (`docs/releases/PUBLISHING.md`, backlog A10).
 * `examples/rn-expo/package.json` still names `^0.1.0`; `scripts/ios-setup-example.sh` replaces those with tarballs
   packed from the checkout, so device runs always use `main`.
 
@@ -203,7 +210,7 @@ Which SDK versions a server accepts. Every SDK and the server speak wire protoco
 `docs/protocol/wire-v1.md`); the server stores fields it does not know, so additions inside v1 are compatible in
 both directions, and only reading the new data needs a newer server. "main" is the server built from the same
 commit as this page. Rows with a recorded fixture are posted to the server by `crates/e2e/tests/wire_compat.rs` (CI-rust, every
-push; the test is new: it passed once locally on 2026-11-14 with every recorded row and has not run in CI yet); the table is generated from the same data, `fixtures/wire-compat/compat.json`.
+push; the test is new: it passed locally on 2026-11-14 with every recorded row, again after the 0.7.0 rows were added, and has not run in CI yet); the table is generated from the same data, `fixtures/wire-compat/compat.json`.
 
 <!-- doc-facts:compat -->
 | SDK | Version | Server | Status | Evidence / limit |
@@ -212,13 +219,16 @@ push; the test is new: it passed once locally on 2026-11-14 with every recorded 
 | `@getargus/react-native` | 0.3.0 | main | Expected, unverified | batches recorded from the npm package (JS SDK under Node, in-memory queue). Same test, same state. Native crash fragments of `@getargus/expo` 0.3.0 not recorded |
 | `@getargus/browser` | 0.3.0 | main | Expected, unverified | same `@getargus/core` 0.3.0 envelope as the two rows above; no batch of it recorded (needs a DOM) |
 | `@getargus/expo` | 0.3.0 | main | Expected, unverified | crash report fragments travel inside the React Native SDK's batches (wire-v1 §5); none recorded from 0.3.0 |
-| `@getargus/node` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0): what `main` sent at that cut; batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP |
-| `@getargus/react-native` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0): what `main` sent at that cut; batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`) |
-| `@getargus/browser` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0): what `main` sent at that cut; P1, SETUP: packed SDK in real Chrome against the server of the same commit |
-| `@getargus/node` | 0.6.0 | main | Expected, unverified | batches recorded from the packed 0.6.0 tarball (cut `7761773`); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
-| `@getargus/react-native` | 0.6.0 | main | Expected, unverified | batches recorded from the packed 0.6.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
-| `@getargus/browser` | 0.6.0 | main | Expected, unverified | same `@getargus/core` 0.6.0 envelope as the two rows above; no batch of it recorded (needs a DOM) |
-| all six | 0.6.0 | older than main (e.g. STAGING at `8f118c8`) | Expected, unverified | every wire change of 0.6.0 (its CHANGELOG section and the unpublished 0.5.0 section) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers, tRPC `batch_index` / `procedure_path`) need `main` |
+| `@getargus/node` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP |
+| `@getargus/react-native` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`) |
+| `@getargus/browser` | 0.5.0 | main | Supported | 0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; P1, SETUP: packed SDK in real Chrome against the server of the same commit |
+| `@getargus/node` | 0.6.0 | main | Expected, unverified | 0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): batches recorded from the packed 0.6.0 tarball (cut `7761773`; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
+| `@getargus/react-native` | 0.6.0 | main | Expected, unverified | 0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): batches recorded from the packed 0.6.0 tarball (JS SDK under Node, in-memory queue; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
+| `@getargus/browser` | 0.6.0 | main | Expected, unverified | 0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): same `@getargus/core` 0.6.0 envelope as the two rows above; no batch of it recorded (needs a DOM) |
+| `@getargus/node` | 0.7.0 | main | Expected, unverified | batches recorded from the packed 0.7.0 tarball (cut `be53a92`); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
+| `@getargus/react-native` | 0.7.0 | main | Expected, unverified | batches recorded from the packed 0.7.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it |
+| `@getargus/browser` | 0.7.0 | main | Expected, unverified | same `@getargus/core` 0.7.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`: recorded under happy-dom by `packages/sdk-browser/test/device.test.ts`, posted by `e2e repro.rs`); no full batch of it recorded here (needs a DOM) |
+| all six | 0.7.0 | older than main (e.g. STAGING at `8f118c8`) | Expected, unverified | every wire change of 0.7.0 (its CHANGELOG section and the 0.6.0 and 0.5.0 sections, neither published as a final version) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers and `operation_started_at`, tRPC `batch_index` / `procedure_path`, `attributes.route`, the reproduction context on `device`, `match_uncertain`) need `main` |
 | any | envelope `schema_version` other than 1 | any | Unsupported | the server answers 400 for the whole batch (wire-v1 §7); `e2e product.rs` (`hostile_and_malformed_input_is_bounded_per_event`) |
 <!-- /doc-facts:compat -->
 
@@ -305,7 +315,7 @@ SNK (saatinekadar) is the first real user. Everything in this section except the
 | Part | State | Delivery to Argus verified? |
 |---|---|---|
 | Workers (Node, BullMQ) | SNK #923 merged, running on SNK **dev** with `ARGUS_DSN` (backlog A4) | yes, from dev: STAGING measured 20 events in 2.5 h (STATUS 2026-11-12) |
-| Web (browser + Next server) | not connected; its PR (#924) waits for the first npm release after 0.3.0 (now 0.6.0: 0.5.0 was skipped) | no |
+| Web (browser + Next server) | not connected; its PR (#924) waits for the first final npm release after 0.3.0 (now 0.7.0: 0.5.0 was skipped, 0.6.0 exists only as the candidate `0.6.0-rc.2`) | no |
 | Mobile | SNK #932 merged to SNK `main` (merge `3cc2205d`); server parts live in SNK production. The app has run only as local Debug builds: iOS Simulator (iPhone 17 Pro, iOS 26.4), Android emulator (API 34), one Samsung Galaxy S21 FE. No store or TestFlight build contains it | **iOS Simulator: yes** — a deliberate unhandled rejection became an issue (platform `ios`, release `com.saatinekadar.app@1.0.0+1`, environment `development`) within about 2 s. **Android: no** — no `android` platform issue has arrived |
 | Mobile SDK wiring | works around the published 0.3.0 Metro defect by passing the native module, AppState and platform directly, with `persist: false`: the persistent queue is **not** in use | — |
 | Admin, agency apps | not started (backlog A5) | no |
@@ -398,6 +408,7 @@ noted.
 | `@getargus/react-native` manifest | `react` an optional peer | the package entry imports `react`: installing without it fails (`Cannot find package 'react'`); now a required peer |
 | `docs/STATUS.md` language | the owner's brief says STATUS is in English | it is in Turkish; kept Turkish. This page is English |
 | (2026-11-14) VERIFICATION "Packages", README, backlog A1 / A2 / A4 / A6 / G3, `docs/releases/*`, wire-v1, ADR 0011 addendum | "0.5.0 is the release" / "waits for the 0.5.0 npm release"; "SDKs up to 0.5.0 sent …" | 0.5.0 was cut on 2026-11-13 and never published; SDK changes after the cut made it a skipped number. 0.6.0 (cut 2026-11-14) is the first release after core 0.4.0 / the others 0.3.0. History texts say "published SDKs before 0.6.0 (… up to 0.3.0)"; the wire fixtures recorded at the 0.5.0 cut keep their version |
+| (2026-11-14, after the 0.7.0 cut) VERIFICATION "Packages" / "Protocol compatibility" / SNK web row, README, CHANGELOG 0.6.0 / 0.5.0 sections, backlog A1 / A2 / A4 / A6 / A7 / A10 / C (F4) / G2 / G3, STATUS P2 and two G-records, `docs/releases/*`, wire-v1, diagnosis-v1, `docs/security.md`, ADR 0011 / 0031 / 0035, comments in `crates/` and SDK tests | "0.6.0 is the first release"; "first ships in 0.6.0"; "since 0.6.0"; "an SDK before 0.6.0" for the G17 scrubbing rules; "since the release after 0.6.0"; `publish.yml` "has never run against npm", Trusted Publisher entries "not set up"; CHANGELOG 0.7.0: the browser reads `navigator.userAgentData` | 0.6.0 was published only as the release candidate `0.6.0-rc.2` (`next`) and is superseded by 0.7.0 (cut 2026-11-14, `be53a92`), the first final release after core 0.4.0 / the others 0.3.0. What the 0.6.0 cut contained now reads "since 0.6.0-rc.2 (final: 0.7.0)"; what landed after it — the G17 scrubbing rules and the tRPC validation summary among them, which several texts had put in 0.6.0 — "since 0.7.0"; history texts "published SDKs before 0.6.0-rc.2" ("before 0.6.0" would include the candidate by version order). `publish.yml` ran for `sdk-v0.6.0-rc.1` (failed before publishing) and `sdk-v0.6.0-rc.2` (published); the final path never ran. The browser SDK reads the user agent only (`73c0038` dropped `userAgentData`; the change record was not updated) |
 
 Not established from the repository: the exact Chrome, Expo SDK patch, Xcode and Android Studio versions of the
 recorded runs; the Android version of the SNK test phone; whether the restore drill ever succeeded; whether the CI

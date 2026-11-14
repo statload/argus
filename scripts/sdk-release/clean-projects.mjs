@@ -19,7 +19,7 @@
 //           CocoaPods exists, vendors exactly the XCFramework)
 //
 // Results as a Markdown table (stdout and $GITHUB_STEP_SUMMARY); exit 1 on any failure. --spec is
-// what users would type after the @: a version (0.6.0-rc.1) or a dist-tag (next).
+// what users would type after the @: a version (0.7.0-rc.1) or a dist-tag (next).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

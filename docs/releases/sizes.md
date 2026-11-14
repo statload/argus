@@ -5,7 +5,44 @@ the budgets that fail CI are in `scripts/sdk-release/budgets.json` (packages, br
 Rust core binaries, `native-core.js report --budget`). Add a row set for every release; a budget is raised only
 with a reason in the commit.
 
-## 0.6.0 (cut 2026-11-14, measured 2026-11-14 on macOS, Node 24.22)
+## 0.7.0 (cut 2026-11-14, measured 2026-11-14 on macOS, Node 24.22)
+
+`--no-native-core` pack of `0.7.0` (`pack.mjs`, the tarballs the 0.7.0 wire fixtures were recorded from): `@getargus/expo`
+without the Rust core, whose slices are built only by the `mobile-core` job and have their own budget. Budgets from
+`scripts/sdk-release/budgets.json`, unchanged by the cut. `test-packages.mjs --no-native-core` (a pack of
+`0.7.0-rc.0`) passed all 40 checks with the same figures within 0.2 KiB (the longer version string).
+
+| Package | Files | Tarball (budget) | Unpacked (budget) | Headroom, bytes (tarball / unpacked) | 0.6.0 cut, KiB (tarball / unpacked) |
+|---|---:|---:|---:|---:|---:|
+| `@getargus/core` | 7 | 158.7 KiB (159) | 537.9 KiB (540) | 324 / 2 200 | 137.1 / 469.7 |
+| `@getargus/browser` | 23 | 49.5 KiB (52) | 163.7 KiB (175) | 2 597 / 11 615 | 45.3 / 151.8 |
+| `@getargus/node` | 67 | 103.7 KiB (105) | 360.3 KiB (370) | 1 331 / 9 976 | 89.8 / 318.3 |
+| `@getargus/react-native` | 13 | 100.4 KiB (105) | 350.2 KiB (370) | 4 718 / 20 293 | 93.3 / 326.7 |
+| `@getargus/expo` | 45 | 102.3 KiB (106), no Rust core | 323.6 KiB (340), no Rust core | 3 749 / 16 759 | 102.1 / 322.8 |
+| `@getargus/build-tools` | 28 | 495.4 KiB (500) | 1785.9 KiB (1800) | 4 749 / 14 482 | 465.9 / 1684.2 |
+
+The tarball sizes do not depend on the machine: `pnpm pack` (pnpm 12.18.0, pinned by `packageManager`) wrote a
+byte-identical `@getargus/core` tarball under Homebrew's Node 24.22.2 (system zlib 1.2.12) and an official Node
+22.21.1 build (Chromium zlib 1.3.1), so CI measures what this table says. `@getargus/core` is 324 bytes under its
+tarball budget: the next addition to core needs a budget decision.
+
+Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`), budget 33 KiB = 33 792 bytes gzip:
+
+| Bundle of | Minified | gzip, zlib 1.2.12 (macOS system zlib, Homebrew Node) | gzip, Chromium zlib 1.3.1 (official Node builds) |
+|---|---:|---:|---:|
+| `0.7.0` | 96 723 | 33 045 (747 under) | 33 134 (658 under) |
+| `0.7.0-rc.1` (the version string twice in the bundle) | 96 733 | 33 053 (739 under) | 33 142 (650 under) |
+
+This gzip size **does** depend on the machine: `clean-projects.mjs` compresses with Node's own `zlib.gzipSync`
+(level 9), and the same bytes come out 89 bytes (0.27 %) larger under the Chromium zlib that the official Node
+builds bundle — what `actions/setup-node` installs in CI — than under the macOS system zlib that Homebrew's Node
+links (`process.versions.zlib`). esbuild is pinned (0.27.7) and gives the same minified bytes everywhere. That is
+the earlier CI-only failure (32.1 KiB in CI against a 32 KiB budget, 14 bytes under it locally). Measured with an
+official Node 22 build on macOS arm64; CI is Node 24 on Linux x64, whose Chromium zlib was not run here. With
+650 bytes left under the larger measurement — seven times the difference between the two zlibs — the bundle
+cannot flip on it. Importing only `SDK_VERSION`: 63 bytes.
+
+## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.6.0-rc.0` (`test-packages.mjs --no-native-core`): `@getargus/expo` without the Rust
 core, whose slices are built only by the `mobile-core` job and have their own budget. Budgets from

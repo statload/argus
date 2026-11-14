@@ -19,7 +19,7 @@ so a bundle that never calls it does not contain it.
 ```jsonc
 {
   "schema": "argus.sdk-diagnostics", "schema_version": 1,
-  "sdk": { "name": "argus-browser", "version": "0.6.0" },
+  "sdk": { "name": "argus-browser", "version": "0.7.0" },
   "enabled": true, "disabled_reason": "no_dsn",            // disabled | no_dsn | invalid_dsn | no_fetch (absent when enabled)
   "runtime": { "id": "…", "platform": "web", "inits": 1, "copies": 1, "page": { "origin": "https://shop.example", "online": true } },
   "config": { "dsn": "https://argus_pk_ab12…@argus.example", "endpoint": "https://argus.example", "key_kind": "ingest",

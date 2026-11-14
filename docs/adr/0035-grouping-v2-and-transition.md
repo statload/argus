@@ -166,4 +166,4 @@ Consequence, accepted: a failure v1 had merged into P that appears for the first
 * Re-grouping tool for retained v1 events; manual merge / split.
 * Localized OS messages and unquoted names (measured above): only the app's `fingerprint` / `error_code` helps.
 * The issue title of a Zod validation error is still the first line of the message (`TRPCError: [` with SDKs before
-  0.6.0); the current SDK sends `Invalid input` + fields.
+  0.7.0); the current SDK sends `Invalid input` + fields.
