@@ -1103,6 +1103,32 @@ büyüyordu. Artık bekleyen olaylar toplu yazılıyor (parti başına bir yazma
 spool'un kendi kuralıyla (en düşük öncelik, en eski) düşürülüp `overflow_<öncelik>` olarak sayılıyor (`packages/sdk-core/test/delivery.test.ts`,
 değişiklik kaydı `core-bounded-spool-write-backlog`). Mobil frame süresi, batarya, mobil bellek: **koşulmadı** (cihaz gerekiyor).
 
+**G16: bağımlılık çağrısı başına maliyet (2026-11-14, geliştirme makinesi, paralel işlerle yüklü):** `scripts/sdk-cost/dependencies.mjs`
+(Apple M2, macOS 26.6.2, Node 24.22.2, yük ortalaması 60–300; yerel PostgreSQL 18 / Redis 8.10.3, `pg` 8.23.1, postgres.js 3.4.9,
+ioredis 5.11.1, BullMQ 5.76.9). Her varyant ayrı süreçte, 7 tur dönüşümlü; düz sürücüye göre ek süreç CPU'su ve ayırma, çağrı başına
+medyan (aralık). Duvar saati bu yükte güvenilmez (tablo scriptin çıktısında); CPU süreleri boş makineye göre ≈ 2–3 kat yüksek
+(ADR 0016 düşük yükte istek içinde +14–24 µs, dışında +1–3 µs ölçmüştü).
+
+| Çağrı (düz gidiş-dönüş) | istek içinde | istek dışında | kurulu, `init` yok |
+|---|---|---|---|
+| `pg` `Client.query` PK (≈ 425 µs) | +49 µs (38–88), +4,7 KB | +8 µs (2–21), +1,4 KB | +3 µs, +0 KB |
+| `pg` `Pool.query` PK (≈ 300 µs) | +61 µs (47–89), +5,8 KB | +15 µs (5–26), +2,3 KB | +2 µs, +0,1 KB |
+| postgres.js PK (≈ 160 µs) | +47 µs (22–65), +4,9 KB | +16 µs (6–25), +1,2 KB | −0 µs, +0,1 KB |
+| ioredis `GET` (≈ 280 µs) | +39 µs (23–83), +5,2 KB | +15 µs (−3–47), +1,6 KB | +9 µs, +0,2 KB |
+| ioredis 10'luk pipeline, komut başına (≈ 28 µs) | +17 µs (6–39), +4,8 KB | +6 µs (4–11), +1,5 KB | +1 µs, +0,2 KB |
+| BullMQ önemsiz iş, ekle + işle (≈ 360 µs) | +365 µs (28–567), +41 KB | — | +26 µs, +0,7 KB |
+
+Yamalı yolun çalıştığı doğrulandı: "açık" süreçlerde başarısız çağrının span'i ve `argus.dependency.stats` sayımları (pg 36.001 çağrı)
+yerel ingest taklidine ulaştı; "kapalı" ve "init yok" süreçlerinden hiç olay gelmedi. **Bulunan ve düzeltilen:** `/redis` her komutta
+şekil parmak izini (SHA-256) yeniden hesaplıyordu — artık komut + anahtar kalıbı başına bir kez (sınırlı önbellek, 500); istek dışında
+`GET` başına ayırma +3,2 → +1,6 KB, istek içinde +6,8 → +5,2 KB (`d140777`, test `dependencies.test.ts`); `/bullmq` iş kimliğini (yürütme
+id'si SHA-256) span ve bağlam için iki kez kuruyordu, artık bir kez (`88e78fc`). **Açık:** (1) istek içindeki maliyetin çoğu her başarılı
+çağrı için uçuş kaydedici olayının kurulması (ADR 0016'da not edilmiş tembel kurma önerisi; çekirdek değişikliği, yapılmadı); (2) BullMQ'da
+iş başına maliyetin çoğu her işin span'inin gönderimi: yerel ağda teslim motoru eşik (50 olay) aşıldıktan sonra istek başına ≈ 2,7 olayla
+ardı ardına gönderiyor (≈ 40 KB ayırma / istek) — gerçek ağ gecikmesinde partiler büyür, ama toplama gecikmesi bir çekirdek kararı
+(sahibin); (3) ingest erişilemezken `redis` istek dışında 150.000 `GET`'te ilk istatistik gönderiminde ≈ 2 MB'lık bir basamak (spool),
+sonra ≈ 3,5 B/çağrı büyüme görüldü — kaynağı bu turda ayrıştırılmadı (erişilebilir ingest ile 4 partide 5–37 B/çağrı, dolan halka).
+
 **RSS'in kaynağı (2026-11-14, geliştirme makinesi, Apple M2, Node 24.22.2, diğer işlerle paylaşılan makine):** heapUsed 12–24 MiB'da
 kalırken `heapTotal`'ı büyüten V8'in genç nesli (`new_space`): SDK'lı worker'da 1 → 128 MiB'a çıkıyor, SDK'sızda 1 MiB'da kalıyor
 (`--trace-gc-nvp`, her örnekte heap alanları; old space 8–22 MiB, external 4–11 MiB). V8 genç nesli, scavenge'lerden sağ çıkan bayt

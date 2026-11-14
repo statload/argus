@@ -84,6 +84,28 @@ With it the same worker measured +24 MiB (ingest reachable) and +36 MiB (unreach
 spool). A smaller young generation means more frequent scavenges for the whole app; measure your own app
 before and after.
 
+### Cost per call (dependency integrations)
+
+`scripts/sdk-cost/dependencies.mjs`, 2026-11-14, dev machine, loaded by parallel work (Apple M2, 8 cores,
+macOS 26.6.2, Node 24.22.2, load average 60–300 during the run — wall times are unreliable, CPU time and
+allocation are the figures to read). Local PostgreSQL 18 / Redis 8.10 over TCP, trivial statements; extra
+process CPU µs and allocated bytes per call over the plain driver, median of 7 interleaved rounds (range):
+
+| Call (plain round trip, wall) | in a request | outside a request | installed, no `init` |
+|---|---|---|---|
+| `pg` `Client.query` PK lookup (≈ 425 µs) | +49 µs (38–88), +4.7 KB | +8 µs (2–21), +1.4 KB | +3 µs (−9–15), +0 KB |
+| `pg` `Pool.query` PK lookup (≈ 300 µs) | +61 µs (47–89), +5.8 KB | +15 µs (5–26), +2.3 KB | +2 µs, +0.1 KB |
+| postgres.js `` sql`… where id = ${id}` `` (≈ 160 µs) | +47 µs (22–65), +4.9 KB | +16 µs (6–25), +1.2 KB | −0 µs, +0.1 KB |
+| ioredis `GET` (≈ 280 µs) | +39 µs (23–83), +5.2 KB | +15 µs (−3–47), +1.6 KB | +9 µs, +0.2 KB |
+| ioredis pipeline of 10 `GET`, per command (≈ 28 µs) | +17 µs (6–39), +4.8 KB | +6 µs (4–11), +1.5 KB | +1 µs, +0.2 KB |
+| BullMQ trivial job, add + process (≈ 360 µs) | +365 µs (28–567), +41 KB (one span sent per job) | — | +26 µs, +0.7 KB |
+
+CPU times on this machine run about 2–3× above an idle one (ADR 0016 measured +14–24 µs in a request and
++1–3 µs outside one on the same chip at low load). Inside a request most of the cost is building the
+flight-recorder event of each successful call; per BullMQ job it is delivering that job's span. Heap kept
+after `gc()`: 5–37 B per call over 8 000 calls (bounded flight recorder filling); whether a small residue
+persists over very long runs is not settled yet (docs/STATUS.md "G16: bağımlılık çağrısı başına maliyet").
+
 ## Context
 
 `runWithContext({ subject_id, request_id, … }, fn)` uses `AsyncLocalStorage`; there is no
