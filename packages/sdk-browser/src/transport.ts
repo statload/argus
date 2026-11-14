@@ -40,6 +40,10 @@ export function createBrowserTransport(opts: BrowserTransportOptions): Transport
   return {
     keepaliveMaxBytes: KEEPALIVE_MAX_BYTES,
     async send(req: TransportRequest): Promise<TransportOutcome> {
+      if (req.beacon && utf8Length(req.body) <= 60 * 1024) {
+        const queued = beacon(req.body);
+        if (queued) return queued;
+      }
       if (!req.keepalive) return inner.send(req);
       if (utf8Length(req.body) > 60 * 1024) {
         return beacon(req.body) ?? { type: 'network_error', message: 'keepalive_too_large' };

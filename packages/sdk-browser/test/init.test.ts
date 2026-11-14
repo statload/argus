@@ -143,4 +143,17 @@ describe('browser transport keepalive / beacon', () => {
     const t2 = createBrowserTransport({ endpoint: 'https://i/v1/events', ingestKey: 'k', fetch: fetchImpl as never, sendBeacon: () => false });
     expect(await t2.send({ batch, body: '{}', keepalive: true, timeoutMs: 1000 })).toMatchObject({ type: 'network_error' });
   });
+
+  it('a capture-time send (beacon: true) goes by sendBeacon first, in the same turn; refused, it falls back to keepalive fetch', async () => {
+    const beacons: string[] = [];
+    const fetchImpl = vi.fn(async () => ({ status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ schema_version: 1, batch_id: 'b', results: [] }) }));
+    const t = createBrowserTransport({ endpoint: 'https://i/v1/events', ingestKey: 'k', fetch: fetchImpl as never, sendBeacon: (u) => (beacons.push(u), true) });
+    const out = t.send({ batch, body: '{"e":1}', keepalive: true, beacon: true, timeoutMs: 1000 });
+    expect(beacons).toHaveLength(1); // before any await
+    expect(await out).toEqual({ type: 'unconfirmed' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const refused = createBrowserTransport({ endpoint: 'https://i/v1/events', ingestKey: 'k', fetch: fetchImpl as never, sendBeacon: () => false });
+    expect(await refused.send({ batch, body: '{"e":1}', keepalive: true, beacon: true, timeoutMs: 1000 })).toMatchObject({ type: 'response', status: 200 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });

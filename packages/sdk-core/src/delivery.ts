@@ -75,6 +75,14 @@ const TAIL_MAX_EVENTS = 100;
 /** Accepted events waiting for the spool write, at most (then the lowest priority is dropped). */
 const PENDING_MAX_EVENTS = 1000;
 const PENDING_MAX_BYTES = 4 * 1024 * 1024;
+/**
+ * Errors sent the moment they are captured, on the keepalive channel (browser): a page that goes
+ * away in the same task as the error leaves no time for the spool write or the batch timer.
+ * A token bucket bounds it: a loop of a thousand errors makes `IMMEDIATE_BURST` requests and then
+ * one per `IMMEDIATE_REFILL_MS`; the rest go with the next batch as before.
+ */
+const IMMEDIATE_BURST = 3;
+const IMMEDIATE_REFILL_MS = 10_000;
 
 /** Hoists fields that are identical in every event into `defaults` (keeps batches small). */
 export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, sentAt: string): Batch {
@@ -138,6 +146,10 @@ export class DeliveryEngine {
   private readonly tail = new Map<string, SpoolRecord>();
   /** Ids inside a going-away request that has not answered; the normal cycle leaves them alone. */
   private readonly tailInFlight = new Set<string>();
+  /** Of those, the ones sent at capture: a going-away send includes them again (same event id). */
+  private readonly immediateInFlight = new Set<string>();
+  private immediateTokens = IMMEDIATE_BURST;
+  private immediateRefilledAt = -Infinity;
 
   constructor(deps: DeliveryDeps) {
     this.d = deps;
@@ -175,6 +187,9 @@ export class DeliveryEngine {
         this.writing = true;
         this.writeChain = this.writeChain.then(() => this.writePending());
       }
+      // The pending write still lands (same record, same id): the capture-time send only adds an
+      // early copy, which the server dedups; an ack waits for the write (see sendTail).
+      if (isError && this.d.transport.keepaliveMaxBytes !== undefined && this.takeImmediate()) this.sendTail([record], true);
     } catch {
       this.d.health.sdkError();
     }
@@ -303,7 +318,25 @@ export class DeliveryEngine {
    * anything unconfirmed is retried by the normal cycle with the same event id.
    * Returns nothing when there was nothing to send, else whether the server confirmed the request.
    */
-  private sendTail(): Promise<boolean> | undefined {
+  private takeImmediate(): boolean {
+    const now = this.d.clock.monotonic();
+    if (this.immediateRefilledAt === -Infinity) this.immediateRefilledAt = now;
+    const refill = Math.floor((now - this.immediateRefilledAt) / IMMEDIATE_REFILL_MS);
+    if (refill > 0) {
+      this.immediateTokens = Math.min(IMMEDIATE_BURST, this.immediateTokens + refill);
+      this.immediateRefilledAt += refill * IMMEDIATE_REFILL_MS;
+    }
+    if (this.immediateTokens <= 0) return false;
+    this.immediateTokens--;
+    return true;
+  }
+
+  /**
+   * `only`: the records to send (the capture-time send of one error); otherwise the newest of the
+   * tail. A going-away send takes records whose capture-time request has not answered again: that
+   * request may be cancelled with the page (Firefox, WebKit), and the server dedups by event id.
+   */
+  private sendTail(only?: SpoolRecord[], immediate = false): Promise<boolean> | undefined {
     try {
       const { transport, clock } = this.d;
       // Only transports with a keepalive channel (browser); elsewhere async work survives.
@@ -313,8 +346,8 @@ export class DeliveryEngine {
       // Newest first: those are the ones no earlier cycle can have delivered.
       const picked: SpoolRecord[] = [];
       let bytes = 0;
-      for (const record of [...this.tail.values()].reverse()) {
-        if (this.tailInFlight.has(record.id)) continue;
+      for (const record of [...(only ?? this.tail.values())].reverse()) {
+        if (this.tailInFlight.has(record.id) && (immediate || !this.immediateInFlight.has(record.id))) continue;
         if (picked.length >= this.batchLimit || (picked.length > 0 && bytes + record.bytes > budget)) break;
         picked.push(record);
         bytes += record.bytes;
@@ -329,8 +362,10 @@ export class DeliveryEngine {
         new Date(clock.now()).toISOString(),
       );
       // No await before this call: the request must leave in the current turn.
-      const sent = transport.send({ batch, body: JSON.stringify(batch), keepalive: true, timeoutMs: this.d.config.requestTimeoutMs });
+      const sent = transport.send({ batch, body: JSON.stringify(batch), keepalive: true, ...(immediate ? { beacon: true } : {}), timeoutMs: this.d.config.requestTimeoutMs });
       for (const id of ids) this.tailInFlight.add(id);
+      if (immediate) for (const id of ids) this.immediateInFlight.add(id);
+      else for (const id of ids) this.immediateInFlight.delete(id);
       return sent
         .then(async (outcome) => {
           if (outcome.type !== 'response' || outcome.status !== 200 || !outcome.response) return false;
@@ -350,7 +385,12 @@ export class DeliveryEngine {
         })
         .catch(() => false) // unknown delivery state: the records are still spooled
         .then((confirmed) => {
-          for (const id of ids) this.tailInFlight.delete(id);
+          for (const id of ids) {
+            // A later going-away send of the same id still owns it.
+            if (immediate && !this.immediateInFlight.has(id)) continue;
+            this.tailInFlight.delete(id);
+            this.immediateInFlight.delete(id);
+          }
           return confirmed;
         });
     } catch {

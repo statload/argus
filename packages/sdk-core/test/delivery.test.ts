@@ -479,6 +479,52 @@ describe('delivery engine', () => {
     expect(transport.ids(1)).toEqual([c.event_id]);
   });
 
+  it('an error leaves at once on the keepalive channel; a going-away send repeats it while that request is unanswered', async () => {
+    const stuck = new MemorySpool();
+    stuck.put = () => new Promise(() => {}); // the page dies before the write completes
+    const { engine, transport } = setup({}, stuck);
+    transport.keepaliveMaxBytes = 48 * 1024;
+    transport.script(() => new Promise(() => {})); // the capture-time request never answers (cancelled with the page)
+    const err = ev('error', { level: 'error' });
+    engine.enqueue(err);
+    // In the same turn as the capture: no timer, no spool write in between.
+    expect(transport.requests).toHaveLength(1);
+    expect(transport.requests[0]).toMatchObject({ keepalive: true, beacon: true });
+    expect(transport.ids(0)).toEqual([err.event_id]);
+    // Non-error events wait for the batch as before.
+    engine.enqueue(ev('navigation'));
+    expect(transport.requests).toHaveLength(1);
+    // pagehide: the error goes again with the same id (the server dedups), the navigation with it.
+    void engine.flush({ keepalive: true });
+    expect(transport.requests).toHaveLength(2);
+    expect(transport.ids(1)).toContain(err.event_id);
+    // A second going-away signal does not send it a third time.
+    void engine.flush({ keepalive: true });
+    expect(transport.requests.filter((r) => r.batch.events.some((e) => e.event_id === err.event_id))).toHaveLength(2);
+  });
+
+  it('a storm of errors makes a bounded number of capture-time requests; the rest go with the batch', async () => {
+    const { engine, transport, spool } = setup({ flushAt: 10_000 });
+    transport.keepaliveMaxBytes = 48 * 1024;
+    const storm = Array.from({ length: 1000 }, () => ev('error', { level: 'error' }));
+    for (const e of storm) engine.enqueue(e);
+    expect(transport.requests).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(10_000);
+    engine.enqueue(ev('error', { level: 'error' }));
+    expect(transport.requests.filter((r) => r.beacon)).toHaveLength(4);
+    // Everything is still delivered exactly once per id by the normal cycle (the 4 confirmed are acked).
+    await engine.flush();
+    const sent = new Set(transport.events.map((e) => e.event_id));
+    expect(sent.size).toBe(1001);
+    expect((await spool.size()).count).toBe(0);
+  });
+
+  it('no capture-time send without a keepalive channel (Node, React Native)', () => {
+    const { engine, transport } = setup();
+    engine.enqueue(ev('error', { level: 'error' }));
+    expect(transport.requests).toHaveLength(0);
+  });
+
   it('going-away flush: a confirmed event is acked in the spool once written and is not sent again', async () => {
     const { engine, transport, spool, health } = setup();
     transport.keepaliveMaxBytes = 48 * 1024;

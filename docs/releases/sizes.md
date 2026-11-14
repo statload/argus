@@ -66,6 +66,14 @@ Browser bundle (esbuild 0.27.7, minified, ES2020, `init` + `captureException`): 
 New budgets 480 / 1760 KiB (about 4 % / 5 % over the measurement). The browser bundle is unchanged in kind: init +
 capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnostics()` is not part of it.
 
+### Budget change 2026-11-14: `@getargus/core` (G8)
+
+The capture-time send of browser errors (`DeliveryEngine`: a token bucket, a one-event `sendBeacon` batch and the
+bookkeeping that lets the pagehide send repeat it with the same id) is in the engine, so it is in every build of the
+core. The `--no-native-core` pack of `0.5.0-rc.0` (after G16) measured 138.5 KiB tarball / 475.0 KiB unpacked, over the
+138 / 470 KiB budgets. New budgets 140 / 480 KiB. The browser bundle (init + capture) measured 82.0 KiB minified,
+27.4 KiB gzip (budget 30 KiB, unchanged); `@getargus/browser` itself 45.7 / 152.9 KiB (budget 52 / 175 KiB).
+
 ### Budget change 2026-11-14: `@getargus/core` tarball (G10)
 
 `addMessageRewriter` (Drizzle / PostgreSQL error messages, ADR 0024 §3) adds about 0.8 KiB to the packed core

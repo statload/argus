@@ -129,6 +129,13 @@ export interface TransportRequest {
   body: string;
   /** Page is going away / app is backgrounding: use keepalive or beacon semantics. */
   keepalive?: boolean;
+  /**
+   * The capture-time send of an error: a transport with `sendBeacon` uses it first. The browser
+   * hands a beacon over to be sent after the document is gone; a keepalive fetch issued just
+   * before a navigation or a tab close is cancelled by some engines (WebKit). No response comes
+   * back, so the event stays queued and the next delivery sends it again (deduplicated by id).
+   */
+  beacon?: boolean;
   timeoutMs: number;
 }
 
