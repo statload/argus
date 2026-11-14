@@ -25,7 +25,7 @@
 # Settings: SEED_EVENTS (2000000), SOAK_MINUTES (120), STEP_SECS (180), START_RATE (50), PROJECTS (8,
 # spreads the per-project ingest limit of 200 events/s), CREDITS (unlimited | standard: the CPU credit
 # mode of the t4g.small; staging's own mode decides which number applies to it), CLIENT_TYPE (t4g.medium),
-# MAX_HOURS (8), DRAIN_TIMEOUT (14400 s: how long run.py waits for the queue to drain after the seed),
+# MAX_HOURS (8, whole hours), DRAIN_TIMEOUT (14400 s: how long run.py waits for the queue to drain after the seed),
 # RUN_ARGS (extra run.py options, e.g. for `resume … client`: "--skip seed,sizing"), OUT_NAME (out).
 #
 # macOS bash 3.2 and the AWS CLI v2 are enough on this side.
@@ -385,7 +385,7 @@ run_phases() { # run_phases FIRST: that phase and every later one
 on_exit() {
   local status=$?
   set +e
-  trap - EXIT INT TERM HUP
+  trap - EXIT; trap "" INT TERM HUP # a signal now would cut the teardown short
   if [ "$status" = 0 ] && [ "${KEEP:-0}" != 1 ]; then
     teardown_ledger
   elif [ "${KEEP:-0}" = 1 ] || [ "${KEEP_ON_FAILURE:-0}" = 1 ]; then
