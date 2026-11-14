@@ -129,6 +129,25 @@ An `http.client` event **is** a span: its `trace_id` + `span_id` identify the re
   An error that merely follows a failed request carries nothing, and the server keeps the two as `preceded`
   (correlation). A cancelled request (`AbortError`) is never the source of an error. See ADR 0011, addendum 1.
 
+### tRPC calls (`@getargus/node/trpc`, and the client error of a call)
+
+One HTTP request may carry several calls (tRPC HTTP batching). Each call has its own span (`kind: span`,
+`span.kind: internal`, name `trpc.<path>`, a child of the request's `server` span), and the error reported for it
+(`exception.mechanism: trpc`, name `trpc.<path>`) is recorded in that span. Both carry in `attributes`:
+
+| key | value |
+|---|---|
+| `procedure_path` | `offer.submit` — segments of `[A-Za-z0-9_$-]` joined by `.`; a path the client sent that is not of this form is not sent (the name is then `trpc.unknown`) |
+| `procedure_type` | `query` \| `mutation` \| `subscription` \| `unknown` |
+| `batch_index` | JSON number from 0: the call's position in its HTTP batch (middleware only; tRPC ≥ 11) |
+| `trpc_code` | the tRPC error code, e.g. `FORBIDDEN` (span: when the call failed) |
+| `expected` | error only: `true` when the application classified the failure `expected` (then `handled: true`, level `warning`, and the span is not `error`) |
+
+The client error of a call, stamped with its request (above), carries `attributes.procedure_path` too, taken from the
+error shape the server sent for that call. That is how the server tells the calls of one request apart (ADR 0024):
+nothing else of the response, and never the input, is read. Additive within `schema_version` 1; `attributes` is an
+open object, so no field was added.
+
 ### Queue job attempts (BullMQ integration)
 
 The attempt span (`span.kind: consumer`), the error captured in it, `bullmq.job.retries_exhausted` and every event

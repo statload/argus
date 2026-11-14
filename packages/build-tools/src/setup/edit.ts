@@ -189,9 +189,8 @@ export function addTrpcOnError(file: string, source: string, line: number, pkgTy
   const module = moduleOf(file, res.parsed.program, pkgType);
   const imp = ensureImport(res.parsed.program, source, ['createTrpcOnError'], '@getargus/node/trpc', module);
   if (imp.conflict) return { kind: 'refused', why: imp.conflict, manual };
-  // tRPC's onError type is generic over the router; the SDK's is structural.
-  const ts = /\.tsx?$/.test(file);
-  return { kind: 'edit', content: applySplices(source, [...imp.splices, addPropertySplice(source, opts, `onError: createTrpcOnError()${ts ? ' as never' : ''}`)]) };
+  // The SDK's onError is structurally typed: it fits tRPC's generic one without a cast.
+  return { kind: 'edit', content: applySplices(source, [...imp.splices, addPropertySplice(source, opts, 'onError: createTrpcOnError()')]) };
 }
 
 /* ----------------------------------------------------------------------------- Next root layout */

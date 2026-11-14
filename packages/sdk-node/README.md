@@ -79,10 +79,14 @@ import { register, onRequestError } from '@getargus/node/next';
 // Next.js — browser DSN per deployment instead of per build (also in '@getargus/node/next-edge')
 import { argusMetaTags, argusConnectSrc } from '@getargus/node/next';
 
-// tRPC
-import { createTrpcOnError, createTrpcMiddleware } from '@getargus/node/trpc';
-fetchRequestHandler({ …, onError: createTrpcOnError() });
-const procedure = t.procedure.use(createTrpcMiddleware());
+// tRPC — one options object for both; the request span comes from wrapFetchHandler
+import { createTrpcOnError, createTrpcMiddleware, type TrpcOptions } from '@getargus/node/trpc';
+const argusTrpc: TrpcOptions<Context> = {
+  subject: (ctx) => ctx.userId,                                        // the call's user, from tRPC's context
+  classify: (err) => (err.cause instanceof DomainError ? 'expected' : undefined), // 'error' | 'expected' | 'ignore'
+};
+const procedure = t.procedure.use(createTrpcMiddleware(argusTrpc));   // first, before auth / input
+export const POST = wrapFetchHandler((req) => fetchRequestHandler({ …, req, onError: createTrpcOnError(argusTrpc) }));
 
 // BullMQ — every worker of the process, once at startup (after init)
 import * as bullmq from 'bullmq';
@@ -146,9 +150,15 @@ instrumentHttp();          // global fetch + http(s).request; { slowMs: 1000, ig
   statement's literal-free shape and the number of parameters; a PostgreSQL data exception (SQLSTATE class
   22, `invalid input syntax for type uuid: "…"`) has its quoted input replaced by `"?"`. Other messages are
   left to the scrubber.
-* tRPC: procedure path/type and code are recorded, never the input. Expected 4xx-style codes are
-  downgraded (`warning`, handled) or ignored by policy. In an HTTP batch each procedure is one
-  capture in its own span; adapter, middleware and Next hook share one capture id.
+* tRPC: every call gets its own span (`trpc.<path>`, `procedure_path`, `batch_index`) under the request
+  span, its own context (its `subject`) and its error reported in it; the input, the output and the
+  context are never read (`subject` reads the one id you return). `classify(error, { path, type, code })`
+  returns `error` (unhandled, level error), `expected` (handled warning, span not failed), `ignore`
+  (nothing recorded) or `undefined` for the default: the 4xx-like codes in `TRPC_EXPECTED_CODES` are
+  `expected`. One thrown error is one event whichever layer sees it (middleware, `onError`, Next's hook,
+  your own `captureException`). The client error of a call names the call (`procedure_path`), so the
+  server links it to that call of the batch, not to the others. Subscriptions (SSE, WebSocket) get no
+  span; their errors reach `onError` and are captured (docs/adr/0024).
 * BullMQ: an execution is identified by `execution_id` (`ex1…`, a hash of queue namespace, job id and the
   job's creation time: letters only, so no scrub rule can mistake it for a number) plus `attempt`.
   `job_id` and the queue name are your text and are scrubbed like any attribute. The processor wrapper

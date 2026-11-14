@@ -27,7 +27,8 @@ Call `init` before the framework boots so the global listeners are in place.
 * **Errors of a failed request** — an error is reported with the trace and span id of the request it
   came from, so Argus can prove the link through to the backend failure instead of showing two things
   that happened around the same time. Nothing to set up for: the error a `fetch` rejects with
-  (also when wrapped: `new Error('…', { cause })`), tRPC client errors, errors that hold the
+  (also when wrapped: `new Error('…', { cause })`), tRPC client errors (which also name their call of
+  an HTTP batch, `procedure_path`, so the link goes to that call's backend failure), errors that hold the
   `Response` or XHR (`error.response`, axios' `error.request`, `{ cause: response }`). For an error
   you build from a response yourself:
 

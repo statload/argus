@@ -1,11 +1,13 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { createTrpcMiddleware } from '@getargus/node/trpc';
+import { createTrpcMiddleware, type TrpcOptions } from '@getargus/node/trpc';
 import { confirmOffer, persistOffer, quoteOffer } from './offer';
 import { reserveOffer } from './reserve';
 
 const t = initTRPC.create();
-const procedure = t.procedure.use(createTrpcMiddleware() as never);
+/** One options object for the middleware and the adapter's onError (route.ts). */
+export const argusTrpc: TrpcOptions = {};
+const procedure = t.procedure.use(createTrpcMiddleware(argusTrpc));
 
 export const appRouter = t.router({
   health: t.router({ ping: procedure.query(() => 'pong') }),
