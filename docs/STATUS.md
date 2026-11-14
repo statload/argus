@@ -76,6 +76,42 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## Öncelik: hangi hata en önemli, neden — tek cümleyle (2026-11-14)
+
+ADR 0037, migration 0030, `docs/protocol/priority-v1.md`, VERIFICATION PRIORITY, kanıt `docs/evidence/priority-dashboard-2026-11-14/`.
+Sahibin (geliştirici değil, SNK'yi işletiyor) panelde kullanıcı seçmeden hangi hataların önemli olduğunu ve her biri için ne
+yapılacağını görmesi için.
+
+**Yapıldı.** Her açık issue'nun `urgent / high / medium / low` önceliği, worker'da, verinin değiştiği yerde hesaplanıyor (olay issue'yu
+kirli işaretliyor, proje başına debounce'lu `assess_priorities` işi; saatlik tarama; okumada hesap yok). Kural bir tablo, sürümlü
+(`priority_rule` = 1): etkilenen kişi (subject; yoksa oturum; ikisi de yoksa — backend — olay sayısı, ama olay sayısı hiçbir zaman
+"kişi" eşiği sayılmıyor), aktif kullanıcı payı, kritik akışın bitmeyen koşuları (5 kişi → urgent, ADR 0030'un 5 birim tabanı), çökme /
+ANR (ilk kullanıcıdan high), son release'te yeni (5 etkilenen → high), düzeltmeden sonra geri dönme, beklenen hata (warning → en fazla
+medium), sessizlik (3 gün → en fazla medium, 7 gün → low), onaylanmış artış bir seviye yükseltiyor. Gerekçeler veri olarak
+(`reasons: [{code, text, value}]`) ve tek cümle (`summary`: "30 users could not finish offer.submit (a critical flow) since release
+web@3.1.0."). Kararlılık: eşiğin %60'ına kadar seviye korunuyor (4 → 5 → 4 → 5 kullanıcı ilk 5'ten sonra hep urgent, testli). Artış
+ADR 0030'un iki aşamalı kapısından geçiyor (yeni kapı yok: `verdict_candidates`, tür `priority_growth`; 1e-6 altı hemen, yoksa 24
+saat sonraki bağımsız veride bir kez, red 24 saat sessiz; e2e testli). Belirsizlik seviyeyi asla düşürmüyor: telemetri kaybında
+"Impact may be larger than shown", kanıt sınırı ayrıca yazılıyor. API: liste varsayılanı öncelik sırası (`order=last_seen` duruyor),
+süzgeçler (öncelik, son release'te yeni, geri döndü, akışı bozuyor, platform, şüpheli commit, triage sonucu, düzeltme denemesi yok),
+`GET …/priorities` (bugün başlığı). MCP `search_issues` aynı alanlar ve süzgeçler ("önce neyi düzeltmeliyim": `priority=urgent,high`).
+Panel: issue listesi günlük başlangıç sayfası (rozet + cümle, Today başlığı: son ziyaretten beri urgent olanlar, geri dönenler,
+kararı olan release'ler, yöneticiye alarm), inceleme ekranında Priority ve sıralı "What to do next" (neden ve kanıt sınırı, şüpheli
+değişiklik ve sahibi, devir belgesi indir, triage — sağlayıcı yoksa ne eksik —, düzeltme denemesini kaydet, düzeltme çıkınca Argus
+neyi doğrulayacak). Uyarılar: kuralda `min_priority`, `priority` tetiği urgent'a yükselişi bir kez duyuruyor (akış sınırları
+geçerli; kurulumdan sonraki ilk taramada bir günden eski issue duyurulmuyor).
+
+**Ölçüldü** (12 000 issue'lu bulk proje, debug build): liste ilk sayfa p50 2.1 → 3.9 ms, 40. sayfa 2.0 → 3.7 ms, sıra
+`issues_priority` indeksinden (0.12 ms); artış yanıtın büyümesinden (sayfa 19 → 48 KB, gerekçeler). 12 000 issue'nun hepsi olaylardan
+38.9 s sonra öncelikliydi (22 koşu, en uzunu 3.8 s). Kayıtlı senaryolar: G13 regression ve outage urgent (outage'da "release'e özgü
+değil"), healthy / low_traffic / kayıp senaryolarında açık hata issue'su yok; G6 çökmeleri high, tek kullanıcılı yakalanmış hatalar
+low; full-stack izleyici kaçırması high; shop tohumu 2 urgent, 3 high, 1 medium, 1 low. Gerçek tarayıcı 208 / 208.
+
+**Kapanmadı:** eşikler veriden çıkarsanmış yargı, öğrenilmiş değil (sahibin kararı, ADR 0037); bir değişikliğin işlemi okumadan önce
+başlayıp sonra biterse saatlik taramayı bekleyebilir; backend hatası `withOperation` olmadan akış bozmuyor sayılıyor; flood'da
+bekletilen hataların issue'su (dolayısıyla önceliği) yok; Argus'ta atama kavramı yok ("atanmamış" = düzeltme denemesi yok);
+gerçek SNK trafiği, release build, ekran okuyucu koşulmadı.
+
 ## Devre dışı SDK cihaza hiçbir şey yazmıyor — DSN yok, `enabled: false`, izin esirgendi (2026-11-14)
 
 SNK web entegrasyonunda bulundu: `@getargus/browser`'ın `init`'i, istemcinin açık olup olmadığına bakmadan önce

@@ -1,0 +1,37 @@
+{
+ "label": "before",
+ "waited": {
+  "issues": 12000
+ },
+ "cases": {
+  "page1_default": {
+   "p50_ms": 2.1,
+   "p95_ms": 2.2,
+   "max_ms": 2.5
+  },
+  "page1_last_seen": {
+   "p50_ms": 1.9,
+   "p95_ms": 2.0,
+   "max_ms": 2.1
+  },
+  "page1_search": {
+   "p50_ms": 6.5,
+   "p95_ms": 8.1,
+   "max_ms": 8.2
+  },
+  "page1_max_limit": {
+   "p50_ms": 2.9,
+   "p95_ms": 3.0,
+   "max_ms": 3.0
+  },
+  "page40_default": {
+   "p50_ms": 2.0,
+   "p95_ms": 2.1,
+   "max_ms": 2.1
+  }
+ },
+ "plan_tail": [
+  "Planning Time: 0.592 ms",
+  "Execution Time: 3.349 ms"
+ ]
+}

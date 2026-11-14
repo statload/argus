@@ -175,6 +175,7 @@ caddy and postgres containers keep default capabilities.
 | PUT | `/api/v1/projects/{project}/settings/ingest` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/stats/ingest-drops` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/stats/flood` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/priorities` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/settings/triage` | read / admin / fix key, dashboard session | probe matrix |
 | PUT | `/api/v1/projects/{project}/settings/triage` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/settings/grouping` | read / admin / fix key, dashboard session | probe matrix |
@@ -283,6 +284,7 @@ caddy and postgres containers keep default capabilities.
 | `oauth_clients` | off | — | no RLS: anonymous OAuth registrations, before any tenant is known; hold no secret |
 | `occurrence_flags` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `perf_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `priority_assessments` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `processing_ledger` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `project_grouping_versions` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `projects` | ENABLE + FORCE | tenant_id | tenant policy, FORCE |

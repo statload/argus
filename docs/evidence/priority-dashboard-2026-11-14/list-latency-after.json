@@ -1,0 +1,55 @@
+{
+ "label": "after",
+ "waited": {
+  "issues": 12000,
+  "priorities_done_after_s": 38.9,
+  "assessment": "{\"more\": true, \"sweep\": false, \"changed\": 14, \"assessed\": 466, \"elapsed_ms\": 540, \"evidence_read\": 289, \"urgent_alerts\": 0}",
+  "levels": "low=11700 medium=300"
+ },
+ "cases": {
+  "page1_default": {
+   "p50_ms": 3.9,
+   "p95_ms": 4.5,
+   "max_ms": 4.8
+  },
+  "page1_last_seen": {
+   "p50_ms": 3.8,
+   "p95_ms": 4.0,
+   "max_ms": 4.2
+  },
+  "page1_search": {
+   "p50_ms": 9.1,
+   "p95_ms": 9.8,
+   "max_ms": 11.4
+  },
+  "page1_max_limit": {
+   "p50_ms": 7.4,
+   "p95_ms": 7.6,
+   "max_ms": 7.8
+  },
+  "page1_priority_filter": {
+   "p50_ms": 3.6,
+   "p95_ms": 3.7,
+   "max_ms": 4.2
+  },
+  "page1_breaks_flow": {
+   "p50_ms": 3.8,
+   "p95_ms": 4.2,
+   "max_ms": 4.3
+  },
+  "priorities_summary": {
+   "p50_ms": 5.5,
+   "p95_ms": 6.1,
+   "max_ms": 6.4
+  },
+  "page40_default": {
+   "p50_ms": 3.7,
+   "p95_ms": 3.7,
+   "max_ms": 3.8
+  }
+ },
+ "plan_tail": [
+  "Planning Time: 0.855 ms",
+  "Execution Time: 10.192 ms"
+ ]
+}
