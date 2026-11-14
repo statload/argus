@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { api, type FixVerification, type Release, type ReleaseAdoption, type ReleaseHealth, type ReleaseScope, type ReleaseVerdictIssue } from '../api';
+import { ReleaseMonitoringSection } from '../components/ReleaseMonitoring';
 import { useProject } from '../components/Shell';
 import { Badge, Disclosure, Empty, ErrorPanel, Loading, Mono, Notices, Panel, PlatformTag, Time } from '../components/ui';
 import { fmtInt } from '../lib/format';
@@ -126,6 +127,8 @@ export function ReleaseDetailPage() {
           <Link className="btn" to={`${paths.issues(project)}?release=${encodeURIComponent(release)}`}>Issues in this release</Link>
         </div>
       </header>
+
+      <ReleaseMonitoringSection project={project} release={release} />
 
       <h2 className="section-h">What this release broke</h2>
       {reg.error ? <ErrorPanel error={reg.error} what="release" onRetry={reg.reload} />

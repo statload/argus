@@ -681,3 +681,9 @@ details.disclose > .panel-body { padding-top: 0; }
 .section-h { font-size: 15px; font-weight: 650; margin-top: 4px; }
 .adopt { display: inline-block; width: 46px; height: 6px; background: var(--sunken); border-radius: 3px; overflow: hidden; vertical-align: middle; }
 .adopt > span { display: block; height: 100%; background: var(--accent); }
+
+/* ---- release monitoring check (docs/adr/0038) ---- */
+.today-monitoring { margin-top: 7px; }
+.monitoring-proven > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13px; }
+.monitoring-rows > li { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+.monitoring-rows > li:last-child { border-bottom: 0; }

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { api, type Issue, type IssueListParams, type IssueState } from '../api';
 import { useAuth } from '../auth';
 import { ErrorChart } from '../components/ErrorChart';
+import { MonitoringTodayLine } from '../components/ReleaseMonitoring';
 import { useProject } from '../components/Shell';
 import { Badge, Empty, ErrorPanel, LevelBadge, LoadMore, Loading, Notices, Panel, PlatformTag, PriorityBadge, ProvisionalBadge, StateBadge, Time } from '../components/ui';
 import { fmtCompact, fmtInt } from '../lib/format';
@@ -120,6 +121,8 @@ function Today({ project, since }: { project: string; since: string | null }) {
             )}
           </ul>
         )}
+        {/* Admins: a release live with traffic whose monitoring is not proven (docs/adr/0038); nothing otherwise. */}
+        <MonitoringTodayLine project={project} enabled={canWrite} />
       </div>
     </section>
   );

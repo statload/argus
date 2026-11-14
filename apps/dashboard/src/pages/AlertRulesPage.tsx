@@ -10,14 +10,18 @@ import type { Tone } from '../lib/frames';
 import { paths } from '../lib/paths';
 import { useQuery } from '../lib/useQuery';
 
-const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident', dependency: 'Dependency', priority: 'An issue becomes urgent' };
+const TRIGGER_LABEL: Record<AlertTrigger, string> = { new_issue: 'New issue', regression: 'Regression', monitor: 'Monitor incident', dependency: 'Dependency', priority: 'An issue becomes urgent',
+  monitoring_unproven: 'Monitoring of a release is not proven' };
 const TRIGGER_HINT: Record<AlertTrigger, string> = {
   new_issue: 'An error is grouped into a new issue',
   regression: 'A resolved issue is seen again',
   monitor: 'Every incident of a scheduled job: missed, failed or timed out',
   dependency: 'A database, cache or HTTP call shape crosses an error-rate or p95 threshold',
   priority: 'An issue rises to urgent priority: announced once per issue, until it is resolved',
+  monitoring_unproven: 'A release has been live with traffic, but Argus has not proven it receives its errors: announced once per release and app',
 };
+/** Triggers about an issue, so the event level and the priority filter apply (docs/adr/0038: a release check has neither). */
+const hasLevel = (t: string) => t !== 'dependency' && t !== 'monitoring_unproven';
 /** `min_priority`: '' = any priority (docs/adr/0037). */
 const MIN_PRIORITY: Array<{ value: '' | PriorityLevel; label: string }> = [
   { value: '', label: 'Any priority' }, { value: 'urgent', label: 'Urgent' }, { value: 'high', label: 'High and above' },
@@ -238,9 +242,9 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
       ...(d.channel === 'email'
         ? { email_to: d.emails.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean) }
         : { webhook_url: d.url.trim() }),
-      // A dependency breach has no event level.
-      min_level: isDep ? undefined : d.minLevel,
-      ...(d.minPriority && !isDep ? { min_priority: d.minPriority } : {}),
+      // A dependency breach and a release's monitoring check have no event level.
+      min_level: hasLevel(d.trigger) ? d.minLevel : undefined,
+      ...(d.minPriority && hasLevel(d.trigger) ? { min_priority: d.minPriority } : {}),
       environment: d.environment.trim() || undefined,
       cooldown_secs: d.cooldown.trim() === '' ? undefined : Number(d.cooldown),
       ...(RECOVERS.includes(d.trigger) && d.notifyRecovery ? { notify_recovery: true } : {}),
@@ -316,7 +320,7 @@ function RuleForm({ project, onCreated }: { project: string; onCreated: (name: s
                 </select>
               </FormField>
             </>
-          ) : (
+          ) : hasLevel(d.trigger) && (
             <>
               <FormField label="Minimum level" {...at('minLevel')}>
                 <select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })} {...invalid('minLevel')}>
@@ -388,8 +392,8 @@ function EditRule({ project, rule, onSaved, onClose }: { project: string; rule: 
     const body: Record<string, Json> = {};
     if (d.name.trim() !== base.name) body.name = d.name.trim();
     if (d.enabled !== base.enabled) body.enabled = d.enabled;
-    if (!isDep && d.minLevel !== base.minLevel) body.min_level = d.minLevel;
-    if (!isDep && d.minPriority !== base.minPriority) body.min_priority = d.minPriority === '' ? null : d.minPriority;
+    if (hasLevel(rule.trigger) && d.minLevel !== base.minLevel) body.min_level = d.minLevel;
+    if (hasLevel(rule.trigger) && d.minPriority !== base.minPriority) body.min_priority = d.minPriority === '' ? null : d.minPriority;
     if (d.environment.trim() !== base.environment) body.environment = d.environment.trim() === '' ? null : d.environment.trim();
     if (d.cooldown.trim() !== base.cooldown) body.cooldown_secs = Number(d.cooldown);
     if (RECOVERS.includes(rule.trigger as AlertTrigger) && d.notifyRecovery !== base.notifyRecovery) body.notify_recovery = d.notifyRecovery;
@@ -429,7 +433,7 @@ function EditRule({ project, rule, onSaved, onClose }: { project: string; rule: 
         <div className="form-grid">
           <FormField label="Name"><input className="input" value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} /></FormField>
           <label className="check"><input type="checkbox" checked={d.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Rule is on (sends messages)</label>
-          {!isDep && (
+          {hasLevel(rule.trigger) && (
             <>
               <FormField label="Minimum level"><select value={d.minLevel} onChange={(e) => set({ minLevel: e.target.value })}>{LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</select></FormField>
               <FormField label="Only for priority at least">
@@ -534,7 +538,7 @@ export function AlertRulesPage() {
                           <td>
                             <span className="break">{r.name}</span>
                             <div className="cell-sub">
-                              {r.trigger === 'dependency' ? null : <>level {r.min_level} and above · </>}{minPriorityText(r.min_priority) ? <>{minPriorityText(r.min_priority)} · </> : null}{r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
+                              {!hasLevel(r.trigger) ? null : <>level {r.min_level} and above · </>}{minPriorityText(r.min_priority) ? <>{minPriorityText(r.min_priority)} · </> : null}{r.environment ? <>environment <span className="mono">{r.environment}</span></> : 'every environment'} · cooldown {fmtSeconds(r.cooldown_secs)}
                               {r.notify_recovery ? ' · recovery messages' : ''}
                             </div>
                             {r.trigger === 'dependency' && <DependencyThresholds rule={r} />}

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api, type DiagnosisCheck, type FloodCaps, type IngestSettings, type IngestSettingsValue } from '../api';
 import { useAuth } from '../auth';
+import { LiveMonitoringPanel } from '../components/ReleaseMonitoring';
 import { useProject } from '../components/Shell';
 import { Badge, Disclosure, ErrorPanel, JsonTree, Loading, Notices, Panel, RowBars, Time } from '../components/ui';
 import { fmtBytes, fmtInt } from '../lib/format';
@@ -260,6 +261,7 @@ export function IntakePage() {
         </div>
       </header>
       <HealthCheck project={project} />
+      <LiveMonitoringPanel project={project} />
       <div className="grid-2">
         <Quotas project={project} />
         <Drops project={project} />

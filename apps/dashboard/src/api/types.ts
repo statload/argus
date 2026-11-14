@@ -730,7 +730,8 @@ export interface MonitorUpsert {
 // ---- alert rules ------------------------------------------------------------------------
 
 export type AlertChannel = 'webhook' | 'slack' | 'email';
-export type AlertTrigger = 'new_issue' | 'regression' | 'monitor' | 'dependency' | 'priority';
+/** `monitoring_unproven`: a release live with traffic whose monitoring is not proven (docs/adr/0038). */
+export type AlertTrigger = 'new_issue' | 'regression' | 'monitor' | 'dependency' | 'priority' | 'monitoring_unproven';
 export type DependencySystem = 'postgresql' | 'redis' | 'http';
 export type AlertDeliveryState = 'pending' | 'sent' | 'retry' | 'dead';
 
