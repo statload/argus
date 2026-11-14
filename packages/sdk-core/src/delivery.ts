@@ -442,6 +442,10 @@ export class DeliveryEngine {
       for (const id of acked) this.tail.delete(id);
       for (const id of rejected) this.tail.delete(id);
       try {
+        // A copy of a sent event may have been spooled again while the request was in flight (a
+        // crash report drained a second time by the next launch): let that write land first, or
+        // the ACK removes the old copy and the new one is sent once more.
+        if (acked.length || rejected.length) await this.writeChain;
         if (acked.length) await spool.ack(acked);
         if (rejected.length) await spool.delete(rejected);
       } catch {

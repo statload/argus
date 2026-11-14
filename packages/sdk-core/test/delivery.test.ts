@@ -52,6 +52,44 @@ describe('delivery engine', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('an event spooled again while its first copy is in flight is gone once the ACK arrives (no re-send)', async () => {
+    // A crash report the next launch drains again while the queue's copy is being uploaded
+    // (G6 crash matrix, `ack_loss` with the Rust core: one extra upload after the ACK).
+    const inner = new MemorySpool();
+    let puts = 0;
+    const slow: Spool = {
+      kind: 'slow',
+      // The second write (the re-spooled copy) takes 10 ms, like a native or SQLite write.
+      put: async (r) => (++puts === 2 ? await new Promise((d) => setTimeout(d, 10)) : undefined, inner.put(r)),
+      peekBatch: (o) => inner.peekBatch(o),
+      ack: (i) => inner.ack(i),
+      delete: (i) => inner.delete(i),
+      size: () => inner.size(),
+      prune: (o) => inner.prune(o),
+    };
+    const { engine, transport, spool } = setup({}, slow);
+    const crash = ev('crash');
+    engine.enqueue(crash);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    transport.script(async (req) => {
+      await gate;
+      return acceptAll(req);
+    });
+    const flushed = engine.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(transport.requests).toHaveLength(1);
+    engine.enqueue({ ...crash }); // same event id, put while the request is in flight
+    await vi.advanceTimersByTimeAsync(0);
+    release();
+    await vi.advanceTimersByTimeAsync(20);
+    await flushed;
+    await engine.settled();
+    expect((await spool.size()).count).toBe(0);
+    await engine.flush();
+    expect(transport.requests).toHaveLength(1);
+  });
+
   it('flushes after 5 s and deletes only after ACK', async () => {
     const { engine, transport, spool, health } = setup();
     engine.enqueue(ev());
