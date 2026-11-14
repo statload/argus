@@ -12,6 +12,7 @@ pub mod flow;
 pub mod health;
 pub mod limits;
 pub mod monitor;
+pub mod priority;
 pub mod regression;
 pub mod scrub;
 pub mod signal;
