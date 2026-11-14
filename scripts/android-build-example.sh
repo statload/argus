@@ -26,5 +26,10 @@ adb reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
 DSN_PORT="$(python3 -c "import os,urllib.parse;print(urllib.parse.urlparse(os.environ['EXPO_PUBLIC_ARGUS_DSN']).port or 80)")"
 [ "$DSN_PORT" = "$PORT" ] || adb reverse "tcp:$DSN_PORT" "tcp:$DSN_PORT" >/dev/null
 adb uninstall dev.argus.example.rn >/dev/null 2>&1 || true
+# A phone's Play Protect holds an unknown APK until its dialog is answered: answered for this app only.
+python3 "$ROOT/scripts/android-play-protect.py" "$(adb get-serialno)" --seconds 300 &
+WATCH=$!
 adb install -r android/app/build/outputs/apk/release/app-release.apk | tail -1
+kill "$WATCH" 2>/dev/null || true
+wait "$WATCH" 2>/dev/null || true
 echo "installed ${SET:-<set id: see .argus/builds/android.json>} (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"

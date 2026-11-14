@@ -333,16 +333,49 @@ class Android:
 
     def install_fresh(self) -> None:
         sh(self.adb + ["uninstall", BUNDLE], check=False)
-        sh(self.adb + ["install", "-r", self.apk], timeout=300)
+        self._install()
 
     def reinstall(self) -> None:
-        sh(self.adb + ["install", "-r", self.apk], timeout=300)
+        self._install()
+
+    def _install(self) -> None:
+        """`adb install`; on a phone, Play Protect holds an unknown APK until its dialog is answered
+        ("Send app for a security check?"): scripts/android-play-protect.py answers it for this app."""
+        watcher = None
+        if self.physical:
+            watcher = subprocess.Popen([sys.executable, str(ROOT / "scripts/android-play-protect.py"), self.serial(), "--seconds", "300"])
+        try:
+            sh(self.adb + ["install", "-r", self.apk], timeout=300)
+        finally:
+            if watcher:
+                watcher.terminate()
 
     def launch(self, scenario: str, config: str) -> None:
         self.shell(f"am start -n {BUNDLE}/.MainActivity --es ARGUS_SCENARIO {shlex.quote(scenario)} --es ARGUS_CONFIG {shlex.quote(config)}")
 
     def terminate(self) -> None:
+        if self.physical:
+            self.close_crash_dialog()
         self.shell(f"am force-stop {BUNDLE}")
+
+    def close_crash_dialog(self) -> bool:
+        """A phone shows "<app> has stopped / keeps stopping" after a crash, and the crashed process
+        stays alive until it is answered. A force-stop in that state makes the OS record the exit as
+        USER_REQUESTED instead of CRASH — so the exit record no longer says the app crashed. A user
+        taps "Close app": so does the harness (only for this app's dialog), and waits for the exit."""
+        if f"Application Error: {BUNDLE}" not in self.shell("dumpsys window | grep mCurrentFocus"):
+            return False
+        self.shell("uiautomator dump /sdcard/argus-ui.xml >/dev/null 2>&1")
+        m = re.search(r'text="Close app"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', self.shell("cat /sdcard/argus-ui.xml"))
+        if not m:
+            return False
+        x1, y1, x2, y2 = map(int, m.groups())
+        self.shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        deadline = now() + 10
+        while now() < deadline and self.shell(f"pidof {BUNDLE}").strip():
+            time.sleep(0.5)
+        log("  crash dialog answered: Close app")
+        return True
 
     def root(self) -> bool:
         if not self.rooted and not self.physical:
@@ -522,6 +555,10 @@ def platform_expect(sc: dict, platform: str) -> dict:
 
 def config_string(cfg: dict, overrides: dict, env: str) -> str:
     c = {"env": env, "hook": {"present": "1", "absent": "0", "drops_crashes": "drop"}[cfg["before_send"]], "consent": cfg["consent"]}
+    if os.environ.get("CRASH_MATRIX_LAUNCH_DSN"):
+        # An installed build made for another project (e.g. the full-stack matrix's): its DSN is
+        # replaced per launch (src/argus.ts `dsn=`), so the matrix proxy still sees every upload.
+        c["dsn"] = os.environ["CRASH_MATRIX_LAUNCH_DSN"]
     if cfg["storage"] in ("sqlite", "mmkv"):
         c["storage"] = cfg["storage"]
     if cfg.get("recorder_store") == "off":
