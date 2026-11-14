@@ -20,6 +20,9 @@ const build = Application.nativeBuildVersion ?? undefined;
  *   recorder=0                   no flight-recorder store: with the Rust core and no hook, native code
  *                                then queues crash reports itself before JavaScript (ADR 0009)
  *   fault=full|sqlite_full|mmkv_full  deterministic "disk full" for the JS queue (see below)
+ *   api=<origin>                 the full-stack matrix's tRPC backend (src/fullstack.ts); also a
+ *                                trace propagation target. Further keys of that matrix: tag, user,
+ *                                what, mode, kind, … (read by src/fullstack.ts only)
  */
 export const launchConfig: Record<string, string> = Object.fromEntries(
   (CrashLab?.config?.() ?? '')
@@ -103,7 +106,8 @@ export const argus = init({
   // runtime_version / update_id / is_embedded, and "is an OTA update running?".
   updates: Updates,
   // Origins that receive `traceparent` and whose host + normalised route are recorded.
-  tracePropagationTargets: process.env.EXPO_PUBLIC_API_ORIGIN ? [process.env.EXPO_PUBLIC_API_ORIGIN] : [],
+  // (`api=` in the launch configuration: the full-stack matrix's backend, scripts/fullstack-matrix.)
+  tracePropagationTargets: [launchConfig.api, process.env.EXPO_PUBLIC_API_ORIGIN].filter((o): o is string => Boolean(o)),
   ...(hook === '1' ? { beforeSend } : hook === 'drop' ? { beforeSend: dropCrashes } : {}),
   ...(launchConfig.consent === 'withheld' || launchConfig.consent === 'granted' ? { consent: launchConfig.consent } : {}),
   ...storage(),

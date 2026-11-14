@@ -18,7 +18,9 @@ import {
 } from '@getargus/react-native';
 import { getAppStartTiming } from '@getargus/expo';
 import { NavigationContainer } from '@react-navigation/native';
+import { launchConfig } from './src/argus';
 import { CrashLab } from './src/crash-lab';
+import { FULLSTACK_BUTTONS, runFullstack } from './src/fullstack';
 import { Stack, navigationRef, navigationTracker } from './src/navigation';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -197,6 +199,8 @@ function Home() {
         }
         break;
       default:
+        // `fs.<id>`: a scenario of the full-stack matrix (src/fullstack.ts, scripts/fullstack-matrix).
+        if (scenario.startsWith('fs.')) await runFullstack(scenario.slice(3), launchConfig);
         break; // "idle": just start, drain reports and flush
     }
     await new Promise((r) => setTimeout(r, 1500));
@@ -306,6 +310,9 @@ function Home() {
         />
         <Button title="Flush + health" onPress={async () => (await flush(5000), showHealth())} />
 
+        {section('Full stack (tRPC backend, Postgres, Redis, BullMQ)')}
+        <Button title="Full-stack scenarios" onPress={() => navigationRef.navigate('FullStack')} />
+
         <View style={styles.log}>
           {lines.map((l, i) => (
             <Text key={i} style={styles.line}>
@@ -352,12 +359,45 @@ function Detail() {
   );
 }
 
+/**
+ * The full-stack matrix's scenarios as buttons: the same code the driver starts by intent
+ * (`--es ARGUS_SCENARIO fs.<id>`). The backend origin comes from `api=` in the launch configuration
+ * (scripts/fullstack-matrix/run.mjs passes it), else EXPO_PUBLIC_API_ORIGIN.
+ */
+function FullStack() {
+  const [last, setLast] = useState('');
+  const api = launchConfig.api ?? process.env.EXPO_PUBLIC_API_ORIGIN;
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Full stack</Text>
+        <Text style={styles.line}>backend: {api ?? 'not configured (api= / EXPO_PUBLIC_API_ORIGIN)'}</Text>
+        <Button title="Back" onPress={() => navigationRef.goBack()} />
+        {FULLSTACK_BUTTONS.map((b, i) => (
+          <Button
+            key={i}
+            title={b.title}
+            disabled={!api}
+            onPress={async () => {
+              setLast(`running ${b.title}…`);
+              await runFullstack(b.id, { ...launchConfig, ...(api ? { api } : {}), ...b.cfg });
+              setLast(`done: ${b.title}`);
+            }}
+          />
+        ))}
+        <Text style={styles.line}>{last}</Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
 export default function App() {
   return (
     <NavigationContainer ref={navigationRef} onReady={navigationTracker.onReady} onStateChange={navigationTracker.onStateChange}>
       <Stack.Navigator initialRouteName="Home">
         <Stack.Screen name="Home" component={Home} />
         <Stack.Screen name="Detail" component={Detail} />
+        <Stack.Screen name="FullStack" component={FullStack} />
       </Stack.Navigator>
     </NavigationContainer>
   );
