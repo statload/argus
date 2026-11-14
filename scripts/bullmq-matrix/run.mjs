@@ -11,6 +11,11 @@
 //     run), decoded — the chain in `expect` must be there.
 // Waits are conditions (a line on stdout / stderr, a process exit), each with a deadline.
 //
+// With ARGUS_URL + ARGUS_INGEST_KEY + ARGUS_API_KEY + ARGUS_PROJECT the recording ingest also
+// FORWARDS every batch to that Argus server, and after the matrix every error event of every run
+// is read back through the API (`GET …/events/{id}`): stored, grouped, and examined with the
+// queue attempt and the failing dependency call on its causal path (docs/adr/0016, 0024).
+//
 // Usage: node scripts/bullmq-matrix/run.mjs [--only id,id] [--bullmq 5,6] [--out dir]
 // Env: REDIS_PORT (default 56310), INGEST_PORT (default 56311), APP_DATABASE_URL (optional),
 //      MATRIX_WAIT_FACTOR (stretches every deadline).
@@ -80,17 +85,36 @@ function redisCli(...args) {
 /* ------------------------------------------------------------------ recording ingest */
 
 const batches = new Map(); // DSN key → decoded batches
+const SERVER = process.env.ARGUS_URL ? { url: process.env.ARGUS_URL.replace(/\/$/, ''), ingestKey: process.env.ARGUS_INGEST_KEY, apiKey: process.env.ARGUS_API_KEY, project: process.env.ARGUS_PROJECT } : undefined;
+if (SERVER && !(SERVER.ingestKey && SERVER.apiKey && SERVER.project)) throw new Error('ARGUS_URL needs ARGUS_INGEST_KEY, ARGUS_API_KEY and ARGUS_PROJECT');
+
+async function forward(raw, headers) {
+  const res = await fetch(`${SERVER.url}/v1/events`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${SERVER.ingestKey}`, ...(headers['content-encoding'] ? { 'content-encoding': headers['content-encoding'] } : {}) },
+    body: raw,
+  });
+  return { status: res.status, body: await res.text() };
+}
+
 const ingest = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
-  req.on('end', () => {
+  req.on('end', async () => {
     try {
-      let body = Buffer.concat(chunks);
-      if (req.headers['content-encoding'] === 'gzip') body = zlib.gunzipSync(body);
+      const raw = Buffer.concat(chunks);
+      const body = req.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(raw) : raw;
       const batch = JSON.parse(body.toString('utf8'));
       const key = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key).push(batch);
+      if (SERVER) {
+        // The SDK sees the server's real answer (per-event ACK, quota, rejection).
+        const up = await forward(raw, req.headers);
+        res.writeHead(up.status, { 'content-type': 'application/json' });
+        res.end(up.body);
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ schema_version: 1, batch_id: batch.batch_id, results: batch.events.map((e) => ({ event_id: e.event_id, status: 'accepted' })) }));
     } catch {
@@ -98,6 +122,58 @@ const ingest = http.createServer((req, res) => {
     }
   });
 });
+
+/** Reads every error event of the Argus runs back through the API, once the worker examined them. */
+async function serverCheck(runs) {
+  const api = async (p) => {
+    const res = await fetch(`${SERVER.url}/api/v1/projects/${SERVER.project}${p}`, { headers: { authorization: `Bearer ${SERVER.apiKey}` } });
+    return { status: res.status, json: res.status === 200 ? await res.json() : undefined };
+  };
+  const out = [];
+  for (const run of runs) {
+    const fails = [];
+    const errors = run.events.filter((e) => e.kind === 'error' && e.name === 'bullmq.job.attempt_failed');
+    const exhausted = run.events.find((e) => e.name === 'bullmq.job.retries_exhausted');
+    for (const e of errors) {
+      let got;
+      // Grouping is immediate; the dependency examination runs some seconds after it.
+      const deadline = Date.now() + 120_000 * FACTOR;
+      for (;;) {
+        got = await api(`/events/${e.event_id}`);
+        const status = got.json?.data?.dependencies?.status;
+        if (got.status === 200 && status && status !== 'not_examined') break;
+        if (Date.now() > deadline) break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      const d = got.json?.data;
+      if (got.status !== 200 || !d) {
+        fails.push(`event ${e.event_id} not readable (${got.status})`);
+        continue;
+      }
+      if (!d.issue_id && !d.issue?.id) fails.push(`event ${e.event_id} not grouped into an issue`);
+      const deps = d.dependencies ?? {};
+      if (deps.status === 'not_examined' || !deps.status) {
+        fails.push(`event ${e.event_id} not examined within the deadline`);
+        continue;
+      }
+      const ja = deps.job_attempt ?? {};
+      const a = e.attributes ?? {};
+      if (ja.attempt !== a.attempt) fails.push(`stored attempt ${ja.attempt} ≠ ${a.attempt}`);
+      const final = exhausted && exhausted.attributes?.capture_id === e.exception?.capture_id;
+      const want = final ? 'exhausted' : a.attempt < (a.max_attempts ?? 1) ? 'will_retry' : 'exhausted';
+      if (ja.outcome !== want) fails.push(`attempt ${a.attempt}: outcome ${ja.outcome} ≠ ${want}`);
+      const dep = run.scenario.expect.dependency;
+      if (dep) {
+        const call = (deps.on_causal_path ?? []).find((c) => c.system === dep.system && c.failed);
+        if (!call) fails.push(`attempt ${a.attempt}: no failed ${dep.system} call on the causal path (status ${deps.status})`);
+        else if (!String(call.error_class ?? '').startsWith(dep.error_code === '57014' ? '57014' : dep.error_code === 'WRONGTYPE' ? 'WRONGTYPE' : dep.error_code)) fails.push(`error class ${call.error_class}`);
+      }
+      if (JSON.stringify(got.json).includes('needle')) fails.push('a needle value is stored');
+    }
+    out.push({ scenario: run.scenario.id, bullmq: run.major, mode: run.mode, result: fails.length ? 'FAIL' : 'pass', detail: fails.join('; '), checked_errors: errors.length });
+  }
+  return out;
+}
 
 /* ------------------------------------------------------------------ application processes */
 
@@ -161,6 +237,18 @@ async function runSteps(scenario, env) {
       } else {
         p.child.kill(step.sig);
       }
+    } else if (step.server_monitor) {
+      // The monitor of the scheduled job, as the server evaluates it (every 30 s).
+      if (env.ARGUS_OFF === '1') continue;
+      const slug = `${env.QUEUE}-${step.server_monitor}`.toLowerCase();
+      const seen = [];
+      await until(async () => {
+        const res = await fetch(`${SERVER.url}/api/v1/projects/${SERVER.project}/monitors`, { headers: { authorization: `Bearer ${SERVER.apiKey}` } });
+        const m = res.status === 200 ? ((await res.json()).data ?? []).find((x) => x.slug === slug) : undefined;
+        if (m && seen.at(-1) !== m.state) seen.push(m.state);
+        return m?.state === step.state;
+      }, 120_000, `monitor ${slug} to be ${step.state} (seen: ${seen.join(' → ')})`);
+      monitorLog.push({ slug, want: step.state, seen });
     } else if (step.redis === 'stop') {
       await redisStop();
     } else if (step.redis === 'start') {
@@ -298,6 +386,8 @@ function check(scenario, events, procs, baseline) {
 /* ------------------------------------------------------------------ run */
 
 const results = [];
+const serverRuns = [];
+const monitorLog = [];
 await redisStart();
 await new Promise((r) => ingest.listen(INGEST_PORT, '127.0.0.1', r));
 let n = 0;
@@ -305,8 +395,13 @@ try {
   for (const scenario of matrix.scenarios) {
     if (only && !only.includes(scenario.id)) continue;
     for (const major of majors) {
+      if (scenario.bullmq && !scenario.bullmq.includes(major)) continue;
       if (scenario.needs === 'postgres' && !PG) {
         results.push({ scenario: scenario.id, bullmq: major, mode: '-', result: 'not run', detail: 'APP_DATABASE_URL not set' });
+        continue;
+      }
+      if (scenario.needs === 'server' && !SERVER) {
+        results.push({ scenario: scenario.id, bullmq: major, mode: '-', result: 'not run', detail: 'needs a server (ARGUS_URL)' });
         continue;
       }
       const runOnce = async (variant) => {
@@ -339,6 +434,7 @@ try {
         try {
           const { procs, events } = await runOnce(mode);
           const { fails, report } = check(scenario, events, procs, baseline);
+          if (SERVER) serverRuns.push({ scenario, major, mode, events });
           results.push({ scenario: scenario.id, bullmq: major, mode, result: fails.length ? 'FAIL' : 'pass', detail: fails.join('; '), report, events: events.length });
         } catch (err) {
           results.push({ scenario: scenario.id, bullmq: major, mode, result: 'error', detail: String(err.message ?? err) });
@@ -350,11 +446,18 @@ try {
   }
 } finally {
   await redisStop();
-  ingest.close();
 }
+let server;
+if (SERVER) {
+  log(`reading ${serverRuns.length} runs back from ${SERVER.url}`);
+  server = await serverCheck(serverRuns);
+  for (const r of server) log(`server ${r.result.padEnd(5)} ${r.scenario} bullmq ${r.bullmq} ${r.mode} (${r.checked_errors} errors)${r.detail ? ` — ${r.detail}` : ''}`);
+}
+ingest.close();
 const versions = Object.fromEntries(['bullmq', 'bullmq6', 'ioredis', 'postgres', 'drizzle-orm'].map((p) => [p, JSON.parse(fs.readFileSync(path.join(APP_DIR, 'node_modules', p, 'package.json'), 'utf8')).version]));
 const redisVersion = execFileSync('redis-server', ['--version'], { encoding: 'utf8' }).match(/v=(\S+)/)?.[1];
-fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ at: new Date().toISOString(), node: process.version, redis: redisVersion, versions, results }, null, 1));
+fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ at: new Date().toISOString(), node: process.version, redis: redisVersion, versions, results, server, monitors: monitorLog }, null, 1));
 const passed = results.filter((r) => r.result === 'pass').length;
-console.log(`\n${passed}/${results.length} pass · node ${process.version} · redis ${redisVersion} · ${JSON.stringify(versions)}\nresults: ${OUT}`);
-process.exit(results.every((r) => r.result === 'pass' || r.result === 'not run') ? 0 : 1);
+console.log(`\n${passed}/${results.length} pass, ${results.filter((r) => r.result === 'not run').length} not run · node ${process.version} · redis ${redisVersion} · ${JSON.stringify(versions)}\nresults: ${OUT}`);
+if (server) console.log(`server: ${server.filter((r) => r.result === 'pass').length}/${server.length} pass`);
+process.exit(results.every((r) => r.result === 'pass' || r.result === 'not run') && (server ?? []).every((r) => r.result === 'pass') ? 0 : 1);

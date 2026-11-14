@@ -23,16 +23,18 @@ let argus;
 let wrap = (fn) => fn;
 let observeWorker = () => {};
 let postgresjs;
+// Monitor tolerances of the scheduled jobs (`{ graceSeconds, maxRuntimeSeconds }`), or just on.
+const monitor = env.MONITOR ? JSON.parse(env.MONITOR) : true;
 if (!off) {
   argus = await import('@getargus/node');
   const b = await import('@getargus/node/bullmq');
   argus.init({ dsn: env.ARGUS_DSN, release: 'jobs@1.0.0', environment: 'matrix', healthIntervalMs: 0, ...(env.SPOOL_DIR ? { spoolDir: env.SPOOL_DIR } : {}) });
   (await import('@getargus/node/redis')).instrumentRedis(Redis, { slowMs: 60_000 });
   if (env.MODE === 'explicit') {
-    wrap = (fn) => b.wrapProcessor(fn, { monitor: true });
-    observeWorker = (w) => b.instrumentWorker(w, { monitor: true });
+    wrap = (fn) => b.wrapProcessor(fn, { monitor });
+    observeWorker = (w) => b.instrumentWorker(w, { monitor });
   } else {
-    b.instrumentBullmq(bullmq, { monitor: true });
+    b.instrumentBullmq(bullmq, { monitor });
   }
 }
 if (env.APP_DATABASE_URL) {

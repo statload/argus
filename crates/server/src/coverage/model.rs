@@ -1274,6 +1274,7 @@ const LIMITING: &[(&str, &[&str], &str)] = &[
     ("lifecycle", &["false"], "app lifecycle events are not collected"),
     ("navigation", &["false"], "navigation events are not collected"),
     ("network", &["false"], "network requests are not collected"),
+    ("bullmq_processor_boundary", &["false"], "BullMQ job attempts have no span: this BullMQ version has no processor boundary to patch (use wrapProcessor)"),
 ];
 
 /// A capability name or value as a client may send it: short and plain, or not shown at all.

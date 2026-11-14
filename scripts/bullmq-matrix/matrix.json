@@ -382,6 +382,48 @@
       }
     },
     {
+      "id": "scheduler_server",
+      "app": "scheduler",
+      "title": "the scheduled job's monitor on the server: runs ok → the worker stops → missed (grace 0) → the worker comes back → ok again",
+      "needs": "server",
+      "bullmq": [
+        "5"
+      ],
+      "modes": [
+        "auto"
+      ],
+      "env": {
+        "MONITOR": "{\"graceSeconds\":0}"
+      },
+      "steps": [
+        {
+          "run": "main",
+          "until": "done"
+        },
+        {
+          "server_monitor": "tick",
+          "state": "missed"
+        },
+        {
+          "run": "main",
+          "as": "again",
+          "until": "done"
+        },
+        {
+          "server_monitor": "tick",
+          "state": "ok"
+        }
+      ],
+      "expect": {
+        "checkins": {
+          "runs": 3,
+          "every_seconds": 1,
+          "overlap": false
+        },
+        "app_compare": "count"
+      }
+    },
+    {
       "id": "pg_timeout",
       "title": "PostgreSQL statement timeout inside a job (Drizzle on postgres.js): attempt → query → error",
       "modes": [
