@@ -333,6 +333,20 @@ pub const RATE_IMMEDIATE_ALPHA: f64 = 1e-6;
 pub const CONFIRM_ALPHA: f64 = 0.05;
 /// Affected units the confirmation needs on the target side.
 pub const MIN_CONFIRM_AFFECTED: i64 = 3;
+/// Affected units the confirmation sample is sized to expect at the candidate's own rate: a
+/// sample of 30 sessions cannot confirm a 2 % rate (0.6 expected), so it would reject real
+/// regressions of rare outcomes. The size depends only on the candidate look, never on the
+/// data being confirmed, so the level of the confirmation is unchanged.
+pub const CONFIRM_EXPECTED_AFFECTED: f64 = 5.0;
+/// Upper bound of a confirmation sample (a rate so low the wait would be unbounded).
+pub const MAX_CONFIRM_UNITS: i64 = 20_000;
+
+/// Units the data after a candidate look must reach on the target side before the
+/// confirmation is decided: `max(minimum, ⌈5 ÷ candidate rate⌉)`, at most [`MAX_CONFIRM_UNITS`].
+pub fn confirmation_units(minimum: i64, candidate_rate: Option<f64>) -> i64 {
+    let need = candidate_rate.filter(|r| *r > 0.0).map_or(minimum as f64, |r| (CONFIRM_EXPECTED_AFFECTED / r).ceil());
+    (need.min(MAX_CONFIRM_UNITS as f64) as i64).max(minimum)
+}
 
 /// Whether the hours after a candidate look show the rise again (docs/adr/0030): both sides
 /// have [`MIN_RATE_UNITS`], at least [`MIN_CONFIRM_AFFECTED`] are affected, the rate is still
@@ -1195,5 +1209,47 @@ mod tests {
         }
         assert_eq!(Signal::parse("error_rate"), None);
         assert_eq!((Signal::FlowFailure.issue_level(), Signal::WebLcp.issue_level()), ("error", "warning"));
+        assert_eq!(Signal::parse("flow_error_code"), Some(Signal::FlowErrorCode));
+        assert_eq!(Signal::FlowErrorCode.flow_of("offer#submit#DEBIT"), Some("offer#submit"));
+        assert_eq!(Signal::FlowFailure.flow_of("checkout"), Some("checkout"));
+        assert_eq!(Signal::SpanDuration.flow_of("/api"), None);
+    }
+
+    #[test]
+    fn a_new_code_is_judged_without_an_absolute_floor() {
+        let p = |affected, units| Proportion { affected, units };
+        // 12 debit failures in 500 runs, none in 1 500: 2.4 %, not 10 points, and a verdict.
+        let d = decide_code(p(12, 500), p(0, 1500));
+        assert_eq!(d.finding, Finding::Worse);
+        // The same share through the flow's total failure rule is not material enough there.
+        assert_ne!(decide_rate(p(22, 500), p(30, 1500)).finding, Finding::Worse);
+        // Four is below the affected floor; as often as the baseline is no news.
+        assert_eq!(decide_code(p(4, 500), p(0, 1500)).finding, Finding::Elevated);
+        assert_eq!(decide_code(p(10, 500), p(30, 1500)).finding, Finding::NotWorse);
+    }
+
+    #[test]
+    fn a_confirmation_needs_the_rise_on_its_own_data() {
+        let p = |affected, units| Proportion { affected, units };
+        assert!(confirms_rate(p(12, 40), p(2, 60)));
+        // Below the recovery bar, too few affected, or too few units: no.
+        assert!(!confirms_rate(p(5, 100), p(4, 100)));
+        assert!(!confirms_rate(p(2, 40), p(0, 60)));
+        assert!(!confirms_rate(p(10, 20), p(0, 60)));
+        assert!(confirms_code(p(6, 300), p(0, 300)));
+        assert!(!confirms_code(p(3, 300), p(3, 300)));
+        let mut slow = Histogram::new();
+        let mut fast = Histogram::new();
+        for i in 0..300 {
+            fast.record(200.0 + f64::from(i % 50));
+            slow.record(320.0 + f64::from(i % 50));
+        }
+        assert!(confirms_duration(&slow, &fast, 50.0));
+        assert!(!confirms_duration(&fast, &fast, 50.0));
+        // Cumulative histograms subtract; a smaller later count does not.
+        let mut more = fast.clone();
+        more.merge(&slow);
+        assert_eq!(more.minus(&fast).map(|h| h.total()), Some(300));
+        assert_eq!(fast.minus(&more), None);
     }
 }

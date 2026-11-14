@@ -393,10 +393,11 @@ enum Fresh {
 }
 
 impl Fresh {
-    /// Enough data on both sides to decide the confirmation (once).
-    fn ready(&self) -> bool {
+    /// Enough data on both sides to decide the confirmation (once): the target's units sized by
+    /// the candidate's own rate (`snapshot.need`, `signal::confirmation_units`).
+    fn ready(&self, need: i64) -> bool {
         match self {
-            Fresh::Rate(t, b) => t.units >= signal::MIN_RATE_UNITS && b.units >= signal::MIN_RATE_UNITS,
+            Fresh::Rate(t, b) => t.units >= need.max(signal::MIN_RATE_UNITS) && b.units >= signal::MIN_RATE_UNITS,
             Fresh::Duration(t, b, _) => t.total() >= signal::MIN_DURATION_SAMPLES && b.total() >= signal::MIN_DURATION_SAMPLES,
         }
     }
@@ -1427,7 +1428,7 @@ async fn gate(
     }
     if let Some(cand) = candidate.filter(|k| k.waiting()) {
         match c.confirm.as_ref().and_then(|f| f.fresh(&cand.snapshot)) {
-            Some(fresh) if fresh.ready() => {
+            Some(fresh) if fresh.ready(cand.snapshot["need"].as_i64().unwrap_or(signal::MIN_RATE_UNITS)) => {
                 let confirmed = fresh.confirms(c.signal);
                 let result = merge(
                     json!({ "decided": if confirmed { "confirmed" } else { "not_confirmed" }, "since": cand.since,
@@ -1451,7 +1452,9 @@ async fn gate(
     if c.regressed && !candidate.is_some_and(|k| k.quiet_at(now) || k.waiting()) {
         if let Some(confirm) = &c.confirm {
             let evidence = json!({ "p_value": c.p_value, "finding": c.finding.map(Finding::as_str), "title": c.title });
-            candidates::start(tx, tenant_id, project_id, scope, kind, &c.key, now, &confirm.snapshot(), &evidence).await?;
+            let mut snapshot = confirm.snapshot();
+            snapshot["need"] = json!(signal::confirmation_units(signal::MIN_RATE_UNITS, c.evidence["target"]["rate"].as_f64()));
+            candidates::start(tx, tenant_id, project_id, scope, kind, &c.key, now, &snapshot, &evidence).await?;
             return Ok((false, true, None));
         }
     }

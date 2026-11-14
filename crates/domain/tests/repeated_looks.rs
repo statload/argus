@@ -103,7 +103,7 @@ fn live(rng: &mut Rng, t: Traffic, rule: &dyn Fn(&mut Gate, Proportion, Proporti
             let now = h * LOOKS_PER_HOUR + look;
             gate.hour = h;
             gate.regressed = regressed;
-            gate.fresh = gate.since.filter(|s| *s < h).map(|s| (sum(&target, s + 1), sum(&baseline, s + 1)));
+            gate.all = (sum(&target, 0), sum(&baseline, 0));
             let finding = rule(&mut gate, sum(&target, from), sum(&baseline, from), now);
             let next = signal::next_regressed(regressed, finding);
             if next && !regressed {
@@ -121,9 +121,11 @@ fn live(rng: &mut Rng, t: Traffic, rule: &dyn Fn(&mut Gate, Proportion, Proporti
 struct Gate {
     hour: usize,
     regressed: bool,
-    since: Option<usize>,
-    /// Target and baseline in the hours after `since`.
-    fresh: Option<(Proportion, Proportion)>,
+    /// The candidate look: its hour, the cumulative counts of both sides then, and the target
+    /// units the confirmation needs (`signal::confirmation_units`) — as the worker stores them.
+    since: Option<(usize, Proportion, Proportion, i64)>,
+    /// Cumulative counts of both sides now.
+    all: (Proportion, Proportion),
     quiet_until: usize,
 }
 
@@ -136,10 +138,12 @@ fn confirmed(g: &mut Gate, target: Proportion, baseline: Proportion, _: usize) -
         return d.finding;
     }
     let hold = if d.finding == Finding::Worse { Finding::Elevated } else { d.finding };
-    if let Some(since) = g.since {
-        let Some((t, b)) = g.fresh.filter(|(t, b)| t.units >= signal::MIN_RATE_UNITS && b.units >= signal::MIN_RATE_UNITS) else {
+    if let Some((since, t0, b0, need)) = g.since {
+        let minus = |now: Proportion, then: Proportion| Proportion { affected: now.affected - then.affected, units: now.units - then.units };
+        let (t, b) = (minus(g.all.0, t0), minus(g.all.1, b0));
+        if t.units < need || b.units < signal::MIN_RATE_UNITS {
             return if d.finding == Finding::Worse && d.p_value.is_some_and(|p| p < signal::RATE_IMMEDIATE_ALPHA) { Finding::Worse } else { hold };
-        };
+        }
         g.since = None;
         if signal::confirms_rate(t, b) {
             return Finding::Worse;
@@ -152,7 +156,7 @@ fn confirmed(g: &mut Gate, target: Proportion, baseline: Proportion, _: usize) -
             return Finding::Worse;
         }
         if g.hour >= g.quiet_until {
-            g.since = Some(g.hour);
+            g.since = Some((g.hour, g.all.0, g.all.1, signal::confirmation_units(signal::MIN_RATE_UNITS, target.rate())));
         }
     }
     hold
@@ -235,7 +239,7 @@ fn error_life(rng: &mut Rng, rate: f64, target_per_hour: f64, baseline_history: 
     let (mut kt, mut nt) = (0i64, 0i64);
     let mut kb = rng.binomial(baseline_history, rate);
     let mut nb = baseline_history;
-    let mut candidate: Option<(i64, i64)> = None;
+    let mut candidate: Option<(i64, i64, i64)> = None;
     let mut quiet_until = 0usize;
     for h in 0..DAYS * 24 {
         for _ in 0..LOOKS_PER_HOUR {
@@ -258,8 +262,8 @@ fn error_life(rng: &mut Rng, rate: f64, target_per_hour: f64, baseline_history: 
                 }
                 continue;
             }
-            if let Some((k0, n0)) = candidate {
-                if nt - n0 >= regression::MIN_SESSIONS {
+            if let Some((k0, n0, need)) = candidate {
+                if nt - n0 >= need {
                     candidate = None;
                     if regression::confirms_escalation(kt - k0, nt - n0, kb, nb) {
                         return true;
@@ -271,7 +275,7 @@ fn error_life(rng: &mut Rng, rate: f64, target_per_hour: f64, baseline_history: 
                     return true;
                 }
                 if h >= quiet_until {
-                    candidate = Some((kt, nt));
+                    candidate = Some((kt, nt, signal::confirmation_units(regression::MIN_SESSIONS, Some(kt as f64 / nt as f64))));
                 }
             }
         }

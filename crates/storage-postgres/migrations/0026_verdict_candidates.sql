@@ -4,8 +4,8 @@
 -- thousands of times on windows that overlap almost completely: at a level of 0.1 % per look,
 -- 2.5 % of unchanged keys opened a false incident within 14 days in the simulation
 -- (crates/domain/tests/repeated_looks.rs). A look that is not overwhelming therefore only makes
--- the key a CANDIDATE; the first evaluation that has enough data counted AFTER that look decides,
--- once, whether the rise holds on that independent sample.
+-- the key a CANDIDATE; the first evaluation that has enough data counted AFTER that look (sized by the
+-- candidate's rate, `snapshot.need`) decides, once, whether the rise holds on that independent sample.
 --
 -- `kind` = a signal (`flow_failure`, `span_duration`, …) or `error` (an issue's escalation);
 -- `key` = the signal key or the issue id. `snapshot` holds the cumulative counts (or duration

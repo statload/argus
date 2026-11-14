@@ -37,11 +37,10 @@
       "expect": { "new": "low_traffic", "old": "healthy", "fix": "awaiting_traffic" }
     },
     "ingest_loss": {
-      "settings": { "flow_timeout_seconds": 5, "max_per_kind_per_minute": { "domain": 300, "error": 1 } },
+      "settings": { "flow_timeout_seconds": 5, "max_per_kind_per_minute": { "domain": 300 } },
       "now": [
         { "release": "app@1.0.0", "users": 60, "failed": 2, "code": "SERVER_ERROR", "capture": false },
-        { "release": "app@1.1.0", "users": 120, "failed": 4, "code": "SERVER_ERROR", "capture": false,
-          "extra_errors": [{ "code": "AVATAR_UPLOAD" }, { "code": "AVATAR_UPLOAD" }, { "code": "AVATAR_UPLOAD" }] }
+        { "release": "app@1.1.0", "users": 120, "failed": 4, "code": "SERVER_ERROR", "capture": false }
       ],
       "expect": { "new": "telemetry_loss", "old": null, "fix": "awaiting_traffic", "fix_held_back_by": "telemetry_loss" }
     },

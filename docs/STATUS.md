@@ -519,6 +519,36 @@ derlemelerle doluydu (yük ortalaması ~200); süre ölçümleri buna göre okun
 | Dal doğrulaması (`f94e27d`) | `cargo fmt` / `clippy -D warnings` / third-party kaydı geçiyor; `cargo test --workspace` Postgres 18 ile 424 geçti, 3 yok sayıldı (`main`'deki aynı üç ölçüm / ücretli API testi); `pnpm -r build`, `typecheck`, `test` geçiyor (sdk-node'da 6 atlanan: `PG_URL` / redis-server isteyen gerçek sürücü testleri); `scripts/mobile-core-build.sh` + boyut bütçesi + `check` geçiyor; `scripts/rn-metro-bundle-check.sh` iki platformda geçiyor; gerçek Chrome koşusu (`scripts/p1-real-e2e.sh`) yeniden geçti — bu koşuda kayıt 1,6 µs, temizleme 6,2 µs, `pagehide` yazması 0,3 ms |
 | Doğrulanmayanlar | fiziksel cihaz; Rust çekirdeği açıkken (`ARGUS_RUST_CORE=1`) matris; gerçek bir flag sağlayıcısı; yük (uzun oturumda kaydedicinin belleği, üç flag tablosu üretim hacminde); `dependency` sınıfından sonra bağımlılık çağrısı maliyeti (ADR 0016 sayıları öncesine ait) |
 
+## G13: iş akışları, release ve düzeltme doğrulaması (2026-11-14)
+
+ADR 0030, migration 0026. Ölçüt ("gerçek regresyon, genel backend kesintisi, düşük trafik ve telemetry kaybı
+birbirinden ayrılabilmeli"): `scripts/release-scenarios.sh` gerçek `argus server` + `argus worker` + gerçek SDK ile
+(VERIFICATION G13-SCENARIOS). Madde madde:
+
+| Madde | Sonuç | Kanıt |
+|---|---|---|
+| Kolay operasyon API'si + tarifler | **Eklendi:** `withOperation(name, fn, { critical, attributes, errorCode, expected })` dört SDK'da; uygulamanın değeri / hatası / zamanlaması değişmiyor; tarif (cihaz → tRPC → worker, `offer.submit`, `listing.publish`) `packages/sdk-core/README.md` | `sdk-core/test/operation.test.ts`, `sdk-node/test/operations.test.ts`, `sdk-react-native/test/native.test.ts` |
+| Başlangıç, adım, sonuç, geç sonuç, sıra dışı teslimatta tek run | **Kontrol edildi, zaten doğruydu** (ADR 0013 durum makinesi); yeni: başlangıcı hiç gelmeyen run `operation_started_at` ile doğru zamana konuyor | `e2e flows.rs` `events_in_any_order_count_a_run_once`, `a_run_is_abandoned_after_its_timeout_and_a_late_result_takes_it_back`; `e2e release_health.rs` `a_result_carries_the_runs_start_time…` |
+| Sonuçta başlangıç zamanı, server span'lerinde normalize route | **Tamamlandı:** `attributes.operation_started_at` (wire-v1); `route` HTTP / fetch handler'ında vardı, tRPC çağrı span'ine (prosedür yolu) ve BullMQ deneme span'ine (`kuyruk/iş`) eklendi; uygulamanın verdiği şablon da normalize | `sdk-node/test/routes.test.ts` |
+| Toplam hata oranı düşükken yeni kritik hata kodu | **Eklendi:** `flow_error_code` sinyali (akış × kod, mutlak taban yok); 500 teklifte 12 borç düşme hatası, toplam oran kararı yokken yakalandı ve sonraki veride doğrulandı | `release_health.rs` `a_new_error_code_is_found…`, `signal.rs` testleri |
+| Tekrarlanan değerlendirmelerde yanlış alarm | **Ölçüldü ve düzeltildi.** Yöntem: tek bakışta açılma yalnız ezici kanıtla (p < 1e-6 / süreler 1e-7); aksi hâlde aday + aday bakışından SONRA sayılan bağımsız veride bir kez doğrulama (p < 0,05, örnek büyüklüğü adayın oranına göre). Neden: bakış sayısı sınırsız ve pencere kayıyor — Bonferroni / alfa harcama / mSPRT varsayımları tutmuyor. Boş trafik simülasyonu (14 gün, saatte 4 bakış): sinyallerde 4 800 anahtardan **118'i (%2,5) → 3'ü (%0,06)**, hata yükselişlerinde 2 700'den **66'sı (%2,4) → 6'sı (%0,22)**; gerçek kırılmaların hepsi hâlâ bulunuyor (gecikme ADR 0030) | `crates/domain/tests/repeated_looks.rs` (ölçüm `--ignored`, küçük ızgara her zaman) |
+| Kademeli yayında kitle farkı, saat dilimi, örnekleme | **Kontrol edildi:** aynı saatlerdeki önceki release önce (zaman / olay etkisi gider, farklı kitle gitmez — her cevapta yazıyor); SDK örneklemesi oturumu bütün tuttuğu için akış oranları yansız, oturum sayıları tam; **bulgu düzeltildi:** `sdk_dropped` örneklemeyi (`sampled_out`) kayıp sayıyordu | ADR 0030 §7, `release_health.rs` (SDK düşmesi testi) |
+| Flag karşılaştırmasında zaman ve exposure kapsamı | **Düzeltildi:** test UTC güne göre katmanlı (Poisson-binom kuyruğu, Mantel–Haenszel oranı); exposure'ı olmayan günlerdeki etkilenen oturumlar dışarıda ve uyarıda | `flags.rs` `a_rollout_that_changed_inside_the_window_is_compared_day_by_day`, `e2e flags.rs` |
+| Fix verification yalnız yeterli ve ilgili trafikle `verified` | **Düzeltildi:** hatanın çoğu bir akışın run'larındaysa o akışın run'ları da gerekiyor (`held_back_by: relevant_traffic`); düzeltmeden sonra SDK düşmesi ≥ %1 ya da (akış kuralında) reddedilen `domain` olayı varken `verified` yok (`telemetry_loss`) | `release_health.rs` `a_fix_is_verified_only_by_runs_of_the_flow_it_broke`, senaryo |
+| Akış zaman aşımı ve neden seçildiği | **Güçlendirildi:** her akış cevabında `timeout.explanation` (ayar / 3 × p99 60 sn–60 dk ve nedeni / 30 dk varsayılan); panelde ayar formu | `release_health.rs` `timeouts_say_why…`, panel testi |
+| Performance issue'ları alarm seviyesi yüzünden kaçmasın | **Bulgu düzeltildi:** varsayılan `regression` kuralı (`min_level: error`) `warning` seviyesindeki performans regresyonlarını hiç duyurmuyordu; yeni kural varsayılanı `warning`, `error`'a daraltılmış kural oluşturmada ve listede uyarıyor. Mevcut kurallar değiştirilmedi | `release_health.rs` aynı test |
+
+Ayrıca düzeltilen: genel kesintide eski release kendi geçmişine göre, yeni release "son iyi yere göre" **regressed**
+diye işaretleniyordu ve yeni release'in ağ hatası önceki release'in tüm ömrüne göre **escalated** oluyordu → atıf
+(`release` / `not_release_specific`) ve sürüm sağlığı (`regressed | incident | telemetry_loss | low_traffic |
+no_baseline | healthy`); SDK düşmeleri terk kararını durdurmuyordu; kota ile reddedilen telemetri olay tabanlı hata
+oranını şişiriyordu (`unreliable_coverage`).
+
+Açık (ADR 0030 "Known limits"): tek release'in tüm trafiği aldığı ve başka release'in çalışmadığı ilk gün başlayan
+kesinti release'e atfediliyor; platformlar arası zaman hizalaması kullanılmıyor; backend SDK düşmeleri release başına
+bilinmiyor; süre sinyallerinin tekrarlanan bakış altında boş oranı simüle edilmedi; `previous_release` tabanı saat
+dilimine göre eşlenmiyor; gerçek SNK trafiğinde koşulmadı.
+
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.
 

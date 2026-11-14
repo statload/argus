@@ -678,7 +678,8 @@ async fn confirm_escalation(
             .flatten()
             .filter(|(k, n)| *k >= 0 && *n >= 0);
         if let Some((k, n)) = fresh {
-            if n < basis.minimum() {
+            let need = c.snapshot["need"].as_i64().unwrap_or_else(|| basis.minimum());
+            if n < need {
                 return Ok((false, json!({ "decided": "awaiting_confirmation", "since": c.since, "after_candidate": { "affected": k, "exposure": n } })));
             }
             let confirmed = rules::confirms_escalation(k, n, counts.baseline, exposure.baseline);
@@ -694,7 +695,9 @@ async fn confirm_escalation(
     } else if candidate.is_some_and(|c| c.quiet_at(now)) {
         return Ok((false, json!({ "decided": "quiet_after_rejection", "quiet_until": candidate.and_then(|c| c.quiet_until) })));
     }
-    let snapshot = json!({ "basis": basis.as_str(), "affected": counts.target, "exposure": exposure.target });
+    let rate = (exposure.target > 0).then(|| counts.target as f64 / exposure.target as f64);
+    let snapshot = json!({ "basis": basis.as_str(), "affected": counts.target, "exposure": exposure.target,
+                           "need": argus_domain::signal::confirmation_units(basis.minimum(), rate) });
     candidates::start(tx, tenant_id, project_id, scope, ERROR_KIND, &key, now, &snapshot, &json!({ "p_value": p_value })).await?;
     Ok((false, json!({ "decided": "awaiting_confirmation", "since": now })))
 }
@@ -919,12 +922,13 @@ async fn flow_runs_of(
     Ok((r.get("settled"), r.get("abandoned")))
 }
 
-/// Telemetry lost since a fix in the fix-carrying scopes (docs/adr/0030): errors the server
-/// refused (quota), and drops the SDKs reported in sessions active since then. A recurrence
-/// may be among them, so a fix is not `verified` while they are material.
+/// Telemetry lost since a fix in the fix-carrying scopes (docs/adr/0030): `domain` events the
+/// server refused (quota; errors are never limited, so a recurrence itself cannot be refused,
+/// but the runs that measure relevant traffic can), and the drops the SDKs reported in sessions
+/// active since then — a recurrence may be among those.
 async fn lost_since(tx: &mut Tx, project_id: Uuid, environments: &[String], platforms: &[String], since: DateTime<Utc>) -> Result<(i64, i64)> {
     let refused: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(sum(count), 0)::bigint FROM ingest_drops WHERE project_id = $1 AND reason = 'quota_exceeded' AND kind IN ('error', 'crash') AND bucket >= date_trunc('minute', $2::timestamptz)",
+        "SELECT COALESCE(sum(count), 0)::bigint FROM ingest_drops WHERE project_id = $1 AND reason = 'quota_exceeded' AND kind = 'domain' AND bucket >= date_trunc('minute', $2::timestamptz)",
     )
     .bind(project_id)
     .bind(since)
@@ -1000,26 +1004,31 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
     // `verified` needs relevant traffic and no lost telemetry as well (docs/adr/0030).
     let mut held_back: Option<&'static str> = None;
     let relevant = &baseline["relevant_flow"];
+    let mut runs_short = false;
     if let (Some(flow), Some(required_runs)) = (relevant["flow"].as_str(), relevant["required_runs"].as_i64()) {
         let (runs_now, abandoned) = flow_runs_of(tx, project_id, &environments, &platforms, fix_release.as_deref(), flow, None).await?;
         let runs_since = (runs_now - relevant["eligible_runs_at_resolve"].as_i64().unwrap_or(0)).max(0);
         out["relevant_traffic"] = json!({ "flow": flow, "required_runs": required_runs, "runs_since_fix": runs_since,
                                           "remaining_runs": (required_runs - runs_since).max(0), "abandoned_runs_not_counted": abandoned,
                                           "affected_runs_before": relevant["affected_runs_before"], "runs_before": relevant["runs_before"] });
-        if fix_state == rules::FixState::Verified && runs_since < required_runs {
-            fix_state = rules::FixState::AwaitingTraffic;
-            held_back = Some("relevant_traffic");
-        }
+        runs_short = runs_since < required_runs;
     }
+    let mut lost = false;
     if let Some(at) = resolved_at {
         let (refused, sdk) = lost_since(tx, project_id, &environments, &platforms, at).await?;
         let events_since = (now.events - baseline["eligible_at_resolve"]["events"].as_i64().unwrap_or(0)).max(0);
-        let material = refused > 0 || (sdk > 0 && sdk as f64 >= argus_domain::health::MATERIAL_LOSS_SHARE * (events_since + sdk) as f64);
-        out["coverage"] = json!({ "errors_refused_since_fix": refused, "sdk_dropped_since_fix": sdk, "telemetry_loss": material });
-        if fix_state == rules::FixState::Verified && material {
-            fix_state = rules::FixState::AwaitingTraffic;
-            held_back = Some("telemetry_loss");
-        }
+        let sdk_material = sdk > 0 && sdk as f64 >= argus_domain::health::MATERIAL_LOSS_SHARE * (events_since + sdk) as f64;
+        // Refused operation events matter where runs are what is counted.
+        lost = sdk_material || (relevant["flow"].is_string() && refused > 0);
+        out["coverage"] = json!({ "domain_events_refused_since_fix": refused, "sdk_dropped_since_fix": sdk, "telemetry_loss": lost });
+    }
+    // Lost telemetry is named whenever the fix is not settled: more traffic alone would not do.
+    if lost && matches!(fix_state, rules::FixState::Verified | rules::FixState::AwaitingTraffic) {
+        fix_state = rules::FixState::AwaitingTraffic;
+        held_back = Some("telemetry_loss");
+    } else if fix_state == rules::FixState::Verified && runs_short {
+        fix_state = rules::FixState::AwaitingTraffic;
+        held_back = Some("relevant_traffic");
     }
     out["state"] = json!(fix_state.as_str());
     out["held_back_by"] = json!(held_back);
@@ -1040,7 +1049,7 @@ pub async fn fix_verification(tx: &mut Tx, project_id: Uuid, issue_id: Uuid) -> 
         _ if held_back == Some("relevant_traffic") =>
             "Enough sessions since the fix, but too few runs of the flow the issue happened in: traffic that never ran that flow cannot show the fix works.",
         _ if held_back == Some("telemetry_loss") =>
-            "Enough traffic since the fix, but telemetry was lost since then (errors refused by a quota, or dropped by SDKs): a recurrence may be among what was lost.",
+            "Enough traffic since the fix, but telemetry was lost since then (operation events refused by a quota, or events dropped by SDKs): a recurrence, or the runs that would show the fix, may be among what was lost.",
         rules::FixState::Recurred => "The issue occurred again after it was resolved, in the fixed release or a later one.",
         rules::FixState::Verified => "The fixed release (and later ones) carried the required traffic since the fix without a single recurrence.",
         _ if required.is_none() =>
