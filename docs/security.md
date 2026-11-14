@@ -13,11 +13,13 @@ tenant, or of another project of the same tenant.
 | Every route below × read / admin / fix / upload / ingest keys, OAuth MCP tokens and a dashboard owner of another tenant (same project slug) and of another project of the same tenant: the victim's project (by slug and id) answers exactly like a missing one, and the victim's real ids in the attacker's own project answer exactly like random ids; no victim id or text appears in any answer | `e2e security_isolation.rs::isolation_holds_on_every_route_tool_job_and_table` |
 | The same with the schema owned by a plain role (no superuser, no BYPASSRLS: managed Postgres), where FORCE row level security binds the owner too | `…::isolation_holds_when_the_schema_owner_is_not_a_superuser` |
 | A new route, MCP tool or table without a verdict fails CI: routes are scanned from `crates/server/src` and must equal the inventory; tools are enumerated from the server; tables, policies, definer functions and the runtime role's grants are read from the catalog | `…::every_route_in_the_source_is_in_the_inventory`, `…::every_mcp_tool_is_probed`, catalog part of the scenario |
-| Every MCP tool (22), with every argument form, as another tenant's / project's read key and OAuth token, with and without `project` naming the victim | scenario §1 |
+| Every MCP tool (23, incl. `diagnose_integration`), with every argument form, as another tenant's / project's read key and OAuth token, with and without `project` naming the victim | scenario §1 |
 | Through the worker: events of other projects reusing the victim's event, session, trace and operation ids, subject, release names, flow name, fingerprint, artifact set id and commits, plus a subject deletion there, leave every answer the victim gets unchanged; another project's tombstone does not block the victim's ingest; another project's triage prompt never carries the victim's text | scenario §3 |
 | Verified native bytes (dSYM / ELF / R8) stored by one project are never reused by another project or tenant that declares their hash | scenario §0 |
 | Every tenant table has exactly the policy `tenant_id = argus_tenant()` for reads and writes and FORCE RLS, except `api_keys`, `mcp_grants`, `mcp_access_tokens` (ENABLE only, read by definer lookups); bound to another tenant or to none, the runtime role sees none of the victim's rows in any of them; event partitions are not granted; definer functions pin `search_path` and are not executable by PUBLIC | catalog part of the scenario |
-| SDK health shows the project's own job queue, not the deployment's | scenario §3 (failed before `04f74ed`) |
+| SDK health and the integration diagnosis show the project's own job queue, not the deployment's | scenario §3 (each failed before its fix: `a6bcdd6`, `af3bd81`) |
+| The ingest diagnosis (`GET …/diagnose`, `ingest_rejections`): a revoked, expired or wrong-kind key counts only for the project the key belongs to; another project's `?event_id=` / `session_id` / `release` find nothing of the victim's in the server's recent-answer memory or the database; requests marked `x-argus-probe` are left out of the diagnosis only | scenario §3; `security_keys.rs` (expired key named `expired_key`); `security_abuse.rs::the_probe_header_does_not_lift_the_rate_limit` |
+| The before / after comparison is made inside one UTC hour: several views are anchored to the current hour (`stats/errors` buckets, flow series, release flow-impact windows); held across 00:00 UTC on purpose, the comparison fails on those views alone | `security_isolation.rs` (`room_in_this_hour`, `ARGUS_ISOLATION_HOLD_UNTIL`) |
 
 ## Credentials and administrative actions
 
@@ -85,6 +87,9 @@ alerts).
 * A deletion made after the last backup cannot be re-applied if the database is lost (no off-machine ledger).
 * New events of a deleted session that carry no `subject_id` are accepted as anonymous activity.
 * `argus jobs rerun` (CLI) and sign-in attempts are not in the audit log.
+* The server's memory of the newest 4 096 non-accepted event answers is shared by all projects (looked up per project):
+  one project's flood of refused events evicts the others' entries, so their diagnosis loses detail (low). The
+  diagnosis still tells "no worker runs anywhere" from "behind", one bit about the installation.
 * Supply side: see [Supply side](#supply-side).
 
 ## Supply side
