@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# ADR 0038 acceptance: `argus-build verify --release <r>` against a REAL deployed app — a real `next build` of a copy
+# of examples/next-trpc with the check route and page `argus-build setup --with-verify-route` generates (server bundle
+# = node, browser bundle = web), real `next start`, real headless Chrome, a real Argus server and worker (separate
+# processes, own database). Each case asserts the exit code and the part the probe names.
+#
+#   case         what is wrong                                         the probe must say
+#   proven       nothing (maps uploaded by withArgus, DSN set)         exit 0, verdict proven, canary at the marker lines
+#   no-maps      the build uploaded no source maps                     exit 1, node:symbols "no source maps were uploaded"
+#   sdk-off      the app runs without ARGUS_DSN / ARGUS_BROWSER_DSN    exit 1, node:arrived (and web:arrived) "SDK is off"
+#   wrong-release the app runs with another ARGUS_RELEASE              exit 1, node:release names both releases
+#
+# Needs: Postgres on $PG_PORT (scripts/dev-pg.sh), Chrome, `cargo build --bin argus` (target/debug/argus), the SDKs
+# built (pnpm --filter "./packages/*" build) and examples/next-trpc installed (pnpm install).
+#   ARGUS_DEV_PG_PORT=54502 scripts/dev-pg.sh start
+#   PG_PORT=54502 scripts/release-proof-real-e2e.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$ROOT/target/debug:$PATH"
+: "${PG_PORT:=54502}" "${ARGUS_PORT:=57910}" "${APP_PORT:=57911}"
+CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+PGBIN="${PGBIN:-$(dirname "$(command -v psql 2>/dev/null || echo /opt/homebrew/opt/postgresql@18/bin/psql)")}"
+RUN="$(date +%s)"
+WORK="${PROOF_WORK:-$ROOT/.dev/release-proof-$RUN}"
+# The copy sits two levels below the repository, as examples/next-trpc does, so its pnpm links resolve unchanged.
+APP="$ROOT/.dev/proof-app-$RUN"
+BUILD="node $ROOT/packages/build-tools/bin/argus-build.cjs"
+mkdir -p "$WORK/data"
+PIDS=()
+cleanup() {
+  for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  [ -n "${STARTED:-}" ] || return 0
+  # next-server renames itself; make sure nothing of this run still holds its ports.
+  for port in "$APP_PORT" "$ARGUS_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; done
+  rm -rf "$APP"
+}
+trap cleanup EXIT
+fail() { echo "FAIL: $*"; exit 1; }
+for port in "$ARGUS_PORT" "$APP_PORT"; do lsof -ti "tcp:$port" -sTCP:LISTEN > /dev/null 2>&1 && { echo "port $port is in use"; exit 1; }; done
+[ -x "$ROOT/target/debug/argus" ] || fail "no target/debug/argus: run cargo build --bin argus"
+
+DB="argus_proof_$RUN"
+"$PGBIN/createdb" -h 127.0.0.1 -p "$PG_PORT" -U postgres "$DB"
+export ARGUS_MIGRATE_DATABASE_URL="postgres://postgres@127.0.0.1:$PG_PORT/$DB" ARGUS_APP_DB_PASSWORD=argus_app_test
+export ARGUS_DATABASE_URL="postgres://argus_app:argus_app_test@127.0.0.1:$PG_PORT/$DB" ARGUS_DATA_DIR="$WORK/data"
+ARGUS_URL="http://127.0.0.1:$ARGUS_PORT"
+argus migrate --set-app-password > "$WORK/migrate.log"
+PROJECT="proof-$RUN"
+argus bootstrap --project "$PROJECT" --public-url "$ARGUS_URL" --json > "$WORK/project.json"
+val() { python3 -c "import json;print(json.load(open('$WORK/project.json'))['$1'])"; }
+DSN="$(val dsn)"; UPLOAD_KEY="$(val upload_key)"; READ_KEY="$(val read_key)"
+
+STARTED=1
+ARGUS_BIND="127.0.0.1:$ARGUS_PORT" argus server > "$WORK/server.log" 2>&1 & PIDS+=($!)
+argus worker > "$WORK/worker.log" 2>&1 & PIDS+=($!)
+for _ in $(seq 1 50); do curl -fs -o /dev/null "$ARGUS_URL/health" && break; sleep 0.2; done
+curl -fs -o /dev/null "$ARGUS_URL/health" || fail "argus server did not start"
+
+echo "== copy of examples/next-trpc with the check route and page setup generates"
+rsync -a --exclude .next --exclude dist-worker "$ROOT/examples/next-trpc/" "$APP/"
+# shellcheck disable=SC2016  # JavaScript, not shell
+ARGUS_TEMPLATES="$ROOT/packages/build-tools/src/setup/templates.ts" APP_DIR="$APP" node --input-type=module -e '
+  import { mkdirSync, writeFileSync } from "node:fs";
+  const t = await import(process.env.ARGUS_TEMPLATES);
+  const app = process.env.APP_DIR;
+  mkdirSync(`${app}/app/api/argus-verify`, { recursive: true });
+  mkdirSync(`${app}/app/argus-verify`, { recursive: true });
+  writeFileSync(`${app}/app/api/argus-verify/route.ts`, t.verifyRoute(true));
+  writeFileSync(`${app}/app/argus-verify/page.tsx`, t.verifyPage());
+  writeFileSync(`${app}/app/argus-verify/verify-client.tsx`, t.verifyClient());
+' || fail "writing the check route"
+
+next_build() { # $1 = artifact set id, $2 = upload key ("" = no upload)
+  (cd "$APP" && env ARGUS_URL="$ARGUS_URL" ARGUS_UPLOAD_KEY="$2" ARGUS_ARTIFACT_SET_ID="$1" \
+    npx next build > "$WORK/next-build-$1.log" 2>&1) || { tail -30 "$WORK/next-build-$1.log"; fail "next build $1"; }
+}
+start_next() { # $1 = release, $2 = DSN ("" = SDK off: neither ARGUS_DSN nor ARGUS_BROWSER_DSN)
+  [ -n "${NEXT_PID:-}" ] && { kill "$NEXT_PID" 2>/dev/null || true; wait "$NEXT_PID" 2>/dev/null || true; }
+  lsof -ti "tcp:$APP_PORT" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true
+  (cd "$APP" && exec env ${2:+ARGUS_DSN="$2"} ${2:+ARGUS_BROWSER_DSN="$2"} ARGUS_RELEASE="$1" ARGUS_ENVIRONMENT=proof ARGUS_VERIFY=1 ARGUS_UPLOAD_KEY= \
+    node node_modules/next/dist/bin/next start -p "$APP_PORT" > "$WORK/next-$1.log" 2>&1) & NEXT_PID=$!; PIDS+=("$NEXT_PID")
+  for _ in $(seq 1 100); do curl -fs -o /dev/null "http://127.0.0.1:$APP_PORT/" && return 0; sleep 0.2; done
+  fail "next start"
+}
+probe() { # $1 = case name, $2 = release, rest = flags; sets CODE
+  local name="$1" release="$2"; shift 2
+  set +e
+  (cd "$WORK" && ARGUS_API_KEY="$READ_KEY" $BUILD verify --release "$release" --dir "$APP" --dsn "$DSN" --url "$ARGUS_URL" --project "$PROJECT" \
+    --app-url "http://127.0.0.1:$APP_PORT" --work-dir "$WORK" --json "$@" > "$WORK/$name.json" 2> "$WORK/$name.err")
+  CODE=$?
+  set -e
+  python3 - "$WORK/$name.json" <<'PY' | sed 's/^/   /'
+import json, sys
+r = json.load(open(sys.argv[1]))
+for x in r["results"]:
+    print(f'{x["status"]:4}  {x["id"]}: {x["detail"][:150]}')
+print("verdict:", r["verdict"]["status"], r["verdict"]["missing"] and [m["id"] for m in r["verdict"]["missing"]])
+PY
+  echo "-- $name: exit $CODE"
+}
+expect_part() { # case, check id, wanted status, text the detail / cause / fix must contain ("" = any)
+  python3 - "$WORK/$1.json" "$2" "$3" "$4" <<'PY' || fail "$1: $2"
+import json, sys
+r = json.load(open(sys.argv[1])); cid, want, text = sys.argv[2], sys.argv[3], sys.argv[4]
+c = next((c for c in r["results"] if c["id"] == cid), None)
+assert c, f"no {cid}: {[x['id'] for x in r['results']]}"
+blob = " ".join(str(c.get(k, "")) for k in ("detail", "cause", "fix"))
+assert c["status"] == want, f"{cid} is {c['status']}, wanted {want}: {blob}"
+assert text in blob, f"{cid}: {text!r} not in {blob!r}"
+print(f"   ok  {cid} {c['status']}: {blob[:160]}")
+PY
+}
+expect_missing() { # case, check id: the verdict lists it
+  python3 -c "import json,sys;r=json.load(open(sys.argv[1]));ids=[m['id'] for m in r['verdict']['missing']];assert sys.argv[2] in ids, ids" "$WORK/$1.json" "$2" || fail "$1: $2 not named as missing"
+}
+
+echo "== build 1: withArgus uploads the build's source maps (browser + server)"
+next_build "proof-$RUN" "$UPLOAD_KEY"
+REL_OK="next-trpc@proof-$RUN"
+start_next "$REL_OK" "$DSN"
+# Some ordinary traffic of the release, so it is live with users (not only the canary).
+for _ in 1 2 3; do curl -s -o /dev/null "http://127.0.0.1:$APP_PORT/" || true; done
+echo "== proven"
+probe proven "$REL_OK" --platform node,web --browser "$CHROME" --timeout 120
+[ "$CODE" = 0 ] || fail "proven: exit $CODE, wanted 0 (see $WORK/proven.json)"
+for id in dsn read-key ingest-key node:canary node:route node:arrived node:grouping node:release node:symbols web:canary web:browser web:arrived web:grouping web:release web:symbols; do expect_part proven "$id" pass ""; done
+expect_part proven node:symbols pass "app/api/argus-verify/route.ts"
+expect_part proven web:symbols pass "app/argus-verify/verify-client.tsx"
+
+echo "== wrong-release (the same app, the probe asks for another release)"
+probe wrong-release "next-trpc@other-$RUN" --platform node --timeout 60
+[ "$CODE" = 1 ] || fail "wrong-release: exit $CODE, wanted 1"
+expect_part wrong-release node:release fail "the app reports release $REL_OK, not next-trpc@other-$RUN"
+expect_missing wrong-release node:release
+
+echo "== sdk-off (the app runs without a DSN: the SDK is disabled)"
+REL_OFF="next-trpc@off-$RUN"
+start_next "$REL_OFF" ""
+probe sdk-off "$REL_OFF" --platform node,web --browser "$CHROME" --timeout 30
+[ "$CODE" = 1 ] || fail "sdk-off: exit $CODE, wanted 1"
+expect_part sdk-off node:arrived fail "ARGUS_DSN unset"
+expect_part sdk-off web:arrived fail "ARGUS_BROWSER_DSN unset"
+expect_missing sdk-off node:arrived
+
+echo "== build 2: no upload key, so no source maps reach Argus"
+next_build "proof-nomaps-$RUN" ""
+REL_NOMAPS="next-trpc@nomaps-$RUN"
+start_next "$REL_NOMAPS" "$DSN"
+probe no-maps "$REL_NOMAPS" --platform node --timeout 120
+[ "$CODE" = 1 ] || fail "no-maps: exit $CODE, wanted 1"
+expect_part no-maps node:arrived pass ""
+expect_part no-maps node:grouping pass ""
+expect_part no-maps node:symbols fail "no source maps were uploaded"
+expect_missing no-maps node:symbols
+
+if grep -qF "$READ_KEY" "$WORK"/*.json "$WORK"/*.err; then fail "the read key was printed"; fi
+echo "PASS ($WORK)"
