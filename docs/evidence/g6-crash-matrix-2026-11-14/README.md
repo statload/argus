@@ -21,6 +21,8 @@ uploaded by the build itself. Local Argus on Postgres 18. Physical devices: none
 | `android-core-off-run1-fulldisk-rerun.json` | same, fault fixed | | `full_disk` SQLite + MMKV passed (`memory_fallback`, delivery continued) |
 | `android-core-on-run1.*` | Android, core on | all fixes | 36 passed, 1 not_applicable |
 | `ios-core-off-run2.*` | iOS, core off | all fixes | 39 passed, 3 not_supported, 2 covered_by |
+| `android-core-off-rebased-slice.*` | Android, core off | rebased on `main` 5efad62 (G5 diagnostics, G17 undefined-field rule) | 9/9 passed (`sqlite-hook`: native, prejs, native_pii, js_fatal, signal, anr, sigkill; `sqlite-withheld`: consent_withheld, consent_prejs); every crash cell read `exit_kind` / `evidence` back through the API (ANR: `anr` / `os_exit_record` with its `stack_unavailable` reason; tombstone: `os_tombstone`) |
+| `ios-core-on-rebased-slice.*` | iOS, core on | same | 6/6 passed (`core-native`: native, prejs, native_pii, js_fatal — reports queued natively before JS; `core-withheld`: consent_withheld, consent_prejs) |
 
 Defects the matrix found (fixed, with tests): (1) a critical operation's start event was lost by a crash right after
 `persisted`; (2) an event re-spooled during its upload was sent once more after the ACK; (3) a crash during
@@ -28,3 +30,8 @@ application start was marked `uncertain` although its run had no context to lose
 the matrix: the native wrapper of a fatal JS error stayed a second issue when the JS error arrived later; no consent
 for native reports; the app's `scrub` options skipped on the Rust core's before-JS path; unreadable KSCrash reports
 never cleaned. Details: `docs/STATUS.md` "G6".
+
+The batches the app sent in the two rebased slices were captured by the matrix proxy; their crash reports and
+`sdk.health` events are `fixtures/wire-compat/react-native-0.5.0-native-reports.json` (every report format and exit
+reason seen), which `validate::tests::nothing_a_recorded_sdk_batch_sends_is_dropped_as_undefined` checks against the
+undefined-field rule.

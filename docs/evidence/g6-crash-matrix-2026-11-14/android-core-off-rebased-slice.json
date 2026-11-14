@@ -1,0 +1,1028 @@
+{
+ "platform": "android",
+ "device": {
+  "class": "android-emulator",
+  "manufacturer": "Google",
+  "model": "sdk_gphone64_arm64",
+  "os": "Android 14 (API 34)",
+  "serial": "emulator-5584"
+ },
+ "build": "core_off",
+ "matrix_version": 1,
+ "started": "20261114-062957",
+ "cells": [
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "js_fatal",
+   "title": "fatal JS error (thrown from a timer): one issue, the native wrapper is not a second",
+   "result": "passed",
+   "captured": true,
+   "event_id": "01a1d81b-3d0f-74d3-9a5d-e0a2b6812355",
+   "classification": "error",
+   "exit_reason": null,
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "0686ae8a-6756-433f-9475-e12662d65d99",
+    "session_id": "01a1d81b-3bd1-724a-9f2f-73af25034d97",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+    "update_id": "75fe2231-1caa-4d09-88be-a44180d64839"
+   },
+   "frame": "App.tsx:92 setTimeout$argument_0",
+   "wrapper": [
+    "observation/js_fatal_error_reported_separately"
+   ],
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:observation:CRASH",
+    "crash:observation:js_fatal_error_reported_separately",
+    "error:-:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:30:23.956423+00:00",
+    "2026-11-14T03:30:45.251018+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "native",
+   "title": "native crash after JS started",
+   "result": "passed",
+   "captured": true,
+   "event_id": "d8c7cc50-c5a1-5147-847e-30af62b8daf7",
+   "classification": "crash",
+   "exit_reason": null,
+   "exit_kind": "crash",
+   "evidence": "in_process_handler",
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "130c5455-1f90-45c3-bc9a-995d4b95c63e",
+    "session_id": "01a1d81b-8f69-7507-9c98-bdd483de3549",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   },
+   "frame": "CrashLabModule.kt:25 crashOnMainThread$lambda$0",
+   "retrace": "20 lines equal",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "local_after": {
+    "reports": 0,
+    "uncaught": 0,
+    "exit_pending": 0
+   },
+   "observed": [
+    "crash:crash:-"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:30:45.604305+00:00",
+    "2026-11-14T03:31:09.003909+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "prejs",
+   "title": "native crash during application start, before the JS bundle runs",
+   "result": "passed",
+   "captured": true,
+   "event_id": "a946ea31-d73b-5fce-a745-032b94659da4",
+   "classification": "crash",
+   "exit_reason": null,
+   "exit_kind": "crash",
+   "evidence": "in_process_handler",
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "8de83caf-fa98-44ac-bd36-f1209d70ea96",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   },
+   "frame": "CrashLabModule.kt:25 crashOnMainThread$lambda$0",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-",
+    "crash:observation:CRASH"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:31:09.723800+00:00",
+    "2026-11-14T03:31:40.376462+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "native_pii",
+   "title": "native crash whose message carries an e-mail address and a card number",
+   "result": "passed",
+   "captured": true,
+   "event_id": "aa4f1a41-d862-5934-8fb5-22d3cec64612",
+   "classification": "crash",
+   "exit_reason": null,
+   "exit_kind": "crash",
+   "evidence": "in_process_handler",
+   "symbolication": "symbolicated",
+   "identity": {
+    "process_run_id": "88e5b7dc-1083-4ebb-a85d-0a10b3369999",
+    "session_id": "01a1d81c-65dd-70b0-ac26-0f686de9b720",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:-",
+    "crash:observation:CRASH"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:31:40.477925+00:00",
+    "2026-11-14T03:32:03.802040+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "sigkill",
+   "title": "SIGKILL from outside (kill -9), the app was healthy",
+   "result": "passed",
+   "captured": false,
+   "reason": "killed from outside: not a crash",
+   "observed": [
+    "crash:observation:SIGNALED"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:32:03.912446+00:00",
+    "2026-11-14T03:32:31.365200+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "anr",
+   "title": "main thread blocked 30 s while input arrives; the ANR dialog is answered with 'Close app'",
+   "result": "passed",
+   "captured": true,
+   "event_id": "baddbf6d-1b14-5d67-a142-6d19cf0421ba",
+   "classification": "anr",
+   "exit_reason": "ANR",
+   "exit_kind": "anr",
+   "evidence": "os_exit_record",
+   "stack_unavailable": "ANR: the OS attached its thread dump (payload trace_text); it is shown as text, not as resolved frames",
+   "symbolication": "not_applicable",
+   "identity": {
+    "process_run_id": "c1d6cfc5-355c-4fc8-a36b-372cb0152a61",
+    "session_id": "01a1d81d-2c8c-73cd-a66c-a574f59b7d08",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   },
+   "stack": "os_trace_text",
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:anr:ANR"
+   ],
+   "failures": [],
+   "notes": [
+    "stack: os_trace_text"
+   ],
+   "window": [
+    "2026-11-14T03:32:31.464147+00:00",
+    "2026-11-14T03:33:23.558705+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-hook",
+   "scenario": "signal",
+   "title": "SIGSEGV raised against the own process (OS tombstone)",
+   "result": "passed",
+   "captured": true,
+   "event_id": "5ffde8b3-9afa-55df-8969-aaecb7a225a7",
+   "classification": "crash",
+   "exit_reason": "CRASH_NATIVE",
+   "exit_kind": "crash",
+   "evidence": "os_tombstone",
+   "symbolication": "not_applicable",
+   "identity": {
+    "process_run_id": "f269c537-2826-4900-856f-777082f69200",
+    "session_id": "01a1d81d-f79d-7574-92d3-ed7d7089a721",
+    "release": "argus-rn-example@1.0.0+1",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   },
+   "uploads": [
+    "delivered:accepted"
+   ],
+   "observed": [
+    "crash:crash:CRASH_NATIVE",
+    "crash:observation:CRASH_NATIVE"
+   ],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:33:23.694154+00:00",
+    "2026-11-14T03:33:47.969163+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-withheld",
+   "scenario": "consent_withheld",
+   "title": "consent withheld: a JS error and a native crash, relaunch",
+   "result": "passed",
+   "captured": false,
+   "reason": "consent withheld: dropped (JS) and deleted on the device (native)",
+   "local_after": {
+    "reports": 0,
+    "uncaught": 0,
+    "exit_pending": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:34:10.448971+00:00",
+    "2026-11-14T03:34:42.018078+00:00"
+   ]
+  },
+  {
+   "platform": "android",
+   "device": {
+    "class": "android-emulator",
+    "manufacturer": "Google",
+    "model": "sdk_gphone64_arm64",
+    "os": "Android 14 (API 34)",
+    "serial": "emulator-5584"
+   },
+   "build": "core_off",
+   "configuration": "sqlite-withheld",
+   "scenario": "consent_prejs",
+   "title": "consent withheld; the next launch dies before JavaScript; the launch after grants consent: that crash is never sent",
+   "result": "passed",
+   "captured": false,
+   "reason": "the run that crashed had consent withheld (recorded synchronously at native start)",
+   "local_after": {
+    "reports": 0,
+    "uncaught": 0,
+    "exit_pending": 0
+   },
+   "observed": [],
+   "failures": [],
+   "window": [
+    "2026-11-14T03:34:42.279509+00:00",
+    "2026-11-14T03:35:11.964496+00:00"
+   ]
+  }
+ ],
+ "proxy_log": [
+  {
+   "t": 1794627007.550795,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81a-eb5c-70d5-89e6-7c47b5aba56c",
+    "01a1d81a-eb5c-70d6-b7c5-1241f61c01be",
+    "01a1d81a-ebfe-7549-bcef-9ec86c967a1d",
+    "01a1d81a-ec00-738d-acba-f2c7b5ece8a1",
+    "01a1d81a-ec02-7618-a68c-281890755ed2"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81a-eb5c-70d5-89e6-7c47b5aba56c": "accepted",
+    "01a1d81a-eb5c-70d6-b7c5-1241f61c01be": "accepted",
+    "01a1d81a-ebfe-7549-bcef-9ec86c967a1d": "accepted",
+    "01a1d81a-ec00-738d-acba-f2c7b5ece8a1": "accepted",
+    "01a1d81a-ec02-7618-a68c-281890755ed2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627007.702594,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81a-f3b7-7631-94d8-2987466d64e0"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81a-f3b7-7631-94d8-2987466d64e0": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627033.024819,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-3bd2-738a-a492-436fa0a6540a",
+    "01a1d81b-3bd2-738b-9848-0ebe2a132c5e",
+    "01a1d81b-3c15-73f5-9157-5912b2a4b9af",
+    "01a1d81b-3c15-73f6-9d76-c0a99f7d3842",
+    "01a1d81b-3c15-73f7-a8ce-35bc5c056e73",
+    "01a1d81b-3d0f-74d3-9a5d-e0a2b6812355",
+    "01a1d81b-3d27-71d6-8fc6-464db0b42296",
+    "01a1d81b-55f2-7385-b5d8-25a669ee3ce5",
+    "01a1d81b-55f2-7386-ac52-21908861f918",
+    "01a1d81b-5619-7127-a45d-02afa0a3d591"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "error",
+    "health",
+    "session",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-3bd2-738a-a492-436fa0a6540a": "accepted",
+    "01a1d81b-3bd2-738b-9848-0ebe2a132c5e": "accepted",
+    "01a1d81b-3c15-73f5-9157-5912b2a4b9af": "accepted",
+    "01a1d81b-3c15-73f6-9d76-c0a99f7d3842": "accepted",
+    "01a1d81b-3c15-73f7-a8ce-35bc5c056e73": "accepted",
+    "01a1d81b-3d0f-74d3-9a5d-e0a2b6812355": "accepted",
+    "01a1d81b-3d27-71d6-8fc6-464db0b42296": "accepted",
+    "01a1d81b-55f2-7385-b5d8-25a669ee3ce5": "accepted",
+    "01a1d81b-55f2-7386-ac52-21908861f918": "accepted",
+    "01a1d81b-5619-7127-a45d-02afa0a3d591": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627033.16282,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-5619-7128-9f29-7b7d368d0034",
+    "01a1d81b-5619-7129-aaf8-62ef8e48ae18",
+    "df23fe13-f84b-56a8-8944-749a3010b757",
+    "0d7f600c-9145-502c-a878-a2a7c041c20f"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation",
+    "crash",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-5619-7128-9f29-7b7d368d0034": "accepted",
+    "01a1d81b-5619-7129-aaf8-62ef8e48ae18": "accepted",
+    "df23fe13-f84b-56a8-8944-749a3010b757": "accepted",
+    "0d7f600c-9145-502c-a878-a2a7c041c20f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627034.804543,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-5d79-7380-b9fe-b931630c27d9"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-5d79-7380-b9fe-b931630c27d9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627055.809742,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-8f69-7508-b86f-ee633349f23e",
+    "01a1d81b-8f69-7509-bfc9-a1299890edb7",
+    "01a1d81b-8fb2-7634-8487-69fb6330f4b7",
+    "01a1d81b-8fb4-729d-a113-0e51f280bcd5",
+    "01a1d81b-8fb6-73a5-a894-3d573792a61e",
+    "01a1d81b-afa6-75c3-a9d4-960bd01e5d81",
+    "01a1d81b-afa6-75c4-99c7-9da8f3567b51",
+    "01a1d81b-afab-7712-9bac-36efd333ed2e",
+    "01a1d81b-afab-7713-9d54-6eb2f048c518",
+    "01a1d81b-afac-7736-b357-ac96641d1b8a"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-8f69-7508-b86f-ee633349f23e": "accepted",
+    "01a1d81b-8f69-7509-bfc9-a1299890edb7": "accepted",
+    "01a1d81b-8fb2-7634-8487-69fb6330f4b7": "accepted",
+    "01a1d81b-8fb4-729d-a113-0e51f280bcd5": "accepted",
+    "01a1d81b-8fb6-73a5-a894-3d573792a61e": "accepted",
+    "01a1d81b-afa6-75c3-a9d4-960bd01e5d81": "accepted",
+    "01a1d81b-afa6-75c4-99c7-9da8f3567b51": "accepted",
+    "01a1d81b-afab-7712-9bac-36efd333ed2e": "accepted",
+    "01a1d81b-afab-7713-9d54-6eb2f048c518": "accepted",
+    "01a1d81b-afac-7736-b357-ac96641d1b8a": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627055.963754,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "d8c7cc50-c5a1-5147-847e-30af62b8daf7"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "d8c7cc50-c5a1-5147-847e-30af62b8daf7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627057.4729128,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-b64b-747e-b93a-70aff4cda145"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-b64b-747e-b93a-70aff4cda145": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627073.203976,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-ecd5-756f-9611-70af5fe35c5e",
+    "01a1d81b-ecd5-7570-817f-6fdcff7799bc",
+    "01a1d81b-ecd6-76ff-a2b5-a2c703f87c66",
+    "01a1d81b-ecd6-7700-aca7-1b59b1644760",
+    "01a1d81b-ecd9-757c-9081-33ee70c8b2f7"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-ecd5-756f-9611-70af5fe35c5e": "accepted",
+    "01a1d81b-ecd5-7570-817f-6fdcff7799bc": "accepted",
+    "01a1d81b-ecd6-76ff-a2b5-a2c703f87c66": "accepted",
+    "01a1d81b-ecd6-7700-aca7-1b59b1644760": "accepted",
+    "01a1d81b-ecd9-757c-9081-33ee70c8b2f7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627073.301503,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81b-f40f-7074-a438-671f731dd08e"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81b-f40f-7074-a438-671f731dd08e": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627087.332982,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-29db-7296-bd4b-1db147898407",
+    "01a1d81c-29db-7297-a71e-bc23553efa77",
+    "01a1d81c-2a00-70c0-8dd9-f2addffcd8f3",
+    "01a1d81c-2a01-7620-8a49-cf0232663798",
+    "01a1d81c-2a01-7621-9b58-26fd8bd60644",
+    "a946ea31-d73b-5fce-a745-032b94659da4",
+    "446e105f-9d47-5f23-a6c5-ed19830f007f"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-29db-7296-bd4b-1db147898407": "accepted",
+    "01a1d81c-29db-7297-a71e-bc23553efa77": "accepted",
+    "01a1d81c-2a00-70c0-8dd9-f2addffcd8f3": "accepted",
+    "01a1d81c-2a01-7620-8a49-cf0232663798": "accepted",
+    "01a1d81c-2a01-7621-9b58-26fd8bd60644": "accepted",
+    "a946ea31-d73b-5fce-a745-032b94659da4": "accepted",
+    "446e105f-9d47-5f23-a6c5-ed19830f007f": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627088.9053981,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-3100-75fd-b6c2-9339b62a2680"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-3100-75fd-b6c2-9339b62a2680": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627110.640179,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-65dd-70b1-a934-bbfb967cb324",
+    "01a1d81c-65dd-70b2-9504-bb46d5b7908c",
+    "01a1d81c-65f8-72f5-a968-54fa5cd0fe72",
+    "01a1d81c-65f8-72f6-aef9-18d186596b13",
+    "01a1d81c-65f8-72f7-b8fb-b4203fa11de2",
+    "01a1d81c-8558-70de-b94a-86da8bab584c",
+    "01a1d81c-8558-70df-a807-dd7df6cdadab",
+    "01a1d81c-8560-7423-91a9-bdfce4ceb6f6",
+    "01a1d81c-8563-7401-a0e8-f40dbb627231",
+    "01a1d81c-8565-7631-b788-cfaafa6752ce",
+    "aa4f1a41-d862-5934-8fb5-22d3cec64612"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-65dd-70b1-a934-bbfb967cb324": "accepted",
+    "01a1d81c-65dd-70b2-9504-bb46d5b7908c": "accepted",
+    "01a1d81c-65f8-72f5-a968-54fa5cd0fe72": "accepted",
+    "01a1d81c-65f8-72f6-aef9-18d186596b13": "accepted",
+    "01a1d81c-65f8-72f7-b8fb-b4203fa11de2": "accepted",
+    "01a1d81c-8558-70de-b94a-86da8bab584c": "accepted",
+    "01a1d81c-8558-70df-a807-dd7df6cdadab": "accepted",
+    "01a1d81c-8560-7423-91a9-bdfce4ceb6f6": "accepted",
+    "01a1d81c-8563-7401-a0e8-f40dbb627231": "accepted",
+    "01a1d81c-8565-7631-b788-cfaafa6752ce": "accepted",
+    "aa4f1a41-d862-5934-8fb5-22d3cec64612": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627110.753199,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "b592a02c-145a-571f-9249-23894b6ae6e2"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "b592a02c-145a-571f-9249-23894b6ae6e2": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627112.1969368,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-8bff-7000-a9d3-b858202a7d41"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-8bff-7000-a9d3-b858202a7d41": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627127.44157,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-c10e-75da-9f1a-81337b80c777",
+    "01a1d81c-c10e-75db-895c-d4da0c2884b9",
+    "01a1d81c-c15f-70c8-9b1d-2df8386e0930",
+    "01a1d81c-c15f-70c9-b1fe-949cd1d1811a",
+    "01a1d81c-c170-753c-b88b-ae4143075af6"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-c10e-75da-9f1a-81337b80c777": "accepted",
+    "01a1d81c-c10e-75db-895c-d4da0c2884b9": "accepted",
+    "01a1d81c-c15f-70c8-9b1d-2df8386e0930": "accepted",
+    "01a1d81c-c15f-70c9-b1fe-949cd1d1811a": "accepted",
+    "01a1d81c-c170-753c-b88b-ae4143075af6": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627127.557101,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-c7db-70fa-80ef-cfe187c9b1df"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-c7db-70fa-80ef-cfe187c9b1df": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627137.371669,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-ed29-7553-980a-cb3bfc2b915c",
+    "01a1d81c-ed29-7554-a3f6-601c7540e094",
+    "01a1d81c-ed29-7555-90aa-81bf0c341f2b",
+    "01a1d81c-ed2a-715e-ab67-4d161faa106f",
+    "01a1d81c-ed32-750e-89d1-1dcac3e97bbf",
+    "a55e00c1-747d-56a6-8eb8-dde3f3c891f7"
+   ],
+   "kinds": [
+    "session",
+    "domain",
+    "navigation",
+    "navigation",
+    "lifecycle",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-ed29-7553-980a-cb3bfc2b915c": "accepted",
+    "01a1d81c-ed29-7554-a3f6-601c7540e094": "accepted",
+    "01a1d81c-ed29-7555-90aa-81bf0c341f2b": "accepted",
+    "01a1d81c-ed2a-715e-ab67-4d161faa106f": "accepted",
+    "01a1d81c-ed32-750e-89d1-1dcac3e97bbf": "accepted",
+    "a55e00c1-747d-56a6-8eb8-dde3f3c891f7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627138.98968,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81c-f48a-75ac-8966-3bd116da5883"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81c-f48a-75ac-8966-3bd116da5883": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627187.27527,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81d-2c8c-73ce-8f38-2c226368a8b6",
+    "01a1d81d-2c8d-7645-9d8e-de59d123763d",
+    "01a1d81d-2cdc-735d-8864-5daa6db1cc59",
+    "01a1d81d-2cdc-735e-b59c-2344c1f4b312",
+    "01a1d81d-2cdc-735f-8bf0-a845942df177",
+    "01a1d81d-b0d0-73ab-ae12-9b9151b3d9b9",
+    "01a1d81d-b0d0-73ac-8589-e43ab43d898b",
+    "01a1d81d-b0e2-72ab-81c4-587ee601954c",
+    "01a1d81d-b0e2-72ac-b3c8-1d3ca07d92d7",
+    "01a1d81d-b0e2-72ad-9d1f-d7750e338018",
+    "baddbf6d-1b14-5d67-a142-6d19cf0421ba"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81d-2c8c-73ce-8f38-2c226368a8b6": "accepted",
+    "01a1d81d-2c8d-7645-9d8e-de59d123763d": "accepted",
+    "01a1d81d-2cdc-735d-8864-5daa6db1cc59": "accepted",
+    "01a1d81d-2cdc-735e-b59c-2344c1f4b312": "accepted",
+    "01a1d81d-2cdc-735f-8bf0-a845942df177": "accepted",
+    "01a1d81d-b0d0-73ab-ae12-9b9151b3d9b9": "accepted",
+    "01a1d81d-b0d0-73ac-8589-e43ab43d898b": "accepted",
+    "01a1d81d-b0e2-72ab-81c4-587ee601954c": "accepted",
+    "01a1d81d-b0e2-72ac-b3c8-1d3ca07d92d7": "accepted",
+    "01a1d81d-b0e2-72ad-9d1f-d7750e338018": "accepted",
+    "baddbf6d-1b14-5d67-a142-6d19cf0421ba": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627188.81245,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81d-b745-7176-be1e-c0cff859a1c8"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81d-b745-7176-be1e-c0cff859a1c8": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627213.516026,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81d-f79d-7575-a58a-4696a3ec5689",
+    "01a1d81d-f79d-7576-a266-bfb6df38a7e5",
+    "01a1d81d-f7b9-7305-bcc4-c76867256ac1",
+    "01a1d81d-f7b9-7306-84c7-e5c3f7a4f85d",
+    "01a1d81d-f7b9-7307-99ab-76c29d75e5d6",
+    "01a1d81e-178b-7783-bb1d-b5ab6e49a72d",
+    "01a1d81e-178b-7784-950e-87750520abee",
+    "01a1d81e-17a3-755e-8669-c8c2bbbdeb16"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation",
+    "session",
+    "lifecycle",
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81d-f79d-7575-a58a-4696a3ec5689": "accepted",
+    "01a1d81d-f79d-7576-a266-bfb6df38a7e5": "accepted",
+    "01a1d81d-f7b9-7305-bcc4-c76867256ac1": "accepted",
+    "01a1d81d-f7b9-7306-84c7-e5c3f7a4f85d": "accepted",
+    "01a1d81d-f7b9-7307-99ab-76c29d75e5d6": "accepted",
+    "01a1d81e-178b-7783-bb1d-b5ab6e49a72d": "accepted",
+    "01a1d81e-178b-7784-950e-87750520abee": "accepted",
+    "01a1d81e-17a3-755e-8669-c8c2bbbdeb16": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627213.6138391,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81e-17a4-7187-9219-583f1050ebb5",
+    "01a1d81e-17a4-7188-86c0-dd38c2cd83c9"
+   ],
+   "kinds": [
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81e-17a4-7187-9219-583f1050ebb5": "accepted",
+    "01a1d81e-17a4-7188-86c0-dd38c2cd83c9": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627213.729386,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "3c4e7f83-e7be-5a6b-9f56-3d38bb7444bb"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "3c4e7f83-e7be-5a6b-9f56-3d38bb7444bb": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627213.961369,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "5ffde8b3-9afa-55df-8969-aaecb7a225a7"
+   ],
+   "kinds": [
+    "crash"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "5ffde8b3-9afa-55df-8969-aaecb7a225a7": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627215.324642,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81e-1ed1-715c-95c7-51f9db5c79b5"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81e-1ed1-715c-95c7-51f9db5c79b5": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627301.4777238,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81f-68a5-7323-8360-e7952eefbbd9",
+    "01a1d81f-68a5-7324-9ef8-fce89436e6e0",
+    "01a1d81f-68f5-70da-aca2-7ff0ffd6b09f",
+    "01a1d81f-68f6-727f-83d4-a099a4ff65cd",
+    "01a1d81f-68f8-76be-98a3-93c7dda4742b"
+   ],
+   "kinds": [
+    "session",
+    "lifecycle",
+    "domain",
+    "navigation",
+    "navigation"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81f-68a5-7323-8360-e7952eefbbd9": "accepted",
+    "01a1d81f-68a5-7324-9ef8-fce89436e6e0": "accepted",
+    "01a1d81f-68f5-70da-aca2-7ff0ffd6b09f": "accepted",
+    "01a1d81f-68f6-727f-83d4-a099a4ff65cd": "accepted",
+    "01a1d81f-68f8-76be-98a3-93c7dda4742b": "accepted"
+   },
+   "http": 200
+  },
+  {
+   "t": 1794627301.590585,
+   "mode": "online",
+   "path": "/v1/events",
+   "ids": [
+    "01a1d81f-6fab-736b-9a37-6f2d94cc6c77"
+   ],
+   "kinds": [
+    "domain"
+   ],
+   "outcome": "delivered",
+   "statuses": {
+    "01a1d81f-6fab-736b-9a37-6f2d94cc6c77": "accepted"
+   },
+   "http": 200
+  }
+ ]
+}

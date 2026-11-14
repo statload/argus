@@ -1,0 +1,2991 @@
+{
+ "sdk": "@getargus/react-native",
+ "version": "0.5.0",
+ "captured": "2026-11-14",
+ "comment": "Native crash reports and sdk.health as examples/rn-expo sent them (iOS simulator with the Rust core: kscrash_json; Android emulator: argus_android_uncaught, android_exit_info ANR / SIGNALED / CRASH, android_tombstone_pb), recorded by the G6 crash matrix's proxy (CRASH_MATRIX_CAPTURE_DIR). Long opaque values (ANR trace_text, tombstone payload_b64) are shortened for size; the field set is as sent. Checked by validate::tests::nothing_a_recorded_sdk_batch_sends_is_dropped_as_undefined.",
+ "batches": [
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d825-d589-7041-963d-952c36a04a40",
+   "sent_at": "2026-11-14T03:42:00.585Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "4551b081-faed-5c7f-82bd-c28a1b56c887",
+     "occurred_at": "2026-11-14T03:41:51.026Z",
+     "process_run_id": "305ec64c-b433-4db2-b453-32e27fba274e",
+     "session_id": "01a1d825-b00c-7512-8698-bb1c8c6aa09c",
+     "device": {
+      "model": "iPhone18,1",
+      "os_version": "26.4.1",
+      "os": "iOS",
+      "arch": "arm64"
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "payload": {
+       "crash": {
+        "error": {
+         "is_fatal": true,
+         "address": 16,
+         "is_clean_exit": false,
+         "mach": {
+          "subcode": 16,
+          "code": 1,
+          "exception_name": "EXC_BAD_ACCESS",
+          "code_name": "KERN_INVALID_ADDRESS",
+          "exception": 1
+         },
+         "type": "mach",
+         "signal": {
+          "code_name": "SEGV_NOOP",
+          "name": "SIGSEGV",
+          "signal": 11,
+          "code": 0
+         }
+        },
+        "threads": [
+         {
+          "registers": {
+           "exception": {
+            "esr": 2449473606,
+            "far": 16,
+            "exception": 0
+           },
+           "basic": {
+            "x13": 0,
+            "x18": 0,
+            "sp": 6124424624,
+            "x12": 0,
+            "x24": 8383465536,
+            "x28": 276,
+            "x25": 4453725568,
+            "x5": 37396280246272,
+            "x7": 0,
+            "x20": 0,
+            "x11": 255,
+            "x1": 6444045960,
+            "x19": 4342665816,
+            "pc": 4342673392,
+            "x6": 2,
+            "x21": 0,
+            "x23": 8383465536,
+            "x15": 0,
+            "cpsr": 2147487744,
+            "x3": 6124425200,
+            "x2": 276,
+            "x22": 0,
+            "x14": 0,
+            "fp": 6124424640,
+            "x10": 8447,
+            "x8": 16,
+            "x16": 6846040804,
+            "x0": 0,
+            "x27": 0,
+            "x26": 4402479104,
+            "x17": 6447530100,
+            "lr": 4342483180,
+            "x9": 42,
+            "x4": 8707
+           }
+          },
+          "crashed": true,
+          "current_thread": false,
+          "state": "TH_STATE_WAITING",
+          "stack": {
+           "overflow": false,
+           "grow_direction": "-",
+           "stack_pointer": 6124424624,
+           "dump_end": 6124424784,
+           "dump_start": 6124424544
+          },
+          "index": 0,
+          "backtrace": {
+           "contents": [
+            {
+             "object_addr": 4342448128,
+             "symbol_name": "$s8CrashLabAAO8crashNowyyFZTf4d_n",
+             "symbol_addr": 4342673384,
+             "object_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+             "instruction_addr": 4342673392,
+             "object_name": "ArgusRNExample"
+            },
+            {
+             "instruction_addr": 4342483180,
+             "object_addr": 4342448128,
+             "object_name": "ArgusRNExample",
+             "symbol_addr": 4342483152,
+             "object_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+             "symbol_name": "$sIegh_IeyBh_TR"
+            },
+            {
+             "instruction_addr": 6444045984,
+             "symbol_addr": 6444045960,
+             "object_addr": 6444040192,
+             "object_uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62",
+             "symbol_name": "_dispatch_call_block_and_release",
+             "object_name": "libdispatch.dylib"
+            },
+            {
+             "object_uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62",
+             "symbol_name": "_dispatch_client_callout",
+             "instruction_addr": 6444154520,
+             "object_addr": 6444040192,
+             "object_name": "libdispatch.dylib",
+             "symbol_addr": 6444154508
+            },
+            {
+             "object_name": "libdispatch.dylib",
+             "object_uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62",
+             "object_addr": 6444040192,
+             "symbol_name": "_dispatch_runloop_root_queue_perform_4CF.cold.7",
+             "instruction_addr": 6444271432,
+             "symbol_addr": 6444271408
+            },
+            {
+             "instruction_addr": 6444109108,
+             "object_uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62",
+             "object_name": "libdispatch.dylib",
+             "object_addr": 6444040192,
+             "symbol_name": "_dispatch_main_queue_drain",
+             "symbol_addr": 6444107936
+            },
+            {
+             "symbol_name": "_dispatch_main_queue_callback_4CF",
+             "symbol_addr": 6444107880,
+             "object_name": "libdispatch.dylib",
+             "object_addr": 6444040192,
+             "instruction_addr": 6444107920,
+             "object_uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62"
+            },
+            {
+             "object_addr": 6446174208,
+             "symbol_name": "__CFRUNLOOP_IS_SERVICING_THE_MAIN_DISPATCH_QUEUE__",
+             "symbol_addr": 6446777524,
+             "object_name": "CoreFoundation",
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "instruction_addr": 6446777536
+            },
+            {
+             "symbol_addr": 6446772028,
+             "object_name": "CoreFoundation",
+             "object_addr": 6446174208,
+             "symbol_name": "__CFRunLoopRun",
+             "instruction_addr": 6446773912,
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1"
+            },
+            {
+             "instruction_addr": 6446752560,
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "object_name": "CoreFoundation",
+             "symbol_addr": 6446752064,
+             "object_addr": 6446174208,
+             "symbol_name": "_CFRunLoopRunSpecificWithOptions"
+            },
+            {
+             "object_addr": 6764138496,
+             "object_uuid": "55830C0B-FA63-3323-910B-4DC23D8CC6A6",
+             "symbol_name": "GSEventRunModal",
+             "symbol_addr": 6764149068,
+             "object_name": "GraphicsServices",
+             "instruction_addr": 6764149184
+            },
+            {
+             "object_uuid": "5F9D305D-A212-3499-960A-631DA0884E42",
+             "object_addr": 6528823296,
+             "symbol_name": "-[UIApplication _run]",
+             "object_name": "UIKitCore",
+             "instruction_addr": 6547809480,
+             "symbol_addr": 6547808704
+            },
+            {
+             "object_addr": 6528823296,
+             "object_uuid": "5F9D305D-A212-3499-960A-631DA0884E42",
+             "symbol_addr": 6555125720,
+             "object_name": "UIKitCore",
+             "instruction_addr": 6555125840,
+             "symbol_name": "UIApplicationMain"
+            },
+            {
+             "symbol_addr": 6532756748,
+             "object_name": "UIKitCore",
+             "instruction_addr": 6532761440,
+             "symbol_name": "block_destroy_helper.15",
+             "object_uuid": "5F9D305D-A212-3499-960A-631DA0884E42",
+             "object_addr": 6528823296
+            },
+            {
+             "instruction_addr": 4342462636,
+             "object_addr": 4342448128,
+             "object_name": "ArgusRNExample",
+             "object_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+             "symbol_addr": 4342462520,
+             "symbol_name": "main"
+            },
+            {
+             "instruction_addr": 4352127156
+            },
+            {
+             "object_uuid": "74E52480-C2BD-3C8D-812D-95FE2B74A096",
+             "symbol_name": "start",
+             "instruction_addr": 4354409700,
+             "symbol_addr": 4354402708,
+             "object_addr": 4354277376,
+             "object_name": "dyld"
+            }
+           ],
+           "skipped": 0
+          }
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_name": "__workq_kernreturn",
+             "symbol_addr": 4352861840,
+             "instruction_addr": 4352861848,
+             "object_addr": 4352851968,
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359138056,
+             "object_addr": 4359127040,
+             "instruction_addr": 4359138420,
+             "symbol_name": "_pthread_wqthread"
+            },
+            {
+             "symbol_name": "start_wqthread",
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359133728,
+             "instruction_addr": 4359133736
+            }
+           ]
+          },
+          "crashed": false,
+          "index": 1,
+          "state": "TH_STATE_WAITING",
+          "registers": {
+           "basic": {
+            "x23": 0,
+            "x13": 0,
+            "x24": 0,
+            "x20": 0,
+            "x5": 0,
+            "x25": 0,
+            "x9": 6124990688,
+            "x14": 0,
+            "x3": 0,
+            "x1": 0,
+            "x26": 0,
+            "sp": 6124990400,
+            "x10": 4351,
+            "x22": 409605,
+            "lr": 4359138420,
+            "x6": 0,
+            "pc": 4352861848,
+            "x8": 120,
+            "x27": 0,
+            "x15": 0,
+            "x28": 0,
+            "x11": 255,
+            "fp": 6124990432,
+            "x17": 0,
+            "x12": 0,
+            "x18": 0,
+            "x16": 368,
+            "cpsr": 2147487744,
+            "x0": 4,
+            "x19": 6124990464,
+            "x2": 0,
+            "x4": 409605,
+            "x7": 0,
+            "x21": 0
+           }
+          },
+          "current_thread": false
+         },
+         {
+          "index": 2,
+          "crashed": false,
+          "current_thread": false,
+          "registers": {
+           "basic": {
+            "x20": 6125563744,
+            "x17": 18446744072367376000,
+            "x13": 12,
+            "x26": 0,
+            "x24": 0,
+            "x12": 539018395648,
+            "x16": 334,
+            "x22": 4347560916,
+            "x15": 4389371904,
+            "x25": 0,
+            "x7": 0,
+            "x2": 1,
+            "x5": 0,
+            "x8": 8383532964,
+            "lr": 6443989652,
+            "x28": 0,
+            "x3": 1,
+            "pc": 4352867932,
+            "x18": 0,
+            "x21": 4347560936,
+            "x0": 2307,
+            "fp": 6125563712,
+            "sp": 6125563664,
+            "x19": 6125563728,
+            "x1": 0,
+            "x10": 17,
+            "x23": 4347560928,
+            "x4": 1,
+            "x11": 4416166982996118,
+            "x14": 0,
+            "x9": 16387,
+            "cpsr": 1073745920,
+            "x6": 52,
+            "x27": 0
+           }
+          },
+          "state": "TH_STATE_WAITING",
+          "backtrace": {
+           "contents": [
+            {
+             "symbol_addr": 4352867924,
+             "instruction_addr": 4352867932,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_addr": 4352851968,
+             "symbol_name": "__semwait_signal",
+             "object_name": "libsystem_kernel.dylib"
+            },
+            {
+             "symbol_addr": 6443989436,
+             "instruction_addr": 6443989652,
+             "object_name": "libsystem_c.dylib",
+             "object_addr": 6443528192,
+             "object_uuid": "EACE1AB1-C864-363B-9C83-8B4E7672CFC2",
+             "symbol_name": "nanosleep"
+            },
+            {
+             "instruction_addr": 6443989136,
+             "object_addr": 6443528192,
+             "object_uuid": "EACE1AB1-C864-363B-9C83-8B4E7672CFC2",
+             "symbol_name": "sleep",
+             "object_name": "libsystem_c.dylib",
+             "symbol_addr": 6443989088
+            },
+            {
+             "object_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+             "object_addr": 4342448128,
+             "object_name": "ArgusRNExample",
+             "instruction_addr": 4344663864,
+             "symbol_addr": 4344663744,
+             "symbol_name": "monitorThreadCache"
+            },
+            {
+             "symbol_addr": 4359153108,
+             "instruction_addr": 4359153212,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "_pthread_start"
+            },
+            {
+             "instruction_addr": 4359133748,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_addr": 4359133740,
+             "symbol_name": "thread_start",
+             "object_addr": 4359127040
+            }
+           ],
+           "skipped": 0
+          }
+         },
+         {
+          "state": "TH_STATE_WAITING",
+          "current_thread": false,
+          "backtrace": {
+           "contents": [
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352854896,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_addr": 4352854888,
+             "object_addr": 4352851968,
+             "symbol_name": "mach_msg2_trap"
+            },
+            {
+             "object_addr": 4352851968,
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_addr": 4352925244,
+             "symbol_name": "mach_msg2_internal",
+             "instruction_addr": 4352925316
+            },
+            {
+             "instruction_addr": 4352887876,
+             "object_addr": 4352851968,
+             "symbol_addr": 4352887392,
+             "symbol_name": "mach_msg_overwrite",
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "object_addr": 4352851968,
+             "symbol_name": "mach_msg",
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352855792,
+             "symbol_addr": 4352855772,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "symbol_addr": 4344550416,
+             "object_addr": 4342448128,
+             "object_name": "ArgusRNExample",
+             "object_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+             "instruction_addr": 4344550504,
+             "symbol_name": "exceptionHandlerThreadMain"
+            },
+            {
+             "object_addr": 4359127040,
+             "symbol_name": "_pthread_start",
+             "symbol_addr": 4359153108,
+             "instruction_addr": 4359153212,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_name": "libsystem_pthread.dylib"
+            },
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "symbol_addr": 4359133740,
+             "symbol_name": "thread_start",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "instruction_addr": 4359133748
+            }
+           ],
+           "skipped": 0
+          },
+          "registers": {
+           "basic": {
+            "x18": 0,
+            "x16": 18446744073709552000,
+            "x11": 0,
+            "x26": 0,
+            "x22": 0,
+            "x24": 17179869190,
+            "x2": 0,
+            "x25": 4347340272,
+            "x20": 672,
+            "x4": 0,
+            "x7": 0,
+            "x8": 0,
+            "x3": 19804094201856,
+            "x23": 19804094201856,
+            "x5": 19804094201856,
+            "x0": 4347340272,
+            "lr": 4352925316,
+            "x1": 17179869190,
+            "x15": 672,
+            "cpsr": 4096,
+            "x14": 4611,
+            "x17": 0,
+            "sp": 6126131936,
+            "x9": 17179869184,
+            "fp": 6126132016,
+            "x21": 19804094201856,
+            "x28": 4353130496,
+            "x10": 672,
+            "pc": 4352854896,
+            "x27": 18446744073709550000,
+            "x12": 0,
+            "x19": 0,
+            "x6": 672,
+            "x13": 0
+           }
+          },
+          "crashed": false,
+          "index": 3
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": []
+          },
+          "crashed": false,
+          "index": 4,
+          "state": "TH_STATE_RUNNING",
+          "current_thread": true
+         },
+         {
+          "registers": {
+           "basic": {
+            "x5": 0,
+            "x17": 17179869187,
+            "pc": 4352861848,
+            "x27": 0,
+            "x14": 0,
+            "fp": 6127283024,
+            "x15": 4389371904,
+            "x26": 0,
+            "x12": 4403841336,
+            "x25": 0,
+            "x16": 368,
+            "x2": 1,
+            "sp": 6127282992,
+            "x1": 6127283072,
+            "x10": 4351,
+            "x0": 256,
+            "lr": 4359138420,
+            "x24": 0,
+            "x19": 6127284224,
+            "x18": 0,
+            "x4": 4451889152,
+            "cpsr": 2147487744,
+            "x7": 1027,
+            "x21": 6127284384,
+            "x13": 11,
+            "x20": 1,
+            "x28": 0,
+            "x22": 6127284376,
+            "x8": 27,
+            "x6": 0,
+            "x23": 0,
+            "x9": 6127284448,
+            "x11": 255,
+            "x3": 0
+           }
+          },
+          "crashed": false,
+          "current_thread": false,
+          "index": 5,
+          "state": "TH_STATE_WAITING",
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_addr": 4352861840,
+             "symbol_name": "__workq_kernreturn",
+             "object_addr": 4352851968,
+             "instruction_addr": 4352861848,
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "symbol_addr": 4359138056,
+             "object_name": "libsystem_pthread.dylib",
+             "instruction_addr": 4359138420,
+             "symbol_name": "_pthread_wqthread"
+            },
+            {
+             "instruction_addr": 4359133736,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359133728,
+             "symbol_name": "start_wqthread",
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040
+            }
+           ]
+          }
+         },
+         {
+          "crashed": false,
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_name": "__workq_kernreturn",
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_addr": 4352861840,
+             "instruction_addr": 4352861848,
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "symbol_name": "_pthread_wqthread",
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "instruction_addr": 4359138420,
+             "symbol_addr": 4359138056
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "start_wqthread",
+             "object_addr": 4359127040,
+             "symbol_addr": 4359133728,
+             "instruction_addr": 4359133736,
+             "object_name": "libsystem_pthread.dylib"
+            }
+           ]
+          },
+          "registers": {
+           "basic": {
+            "x5": 6122823777292885,
+            "x15": 4389371904,
+            "x25": 0,
+            "x4": 585,
+            "x9": 6127857888,
+            "sp": 6127856432,
+            "x0": 256,
+            "x14": 0,
+            "x1": 6127856512,
+            "x17": 8,
+            "x19": 6127857664,
+            "x27": 0,
+            "fp": 6127856464,
+            "pc": 4352861848,
+            "cpsr": 2147487744,
+            "x21": 6127857824,
+            "x6": 6122825924778569,
+            "x8": 27,
+            "lr": 4359138420,
+            "x24": 0,
+            "x13": 11,
+            "x16": 368,
+            "x18": 0,
+            "x28": 0,
+            "x20": 1,
+            "x23": 0,
+            "x26": 0,
+            "x12": 4403032504,
+            "x2": 1,
+            "x7": 0,
+            "x3": 0,
+            "x10": 4351,
+            "x22": 6127857816,
+            "x11": 255
+           }
+          },
+          "index": 6,
+          "state": "TH_STATE_WAITING",
+          "current_thread": false
+         },
+         {
+          "crashed": false,
+          "registers": {
+           "basic": {
+            "x3": 0,
+            "lr": 4359138420,
+            "x25": 0,
+            "cpsr": 2147487744,
+            "x20": 0,
+            "x11": 255,
+            "pc": 4352861848,
+            "x14": 0,
+            "x5": 3483671600556254,
+            "x8": 120,
+            "sp": 6128431040,
+            "x7": 654,
+            "x18": 0,
+            "x10": 4351,
+            "x21": 0,
+            "x23": 0,
+            "x16": 368,
+            "x24": 0,
+            "x0": 4,
+            "x27": 0,
+            "x28": 0,
+            "x12": 1529008357376,
+            "x9": 6128431328,
+            "x17": 2,
+            "x6": 3483675895525634,
+            "x13": 11,
+            "x19": 6128431104,
+            "x26": 0,
+            "x2": 0,
+            "x15": 4389371904,
+            "fp": 6128431072,
+            "x22": 409605,
+            "x1": 0,
+            "x4": 4400313728
+           }
+          },
+          "index": 7,
+          "backtrace": {
+           "contents": [
+            {
+             "symbol_addr": 4352861840,
+             "symbol_name": "__workq_kernreturn",
+             "object_addr": 4352851968,
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352861848,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "symbol_addr": 4359138056,
+             "symbol_name": "_pthread_wqthread",
+             "instruction_addr": 4359138420,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040
+            },
+            {
+             "symbol_name": "start_wqthread",
+             "instruction_addr": 4359133736,
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "symbol_addr": 4359133728
+            }
+           ],
+           "skipped": 0
+          },
+          "current_thread": false,
+          "state": "TH_STATE_WAITING"
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_addr": 4352861840,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_addr": 4352851968,
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352861848,
+             "symbol_name": "__workq_kernreturn"
+            },
+            {
+             "instruction_addr": 4359138420,
+             "object_addr": 4359127040,
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "_pthread_wqthread",
+             "symbol_addr": 4359138056
+            },
+            {
+             "symbol_addr": 4359133728,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_name": "start_wqthread",
+             "instruction_addr": 4359133736
+            }
+           ]
+          },
+          "crashed": false,
+          "current_thread": false,
+          "index": 8,
+          "state": "TH_STATE_WAITING",
+          "registers": {
+           "basic": {
+            "x10": 4351,
+            "x15": 4389371904,
+            "x26": 0,
+            "x24": 0,
+            "x22": 409605,
+            "x13": 11,
+            "x14": 0,
+            "x5": 3677211416850720,
+            "x19": 6129004544,
+            "x1": 0,
+            "x25": 0,
+            "x3": 0,
+            "lr": 4359138420,
+            "sp": 6129004480,
+            "x4": 0,
+            "x16": 368,
+            "x27": 0,
+            "x8": 120,
+            "x12": 1546188226560,
+            "x6": 3677213564336368,
+            "x0": 4,
+            "x21": 0,
+            "pc": 4352861848,
+            "x17": 2,
+            "x11": 255,
+            "x2": 0,
+            "x28": 0,
+            "x7": 654,
+            "x9": 6129004768,
+            "fp": 6129004512,
+            "x20": 0,
+            "x23": 0,
+            "cpsr": 2147487744,
+            "x18": 0
+           }
+          }
+         },
+         {
+          "registers": {
+           "basic": {
+            "x14": 13827,
+            "x5": 59386512801792,
+            "fp": 6129573104,
+            "x17": 18446744072367376000,
+            "x21": 59386512801792,
+            "x22": 2162692,
+            "x25": 6129573256,
+            "x11": 2,
+            "x15": 3072,
+            "x8": 0,
+            "x6": 2,
+            "lr": 4352925316,
+            "x13": 0,
+            "x1": 21592279046,
+            "x4": 2162692,
+            "x20": 2,
+            "x16": 18446744073709552000,
+            "x26": 8589934592,
+            "x18": 0,
+            "x12": 0,
+            "x2": 8589934592,
+            "x28": 4353130496,
+            "x19": 4294967295,
+            "x24": 21592279046,
+            "x3": 59386512801792,
+            "x7": 4294967295,
+            "pc": 4352854896,
+            "x10": 0,
+            "sp": 6129573024,
+            "x23": 59386512801792,
+            "x9": 17179869184,
+            "cpsr": 4096,
+            "x0": 6129573256,
+            "x27": 18446744073709550000
+           }
+          },
+          "index": 9,
+          "state": "TH_STATE_WAITING",
+          "crashed": false,
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_addr": 4352854888,
+             "symbol_name": "mach_msg2_trap",
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352854896
+            },
+            {
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "instruction_addr": 4352925316,
+             "symbol_addr": 4352925244,
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_name": "mach_msg2_internal",
+             "object_addr": 4352851968
+            },
+            {
+             "symbol_addr": 4352887392,
+             "object_name": "libsystem_kernel.dylib",
+             "object_addr": 4352851968,
+             "symbol_name": "mach_msg_overwrite",
+             "instruction_addr": 4352887876,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "object_addr": 4352851968,
+             "symbol_addr": 4352855772,
+             "symbol_name": "mach_msg",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "instruction_addr": 4352855792,
+             "object_name": "libsystem_kernel.dylib"
+            },
+            {
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "instruction_addr": 6446776812,
+             "symbol_addr": 6446776656,
+             "symbol_name": "__CFRunLoopServiceMachPort",
+             "object_name": "CoreFoundation",
+             "object_addr": 6446174208
+            },
+            {
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "symbol_addr": 6446772028,
+             "object_addr": 6446174208,
+             "object_name": "CoreFoundation",
+             "symbol_name": "__CFRunLoopRun",
+             "instruction_addr": 6446773156
+            },
+            {
+             "object_name": "CoreFoundation",
+             "object_addr": 6446174208,
+             "symbol_addr": 6446752064,
+             "instruction_addr": 6446752560,
+             "symbol_name": "_CFRunLoopRunSpecificWithOptions",
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1"
+            },
+            {
+             "object_name": "Foundation",
+             "object_addr": 6451089408,
+             "symbol_name": "-[NSRunLoop(NSRunLoop) runMode:beforeDate:]",
+             "instruction_addr": 6460308156,
+             "symbol_addr": 6460307948,
+             "object_uuid": "D19E3444-CB0F-3327-877D-26FDA92A282F"
+            },
+            {
+             "object_uuid": "D19E3444-CB0F-3327-877D-26FDA92A282F",
+             "symbol_name": "-[NSRunLoop(NSRunLoop) runUntilDate:]",
+             "object_addr": 6451089408,
+             "object_name": "Foundation",
+             "instruction_addr": 6460308696,
+             "symbol_addr": 6460308636
+            },
+            {
+             "object_name": "UIKitCore",
+             "symbol_name": "-[UIEventFetcher threadMain]",
+             "object_addr": 6528823296,
+             "object_uuid": "5F9D305D-A212-3499-960A-631DA0884E42",
+             "instruction_addr": 6544872524,
+             "symbol_addr": 6544872120
+            },
+            {
+             "object_name": "Foundation",
+             "object_uuid": "D19E3444-CB0F-3327-877D-26FDA92A282F",
+             "instruction_addr": 6460460876,
+             "symbol_name": "__NSThread__start__",
+             "object_addr": 6451089408,
+             "symbol_addr": 6460460160
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "instruction_addr": 4359153212,
+             "symbol_name": "_pthread_start",
+             "symbol_addr": 4359153108
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "thread_start",
+             "symbol_addr": 4359133740,
+             "instruction_addr": 4359133748,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040
+            }
+           ]
+          },
+          "current_thread": false
+         },
+         {
+          "registers": {
+           "basic": {
+            "x24": 0,
+            "x1": 6130150272,
+            "x17": 51539607555,
+            "x10": 4351,
+            "x0": 256,
+            "x6": 4450236224,
+            "x26": 0,
+            "x5": 8313780512,
+            "x16": 368,
+            "x3": 0,
+            "x12": 4403849656,
+            "x19": 6130151424,
+            "x20": 1,
+            "x21": 6130151584,
+            "x27": 0,
+            "pc": 4352861848,
+            "x11": 255,
+            "x8": 27,
+            "x4": 4401779712,
+            "x28": 0,
+            "x2": 1,
+            "sp": 6130150192,
+            "x18": 0,
+            "fp": 6130150224,
+            "x9": 6130151648,
+            "x13": 11,
+            "x23": 0,
+            "x14": 0,
+            "x22": 6130151576,
+            "x7": 0,
+            "x15": 4389371904,
+            "lr": 4359138420,
+            "x25": 0,
+            "cpsr": 2147487744
+           }
+          },
+          "current_thread": false,
+          "state": "TH_STATE_WAITING",
+          "backtrace": {
+           "contents": [
+            {
+             "symbol_name": "__workq_kernreturn",
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_addr": 4352861840,
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352861848
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "object_name": "libsystem_pthread.dylib",
+             "instruction_addr": 4359138420,
+             "symbol_name": "_pthread_wqthread",
+             "symbol_addr": 4359138056
+            },
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "instruction_addr": 4359133736,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359133728,
+             "symbol_name": "start_wqthread"
+            }
+           ],
+           "skipped": 0
+          },
+          "index": 10,
+          "crashed": false
+         },
+         {
+          "state": "TH_STATE_WAITING",
+          "current_thread": false,
+          "index": 11,
+          "registers": {
+           "basic": {
+            "x24": 0,
+            "x20": 1,
+            "x17": 6,
+            "x4": 416,
+            "sp": 6130723632,
+            "x15": 4389371904,
+            "cpsr": 2147487744,
+            "x16": 368,
+            "x0": 256,
+            "lr": 4359138420,
+            "x8": 27,
+            "x23": 0,
+            "x7": 0,
+            "x10": 4351,
+            "pc": 4352861848,
+            "x18": 0,
+            "x19": 6130724864,
+            "x21": 6130725024,
+            "x22": 6130725016,
+            "x13": 11,
+            "x26": 0,
+            "x9": 6130725088,
+            "x11": 255,
+            "x3": 0,
+            "x12": 4403032504,
+            "x2": 1,
+            "x5": 32,
+            "x28": 0,
+            "fp": 6130723664,
+            "x1": 6130723712,
+            "x6": 0,
+            "x25": 0,
+            "x27": 0,
+            "x14": 0
+           }
+          },
+          "crashed": false,
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_name": "__workq_kernreturn",
+             "instruction_addr": 4352861848,
+             "symbol_addr": 4352861840,
+             "object_addr": 4352851968
+            },
+            {
+             "symbol_name": "_pthread_wqthread",
+             "object_name": "libsystem_pthread.dylib",
+             "instruction_addr": 4359138420,
+             "symbol_addr": 4359138056,
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE"
+            },
+            {
+             "symbol_name": "start_wqthread",
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_addr": 4359133728,
+             "instruction_addr": 4359133736,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040
+            }
+           ]
+          }
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "instruction_addr": 4352861848,
+             "symbol_name": "__workq_kernreturn",
+             "object_addr": 4352851968,
+             "symbol_addr": 4352861840,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_name": "libsystem_kernel.dylib"
+            },
+            {
+             "symbol_name": "_pthread_wqthread",
+             "instruction_addr": 4359138420,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_addr": 4359138056
+            },
+            {
+             "instruction_addr": 4359133736,
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_addr": 4359133728,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "start_wqthread",
+             "object_addr": 4359127040
+            }
+           ]
+          },
+          "index": 12,
+          "crashed": false,
+          "state": "TH_STATE_WAITING",
+          "registers": {
+           "basic": {
+            "x3": 0,
+            "x12": 4401327032,
+            "fp": 6131297104,
+            "x17": 18446744072367376000,
+            "x11": 255,
+            "x22": 6131298456,
+            "x2": 1,
+            "x24": 0,
+            "x7": 3344,
+            "x10": 4351,
+            "x9": 6131298528,
+            "x0": 256,
+            "x27": 0,
+            "x1": 6131297152,
+            "x28": 0,
+            "x4": 4404445312,
+            "x8": 27,
+            "x21": 6131298464,
+            "x23": 0,
+            "lr": 4359138420,
+            "x25": 0,
+            "x19": 6131298304,
+            "x15": 4389371904,
+            "x18": 0,
+            "x20": 1,
+            "sp": 6131297072,
+            "x26": 0,
+            "x5": 12262552541501756,
+            "x14": 0,
+            "pc": 4352861848,
+            "x6": 60129542159,
+            "x16": 368,
+            "cpsr": 2147487744,
+            "x13": 11
+           }
+          },
+          "current_thread": false
+         },
+         {
+          "index": 13,
+          "state": "TH_STATE_WAITING",
+          "registers": {
+           "basic": {
+            "x17": 0,
+            "x5": 1,
+            "x0": 6131871744,
+            "fp": 0,
+            "x28": 0,
+            "x14": 0,
+            "pc": 4359133728,
+            "x13": 0,
+            "x4": 1982472,
+            "x2": 6131335168,
+            "cpsr": 4096,
+            "x12": 0,
+            "x19": 0,
+            "x25": 0,
+            "x24": 0,
+            "x8": 0,
+            "x7": 0,
+            "x27": 0,
+            "x20": 0,
+            "x10": 0,
+            "x21": 0,
+            "x1": 32003,
+            "x6": 0,
+            "x22": 0,
+            "x18": 0,
+            "x3": 6131870592,
+            "sp": 6131870592,
+            "x11": 0,
+            "x9": 0,
+            "x15": 0,
+            "lr": 0,
+            "x23": 0,
+            "x26": 0,
+            "x16": 0
+           }
+          },
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359133652,
+             "instruction_addr": 4359133728,
+             "object_addr": 4359127040,
+             "symbol_name": "qos_class_main"
+            }
+           ]
+          },
+          "current_thread": false,
+          "crashed": false
+         },
+         {
+          "state": "TH_STATE_WAITING",
+          "crashed": false,
+          "index": 14,
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_name": "libsystem_kernel.dylib",
+             "object_addr": 4352851968,
+             "symbol_addr": 4352861840,
+             "symbol_name": "__workq_kernreturn",
+             "instruction_addr": 4352861848
+            },
+            {
+             "symbol_addr": 4359138056,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "symbol_name": "_pthread_wqthread",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "instruction_addr": 4359138420
+            },
+            {
+             "instruction_addr": 4359133736,
+             "symbol_addr": 4359133728,
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "start_wqthread",
+             "object_addr": 4359127040
+            }
+           ]
+          },
+          "current_thread": false,
+          "registers": {
+           "basic": {
+            "x2": 1,
+            "sp": 6132443968,
+            "x7": 4294967292,
+            "x20": 1,
+            "fp": 6132444000,
+            "x4": 5,
+            "x24": 0,
+            "x5": 30,
+            "x6": 3,
+            "x11": 68719476736,
+            "x0": 64,
+            "x22": 6132445336,
+            "x9": 6132445408,
+            "x28": 0,
+            "x26": 0,
+            "x10": 18428727476176814000,
+            "cpsr": 2147487744,
+            "x19": 6132445184,
+            "x17": 2,
+            "x1": 6132444032,
+            "x21": 6132445344,
+            "x18": 0,
+            "x15": 4294967288,
+            "lr": 4359138420,
+            "x27": 0,
+            "pc": 4352861848,
+            "x25": 0,
+            "x3": 0,
+            "x12": 8383465720,
+            "x13": 391495,
+            "x14": 28,
+            "x8": 5,
+            "x23": 0,
+            "x16": 368
+           }
+          }
+         },
+         {
+          "index": 15,
+          "crashed": false,
+          "backtrace": {
+           "contents": [
+            {
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_name": "__workq_kernreturn",
+             "symbol_addr": 4352861840,
+             "object_name": "libsystem_kernel.dylib",
+             "instruction_addr": 4352861848
+            },
+            {
+             "symbol_name": "_pthread_wqthread",
+             "instruction_addr": 4359138420,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359138056
+            },
+            {
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "start_wqthread",
+             "instruction_addr": 4359133736,
+             "symbol_addr": 4359133728,
+             "object_addr": 4359127040,
+             "object_name": "libsystem_pthread.dylib"
+            }
+           ],
+           "skipped": 0
+          },
+          "registers": {
+           "basic": {
+            "x25": 0,
+            "x13": 11,
+            "x20": 1,
+            "x7": 2448,
+            "x28": 0,
+            "x19": 6133018624,
+            "x12": 4403035064,
+            "pc": 4352861848,
+            "x16": 368,
+            "x11": 255,
+            "x0": 256,
+            "x3": 0,
+            "x6": 4486552906439492,
+            "x2": 1,
+            "x22": 6133018776,
+            "x14": 0,
+            "x23": 0,
+            "x18": 0,
+            "fp": 6133017424,
+            "sp": 6133017392,
+            "x9": 6133018848,
+            "x1": 6133017472,
+            "x27": 0,
+            "x17": 2,
+            "x26": 0,
+            "x4": 4401328768,
+            "lr": 4359138420,
+            "x5": 4486544316502880,
+            "x24": 0,
+            "x15": 4389371904,
+            "cpsr": 2147487744,
+            "x10": 4351,
+            "x21": 6133018784,
+            "x8": 27
+           }
+          },
+          "state": "TH_STATE_WAITING",
+          "current_thread": false
+         },
+         {
+          "current_thread": false,
+          "backtrace": {
+           "contents": [
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_name": "__workq_kernreturn",
+             "object_addr": 4352851968,
+             "symbol_addr": 4352861840,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "instruction_addr": 4352861848
+            },
+            {
+             "symbol_name": "_pthread_wqthread",
+             "instruction_addr": 4359138420,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "symbol_addr": 4359138056,
+             "object_name": "libsystem_pthread.dylib"
+            },
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "symbol_addr": 4359133728,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "instruction_addr": 4359133736,
+             "object_addr": 4359127040,
+             "symbol_name": "start_wqthread"
+            }
+           ],
+           "skipped": 0
+          },
+          "crashed": false,
+          "registers": {
+           "basic": {
+            "cpsr": 2147487744,
+            "x18": 0,
+            "pc": 4352861848,
+            "x9": 6133592288,
+            "x6": 3642024897282180,
+            "fp": 6133592032,
+            "x8": 120,
+            "x14": 0,
+            "x28": 0,
+            "x3": 0,
+            "x19": 6133592064,
+            "x21": 0,
+            "x7": 654,
+            "x16": 368,
+            "x11": 255,
+            "x1": 0,
+            "x23": 0,
+            "x4": 4400155776,
+            "x27": 0,
+            "x13": 11,
+            "x22": 409605,
+            "lr": 4359138420,
+            "x2": 0,
+            "x10": 4351,
+            "x26": 0,
+            "x15": 4389371904,
+            "x12": 1544040742912,
+            "x17": 2,
+            "sp": 6133592000,
+            "x20": 0,
+            "x25": 0,
+            "x24": 0,
+            "x5": 3642012012378400,
+            "x0": 4
+           }
+          },
+          "state": "TH_STATE_WAITING",
+          "index": 16
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_addr": 4352861840,
+             "instruction_addr": 4352861848,
+             "symbol_name": "__workq_kernreturn"
+            },
+            {
+             "symbol_addr": 4359138056,
+             "object_addr": 4359127040,
+             "instruction_addr": 4359138420,
+             "object_name": "libsystem_pthread.dylib",
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_name": "_pthread_wqthread"
+            },
+            {
+             "symbol_addr": 4359133728,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "instruction_addr": 4359133736,
+             "symbol_name": "start_wqthread"
+            }
+           ]
+          },
+          "registers": {
+           "basic": {
+            "x14": 0,
+            "x18": 0,
+            "x28": 0,
+            "x6": 4169854903099716,
+            "x15": 4389371904,
+            "x4": 4400155776,
+            "x22": 409605,
+            "x20": 0,
+            "x5": 4169356686892032,
+            "x0": 4,
+            "fp": 6134165472,
+            "sp": 6134165440,
+            "x26": 0,
+            "x1": 0,
+            "pc": 4352861848,
+            "x24": 0,
+            "x16": 368,
+            "x9": 6134165728,
+            "x17": 2,
+            "x11": 255,
+            "x3": 0,
+            "x2": 0,
+            "x12": 1477468749824,
+            "x13": 11,
+            "x19": 6134165504,
+            "x25": 0,
+            "x27": 0,
+            "x21": 0,
+            "x8": 120,
+            "x10": 4351,
+            "lr": 4359138420,
+            "x23": 0,
+            "x7": 654,
+            "cpsr": 2147487744
+           }
+          },
+          "state": "TH_STATE_WAITING",
+          "current_thread": false,
+          "index": 17,
+          "crashed": false
+         },
+         {
+          "state": "TH_STATE_WAITING",
+          "index": 18,
+          "crashed": false,
+          "registers": {
+           "basic": {
+            "x16": 18446744073709552000,
+            "fp": 6134734096,
+            "x5": 183682866348032,
+            "x20": 2,
+            "x21": 183682866348032,
+            "x13": 0,
+            "x28": 4353130496,
+            "x24": 21592279046,
+            "x26": 8589934592,
+            "x14": 42767,
+            "x10": 0,
+            "sp": 6134734016,
+            "x27": 18446744073709550000,
+            "x0": 0,
+            "x2": 8589934592,
+            "x6": 2,
+            "x11": 2,
+            "x22": 0,
+            "x8": 0,
+            "x17": 6442840916,
+            "pc": 4352854896,
+            "x18": 0,
+            "x25": 6134734248,
+            "x19": 4294967295,
+            "cpsr": 4096,
+            "x7": 4294967295,
+            "x3": 183682866348032,
+            "x15": 3072,
+            "x9": 17179869184,
+            "x4": 0,
+            "x12": 0,
+            "lr": 4352925316,
+            "x23": 183682866348032,
+            "x1": 21592279046
+           }
+          },
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "object_addr": 4352851968,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_name": "mach_msg2_trap",
+             "instruction_addr": 4352854896,
+             "symbol_addr": 4352854888
+            },
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_addr": 4352925244,
+             "instruction_addr": 4352925316,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "symbol_name": "mach_msg2_internal",
+             "object_addr": 4352851968
+            },
+            {
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_addr": 4352887392,
+             "object_addr": 4352851968,
+             "instruction_addr": 4352887876,
+             "symbol_name": "mach_msg_overwrite",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "instruction_addr": 4352855792,
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+             "object_addr": 4352851968,
+             "object_name": "libsystem_kernel.dylib",
+             "symbol_addr": 4352855772,
+             "symbol_name": "mach_msg"
+            },
+            {
+             "instruction_addr": 6446776812,
+             "symbol_name": "__CFRunLoopServiceMachPort",
+             "symbol_addr": 6446776656,
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "object_addr": 6446174208,
+             "object_name": "CoreFoundation"
+            },
+            {
+             "object_addr": 6446174208,
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "instruction_addr": 6446773156,
+             "object_name": "CoreFoundation",
+             "symbol_name": "__CFRunLoopRun",
+             "symbol_addr": 6446772028
+            },
+            {
+             "object_name": "CoreFoundation",
+             "object_uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1",
+             "object_addr": 6446174208,
+             "symbol_addr": 6446752064,
+             "instruction_addr": 6446752560,
+             "symbol_name": "_CFRunLoopRunSpecificWithOptions"
+            },
+            {
+             "object_name": "React",
+             "symbol_name": "+[RCTJSThreadManager runRunLoop]",
+             "symbol_addr": 4379398672,
+             "instruction_addr": 4379398924,
+             "object_uuid": "DDAFB7D5-6123-3CA5-B62D-66DE201F76C7",
+             "object_addr": 4376576000
+            },
+            {
+             "object_name": "Foundation",
+             "object_addr": 6451089408,
+             "symbol_addr": 6460460160,
+             "instruction_addr": 6460460876,
+             "symbol_name": "__NSThread__start__",
+             "object_uuid": "D19E3444-CB0F-3327-877D-26FDA92A282F"
+            },
+            {
+             "object_name": "libsystem_pthread.dylib",
+             "instruction_addr": 4359153212,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "object_addr": 4359127040,
+             "symbol_name": "_pthread_start",
+             "symbol_addr": 4359153108
+            },
+            {
+             "symbol_name": "thread_start",
+             "instruction_addr": 4359133748,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359133740,
+             "object_name": "libsystem_pthread.dylib",
+             "object_addr": 4359127040
+            }
+           ]
+          },
+          "current_thread": false
+         },
+         {
+          "backtrace": {
+           "skipped": 0,
+           "contents": [
+            {
+             "symbol_name": "__psynch_cvwait",
+             "object_addr": 4352851968,
+             "instruction_addr": 4352868396,
+             "symbol_addr": 4352868388,
+             "object_name": "libsystem_kernel.dylib",
+             "object_uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A"
+            },
+            {
+             "object_addr": 4359127040,
+             "object_uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+             "symbol_addr": 4359153460,
+             "instruction_addr": 4359154432,
+             "symbol_name": "_pthread_cond_wait",
+             "object_name": "libsystem_pthread.dylib"
+            },
+            {
+             "object_name": "libc++.1.dylib",
+             "symbol_addr": 6445589992,
+             "object_addr": 6445457408,
+             "object_uuid": "3FEFFC15-334E-3236-9920-9AE0CD511E2E",
+             "symbol_name": "_ZNSt3__118condition_variable4waitERNS_11unique_lockINS_5mutexEEE",
+             "instruction_addr": 6445590020
+            },
+            {
+             "instruction_addr": 4371208440,
+             "object_name": "hermesvm",
+             "symbol_name": "_ZN6hermes2vm7HadesGC8Executor6workerEv",
+             "object_addr": 4369645568,
+             "object_uuid": "2019110A-2283-362F-B4E3-32D6CD90B09D",
+             "symbol_addr": 4371208336
+            }
+           ]
+          },
+          "current_thread": false,
+          "index": 19,
+          "registers": {
+           "basic": {
+            "x26": 256,
+            "lr": 4359154432,
+            "x4": 0,
+            "x8": 6135312056,
+            "x7": 0,
+            "x20": 4400948672,
+            "pc": 4352868396,
+            "x12": 2,
+            "x14": 0,
+            "fp": 6135312176,
+            "x6": 0,
+            "x10": 0,
+            "x3": 0,
+            "x11": 2,
+            "x2": 0,
+            "x0": 4400948672,
+            "x16": 305,
+            "x15": 0,
+            "x5": 160,
+            "x18": 0,
+            "sp": 6135312032,
+            "x22": 0,
+            "x17": 0,
+            "x25": 1,
+            "cpsr": 1073745920,
+            "x9": 0,
+            "x23": 0,
+            "x24": 0,
+            "x1": 4294967552,
+            "x21": 6135312608,
+            "x13": 0,
+            "x19": 4400948608,
+            "x27": 0,
+            "x28": 0
+           }
+          },
+          "state": "TH_STATE_WAITING",
+          "crashed": false
+         }
+        ]
+       },
+       "process": {},
+       "user": {
+        "argus_process_run_id": "305ec64c-b433-4db2-b453-32e27fba274e",
+        "argus_release": "argus-rn-example@1.0.0+1",
+        "argus_context_revision": 2,
+        "argus_artifact_set_id": "ios-1.0.0-1-01a1d825404f79bcaf7b38b562eb09ca"
+       },
+       "report": {
+        "run_id": "27ccca78-1ec5-4abb-b35e-55bf94896982",
+        "version": "3.9.0",
+        "type": "standard",
+        "id": "51919017-4163-4FC3-AFE9-7DC820AED430",
+        "timestamp": "2026-11-14T03:41:51.026890Z",
+        "process_name": "ArgusRNExample",
+        "monitor_id": "MachException"
+       },
+       "debug": {},
+       "system": {
+        "app_uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+        "system_version": "26.4.1",
+        "battery_state": 0,
+        "clang_version": "21.0.0 (clang-2100.0.123.102)",
+        "CFBundleIdentifier": "dev.argus.example.rn",
+        "thermal_state": 0,
+        "cpu_usage_user": 0,
+        "low_power_mode_enabled": false,
+        "time_zone": "GMT+3",
+        "process_start_wall_clock_ns": 1794627710469386000,
+        "data_protection_active": false,
+        "cpu_arch": "arm64e",
+        "cpu_core_count": 8,
+        "cpu_state": "normal",
+        "binary_cpu_type": 16777228,
+        "cpu_average_usage_permil": 0,
+        "proc_translated": false,
+        "process_name": "ArgusRNExample",
+        "application_stats": {
+         "active_time_since_last_crash": 0.44221,
+         "active_time_since_launch": 0.44221,
+         "application_in_foreground": false,
+         "task_role": "FOREGROUND_APPLICATION",
+         "app_transition_state": "active",
+         "user_perceptible": true,
+         "application_active": true,
+         "sessions_since_last_crash": 1,
+         "launches_since_last_crash": 1,
+         "background_time_since_launch": 0.110076,
+         "background_time_since_last_crash": 0.110076,
+         "sessions_since_launch": 1
+        },
+        "cpu_usage_system": 0,
+        "os_version": "23E254a",
+        "thread_count": 6,
+        "app_start_time": "2026-11-14T03:41:50Z",
+        "build_type": "simulator",
+        "system_name": "iOS",
+        "process_start_monotonic_ns": 3777963524199333,
+        "CFBundleExecutable": "ArgusRNExample",
+        "binary_cpu_subtype": 0,
+        "process_id": 70913,
+        "CFBundleName": "ArgusRNExample",
+        "CFBundleExecutablePath": "/Users/yigitkasakolu/Library/Developer/CoreSimulator/Devices/ED008AE7-42B0-41DF-A03C-472394AC5646/data/Containers/Bundle/Application/DF060974-F5FA-4285-80D6-96C0BBC121A9/ArgusRNExample.app/ArgusRNExample",
+        "machine": "iPhone18,1",
+        "model": "simulator",
+        "kernel_version": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:43 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T8112",
+        "parent_process_id": 66297,
+        "CFBundleShortVersionString": "1.0.0",
+        "binary_arch": "arm64",
+        "app_memory": {
+         "memory_footprint": 16156688,
+         "memory_level": "normal",
+         "memory_pressure": "normal",
+         "memory_limit": 3000000000,
+         "memory_remaining": 2983843312
+        },
+        "cpu_type": 16777228,
+        "device_app_hash": "8a8a5ce9853774c183950f61d45390c762de8b90",
+        "cpu_subtype": 2,
+        "memory": {
+         "free": 151322624,
+         "usable": 10369171456,
+         "size": 17179869184
+        },
+        "CFBundleVersion": "1",
+        "jailbroken": false
+       },
+       "binary_images": [
+        {
+         "cpu_subtype": 0,
+         "revision_version": 0,
+         "image_addr": 4342448128,
+         "cpu_type": 16777228,
+         "major_version": 0,
+         "image_size": 3768320,
+         "image_vmaddr": 4294967296,
+         "name": "/Users/yigitkasakolu/Library/Developer/CoreSimulator/Devices/ED008AE7-42B0-41DF-A03C-472394AC5646/data/Containers/Bundle/Application/DF060974-F5FA-4285-80D6-96C0BBC121A9/ArgusRNExample.app/ArgusRNExample",
+         "uuid": "DC26BD22-61BE-3C10-A679-2FD0A79CC339",
+         "minor_version": 0
+        },
+        {
+         "image_addr": 6445457408,
+         "image_size": 561312,
+         "revision_version": 0,
+         "uuid": "3FEFFC15-334E-3236-9920-9AE0CD511E2E",
+         "image_vmaddr": 6445457408,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/usr/lib/libc++.1.dylib",
+         "cpu_type": 16777228,
+         "cpu_subtype": 0,
+         "minor_version": 43,
+         "major_version": 2100
+        },
+        {
+         "revision_version": 101,
+         "image_size": 4394656,
+         "cpu_type": 16777228,
+         "image_vmaddr": 6446174208,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+         "major_version": 4424,
+         "cpu_subtype": 0,
+         "minor_version": 1,
+         "image_addr": 6446174208,
+         "uuid": "60B1C025-06F0-35B4-9149-FE4B24BD02D1"
+        },
+        {
+         "major_version": 4424,
+         "cpu_type": 16777228,
+         "image_vmaddr": 6451089408,
+         "image_addr": 6451089408,
+         "minor_version": 1,
+         "uuid": "D19E3444-CB0F-3327-877D-26FDA92A282F",
+         "revision_version": 101,
+         "image_size": 14236672,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/Foundation.framework/Foundation",
+         "cpu_subtype": 0
+        },
+        {
+         "image_size": 4489216,
+         "revision_version": 0,
+         "minor_version": 0,
+         "image_addr": 4376576000,
+         "cpu_type": 16777228,
+         "image_vmaddr": 0,
+         "cpu_subtype": 0,
+         "uuid": "DDAFB7D5-6123-3CA5-B62D-66DE201F76C7",
+         "major_version": 0,
+         "name": "/Users/yigitkasakolu/Library/Developer/CoreSimulator/Devices/ED008AE7-42B0-41DF-A03C-472394AC5646/data/Containers/Bundle/Application/DF060974-F5FA-4285-80D6-96C0BBC121A9/ArgusRNExample.app/Frameworks/React.framework/React"
+        },
+        {
+         "revision_version": 0,
+         "image_size": 2162688,
+         "image_addr": 4369645568,
+         "name": "/Users/yigitkasakolu/Library/Developer/CoreSimulator/Devices/ED008AE7-42B0-41DF-A03C-472394AC5646/data/Containers/Bundle/Application/DF060974-F5FA-4285-80D6-96C0BBC121A9/ArgusRNExample.app/Frameworks/hermesvm.framework/hermesvm",
+         "cpu_subtype": 0,
+         "cpu_type": 16777228,
+         "uuid": "2019110A-2283-362F-B4E3-32D6CD90B09D",
+         "minor_version": 0,
+         "image_vmaddr": 0,
+         "major_version": 1
+        },
+        {
+         "image_size": 283584,
+         "uuid": "746B681E-29CE-3657-ABC0-6FCE3D59DA62",
+         "image_addr": 6444040192,
+         "cpu_type": 16777228,
+         "major_version": 1542,
+         "image_vmaddr": 6444040192,
+         "revision_version": 32,
+         "cpu_subtype": 0,
+         "minor_version": 100,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libdispatch.dylib"
+        },
+        {
+         "cpu_type": 16777228,
+         "revision_version": 10,
+         "image_vmaddr": 6443528192,
+         "major_version": 1752,
+         "image_size": 508352,
+         "minor_version": 100,
+         "image_addr": 6443528192,
+         "uuid": "EACE1AB1-C864-363B-9C83-8B4E7672CFC2",
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libsystem_c.dylib",
+         "cpu_subtype": 0
+        },
+        {
+         "image_vmaddr": 0,
+         "cpu_type": 16777228,
+         "image_size": 245760,
+         "uuid": "26CFE427-C180-3145-8D46-DE3129B1CD2A",
+         "name": "/usr/lib/system/libsystem_kernel.dylib",
+         "minor_version": 161,
+         "major_version": 12377,
+         "cpu_subtype": 0,
+         "revision_version": 14,
+         "image_addr": 4352851968
+        },
+        {
+         "uuid": "85A501D2-0B0E-3DEA-B121-B24119D80CFE",
+         "cpu_subtype": 0,
+         "major_version": 539,
+         "image_addr": 4359127040,
+         "image_size": 65536,
+         "revision_version": 4,
+         "cpu_type": 16777228,
+         "name": "/usr/lib/system/libsystem_pthread.dylib",
+         "image_vmaddr": 0,
+         "minor_version": 100
+        },
+        {
+         "major_version": 14,
+         "minor_version": 0,
+         "image_size": 32160,
+         "image_addr": 6764138496,
+         "uuid": "55830C0B-FA63-3323-910B-4DC23D8CC6A6",
+         "cpu_subtype": 0,
+         "cpu_type": 16777228,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices",
+         "image_vmaddr": 6764138496,
+         "revision_version": 0
+        },
+        {
+         "minor_version": 4,
+         "revision_version": 27,
+         "image_size": 36614368,
+         "image_vmaddr": 6528823296,
+         "cpu_subtype": 0,
+         "cpu_type": 16777228,
+         "name": "/Library/Developer/CoreSimulator/Volumes/iOS_23E254a/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.4.simruntime/Contents/Resources/RuntimeRoot/System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore",
+         "major_version": 9126,
+         "image_addr": 6528823296,
+         "uuid": "5F9D305D-A212-3499-960A-631DA0884E42"
+        },
+        {
+         "minor_version": 0,
+         "cpu_type": 16777228,
+         "major_version": 0,
+         "name": "/usr/lib/dyld",
+         "image_size": 737280,
+         "uuid": "74E52480-C2BD-3C8D-812D-95FE2B74A096",
+         "image_addr": 4354277376,
+         "image_vmaddr": 0,
+         "revision_version": 0,
+         "cpu_subtype": -2147483646
+        }
+       ]
+      },
+      "format": "kscrash_json",
+      "version": "3.9.0"
+     },
+     "crash_context": {
+      "collector_report_id": "51919017-4163-4FC3-AFE9-7DC820AED430",
+      "uncertain": false,
+      "identity_epoch": 0,
+      "context_persisted_at": "2026-11-14T03:41:50.989Z",
+      "installation_id": "4a6a4d11-ab7e-40a0-9415-f9070834ff8e",
+      "context_revision": 2
+     }
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "platform": "ios",
+    "artifact_set_id": "ios-1.0.0-1-01a1d825404f79bcaf7b38b562eb09ca"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d827-2020-74ae-ab53-d65923d87d78",
+   "sent_at": "2026-11-14T03:43:25.216Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "event_id": "01a1d827-01dd-73b7-bcf0-8ad94dfb570b",
+     "kind": "health",
+     "occurred_at": "2026-11-14T03:43:17.469Z",
+     "monotonic_ms": 104,
+     "sequence": 7,
+     "runtime_id": "01a1d827-0174-757f-a082-e97d01b91073",
+     "name": "sdk.health",
+     "session_id": "01a1d827-0183-738c-97b3-4ee2d6ee8608",
+     "environment": "core-native.js_fatal",
+     "level": "info",
+     "app": {
+      "version": "1.0.0",
+      "build": "1",
+      "runtime_version": "1.0.0",
+      "update_id": "457c74d0-c7c1-4916-9504-99ce71b1e316",
+      "is_embedded": true
+     },
+     "attributes": {
+      "queue_depth": 6,
+      "queue_bytes": 4899,
+      "dropped": {},
+      "delivered": 0,
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "circuit": "closed",
+      "storage": "native_core",
+      "sample_rate": 1,
+      "sampled": true,
+      "ring_depth": 0,
+      "sdk_errors": 0,
+      "capabilities": {
+       "consent": "granted",
+       "durable_spool": true,
+       "native_queue": true,
+       "hermes": true,
+       "artifact_set_source": "native",
+       "native_module": true,
+       "js_global_handler": true,
+       "unhandled_rejections": true,
+       "rejection_tracker": "hermes",
+       "network": "xhr",
+       "lifecycle": true,
+       "mobile_vitals": true,
+       "mobile_vitals_native_hangs": true,
+       "native_crash_capture": true,
+       "native_installed_before_js": true,
+       "native_platform": "ios",
+       "native_android_exit_info": false,
+       "native_ios_kscrash": true,
+       "native_android_uncaught": false,
+       "native_android_tombstone": false,
+       "native_pending_reports": 0,
+       "native_crash_store_bytes": 35970,
+       "native_error_count": 0,
+       "native_collector": "kscrash@2.6.1",
+       "native_core": true,
+       "native_core_moved_reports": 0
+      },
+      "sdk": "argus-rn@0.5.0"
+     },
+     "process_run_id": "76cad6a7-7267-40a5-8109-5fb1599e7ca9"
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "platform": "ios",
+    "artifact_set_id": "ios-1.0.0-1-01a1d825404f79bcaf7b38b562eb09ca"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81b-56b1-706d-865a-a4ae8ca73276",
+   "sent_at": "2026-11-14T03:30:32.753Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "event_id": "01a1d81b-3d27-71d6-8fc6-464db0b42296",
+     "kind": "health",
+     "occurred_at": "2026-11-14T03:30:26.215Z",
+     "monotonic_ms": 366,
+     "sequence": 7,
+     "runtime_id": "01a1d81b-3bb9-7126-8fc1-653b39abfe20",
+     "name": "sdk.health",
+     "session_id": "01a1d81b-3bd1-724a-9f2f-73af25034d97",
+     "level": "info",
+     "attributes": {
+      "queue_depth": 6,
+      "queue_bytes": 4579,
+      "dropped": {},
+      "delivered": 0,
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "circuit": "closed",
+      "storage": "sqlite",
+      "sample_rate": 1,
+      "sampled": true,
+      "ring_depth": 0,
+      "sdk_errors": 0,
+      "capabilities": {
+       "consent": "granted",
+       "recorder_store": "sqlite",
+       "recorder_persist": true,
+       "durable_spool": true,
+       "native_queue": false,
+       "hermes": true,
+       "artifact_set_source": "native",
+       "native_module": true,
+       "js_global_handler": true,
+       "unhandled_rejections": true,
+       "rejection_tracker": "hermes",
+       "network": "xhr",
+       "lifecycle": true,
+       "mobile_vitals": true,
+       "mobile_vitals_native_hangs": true,
+       "native_crash_capture": true,
+       "native_installed_before_js": true,
+       "native_platform": "android",
+       "native_ios_kscrash": false,
+       "native_android_uncaught": true,
+       "native_android_exit_info": true,
+       "native_android_tombstone": true,
+       "native_pending_reports": 0,
+       "native_crash_store_bytes": 4934,
+       "native_error_count": 0,
+       "native_collector": "argus-android@1",
+       "native_api_level": 34,
+       "native_core": false,
+       "native_core_moved_reports": 0
+      },
+      "sdk": "argus-rn@0.5.0"
+     },
+     "process_run_id": "0686ae8a-6756-433f-9475-e12662d65d99"
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "environment": "sqlite-hook.js_fatal",
+    "platform": "android",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+    "app": {
+     "version": "1.0.0",
+     "build": "1",
+     "runtime_version": "1.0.0",
+     "update_id": "75fe2231-1caa-4d09-88be-a44180d64839",
+     "is_embedded": true
+    }
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81c-85f5-7234-a187-61f32197e21f",
+   "sent_at": "2026-11-14T03:31:50.389Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "aa4f1a41-d862-5934-8fb5-22d3cec64612",
+     "occurred_at": "2026-11-14T03:31:42.615Z",
+     "process_run_id": "88e5b7dc-1083-4ebb-a85d-0a10b3369999",
+     "session_id": "01a1d81c-65dd-70b0-ac26-0f686de9b720",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "argus_android_uncaught",
+      "version": "1",
+      "payload": {
+       "thread": {
+        "name": "main",
+        "id": 2
+       },
+       "exceptions": [
+        {
+         "class": "java.lang.RuntimeException",
+         "message": "Argus crash lab: payment failed for [email], card [card]",
+         "frames": [
+          {
+           "class": "w3.c",
+           "method": "e",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 10
+          },
+          {
+           "class": "w3.c",
+           "method": "a",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 1
+          },
+          {
+           "class": "w3.a",
+           "method": "run",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 3
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "handleCallback",
+           "file": "Handler.java",
+           "line": 958
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "dispatchMessage",
+           "file": "Handler.java",
+           "line": 99
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loopOnce",
+           "file": "Looper.java",
+           "line": 205
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loop",
+           "file": "Looper.java",
+           "line": 294
+          },
+          {
+           "class": "android.app.ActivityThread",
+           "method": "main",
+           "file": "ActivityThread.java",
+           "line": 8177
+          },
+          {
+           "class": "java.lang.reflect.Method",
+           "method": "invoke",
+           "file": "Method.java",
+           "line": -2
+          },
+          {
+           "class": "com.android.internal.os.RuntimeInit$MethodAndArgsCaller",
+           "method": "run",
+           "file": "RuntimeInit.java",
+           "line": 552
+          },
+          {
+           "class": "com.android.internal.os.ZygoteInit",
+           "method": "main",
+           "file": "ZygoteInit.java",
+           "line": 971
+          }
+         ]
+        },
+        {
+         "class": "java.lang.IllegalStateException",
+         "message": "Argus crash lab: root cause",
+         "frames": [
+          {
+           "class": "w3.c",
+           "method": "e",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 7
+          },
+          {
+           "class": "w3.c",
+           "method": "a",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 1
+          },
+          {
+           "class": "w3.a",
+           "method": "run",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 3
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "handleCallback",
+           "file": "Handler.java",
+           "line": 958
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "dispatchMessage",
+           "file": "Handler.java",
+           "line": 99
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loopOnce",
+           "file": "Looper.java",
+           "line": 205
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loop",
+           "file": "Looper.java",
+           "line": 294
+          },
+          {
+           "class": "android.app.ActivityThread",
+           "method": "main",
+           "file": "ActivityThread.java",
+           "line": 8177
+          },
+          {
+           "class": "java.lang.reflect.Method",
+           "method": "invoke",
+           "file": "Method.java",
+           "line": -2
+          },
+          {
+           "class": "com.android.internal.os.RuntimeInit$MethodAndArgsCaller",
+           "method": "run",
+           "file": "RuntimeInit.java",
+           "line": 552
+          },
+          {
+           "class": "com.android.internal.os.ZygoteInit",
+           "method": "main",
+           "file": "ZygoteInit.java",
+           "line": 971
+          }
+         ]
+        }
+       ],
+       "timestamp_ms": 1794627102615,
+       "pid": 5623,
+       "process_name": "dev.argus.example.rn"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:31:42.175Z",
+      "identity_epoch": 0,
+      "collector_report_id": "uncaught:5623:1794627102615",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "recorder": {
+      "window_ms": 0,
+      "scope": "process",
+      "classes": {},
+      "recovered": true
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "environment": "sqlite-hook.native_pii",
+    "platform": "android",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81d-b145-74a8-914e-f570767a2b38",
+   "sent_at": "2026-11-14T03:33:07.013Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "baddbf6d-1b14-5d67-a142-6d19cf0421ba",
+     "occurred_at": "2026-11-14T03:32:46.896Z",
+     "process_run_id": "c1d6cfc5-355c-4fc8-a36b-372cb0152a61",
+     "session_id": "01a1d81d-2c8c-73cd-a66c-a574f59b7d08",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_exit_info",
+      "version": "1",
+      "payload": {
+       "reason": "ANR",
+       "reason_code": 6,
+       "description": "user request after error: Input dispatching timed out (9975991 dev.argus.example.rn/dev.argus.example.rn.MainActivity (server) is not responding. Waited 5006ms for MotionEvent(deviceId=-1, eventTime=435045000000, source=TOUCHSCREEN, displayId=0, action=DOWN, actionButton=0x00000000, flags=0x00000000, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=1.0, yPrecision=1.0, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (540.0, 1200.0)]), policyFlags=0x6b000000)",
+       "timestamp_ms": 1794627166896,
+       "pid": 5922,
+       "process_name": "dev.argus.example.rn",
+       "importance": 100,
+       "pss_kb": 0,
+       "rss_kb": 0,
+       "status": 0,
+       "matched_uncaught_event_id": null,
+       "trace_text": "Subject: Input dispatching timed out (9975991 dev.argus.example.rn/dev.argus.example.rn.MainActivity (server) is not responding. Waited 5006ms for MotionEvent(deviceId=-1, eventTime=435045000000, source=TOUCHSCREEN, displayId=0, action=DOWN, actionButton=0x00000000, flags=0x00000000, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=1.0, yPrecision=1.0, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (540.0, 1200.0)]), policyFlags=0x6b000000)\nRssHwmKb: 182680\nRssKb: 182680\nRssAnonKb: 72656\nRssShmemKb: 836\nVmSwapKb: 17232\n\n\n--- CriticalEventLog ---\ncapacity: 20\nevents <\n  timestamp_ms: 1794627026242\n  java_crash <\n    exception_class: \"com.facebook.react.common.JavascriptException\"\n    pid: 5025\n    process: \"dev.argus.example.rn\"\n    process_class: 1\n    uid: 10203\n  >\n>\nevents <\n  timestamp_ms: 1794627047729\n  java_crash <\n    exception_class: \"java.lang.IllegalStateException\"\n    pid: 5201\n    process: \"dev.argus.example.rn\"\n    process_class: 1\n    uid: 10203\n  >\n>\nevents <\n  timestamp_ms: 1794627080535\n  java_crash <\n    exception_class: \"java.lang.IllegalStateException\"\n    pid: 5451\n    process: \"dev.argus.example.rn\"\n    process_class: 1\n    uid: 10203\n  >\n>\nevents <\n  timestamp_ms: 1794627102651\n  java_crash <\n    exception_class: \"java.lang.IllegalStateException\"\n    pid: 5623\n    process: \"dev.argus.example.rn\"\n    process_class: 1\n    uid: 10203\n  >\n>\ntimestamp_ms: [card]\nwindow_ms: 300000\n\n----- dumping pid: 5922 at 440055\n\n----- pid 5922 at 2026-11-14 06:32:46.476428411+0300 -----\nCmd line: dev.argus.example.rn\nBuild fingerprint: 'google/sdk_gphone64_arm64/emu64a:14/UE1A.230829.050/12077443:userdebug/dev-keys'\nABI: 'arm64'\nBuild type: optimized\nsuspend all histogram:\tSum: 639us 99% C.I. 0.096us-588.479us Avg: 53.250us Max: 614us\nDALVIK THREADS (31):\n\"main\" prio=5 tid=1 Sleeping\n  | group=\"main\" sCount=1 ucsCount=0 flags=1 obj=0x7212fc58 self=0xb40000789f1946f0\n  | sysTid=5922 nice=-10 cgrp=top-app"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:32:33.074Z",
+      "identity_epoch": 0,
+      "collector_report_id": "exit:5922:1794627166896:6",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "recorder": {
+      "window_ms": 0,
+      "scope": "process",
+      "classes": {},
+      "recovered": true
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "environment": "sqlite-hook.anr",
+    "platform": "android",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81b-5765-76a7-bd7c-df6113ceecb0",
+   "sent_at": "2026-11-14T03:30:32.933Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "0d7f600c-9145-502c-a878-a2a7c041c20f",
+     "occurred_at": "2026-11-14T03:30:26.243Z",
+     "process_run_id": "0686ae8a-6756-433f-9475-e12662d65d99",
+     "session_id": "01a1d81b-3bd1-724a-9f2f-73af25034d97",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_exit_info",
+      "version": "1",
+      "payload": {
+       "reason": "CRASH",
+       "reason_code": 4,
+       "description": "crash",
+       "timestamp_ms": 1794627026243,
+       "pid": 5025,
+       "process_name": "dev.argus.example.rn",
+       "importance": 100,
+       "pss_kb": 0,
+       "rss_kb": 0,
+       "status": 0,
+       "matched_uncaught_event_id": "df23fe13-f84b-56a8-8944-749a3010b757"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:30:25.875Z",
+      "identity_epoch": 0,
+      "collector_report_id": "exit:5025:1794627026243:4",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "environment": "sqlite-hook.js_fatal",
+    "platform": "android",
+    "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81b-b069-712e-ada0-8c818ebaaeae",
+   "sent_at": "2026-11-14T03:30:55.721Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "d8c7cc50-c5a1-5147-847e-30af62b8daf7",
+     "occurred_at": "2026-11-14T03:30:47.710Z",
+     "process_run_id": "130c5455-1f90-45c3-bc9a-995d4b95c63e",
+     "session_id": "01a1d81b-8f69-7507-9c98-bdd483de3549",
+     "release": "argus-rn-example@1.0.0+1",
+     "platform": "android",
+     "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "argus_android_uncaught",
+      "version": "1",
+      "payload": {
+       "thread": {
+        "name": "main",
+        "id": 2
+       },
+       "exceptions": [
+        {
+         "class": "java.lang.RuntimeException",
+         "message": "Argus crash lab: Java crash",
+         "frames": [
+          {
+           "class": "w3.c",
+           "method": "e",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 10
+          },
+          {
+           "class": "w3.c",
+           "method": "a",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 1
+          },
+          {
+           "class": "w3.a",
+           "method": "run",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 3
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "handleCallback",
+           "file": "Handler.java",
+           "line": 958
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "dispatchMessage",
+           "file": "Handler.java",
+           "line": 99
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loopOnce",
+           "file": "Looper.java",
+           "line": 205
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loop",
+           "file": "Looper.java",
+           "line": 294
+          },
+          {
+           "class": "android.app.ActivityThread",
+           "method": "main",
+           "file": "ActivityThread.java",
+           "line": 8177
+          },
+          {
+           "class": "java.lang.reflect.Method",
+           "method": "invoke",
+           "file": "Method.java",
+           "line": -2
+          },
+          {
+           "class": "com.android.internal.os.RuntimeInit$MethodAndArgsCaller",
+           "method": "run",
+           "file": "RuntimeInit.java",
+           "line": 552
+          },
+          {
+           "class": "com.android.internal.os.ZygoteInit",
+           "method": "main",
+           "file": "ZygoteInit.java",
+           "line": 971
+          }
+         ]
+        },
+        {
+         "class": "java.lang.IllegalStateException",
+         "message": "Argus crash lab: root cause",
+         "frames": [
+          {
+           "class": "w3.c",
+           "method": "e",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 7
+          },
+          {
+           "class": "w3.c",
+           "method": "a",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 1
+          },
+          {
+           "class": "w3.a",
+           "method": "run",
+           "file": "r8-map-id-f3f279a03a93b8bc009329f0630361b579d8365e51281f74c6922ccff4d54762",
+           "line": 3
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "handleCallback",
+           "file": "Handler.java",
+           "line": 958
+          },
+          {
+           "class": "android.os.Handler",
+           "method": "dispatchMessage",
+           "file": "Handler.java",
+           "line": 99
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loopOnce",
+           "file": "Looper.java",
+           "line": 205
+          },
+          {
+           "class": "android.os.Looper",
+           "method": "loop",
+           "file": "Looper.java",
+           "line": 294
+          },
+          {
+           "class": "android.app.ActivityThread",
+           "method": "main",
+           "file": "ActivityThread.java",
+           "line": 8177
+          },
+          {
+           "class": "java.lang.reflect.Method",
+           "method": "invoke",
+           "file": "Method.java",
+           "line": -2
+          },
+          {
+           "class": "com.android.internal.os.RuntimeInit$MethodAndArgsCaller",
+           "method": "run",
+           "file": "RuntimeInit.java",
+           "line": 552
+          },
+          {
+           "class": "com.android.internal.os.ZygoteInit",
+           "method": "main",
+           "file": "ZygoteInit.java",
+           "line": 971
+          }
+         ]
+        }
+       ],
+       "timestamp_ms": 1794627047710,
+       "pid": 5201,
+       "process_name": "dev.argus.example.rn"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:30:47.277Z",
+      "identity_epoch": 0,
+      "collector_report_id": "uncaught:5201:1794627047710",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "environment": "sqlite-hook.native",
+     "recorder": {
+      "window_ms": 0,
+      "scope": "process",
+      "classes": {},
+      "recovered": true
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ]
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81c-866b-7583-9053-8ae85d4253e9",
+   "sent_at": "2026-11-14T03:31:50.507Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "b592a02c-145a-571f-9249-23894b6ae6e2",
+     "occurred_at": "2026-11-14T03:31:42.655Z",
+     "process_run_id": "88e5b7dc-1083-4ebb-a85d-0a10b3369999",
+     "session_id": "01a1d81c-65dd-70b0-ac26-0f686de9b720",
+     "release": "argus-rn-example@1.0.0+1",
+     "platform": "android",
+     "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_exit_info",
+      "version": "1",
+      "payload": {
+       "reason": "CRASH",
+       "reason_code": 4,
+       "description": "crash",
+       "timestamp_ms": 1794627102655,
+       "pid": 5623,
+       "process_name": "dev.argus.example.rn",
+       "importance": 100,
+       "pss_kb": 0,
+       "rss_kb": 0,
+       "status": 0,
+       "matched_uncaught_event_id": "aa4f1a41-d862-5934-8fb5-22d3cec64612"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:31:42.175Z",
+      "identity_epoch": 0,
+      "collector_report_id": "exit:5623:1794627102655:4",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "environment": "sqlite-hook.native_pii",
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ]
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81c-ee61-716a-8bba-8ec20946d805",
+   "sent_at": "2026-11-14T03:32:17.121Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "a55e00c1-747d-56a6-8eb8-dde3f3c891f7",
+     "occurred_at": "2026-11-14T03:32:14.900Z",
+     "process_run_id": "8b9b6f91-5b36-4d8b-a976-53b4ba74a209",
+     "session_id": "01a1d81c-c10e-75d9-86a0-d924d9e70319",
+     "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_exit_info",
+      "version": "1",
+      "payload": {
+       "reason": "SIGNALED",
+       "reason_code": 2,
+       "description": "",
+       "timestamp_ms": 1794627134900,
+       "pid": 5772,
+       "process_name": "dev.argus.example.rn",
+       "importance": 100,
+       "pss_kb": 0,
+       "rss_kb": 0,
+       "status": 9,
+       "matched_uncaught_event_id": null
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:32:05.520Z",
+      "identity_epoch": 0,
+      "collector_report_id": "exit:5772:1794627134900:2",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "recorder": {
+      "window_ms": 0,
+      "scope": "process",
+      "classes": {},
+      "recovered": true
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ],
+   "defaults": {
+    "release": "argus-rn-example@1.0.0+1",
+    "environment": "sqlite-hook.sigkill",
+    "platform": "android"
+   }
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81e-18ba-750b-b62f-3d8f068af114",
+   "sent_at": "2026-11-14T03:33:33.498Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "3c4e7f83-e7be-5a6b-9f56-3d38bb7444bb",
+     "occurred_at": "2026-11-14T03:33:26.082Z",
+     "process_run_id": "f269c537-2826-4900-856f-777082f69200",
+     "session_id": "01a1d81d-f79d-7574-92d3-ed7d7089a721",
+     "release": "argus-rn-example@1.0.0+1",
+     "platform": "android",
+     "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_exit_info",
+      "version": "1",
+      "payload": {
+       "reason": "CRASH_NATIVE",
+       "reason_code": 5,
+       "description": "crash",
+       "timestamp_ms": 1794627206082,
+       "pid": 6123,
+       "process_name": "dev.argus.example.rn",
+       "importance": 100,
+       "pss_kb": 0,
+       "rss_kb": 0,
+       "status": 11,
+       "matched_uncaught_event_id": null,
+       "matched_event_id": "5ffde8b3-9afa-55df-8969-aaecb7a225a7"
+      }
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:33:25.048Z",
+      "identity_epoch": 0,
+      "collector_report_id": "exit:6123:1794627206082:5",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "environment": "sqlite-hook.signal",
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ]
+  },
+  {
+   "schema_version": 1,
+   "batch_id": "01a1d81e-1965-769b-a97b-24051fbbbf11",
+   "sent_at": "2026-11-14T03:33:33.669Z",
+   "sdk": {
+    "name": "argus-rn",
+    "version": "0.5.0"
+   },
+   "events": [
+    {
+     "kind": "crash",
+     "event_id": "5ffde8b3-9afa-55df-8969-aaecb7a225a7",
+     "occurred_at": "2026-11-14T03:33:26.082Z",
+     "process_run_id": "f269c537-2826-4900-856f-777082f69200",
+     "session_id": "01a1d81d-f79d-7574-92d3-ed7d7089a721",
+     "release": "argus-rn-example@1.0.0+1",
+     "platform": "android",
+     "artifact_set_id": "android-1.0.0-1-1fa9f1fee0894bf09e596b0ff11d10b1",
+     "device": {
+      "os": "Android",
+      "os_version": "14",
+      "model": "sdk_gphone64_arm64",
+      "arch": "arm64-v8a",
+      "api_level": 34
+     },
+     "app": {
+      "version": "1.0.0",
+      "build": "1"
+     },
+     "report": {
+      "format": "android_tombstone_pb",
+      "version": "1",
+      "payload_b64": "CAEST2dvb2dsZS9zZGtfZ3Bob25lNjRfYXJtNjQvZW11NjRhOjE0L1VFMUEuMjMwODI5LjA1MC8xMjA3NzQ0Mzp1c2VyZGVidWcvZGV2LWtleXMaATAiIjIwMjYtMTEtMTQgMDY6MzM6MjUuMzAxNDk1NDMwKzAzMDAo6y8w6y84209CKXU6cjp1bnRydXN0ZWRfYXBwOnMwOmMyMDMsYzI1NixjNTEyLGM3NjgAShRkZXYuYXJndXMuZXhhbXBsZS5yblIUCAsSB1NJR1NFR1YiB1NJX1VTRVKCAcIJCPEvErwJCPEvEg5TaWduYWwgQ2F0Y2hlchoPCgJ4MBD8//////////8BGgQKAngxGgQKAngyGgYKAngzEAgaBAoCeDQaBAoCeDUaBAoCeDYaCwoCeDcQiJiE7u8OGgcKAng4EIkBGg8KAng5ELHDxdrzgZfywQEaBwoDeDEwEAEaCwoDeDExEICAgIACGgwKA3gxMhC4iNjp7w4aDAoDeDEzEIiJ2OnvDhoMCgN4MTQQiIrY6e8OGgwKA3gxNRCAgP+27g4aDAoDeDE2ELCPhO3vDhoMCgN4MTcQ9PXDgJkPGgwKA3gxOBCAgO6r7g4aDAoDeDE5EPT2/rbuDhoMCgN4MjAQ4Pf+tu4OGgwKA3gyMRCAgP+27g4aCAoDeDIyEOsvGgwKA3gyMxCAgP+27g4aDAoDeDI0EICA/7buDhoMCgN4MjUQgOCF7u8OGgwKA3gyNhCAgP+27g4aCQoDeDI3EICAPxoJCgN4MjgQgMA/GgwKA3gyORCw9v627g4aCwoCbHIQ0PbDgJkPGgsKAnNwEKD2/rbuDhoLCgJwYxD4wNSAmQ8aCwoDcHN0EICggIAGInkI+IAuEPjA1ICZDxig9v627g4iEV9fcnRfc2lndGltZWR3YWl0KAgyLi9hcGV4L2NvbS5hbmRyb2lkLnJ1bnRpbWUvbGliNjQvYmlvbmljL2xpYmMuc29CIGE4NzkwOGI0OGIzNjhlNjI4MmJjYzlmMzRiY2ZjMjhjInEIzLYdEMz2w4CZDxig9v627g4iCXNpZ3dhaXQ2NChYMi4vYXBleC9jb20uYW5kcm9pZC5ydW50aW1lL2xpYjY0L2Jpb25pYy9saWJjLnNvQiBhODc5MDhiNDhiMzY4ZTYyODJiY2M5ZjM0YmNmYzI4YyKgAQjQy6cCENDLp+rvDhjg9v627g4iQGFydDo6U2lnbmFsQ2F0Y2hlcjo6V2FpdEZvclNpZ25hbChhcnQ6OlRocmVhZCosIGFydDo6U2lnbmFsU2V0JikobDIlL2FwZXgvY29tLmFuZHJvaWQuYXJ0L2xpYjY0L2xpYmFydC5zb0IgYjEwZjU2OTZmZWExYjMyMDM5YjE2MmFlZjM4NTBlZDMifwjww6cCEPDDp+rvDhjQ9/627g4iHmFydDo6U2lnbmFsQ2F0Y2hlcjo6UnVuKHZvaWQqKSj0ATIlL2FwZXgvY29tLmFuZHJvaWQuYXJ0L2xpYjY0L2xpYmFydC5zb0IgYjEwZjU2OTZmZWExYjMyMDM5YjE2MmFlZjM4NTBlZDMifwio7TIQqK3ZgJkPGND4/rbuDiIWX19wdGhyZWFkX3N0YXJ0KHZvaWQqKSjQATIuL2FwZXgvY29tLmFuZHJvaWQucnVudGltZS9saWI2NC9iaW9uaWMvbGliYy5zb0IgYTg3OTA4YjQ4YjM2OGU2MjgyYmNjOWYzNGJjZmMyOGMidgichBoQnMTAgJkPGID5/rbuDiIOX19zdGFydF90aHJlYWQoQDIuL2FwZXgvY29tLmFuZHJvaWQucnVudGltZS9saWI2NC9iaW9uaWMvbGliYy5zb0IgYTg3OTA4YjQ4YjM2OGU2MjgyYmNjOWYzNGJjZmMyOGMwAUAPggGyCwj7LxKsCwj7LxINYmluZGVyOjYxMjNfNBoPCgJ4MBD8//////////8BGgoKAngxEIHEwYEMGgsKAngyEND15sDoDhoICgJ4MxCM5AEaCwoCeDQQxOnmrZwPGgsKAng1EPjN2a+cDxoLCgJ4NhCw+c2D2g4aCgoCeDcQzvPl5goaBgoCeDgQHRoLCgJ4ORDg9ObA6A4aDAoDeDEwEOD05sDoDhoMCgN4MTEQsPTmwOgOGhAKA3gxMhDQ////j/D///8BGgwKA3gxMxD7keDJ9g0aDAoDeDE0EIDAi5GcDxoHCgN4MTUQAhoMCgN4MTYQqJ37rZwPGgwKA3gxNxDMy8KAmQ8aDAoDeDE4EIDAqrjoDhoMCgN4MTkQgIDnwOgOGgUKA3gyMBoQCgN4MjEQkITn+PaOgIC0ARoQCgN4MjIQmIPn+PaOgIC0ARoHCgN4MjMQBBoHCgN4MjQQDBoMCgN4MjUQgIDnwOgOGgsKA3gyNhD3////DxoJCgN4MjcQgIA/GgkKA3gyOBCAwD8aDAoDeDI5EJD15sDoDhoLCgJschDszMKAmQ8aCwoCc3AQsPPmwOgOGgsKAnBjEJit1ICZDxoLCgNwc3QQgKCAgAgibwiY7S0QmK3UgJkPGLDz5sDoDiIHX19pb2N0bCgIMi4vYXBleC9jb20uYW5kcm9pZC5ydW50aW1lL2xpYjY0L2Jpb25pYy9saWJjLnNvQiBhODc5MDhiNDhiMzY4ZTYyODJiY2M5ZjM0YmNmYzI4YyJuCOiMHBDozMKAmQ8YsPPmwOgOIgVpb2N0bCicATIuL2FwZXgvY29tLmFuZHJvaWQucnVudGltZS9saWI2NC9iaW9uaWMvbGliYy5zb0IgYTg3OTA4YjQ4YjM2OGU2MjgyYmNjOWYzNGJjZmMyOGMiggEInNYlEJz25a2cDxiw9ebA6A4iLWFuZHJvaWQ6OklQQ1RocmVhZFN0YXRlOjpqb2luVGhyZWFkUG9vbChib29sKSjcAjIaL3N5c3RlbS9saWI2NC9saWJiaW5kZXIuc29CIDNhZGRiYjdjZDc3MWFmNWM2OTQ0YWFjOWFkZWU3YmQwInUIrNMlEKzz5a2cDxjg9ubA6A4iIWFuZHJvaWQ6OlBvb2xUaHJlYWQ6OnRocmVhZExvb3AoKSgYMhovc3lzdGVtL2xpYjY0L2xpYmJpbmRlci5zb0IgM2FkZGJiN2NkNzcxYWY1YzY5NDRhYWM5YWRlZTdiZDAidwionAQQqLy3zJwPGID35sDoDiIjYW5kcm9pZDo6VGhyZWFkOjpfdGhyZWFkTG9vcCh2b2lkKikoyAQyGS9zeXN0ZW0vbGliNjQvbGlidXRpbHMuc29CIDRhZDRhZjg3ZThhYjE2Yjg3MmNkYmRhZjg0MTg4MTMxIo0BCJi2OxCY1u2fmQ8Y4PfmwOgOIi9hbmRyb2lkOjpBbmRyb2lkUnVudGltZTo6amF2YVRocmVhZFNoZWxsKHZvaWQqKSiMATIjL3N5c3RlbS9saWI2NC9saWJhbmRyb2lkX3J1bnRpbWUuc29CIGM3NDFkNmQxMDE4NDdiNTU4ZjhjZGIwNjMzZjIzMzM1In8IqO0yEKit2YCZDxjQ+ObA6A4iFl9fcHRocmVhZF9zdGFydCh2b2lkKiko0AEyLi9hcGV4L2NvbS5hbmRyb2lkLnJ1bnRpbWUvbGliNjQvYmlvbmljL2xpYmMuc29CIGE4NzkwOGI0OGIzNjhlNjI4MmJjYzlmMzRiY2ZjMjhjInYInIQaEJzEwICZDxiA+ebA6A4iDl9fc3RhcnRfdGhyZWFkKEAyLi9hcGV4L2NvbS5hbmRyb2lkLnJ1bnRpbWUvbGliNjQvYmlvbmljL2xpYmMuc29CIGE4NzkwOGI0OGIzNjhlNjI4MmJjYzlmMzRiY2ZjMjhjMAFAD4IB/xUIhjAS+RUIhjASD0RlZmF1bHREaXNwYXRjaBoPCgJ4MBCQqfT4iY+AgLQBGgcKAngxEIABGgYKAngyEAIaCwoCeDMQiOqB6OcOGgQKAng0GgQKAng1GgQKAng2GgsKAng3EJnvn6LoDhoGCgJ4OBBiGgQKAng5GgcKA3gxMBACGgUKA3gxMRoICgN4MTIQiXYaBQoDeDEzGgwKA3gxNBDw7YHo5w4a"
+     },
+     "crash_context": {
+      "context_revision": 2,
+      "context_persisted_at": "2026-11-14T03:33:25.048Z",
+      "identity_epoch": 0,
+      "collector_report_id": "tombstone:6123:1794627206082",
+      "installation_id": "5670ef11-97d3-4448-88c0-22fe65984e93",
+      "uncertain": false
+     },
+     "environment": "sqlite-hook.signal",
+     "recorder": {
+      "window_ms": 0,
+      "scope": "process",
+      "classes": {},
+      "recovered": true
+     },
+     "attributes": {
+      "example_before_send": true
+     }
+    }
+   ]
+  }
+ ]
+}

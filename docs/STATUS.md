@@ -164,6 +164,8 @@ güncelleme raporlanmıyor. iOS bir sonraki açılışa hiçbir çıkış nedeni
 kaydedilmiyor ve matris bunu "desteklenmiyor" diye söylüyor. Sezgisel (heuristic) kayıt üretilmiyor; sonraki sağlam
 adım MetricKit (`MXCrashDiagnostic` watchdog'u içerir) — cihaz ister.
 
+**main'e (5efad62: G5 teşhis, G17 tanımsız alan kuralı) yeniden dayandıktan sonra** temsilî dilim yeniden koşuldu: Android core kapalı 9/9 (ANR, SIGKILL, tombstone, izin esirgendi dahil), iOS core açık 6/6 (JS öncesi native kuyruk, izin esirgendi); her crash hücresi `exit_kind` / `evidence`'ı API'den okudu. Uygulamanın gönderdiği native rapor batch'leri `fixtures/wire-compat/react-native-0.5.0-native-reports.json` oldu: tanımsız alan kuralı hiçbir alanını düşürmüyor. İzin esirgenmişken `sdk.health` öz-raporu da gönderilmiyor; `getDiagnostics()` `consent_withheld` diyor.
+
 **JS hiç başlamazsa native gönderim:** tasarım ADR 0023 §5 (kurulmadı).
 
 Kalan: fiziksel iPhone ve farklı üreticiden Android'ler (hücreler "koşulmadı"); iOS OOM / watchdog / SIGKILL kanıtı
