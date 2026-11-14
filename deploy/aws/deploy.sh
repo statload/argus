@@ -108,6 +108,18 @@ if [ -n "$INGEST" ]; then
   fi
   unset TOKEN
 fi
+# Artifact uploads through the ingest hostname (split mode; files over the Cloudflare body limit): only changed when given.
+if [ -n "${INGEST_UPLOADS:-}" ]; then sed -i "/^ARGUS_INGEST_UPLOADS=/d" .env; echo "ARGUS_INGEST_UPLOADS=$INGEST_UPLOADS" >> .env; fi
+# Triage provider: the key and the workspace id live in SSM (/argus/$NAME/triage-anthropic-api-key, SecureString;
+# /argus/$NAME/triage-anthropic-workspace-id) and are read here, on the server; absent parameters leave triage without
+# a provider. Whether triage runs, with which model and budget, is a project setting (PUT …/settings/triage).
+sed -i "/^ARGUS_TRIAGE_ANTHROPIC_API_KEY=/d;/^ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID=/d" .env
+if TK="$(aws ssm get-parameter --region "$REGION" --with-decryption --name "/argus/$NAME/triage-anthropic-api-key" --query Parameter.Value --output text 2>/dev/null)" && [ -n "$TK" ]; then
+  echo "ARGUS_TRIAGE_ANTHROPIC_API_KEY=$TK" >> .env
+  if TW="$(aws ssm get-parameter --region "$REGION" --name "/argus/$NAME/triage-anthropic-workspace-id" --query Parameter.Value --output text 2>/dev/null)" && [ -n "$TW" ]; then echo "ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID=$TW" >> .env; fi
+  echo "triage provider key read from SSM /argus/$NAME/triage-anthropic-api-key"
+fi
+unset TK TW
 # compose never pulls the Argus image itself (pull_policy: never): it is pulled here, by digest.
 docker pull -q "$IMAGE" >/dev/null
 docker compose pull -q postgres caddy
@@ -129,9 +141,11 @@ SH
 )"
 MCP_REMOTE="${ARGUS_MCP_REMOTE:-}"
 case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true or false"; exit 1 ;; esac
+INGEST_UPLOADS="${ARGUS_INGEST_UPLOADS:-}"
+case "$INGEST_UPLOADS" in ""|on|off) ;; *) echo "ARGUS_INGEST_UPLOADS must be on or off"; exit 1 ;; esac
 RET_TIMELINE="${ARGUS_RETENTION_TIMELINE_DAYS:-}"; RET_ERROR="${ARGUS_RETENTION_ERROR_DAYS:-}"
 for v in "$RET_TIMELINE" "$RET_ERROR"; do case "$v" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "ARGUS_RETENTION_*_DAYS must be a number of days (1-999)"; exit 1 ;; esac; done
-ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' RET_TIMELINE='$RET_TIMELINE' RET_ERROR='$RET_ERROR' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
+ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' RET_TIMELINE='$RET_TIMELINE' RET_ERROR='$RET_ERROR' INGEST_UPLOADS='$INGEST_UPLOADS' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
 for _ in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
