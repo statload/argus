@@ -8,7 +8,9 @@
 #   proven       nothing (maps uploaded by withArgus, DSN set)         exit 0, verdict proven, canary at the marker lines
 #   no-maps      the build uploaded no source maps                     exit 1, node:symbols "no source maps were uploaded"
 #   sdk-off      the app runs without ARGUS_DSN / ARGUS_BROWSER_DSN    exit 1, node:arrived (and web:arrived) "SDK is off"
-#   wrong-release the app runs with another ARGUS_RELEASE              exit 1, node:release names both releases
+#   wrong-release the probe asks for another release than the app's    exit 1, node:arrived: arrived as an ordinary issue
+#                                                                      with the app's release (the server takes an error
+#                                                                      as the canary only for the registered release)
 #
 # Needs: Postgres on $PG_PORT (scripts/dev-pg.sh), Chrome, `cargo build --bin argus` (target/debug/argus), the SDKs
 # built (pnpm --filter "./packages/*" build) and examples/next-trpc installed (pnpm install).
@@ -70,6 +72,12 @@ ARGUS_TEMPLATES="$ROOT/packages/build-tools/src/setup/templates.ts" APP_DIR="$AP
   writeFileSync(`${app}/app/argus-verify/page.tsx`, t.verifyPage());
   writeFileSync(`${app}/app/argus-verify/verify-client.tsx`, t.verifyClient());
 ' || fail "writing the check route"
+# examples/next-trpc names its release in code (next-trpc@1.0.0); a deployed app takes it from ARGUS_RELEASE, which is
+# what each case sets (server: register() reads ARGUS_RELEASE / ARGUS_ENVIRONMENT; browser: the <meta> tags of the layout).
+sed -i.bak "s/, release: 'next-trpc@1.0.0', environment: 'e2e' }/ }/" "$APP/instrumentation.ts"
+sed -i.bak "s/initClient({ release: 'next-trpc@1.0.0' })/initClient()/" "$APP/instrumentation-client.ts"
+rm -f "$APP"/*.bak
+if grep -q "next-trpc@1.0.0" "$APP/instrumentation.ts" "$APP/instrumentation-client.ts"; then fail "the copy still names a release in code"; fi
 
 next_build() { # $1 = artifact set id, $2 = upload key ("" = no upload)
   (cd "$APP" && env ARGUS_URL="$ARGUS_URL" ARGUS_UPLOAD_KEY="$2" ARGUS_ARTIFACT_SET_ID="$1" \
@@ -131,8 +139,9 @@ expect_part proven web:symbols pass "app/argus-verify/verify-client.tsx"
 echo "== wrong-release (the same app, the probe asks for another release)"
 probe wrong-release "next-trpc@other-$RUN" --platform node --timeout 60
 [ "$CODE" = 1 ] || fail "wrong-release: exit $CODE, wanted 1"
-expect_part wrong-release node:release fail "the app reports release $REL_OK, not next-trpc@other-$RUN"
-expect_missing wrong-release node:release
+expect_part wrong-release node:arrived fail "arrived as an ordinary issue"
+expect_part wrong-release node:arrived fail "with release $REL_OK, not as the canary of next-trpc@other-$RUN"
+expect_missing wrong-release node:arrived
 
 echo "== sdk-off (the app runs without a DSN: the SDK is disabled)"
 REL_OFF="next-trpc@off-$RUN"
@@ -154,5 +163,6 @@ expect_part no-maps node:grouping pass ""
 expect_part no-maps node:symbols fail "no source maps were uploaded"
 expect_missing no-maps node:symbols
 
-if grep -qF "$READ_KEY" "$WORK"/*.json "$WORK"/*.err; then fail "the read key was printed"; fi
+# project.json is where bootstrap wrote the keys; every probe output must be free of the read key.
+for c in proven wrong-release sdk-off no-maps; do if grep -qF "$READ_KEY" "$WORK/$c.json" "$WORK/$c.err"; then fail "$c: the read key was printed"; fi; done
 echo "PASS ($WORK)"
