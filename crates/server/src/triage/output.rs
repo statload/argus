@@ -7,7 +7,14 @@
 //! * confidence is one of three words; `high` needs two independent supporting references,
 //!   and none of them may rest on a coverage dimension that is `missing` for the issue
 //!   (docs/adr/0014: a claim about source lines without symbolication is not a `high` one);
-//! * the status is never "root cause found": a model's own confidence does not establish one.
+//! * the status is never "root cause found": a model's own confidence does not establish one;
+//! * the issue's `argus.limits` block (docs/adr/0029) is stored with the result unchanged
+//!   (`evidence_limits`), and it binds: at level `low` — where in the code it failed is not known
+//!   — a hypothesis is stored above `low` only when some supporting reference is evidence the
+//!   limit does not touch (docs/adr/0036);
+//! * evidence that one hypothesis cites in support and another (or the same one) cites against
+//!   is listed in `conflicting_evidence`, and every hypothesis involved is flagged: a conflict
+//!   is presented, never resolved silently.
 //!
 //! The document is versioned (`schema_version`); readers go through [`read_document`].
 
@@ -78,6 +85,7 @@ pub struct Validated {
 /// Builds the result document from the model's proposal and the references of the run.
 pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
     let proposed = proposal["hypotheses"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let limits = known.limits().cloned();
     let mut kept: Vec<Value> = Vec::new();
     let mut dropped: Vec<Value> = Vec::new();
     let mut cited: Vec<String> = Vec::new();
@@ -121,7 +129,7 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
         let mut coverage_limits: Vec<&str> = supporting.iter().flat_map(|r| known.missing_dimensions_for(r)).collect();
         coverage_limits.sort_unstable();
         coverage_limits.dedup();
-        let confidence = match h["confidence"].as_str() {
+        let mut confidence = match h["confidence"].as_str() {
             Some("high") if supporting.len() >= 2 && coverage_limits.is_empty() => "high",
             Some("high") if supporting.len() >= 2 => {
                 flags.push("confidence_capped_missing_coverage");
@@ -138,6 +146,10 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
                 "low"
             }
         };
+        if confidence != "low" && !above_low_allowed(limits.as_ref(), &supporting) {
+            flags.push("confidence_capped_evidence_limits");
+            confidence = "low";
+        }
         cited.extend(supporting.iter().chain(&contradicting).chain(&correlated).cloned());
         kept.push(json!({
             "rank": kept.len() + 1,
@@ -156,6 +168,8 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
     if proposed.len() > MAX_PROPOSED {
         dropped.push(json!({ "position": MAX_PROPOSED + 1, "reason": format!("{} further hypothesis(es) not considered", proposed.len() - MAX_PROPOSED), "unresolved_refs": [] }));
     }
+
+    let conflicts = conflicting_evidence(&mut kept);
 
     let has_hypotheses = !kept.is_empty();
     let model_declined = proposal["outcome"].as_str() == Some("no_hypothesis") || proposed.is_empty();
@@ -192,6 +206,9 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
         "no_hypothesis_reason": no_hypothesis_reason,
         "missing_data": top_level("missing_data"),
         "suggested_next_checks": top_level("suggested_next_checks"),
+        "conflicting_evidence": conflicts,
+        // The limit of any conclusion from this evidence, exactly as every other surface shows it.
+        "evidence_limits": limits,
         "validation": {
             "hypotheses_proposed": proposed.len(),
             "hypotheses_stored": kept.len(),
@@ -203,6 +220,51 @@ pub fn validate(proposal: &Value, known: &RefIndex) -> Validated {
         },
     });
     Validated { document, outcome, cited_refs: cited }
+}
+
+/// Whether the issue's limits block allows a hypothesis with these supporting references to be
+/// stored above `low`. Always, unless the level is `low` — "where in the code this failed is not
+/// known from this evidence, so no conclusion about its cause can rest on it". Then only when
+/// some supporting reference is evidence of a kind that rests on a coverage dimension, none of
+/// which is a dimension that capped the level at low (a proven causal edge or a dependency call
+/// when only symbolication is missing). Stored facts that rest on no dimension (`event:`,
+/// `release:`, `issue:`) cannot lift it: they say that it failed, not why.
+pub fn above_low_allowed(limits: Option<&Value>, supporting: &[String]) -> bool {
+    let Some(l) = limits.filter(|l| l["level"] == "low") else { return true };
+    let capping: Vec<&str> =
+        l["lowered_by"].as_array().into_iter().flatten().filter(|g| g["caps_score_at"] == "low").filter_map(|g| g["dimension"].as_str()).collect();
+    supporting.iter().any(|r| {
+        let dims = crate::coverage::model::dimensions_for_ref(r);
+        !dims.is_empty() && dims.iter().all(|d| !capping.contains(d))
+    })
+}
+
+/// References cited for one stored hypothesis and against another (or both ways in the same
+/// one), with the ranks on each side. Every hypothesis involved gets the flag
+/// `conflicting_evidence`. Ordered by reference.
+fn conflicting_evidence(kept: &mut [Value]) -> Vec<Value> {
+    let list = |h: &Value, key: &str| -> Vec<String> { h[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+    let mut by_ref: std::collections::BTreeMap<String, (Vec<u64>, Vec<u64>)> = std::collections::BTreeMap::new();
+    for h in kept.iter() {
+        let rank = h["rank"].as_u64().unwrap_or_default();
+        for r in list(h, "supporting_evidence") {
+            by_ref.entry(r).or_default().0.push(rank);
+        }
+        for r in list(h, "contradicting_evidence") {
+            by_ref.entry(r).or_default().1.push(rank);
+        }
+    }
+    let conflicts: Vec<(String, Vec<u64>, Vec<u64>)> =
+        by_ref.into_iter().filter(|(_, (s, c))| !s.is_empty() && !c.is_empty()).map(|(r, (s, c))| (r, s, c)).collect();
+    for h in kept.iter_mut() {
+        let rank = h["rank"].as_u64().unwrap_or_default();
+        if conflicts.iter().any(|(_, s, c)| s.contains(&rank) || c.contains(&rank))
+            && let Some(flags) = h["flags"].as_array_mut()
+        {
+            flags.push(json!("conflicting_evidence"));
+        }
+    }
+    conflicts.into_iter().map(|(r, s, c)| json!({ "ref": r, "supports": s, "contradicts": c })).collect()
 }
 
 /// Reads a stored result document. One version exists; a document written by a newer server is
@@ -379,7 +441,9 @@ mod tests {
         assert_eq!(h[0]["supporting_evidence"], json!(["frame:e1:0.2", "release:app@1.2.0"]));
         assert_eq!(h[0]["contradicting_evidence"], json!(["event:e1"]));
         assert_eq!(h[0]["confidence"], "high");
-        assert_eq!(h[0]["flags"], json!(["unresolved_refs_removed"]));
+        // event:e1 speaks against this one and for the "Timezone bug" one: a conflict, shown.
+        assert_eq!(h[0]["flags"], json!(["unresolved_refs_removed", "conflicting_evidence"]));
+        assert_eq!(doc["conflicting_evidence"], json!([{ "ref": "event:e1", "supports": [3], "contradicts": [1] }]));
         assert_eq!(h[0]["missing_data"], json!(["a guest-cart session"]));
 
         // `high` on a single reference is capped; an unknown word becomes `low`. Ranks close up.
@@ -436,6 +500,63 @@ mod tests {
         let empty = validate(&json!({ "hypotheses": "none", "outcome": 4 }), &known(&[]));
         assert_eq!(empty.outcome, "no_hypothesis");
         assert!(empty.document["no_hypothesis_reason"].is_string());
+    }
+
+    fn with_limits(level: &str) -> RefIndex {
+        let mut index = RefIndex::default();
+        index.harvest(&json!({ "evidence_refs": ["event:e1", "release:app@1", "dep:dp1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "data": {},
+                               "coverage": { "model": { "dimensions": {}, "limits": { "schema": "argus.limits", "schema_version": 1, "level": level,
+                                                                                     "known_complete": false, "statement": format!("level {level}"),
+                                                                                     "lowered_by": [{ "dimension": "symbolication", "caps_score_at": level }] } } } }));
+        index
+    }
+
+    #[test]
+    fn the_evidence_limit_is_stored_unchanged_and_level_low_caps_every_hypothesis() {
+        let proposal = json!({ "outcome": "hypotheses", "hypotheses": [
+            { "statement": "A.", "confidence": "high", "supporting_evidence": ["event:e1", "release:app@1"] },
+            { "statement": "B.", "confidence": "medium", "supporting_evidence": ["event:e1"] },
+            { "statement": "C.", "confidence": "low", "supporting_evidence": ["event:e1"] }] });
+        let low = validate(&proposal, &with_limits("low")).document;
+        assert_eq!(low["evidence_limits"]["level"], "low");
+        assert_eq!(low["evidence_limits"]["statement"], "level low");
+        let h = low["hypotheses"].as_array().unwrap();
+        assert!(h.iter().all(|x| x["confidence"] == "low"), "{h:?}");
+        assert_eq!(h[0]["flags"], json!(["confidence_capped_evidence_limits"]));
+        assert_eq!(h[2]["flags"], json!([]), "a low hypothesis needs no cap");
+        let medium = validate(&proposal, &with_limits("medium")).document;
+        assert_eq!(medium["hypotheses"][0]["confidence"], "high", "medium limits leave the per-dimension rule in charge");
+        // Evidence the limit does not touch carries a hypothesis above low: missing source maps say
+        // nothing about a dependency call the trace proves.
+        let dep = json!({ "hypotheses": [{ "statement": "The statement timed out.", "confidence": "medium", "supporting_evidence": ["dep:dp1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "event:e1"] }] });
+        let kept = validate(&dep, &with_limits("low")).document;
+        assert_eq!((kept["hypotheses"][0]["confidence"].as_str(), kept["hypotheses"][0]["flags"].clone()), (Some("medium"), json!([])));
+        // Without a bundle limit (older evidence) nothing is capped and the field is null.
+        assert_eq!(validate(&proposal, &known(&["event:e1", "release:app@1"])).document["evidence_limits"], Value::Null);
+        // A limits block in captured data is not the issue's limit.
+        let mut hostile = RefIndex::default();
+        hostile.harvest(
+            &json!({ "evidence_refs": ["event:e1"], "data": { "coverage": { "model": { "limits": { "schema": "argus.limits", "level": "high" } } } } }),
+        );
+        assert!(hostile.limits().is_none());
+    }
+
+    #[test]
+    fn evidence_cited_on_both_sides_is_listed_as_a_conflict() {
+        let dep = "dep:dp1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let proposal = json!({ "outcome": "hypotheses", "hypotheses": [
+            { "statement": "The statement timeout failed the request.", "confidence": "medium", "supporting_evidence": [dep, "event:e1"], "contradicting_evidence": ["release:app@1"] },
+            { "statement": "The release broke the handler.", "confidence": "medium", "supporting_evidence": ["release:app@1"], "contradicting_evidence": [dep] },
+            { "statement": "Unrelated.", "confidence": "low", "supporting_evidence": ["event:e1"] }] });
+        let doc = validate(&proposal, &with_limits("medium")).document;
+        assert_eq!(
+            doc["conflicting_evidence"],
+            json!([{ "ref": dep, "supports": [1], "contradicts": [2] }, { "ref": "release:app@1", "supports": [2], "contradicts": [1] }])
+        );
+        assert!(doc["hypotheses"][0]["flags"].as_array().unwrap().contains(&json!("conflicting_evidence")));
+        assert!(doc["hypotheses"][1]["flags"].as_array().unwrap().contains(&json!("conflicting_evidence")));
+        assert_eq!(doc["hypotheses"][2]["flags"], json!([]));
+        assert_eq!(validate(&json!({ "outcome": "no_hypothesis" }), &known(&[])).document["conflicting_evidence"], json!([]));
     }
 
     #[test]

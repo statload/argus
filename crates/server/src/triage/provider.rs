@@ -60,7 +60,8 @@ pub enum StopReason {
     EndTurn,
     ToolUse,
     MaxTokens,
-    Refusal,
+    /// The provider's safety system declined; the category it named, when it named one.
+    Refusal(Option<String>),
     Other(String),
 }
 

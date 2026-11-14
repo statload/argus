@@ -39,7 +39,7 @@ pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
 pub const MAX_ROUNDS: u8 = 3;
 /// Bumped whenever the system prompt, the tool set or the evidence wrapping changes; stored
 /// with every run so results can be compared across prompt generations.
-pub const PROMPT_VERSION: i32 = 7;
+pub const PROMPT_VERSION: i32 = 8;
 pub const MAX_BUDGET_USD_CENTS: u32 = 1_000_000;
 const LEVELS: &[&str] = &["debug", "info", "warning", "error", "fatal"];
 pub const TRIGGERS: &[&str] = &["new_issue", "regression"];
@@ -326,18 +326,37 @@ pub struct EnvConfig {
     pub runtime: Option<TriageRuntime>,
 }
 
+/// The deployment's triage variables as read from the environment. Empty strings mean unset
+/// (what a compose file passes for a missing variable).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EnvParts<'a> {
+    /// `ARGUS_TRIAGE_ANTHROPIC_API_KEY`
+    pub api_key: Option<&'a str>,
+    /// `ARGUS_TRIAGE_ANTHROPIC_BASE_URL`
+    pub base_url: Option<&'a str>,
+    /// `ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID`: sent as `anthropic-workspace-id`; required by the
+    /// provider for an API key that is not scoped to a workspace.
+    pub workspace_id: Option<&'a str>,
+    /// `ARGUS_TRIAGE_PRICES`
+    pub prices: Option<&'a str>,
+    /// `ARGUS_TRIAGE_TIMEOUT_SECS`
+    pub timeout_secs: Option<u64>,
+}
+
 impl EnvConfig {
-    /// `api_key`: `ARGUS_TRIAGE_ANTHROPIC_API_KEY`; `base_url`: `ARGUS_TRIAGE_ANTHROPIC_BASE_URL`;
-    /// `prices`: `ARGUS_TRIAGE_PRICES`; `timeout_secs`: `ARGUS_TRIAGE_TIMEOUT_SECS`.
-    /// Empty strings mean unset (what a compose file passes for a missing variable).
-    pub fn from_parts(api_key: Option<&str>, base_url: Option<&str>, prices: Option<&str>, timeout_secs: Option<u64>) -> Result<EnvConfig, String> {
-        let prices = PriceTable::with_overrides(prices).map_err(|e| format!("ARGUS_TRIAGE_PRICES: {e}"))?;
-        let key = api_key.map(str::trim).filter(|k| !k.is_empty());
+    pub fn from_parts(parts: EnvParts<'_>) -> Result<EnvConfig, String> {
+        let prices = PriceTable::with_overrides(parts.prices).map_err(|e| format!("ARGUS_TRIAGE_PRICES: {e}"))?;
+        let key = parts.api_key.map(str::trim).filter(|k| !k.is_empty());
         let Some(key) = key else {
             return Ok(EnvConfig { availability: Availability { provider_configured: false, prices }, runtime: None });
         };
-        let timeout = timeout_secs.unwrap_or(anthropic::DEFAULT_TIMEOUT_SECS).clamp(10, 900);
-        let client = anthropic::AnthropicProvider::new(key, base_url.map(str::trim).filter(|u| !u.is_empty()), std::time::Duration::from_secs(timeout))?;
+        let timeout = parts.timeout_secs.unwrap_or(anthropic::DEFAULT_TIMEOUT_SECS).clamp(10, 900);
+        let client = anthropic::AnthropicProvider::new(
+            key,
+            parts.base_url.map(str::trim).filter(|u| !u.is_empty()),
+            parts.workspace_id,
+            std::time::Duration::from_secs(timeout),
+        )?;
         let mut runtime = TriageRuntime::new(Arc::new(client), prices.clone());
         // A reservation must outlive the slowest possible call (every retry timing out) with room to settle.
         runtime.reservation_ttl_secs = (timeout * u64::from(anthropic::MAX_RETRIES + 1) + 180) as f64;
@@ -444,15 +463,25 @@ mod tests {
 
     #[test]
     fn without_a_key_there_is_no_runtime() {
-        let none = EnvConfig::from_parts(Some("  "), None, None, None).unwrap();
+        let key = |k: &'static str| EnvParts { api_key: Some(k), ..Default::default() };
+        let none = EnvConfig::from_parts(key("  ")).unwrap();
         assert!(!none.availability.provider_configured && none.runtime.is_none());
-        let some = EnvConfig::from_parts(Some("sk-ant-test"), None, None, Some(60)).unwrap();
+        let some = EnvConfig::from_parts(EnvParts { timeout_secs: Some(60), ..key("sk-ant-test") }).unwrap();
         assert!(some.availability.provider_configured);
         let rt = some.runtime.unwrap();
         assert_eq!(rt.provider.name(), "anthropic");
         assert!(rt.reservation_ttl_secs >= 60.0 * 3.0);
         assert!(!format!("{rt:?}").contains("sk-ant-test"), "the key never reaches Debug output");
-        assert!(EnvConfig::from_parts(Some("k"), Some("http://example.com"), None, None).is_err(), "plain http to a remote host would leak the key");
-        assert!(EnvConfig::from_parts(None, None, Some("nope"), None).unwrap_err().contains("ARGUS_TRIAGE_PRICES"));
+        assert!(
+            EnvConfig::from_parts(EnvParts { base_url: Some("http://example.com"), ..key("k") }).is_err(),
+            "plain http to a remote host would leak the key"
+        );
+        assert!(EnvConfig::from_parts(EnvParts { prices: Some("nope"), ..Default::default() }).unwrap_err().contains("ARGUS_TRIAGE_PRICES"));
+        // The workspace id is checked when the deployment starts, and an empty one means unset.
+        assert!(
+            EnvConfig::from_parts(EnvParts { workspace_id: Some("not-a-workspace"), ..key("k") }).unwrap_err().contains("ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID")
+        );
+        assert!(EnvConfig::from_parts(EnvParts { workspace_id: Some(""), ..key("k") }).is_ok());
+        assert!(EnvConfig::from_parts(EnvParts { workspace_id: Some("wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ"), ..key("k") }).is_ok());
     }
 }

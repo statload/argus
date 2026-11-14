@@ -361,7 +361,8 @@ async fn unusable_answers_are_outcomes_with_their_cost_recorded() {
     };
     for (stop, outcome, needle) in [
         (StopReason::MaxTokens, "invalid_output", "cut off at the output limit"),
-        (StopReason::Refusal, "refused", "declined"),
+        (StopReason::Refusal(None), "refused", "declined"),
+        (StopReason::Refusal(Some("cyber".into())), "refused", "refusal category: cyber"),
         (StopReason::EndTurn, "invalid_output", "not valid JSON"),
         (StopReason::Other("pause_turn".into()), "invalid_output", "pause_turn"),
     ] {

@@ -151,6 +151,10 @@ struct TriageArgs {
     /// Base URL of the Messages API (default https://api.anthropic.com). https only, except loopback.
     #[arg(long, env = "ARGUS_TRIAGE_ANTHROPIC_BASE_URL")]
     triage_anthropic_base_url: Option<String>,
+    /// Workspace of the requests (`anthropic-workspace-id`, e.g. wrkspc_01…). Required by the provider
+    /// for an API key that is not scoped to a workspace; a key created for one workspace needs none.
+    #[arg(long, env = "ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID")]
+    triage_anthropic_workspace_id: Option<String>,
     /// Price overrides: JSON `{"<model>": {"input": 2.0, "output": 10.0}}` in USD per million tokens.
     #[arg(long, env = "ARGUS_TRIAGE_PRICES")]
     triage_prices: Option<String>,
@@ -168,12 +172,13 @@ impl TriageArgs {
             }
             None => None,
         };
-        argus_server::triage::EnvConfig::from_parts(
-            self.triage_anthropic_api_key.as_deref(),
-            self.triage_anthropic_base_url.as_deref(),
-            self.triage_prices.as_deref(),
-            timeout,
-        )
+        argus_server::triage::EnvConfig::from_parts(argus_server::triage::EnvParts {
+            api_key: self.triage_anthropic_api_key.as_deref(),
+            base_url: self.triage_anthropic_base_url.as_deref(),
+            workspace_id: self.triage_anthropic_workspace_id.as_deref(),
+            prices: self.triage_prices.as_deref(),
+            timeout_secs: timeout,
+        })
         .map_err(|e| anyhow::anyhow!("invalid triage configuration: {e}"))
     }
 }

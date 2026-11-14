@@ -320,6 +320,9 @@ pub struct RefIndex {
     correlation_only: BTreeSet<String>,
     /// Coverage dimensions the bundle's model reports as `missing` (docs/adr/0014).
     missing_dimensions: BTreeSet<&'static str>,
+    /// The `argus.limits` block of the issue (docs/adr/0029), from the first answer that carries
+    /// one in its own coverage: the bundle. Never from `data`, so captured text cannot set it.
+    limits: Option<Value>,
 }
 
 const RELEASE_KEYS: &[&str] = &[
@@ -410,7 +413,16 @@ impl RefIndex {
                 self.missing_dimensions.insert(*id);
             }
         }
+        let limits = &envelope["coverage"]["model"]["limits"];
+        if self.limits.is_none() && limits["schema"] == crate::coverage::model::LIMITS_SCHEMA {
+            self.limits = Some(limits.clone());
+        }
         refs
+    }
+
+    /// The issue's `argus.limits` block as the bundle carried it, if one was read in this run.
+    pub fn limits(&self) -> Option<&Value> {
+        self.limits.as_ref()
     }
 
     /// The coverage dimensions a reference rests on that are `missing` for this issue: evidence

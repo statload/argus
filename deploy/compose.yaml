@@ -29,6 +29,7 @@ x-argus: &argus
     # Triage agent (optional, off per project by default). Leave the key empty to run without it.
     ARGUS_TRIAGE_ANTHROPIC_API_KEY: ${ARGUS_TRIAGE_ANTHROPIC_API_KEY:-}
     ARGUS_TRIAGE_ANTHROPIC_BASE_URL: ${ARGUS_TRIAGE_ANTHROPIC_BASE_URL:-}
+    ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID: ${ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID:-}
     ARGUS_TRIAGE_PRICES: ${ARGUS_TRIAGE_PRICES:-}
     ARGUS_TRIAGE_TIMEOUT_SECS: ${ARGUS_TRIAGE_TIMEOUT_SECS:-}
     # Remote MCP endpoint https://${ARGUS_DOMAIN}/mcp for claude.ai / Claude Code (docs/mcp-remote.md).

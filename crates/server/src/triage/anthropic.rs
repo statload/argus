@@ -1,7 +1,14 @@
 //! Anthropic Messages API client (`POST /v1/messages`), written against the public API
-//! reference as of 2026-11-13 (platform.claude.com/docs: Messages, tool use, errors, pricing).
+//! reference as of 2026-11-13 and re-read on 2026-11-14 (platform.claude.com/docs: API overview —
+//! request and response headers —, authentication — selecting a workspace —, Messages, tool use,
+//! errors, rate limits, pricing, models overview).
 //!
 //! Choices that follow from that reference:
+//! * Headers: `x-api-key` (documented as the still-supported alternative to `Authorization`),
+//!   `anthropic-version`, `content-type`, and `anthropic-workspace-id` when the operator names a
+//!   workspace. The reference requires that header for an API key that is not scoped to a
+//!   workspace and makes it optional for the others; a key created for one workspace runs there
+//!   without it. Argus never guesses a workspace: unset means the header is not sent.
 //! * Non-streaming request with a bounded `max_tokens` and a client timeout; one request, one
 //!   complete answer, usage in the response body.
 //! * No `temperature` / `top_p` / `top_k` (rejected on API version 2026-10-21) and no `thinking`
@@ -13,9 +20,15 @@
 //!   the API requires in a tool-use conversation.
 //! * No prompt caching, no server-side fallback model: the budget prices a call by the one
 //!   model the project configured.
-//! * Retries only for the statuses documented as retryable (429, 500, 529) and for connection
-//!   failures that happen before the request is sent. A timeout is not retried: the request
-//!   may have been processed.
+//! * Retries for rate limits (429), server errors (500 `api_error`, 502, 503) and overload
+//!   (529), as the reference and the official SDKs do, and for connection failures that happen
+//!   before the request is sent; at most `MAX_RETRIES`, honouring `retry-after`. Not retried:
+//!   a 429 whose `error.details.error_code` is `enforced_spend_limit_reached` (the spend cap: it
+//!   keeps failing until access resumes and carries no `retry-after`), a `retry-after` longer
+//!   than `MAX_RETRY_AFTER` (the call fails now instead of holding a worker slot), and any
+//!   timeout — a client timeout, a 504, or a `timeout_error` of any status — because the request
+//!   may have been processed: its usage is unknown and the reservation is kept as spend.
+//! * `stop_reason: refusal` carries `stop_details.category`; it is kept in the run's reason.
 
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -34,13 +47,15 @@ pub struct AnthropicProvider {
     http: reqwest::Client,
     endpoint: String,
     api_key: String,
+    /// `anthropic-workspace-id`, for an API key that is not scoped to a workspace.
+    workspace_id: Option<String>,
     /// First retry delay; doubles per attempt. Shortened by tests.
     backoff: Duration,
 }
 
 impl std::fmt::Debug for AnthropicProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AnthropicProvider").field("endpoint", &self.endpoint).finish_non_exhaustive()
+        f.debug_struct("AnthropicProvider").field("endpoint", &self.endpoint).field("workspace_id", &self.workspace_id).finish_non_exhaustive()
     }
 }
 
@@ -58,14 +73,25 @@ fn base_url_ok(url: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "[::1]")
 }
 
+/// A workspace id as the Console and the Admin API show it: `wrkspc_` and letters / digits.
+pub fn workspace_id_ok(id: &str) -> bool {
+    id.strip_prefix("wrkspc_").is_some_and(|rest| (1..=120).contains(&rest.len()) && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 impl AnthropicProvider {
-    pub fn new(api_key: &str, base_url: Option<&str>, timeout: Duration) -> Result<Self, String> {
+    pub fn new(api_key: &str, base_url: Option<&str>, workspace_id: Option<&str>, timeout: Duration) -> Result<Self, String> {
         let base = base_url.unwrap_or(DEFAULT_BASE_URL).trim_end_matches('/');
         if !base_url_ok(base) {
             return Err("ARGUS_TRIAGE_ANTHROPIC_BASE_URL must be an https:// URL without credentials (plain http only for loopback)".into());
         }
         if api_key.is_empty() || !api_key.bytes().all(|b| b.is_ascii_graphic()) {
             return Err("ARGUS_TRIAGE_ANTHROPIC_API_KEY is not a valid header value".into());
+        }
+        let workspace_id = workspace_id.map(str::trim).filter(|w| !w.is_empty());
+        if workspace_id.is_some_and(|w| !workspace_id_ok(w)) {
+            return Err(
+                "ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID must be a workspace id as the Claude Console shows it (wrkspc_ followed by letters and digits)".into()
+            );
         }
         let http = reqwest::Client::builder()
             .timeout(timeout)
@@ -74,7 +100,13 @@ impl AnthropicProvider {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| format!("cannot build the HTTP client: {e}"))?;
-        Ok(AnthropicProvider { http, endpoint: format!("{base}/v1/messages"), api_key: api_key.to_string(), backoff: Duration::from_secs(1) })
+        Ok(AnthropicProvider {
+            http,
+            endpoint: format!("{base}/v1/messages"),
+            api_key: api_key.to_string(),
+            workspace_id: workspace_id.map(str::to_string),
+            backoff: Duration::from_secs(1),
+        })
     }
 
     #[cfg(test)]
@@ -149,7 +181,12 @@ pub fn parse_response(body: &Value, request_id: Option<String>) -> Result<ModelR
         Some("end_turn") | Some("stop_sequence") => StopReason::EndTurn,
         Some("tool_use") => StopReason::ToolUse,
         Some("max_tokens") => StopReason::MaxTokens,
-        Some("refusal") => StopReason::Refusal,
+        Some("refusal") => StopReason::Refusal(
+            body["stop_details"]["category"]
+                .as_str()
+                .map(|c| c.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect())
+                .filter(|c: &String| !c.is_empty()),
+        ),
         other => StopReason::Other(other.unwrap_or("missing").to_string()),
     };
     let u = &body["usage"];
@@ -173,20 +210,44 @@ pub fn parse_response(body: &Value, request_id: Option<String>) -> Result<ModelR
     })
 }
 
-/// `error.type: error.message` of an error body, bounded; never the request or the key.
-fn error_message(body: &str) -> String {
-    let parsed: Option<Value> = serde_json::from_str(body).ok();
-    let msg = match &parsed {
-        Some(v) if v["error"].is_object() => {
-            format!("{}: {}", v["error"]["type"].as_str().unwrap_or("error"), v["error"]["message"].as_str().unwrap_or_default())
-        }
-        _ => "unexpected error response".to_string(),
-    };
-    msg.chars().take(300).collect()
+/// What an error response says: `error.type: error.message`, bounded (never the request or the
+/// key), and the two machine-readable parts the retry decision reads.
+struct ErrorBody {
+    message: String,
+    kind: Option<String>,
+    code: Option<String>,
 }
 
-fn retryable(status: u16) -> bool {
-    matches!(status, 429 | 500 | 529)
+fn error_body(body: &str) -> ErrorBody {
+    let parsed: Option<Value> = serde_json::from_str(body).ok();
+    match &parsed {
+        Some(v) if v["error"].is_object() => {
+            let kind = v["error"]["type"].as_str().map(str::to_string);
+            let message = format!("{}: {}", kind.as_deref().unwrap_or("error"), v["error"]["message"].as_str().unwrap_or_default());
+            ErrorBody { message: message.chars().take(300).collect(), kind, code: v["error"]["details"]["error_code"].as_str().map(str::to_string) }
+        }
+        _ => ErrorBody { message: "unexpected error response".to_string(), kind: None, code: None },
+    }
+}
+
+/// How an error status is handled.
+#[derive(Debug, PartialEq, Eq)]
+enum OnError {
+    Retry,
+    Final,
+    /// The request may have been processed (and billed): final, usage unknown.
+    FinalBillingUnknown,
+}
+
+fn on_error(status: u16, e: &ErrorBody) -> OnError {
+    if status == 504 || e.kind.as_deref() == Some("timeout_error") {
+        return OnError::FinalBillingUnknown;
+    }
+    match status {
+        429 if e.code.as_deref() == Some("enforced_spend_limit_reached") => OnError::Final,
+        429 | 500 | 502 | 503 | 529 => OnError::Retry,
+        _ => OnError::Final,
+    }
 }
 
 impl AnthropicProvider {
@@ -194,15 +255,16 @@ impl AnthropicProvider {
         let body = request_body(req);
         let mut attempt = 0u32;
         loop {
-            let sent = self
+            let mut builder = self
                 .http
                 .post(&self.endpoint)
                 .header("x-api-key", &self.api_key)
                 .header("anthropic-version", API_VERSION)
-                .header("content-type", "application/json")
-                .json(&body)
-                .send()
-                .await;
+                .header("content-type", "application/json");
+            if let Some(workspace) = &self.workspace_id {
+                builder = builder.header("anthropic-workspace-id", workspace);
+            }
+            let sent = builder.json(&body).send().await;
             let (error, wait) = match sent {
                 Err(e) if e.is_connect() => (ProviderError { message: "could not connect to the provider".into(), status: None, billing_unknown: false }, None),
                 Err(e) => {
@@ -214,18 +276,28 @@ impl AnthropicProvider {
                     let status = res.status().as_u16();
                     let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
                     let request_id = header("request-id");
-                    let retry_after = header("retry-after").and_then(|v| v.parse::<u64>().ok()).map(Duration::from_secs);
+                    let retry_after = header("retry-after").and_then(|v| v.trim().parse::<u64>().ok()).map(Duration::from_secs);
                     if status == 200 {
                         let value: Value = res.json().await.map_err(|_| broken("response body is not JSON"))?;
                         return parse_response(&value, request_id);
                     }
                     let text = res.text().await.unwrap_or_default();
-                    let mut message = error_message(&text);
+                    let body = error_body(&text);
+                    let mut message = body.message.clone();
                     if let Some(id) = request_id {
                         message.push_str(&format!(" (request {id})"));
                     }
-                    let error = ProviderError { message, status: Some(status), billing_unknown: false };
-                    if !retryable(status) {
+                    let mut error = ProviderError { message, status: Some(status), billing_unknown: false };
+                    match on_error(status, &body) {
+                        OnError::Final => return Err(error),
+                        OnError::FinalBillingUnknown => {
+                            error.billing_unknown = true;
+                            return Err(error);
+                        }
+                        OnError::Retry => {}
+                    }
+                    if let Some(wait) = retry_after.filter(|w| *w > MAX_RETRY_AFTER) {
+                        error.message.push_str(&format!("; the provider asks to wait {}s, longer than a run waits", wait.as_secs()));
                         return Err(error);
                     }
                     (error, retry_after)
@@ -234,7 +306,7 @@ impl AnthropicProvider {
             if attempt >= MAX_RETRIES {
                 return Err(error);
             }
-            let delay = wait.unwrap_or(self.backoff * 2u32.pow(attempt)).min(MAX_RETRY_AFTER);
+            let delay = wait.unwrap_or(self.backoff * 2u32.pow(attempt));
             tracing::warn!(attempt, error = %error, delay_ms = delay.as_millis() as u64, "triage provider call failed; retrying");
             tokio::time::sleep(delay).await;
             attempt += 1;
@@ -331,7 +403,10 @@ mod tests {
             |s: &str| parse_response(&json!({ "content": [], "stop_reason": s, "usage": { "input_tokens": 1, "output_tokens": 1 } }), None).unwrap().stop;
         assert_eq!(stop("end_turn"), StopReason::EndTurn);
         assert_eq!(stop("max_tokens"), StopReason::MaxTokens);
-        assert_eq!(stop("refusal"), StopReason::Refusal);
+        assert_eq!(stop("refusal"), StopReason::Refusal(None));
+        let refused = json!({ "content": [], "stop_reason": "refusal", "stop_details": { "type": "refusal", "category": "cyber", "explanation": "…" },
+                              "usage": { "input_tokens": 1, "output_tokens": 1 } });
+        assert_eq!(parse_response(&refused, None).unwrap().stop, StopReason::Refusal(Some("cyber".into())));
         assert_eq!(stop("pause_turn"), StopReason::Other("pause_turn".into()));
 
         // A 200 without usage was still processed: the budget must not treat it as free.
@@ -401,7 +476,109 @@ mod tests {
     }
 
     fn client(base: &str) -> AnthropicProvider {
-        AnthropicProvider::new("sk-ant-unit-test", Some(base), Duration::from_secs(5)).unwrap().with_backoff(Duration::from_millis(5))
+        AnthropicProvider::new("sk-ant-unit-test", Some(base), None, Duration::from_secs(5)).unwrap().with_backoff(Duration::from_millis(5))
+    }
+
+    /// What the API answers a key that is not scoped to a workspace when the header is missing
+    /// (the message the owner's key got on 2026-11-14), and a success when it is present.
+    async fn workspace_stub() -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let store = seen.clone();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let store = store.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    let head = loop {
+                        let n = sock.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&buf).to_string();
+                        if let Some((head, rest)) = text.split_once("\r\n\r\n") {
+                            let len = head
+                                .lines()
+                                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                                .unwrap_or(0);
+                            if rest.len() >= len {
+                                break head.to_ascii_lowercase();
+                            }
+                        }
+                    };
+                    store.lock().await.push(head.clone());
+                    let workspace = head.lines().find_map(|l| l.strip_prefix("anthropic-workspace-id:").map(|v| v.trim().to_string()));
+                    let (status, body) = match workspace.as_deref() {
+                        Some("wrkspc_01jwqvzr7rxla5agx3hkffuj") => (200, ok_body()),
+                        Some(_) => {
+                            (403, json!({ "type": "error", "error": { "type": "permission_error", "message": "no access to this workspace" } }).to_string())
+                        }
+                        None => (
+                            400,
+                            json!({ "type": "error", "error": { "type": "invalid_request_error",
+                                    "message": "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header" } })
+                            .to_string(),
+                        ),
+                    };
+                    let res =
+                        format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+                    let _ = sock.write_all(res.as_bytes()).await;
+                });
+            }
+        });
+        (base, seen)
+    }
+
+    #[tokio::test]
+    async fn an_unscoped_key_works_only_with_the_workspace_header() {
+        let (base, seen) = workspace_stub().await;
+        // Without the setting the request is refused for exactly the reason the real API gave.
+        let err = client(&base).complete(&request()).await.unwrap_err();
+        assert_eq!(err.status, Some(400));
+        assert!(err.message.contains("must include the anthropic-workspace-id header"), "{}", err.message);
+        assert!(!seen.lock().await[0].contains("anthropic-workspace-id"), "nothing is sent when no workspace is configured");
+        // With it, the header goes on every request and the call succeeds.
+        let scoped = AnthropicProvider::new("sk-ant-unit-test", Some(&base), Some(" wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ "), Duration::from_secs(5)).unwrap();
+        let ok = scoped.complete(&request()).await.unwrap();
+        assert_eq!(ok.usage.input_tokens, 10);
+        assert!(seen.lock().await[1].contains("anthropic-workspace-id: wrkspc_01jwqvzr7rxla5agx3hkffuj"));
+        assert!(format!("{scoped:?}").contains("wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ") && !format!("{scoped:?}").contains("sk-ant"));
+        // A malformed id is refused at start-up, not discovered on the first call.
+        for bad in ["01JwQvzr7rXLA5AGx3HKfFUJ", "wrkspc_", "wrkspc_a b", "wrkspc_x\r\nx-api-key: y"] {
+            assert!(AnthropicProvider::new("k", Some(&base), Some(bad), Duration::from_secs(5)).unwrap_err().contains("WORKSPACE_ID"), "{bad:?}");
+        }
+        assert!(AnthropicProvider::new("k", Some(&base), Some("  "), Duration::from_secs(5)).is_ok(), "an empty variable means unset");
+    }
+
+    #[tokio::test]
+    async fn the_spend_cap_a_long_wait_and_server_timeouts_are_not_retried() {
+        let cap = json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "You have reached your API usage limits",
+                          "details": { "error_code": "enforced_spend_limit_reached" } } })
+        .to_string();
+        let (base, _, hits) = mock(vec![(429, "", cap), (200, "", ok_body())]).await;
+        let err = client(&base).complete(&request()).await.unwrap_err();
+        assert_eq!((hits.load(Ordering::SeqCst), err.status, err.billing_unknown), (1, Some(429), false));
+
+        let (base, _, hits) = mock(vec![(429, "retry-after: 600\r\n", "{}".into()), (200, "", ok_body())]).await;
+        let err = client(&base).complete(&request()).await.unwrap_err();
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert!(err.message.contains("wait 600s"), "{}", err.message);
+
+        // A timeout on the provider's side may have been processed: final, and billing is unknown.
+        let timeout = json!({ "type": "error", "error": { "type": "timeout_error", "message": "Request timed out" } }).to_string();
+        for (status, body) in [(504, timeout.clone()), (500, timeout)] {
+            let (base, _, hits) = mock(vec![(status, "", body), (200, "", ok_body())]).await;
+            let err = client(&base).complete(&request()).await.unwrap_err();
+            assert_eq!((hits.load(Ordering::SeqCst), err.billing_unknown), (1, true), "{status}");
+        }
+
+        // Gateway errors are retried like the SDKs retry any 5xx.
+        let (base, _, hits) = mock(vec![(502, "", "<html>".into()), (503, "", "{}".into()), (200, "", ok_body())]).await;
+        assert!(client(&base).complete(&request()).await.is_ok());
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
@@ -452,7 +629,7 @@ mod tests {
                 held.push(sock);
             }
         });
-        let slow = AnthropicProvider::new("k", Some(&base), Duration::from_millis(200)).unwrap().with_backoff(Duration::from_millis(5));
+        let slow = AnthropicProvider::new("k", Some(&base), None, Duration::from_millis(200)).unwrap().with_backoff(Duration::from_millis(5));
         let err = slow.complete(&request()).await.unwrap_err();
         assert!(err.billing_unknown, "{err}");
         assert_eq!(accepted.load(Ordering::SeqCst), 1);
@@ -468,8 +645,9 @@ mod tests {
             return;
         };
         let base = std::env::var("ARGUS_TRIAGE_ANTHROPIC_BASE_URL").ok();
+        let workspace = std::env::var("ARGUS_TRIAGE_ANTHROPIC_WORKSPACE_ID").ok();
         let model = std::env::var("ARGUS_TRIAGE_TEST_MODEL").unwrap_or_else(|_| super::super::DEFAULT_MODEL.to_string());
-        let provider = AnthropicProvider::new(&key, base.as_deref(), Duration::from_secs(120)).unwrap();
+        let provider = AnthropicProvider::new(&key, base.as_deref(), workspace.as_deref(), Duration::from_secs(120)).unwrap();
         let tool = ToolSpec {
             name: "get_event",
             description: "Get one stored event by id.",
