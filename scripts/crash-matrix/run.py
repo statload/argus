@@ -363,7 +363,22 @@ class Android:
         return out
 
     def anr_close(self) -> None:
-        """Input while the main thread is blocked → ANR dialog → 'Close app'."""
+        """Input while the main thread is blocked → ANR → the system kills the app (REASON_ANR).
+
+        Emulator: with `hide_error_dialogs` the system kills an ANR'd app itself instead of showing
+        the dialog (AppErrors: no dialog → kill at the user's request), which is deterministic. A
+        phone keeps its settings: the dialog is answered with 'Close app' instead."""
+        time.sleep(6)  # the scenario blocks the main thread once the JS bundle ran
+        if not self.physical:
+            before = self.shell("settings get global hide_error_dialogs").strip()
+            self.shell("settings put global hide_error_dialogs 1")
+            for _ in range(3):
+                self.shell("input tap 540 1200")
+                time.sleep(1.0)
+            time.sleep(15)
+            self.shell(f"settings put global hide_error_dialogs {before if before in ('0', '1') else 0}")
+            log("  ANR: input sent, the system ended the app (dialogs hidden on this emulator)")
+            return
         for _ in range(4):
             self.shell("input tap 540 1200")
             time.sleep(1.0)
@@ -822,6 +837,9 @@ def main() -> int:
     upstream = urllib.parse.urlparse(server.base).port or 80
     proxy = Proxy(dsn.port, upstream)
     if args.platform == "android":
+        # `adb root` restarts adbd, which drops every `adb reverse` mapping: root first (emulator
+        # only; a phone stays unrooted and its root-only cells say so), then map the ports.
+        device.root()
         device.reverse(dsn.port, upstream)
     run = Run(device, server, proxy, factor)
     results = []
