@@ -742,8 +742,12 @@ bile bu kadar tutuyor. Gerçek bir uygulama kendi işiyle 1 MB/sn'yi zaten aşar
 SDK'sız worker çıplak bir `node:http` sunucusu. Kontrol, host'un seçimi olan `--max-semi-space-size=8` ile (iki worker'a da; 300 sn,
 eşleşmiş): ingest açık önce +24,2 / sonra +23,9 MiB (**sınır içinde**, new space 16 MiB), kapalı önce +38,2 / sonra +35,5 MiB (new
 space 16 MiB; kalan RAM'deki 10 MiB'lık spool: dosya spool'u her canlı kaydı bellekte de tutuyor, heapUsed 21–24 MiB). SDK V8 bayrağı
-koymuyor. `node-memory-growth.mjs` artık SDK'sız eşi aynı anda koşturup RSS farkını `RSS_OVERHEAD_MAX_MIB` (varsayılan 30) ile
-doğruluyor: bugün iki varyantta **kalıyor** (çıkış 1), sessizce gerilemesi mümkün değil.
+koymuyor; host için seçenek `packages/sdk-node/README.md` "Memory" bölümünde. Sahibin kararı (2026-11-14): sonuç kabul, yeniden
+tasarım yok; 30 MiB **karşılanmamış hedef** olarak kalıyor. `node-memory-growth.mjs` SDK'sız eşi aynı anda koşturup RSS farkını
+bugünkü duruma göre gerilemeye karşı doğruluyor: varsayılan sınır ingest açık 45 MiB, kapalı 80 MiB (RATE 25, 600 sn; üç koşu
+38,0 / 38,4 / 38,9 ve 66,1 / 67,5 / 68,9 MiB — yayılma 0,9 / 2,8 MiB; pay en yükseğin ≈ % 15'i, genç neslin bir adım büyümesi
+≥ 25 MiB ekler). Makine yükü karara girmiyor: aynı makinede aynı anda koşan SDK'sız eşle karşılaştırılıyor, pencere medyanı tek
+sıçramaları dışarıda bırakıyor; otomatik yeniden koşu yok (kalınca bir kez tekrar, gerileme yine kalır).
 
 ## Ölçülmeyenler
 Migration 0011'in `events` üzerindeki iki kısmi indeksinin (`events_capture`, `events_digest`) yazma maliyeti: **ölçülemedi** — deneme
