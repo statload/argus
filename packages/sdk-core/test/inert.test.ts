@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ArgusClient, FallbackSpool, MemorySpool, type Lifecycle, type SessionStore, type Spool, type Timers } from '../src/index';
+import { ArgusClient, FallbackSpool, MemorySpool, type ArgusOptions, type Lifecycle, type SessionStore, type Spool, type Timers } from '../src/index';
 import { FakeTransport, networkError } from './helpers';
 
 /**
@@ -58,7 +58,8 @@ describe('core: disabled and consent withheld', () => {
   ] as const) {
     it(`${name}: the spool is never opened, no session storage, no lifecycle hook, no timer`, async () => {
       const a = adapters();
-      const client = new ArgusClient({ transport: new FakeTransport(), spool: a.spool, timers: a.t, lifecycle: a.lifecycle, sessionStore: a.sessionStore, healthIntervalMs: 1000, ...over });
+      const options: ArgusOptions = { transport: new FakeTransport(), spool: a.spool, timers: a.t, lifecycle: a.lifecycle, sessionStore: a.sessionStore, healthIntervalMs: 1000 };
+      const client = new ArgusClient({ ...options, ...over });
       client.captureException(new Error('x'));
       client.track('t');
       client.breadcrumb('b');
