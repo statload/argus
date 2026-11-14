@@ -316,6 +316,12 @@ function check(scenario, events, procs, baseline) {
     const jobIds = new Set(bull.map((e) => attrs(e).job_id));
     if (x.job_id) ok(jobIds.size === 1 && jobIds.has(x.job_id), `job ids: ${[...jobIds].join(', ')}`);
   }
+  if (x.linked_to_request) {
+    // The job was queued inside this request span: every attempt continues its trace.
+    const req = events.find((e) => e.kind === 'span' && e.span?.kind === 'server' && e.name === x.linked_to_request);
+    ok(req, `no request span "${x.linked_to_request}"`);
+    ok(req && attempts.length > 0 && attempts.every((s) => s.trace_id === req.trace_id && s.parent_span_id === req.span_id), `attempt spans are not linked to the request that queued the job: ${JSON.stringify(attempts.map((s) => s.parent_span_id ?? null))}`);
+  }
   for (const [name, n] of Object.entries(x.domain ?? {})) {
     const got = events.filter((e) => e.name === name).length;
     ok(got === n, `${name}: ${got} ≠ ${n}`);

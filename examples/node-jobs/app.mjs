@@ -22,6 +22,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let argus;
 let wrap = (fn) => fn;
 let observeWorker = () => {};
+let jobTrace = (opts) => opts;
+let inRequest = (name, fn) => fn();
 let postgresjs;
 // Monitor tolerances of the scheduled jobs (`{ graceSeconds, maxRuntimeSeconds }`), or just on.
 const monitor = env.MONITOR ? JSON.parse(env.MONITOR) : true;
@@ -30,9 +32,11 @@ if (!off) {
   const b = await import('@getargus/node/bullmq');
   argus.init({ dsn: env.ARGUS_DSN, release: 'jobs@1.0.0', environment: 'matrix', healthIntervalMs: 0, ...(env.SPOOL_DIR ? { spoolDir: env.SPOOL_DIR } : {}) });
   (await import('@getargus/node/redis')).instrumentRedis(Redis, { slowMs: 60_000 });
+  inRequest = (name, fn) => argus.withSpan(name, { kind: 'server', root: true }, fn);
   if (env.MODE === 'explicit') {
     wrap = (fn) => b.wrapProcessor(fn, { monitor });
     observeWorker = (w) => b.instrumentWorker(w, { monitor });
+    jobTrace = b.withJobTrace;
   } else {
     b.instrumentBullmq(bullmq, { monitor });
   }
@@ -79,7 +83,8 @@ switch (S) {
       return 'ok';
     });
     worker.on('completed', () => void finish(worker, queue));
-    await queue.add('send', { to: 'needle-data@example.com' }, { jobId: 'job-retry', attempts: 3, backoff: { type: 'fixed', delay: 100 } });
+    // Queued inside a request: plain `queue.add` (auto: the producer patch links it), `withJobTrace` (explicit).
+    await inRequest('POST /signup', () => queue.add('send', { to: 'needle-data@example.com' }, jobTrace({ jobId: 'job-retry', attempts: 3, backoff: { type: 'fixed', delay: 100 } })));
     break;
   }
   case 'exhausted': {

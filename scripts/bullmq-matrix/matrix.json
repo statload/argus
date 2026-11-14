@@ -37,6 +37,7 @@
         ],
         "same_execution": true,
         "job_id": "job-retry",
+        "linked_to_request": "POST /signup",
         "domain": {
           "bullmq.job.retries_exhausted": 0
         },
