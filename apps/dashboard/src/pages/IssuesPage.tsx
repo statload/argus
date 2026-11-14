@@ -4,6 +4,7 @@ import { api, type Issue, type IssueListParams, type IssueState } from '../api';
 import { useAuth } from '../auth';
 import { ErrorChart } from '../components/ErrorChart';
 import { MonitoringTodayLine } from '../components/ReleaseMonitoring';
+import { MuteBadge, MutedFilter, mutedChoice } from '../components/NoiseControls';
 import { useProject } from '../components/Shell';
 import { Badge, Empty, ErrorPanel, LevelBadge, LoadMore, Loading, Notices, Panel, PlatformTag, PriorityBadge, ProvisionalBadge, StateBadge, Time } from '../components/ui';
 import { fmtCompact, fmtInt } from '../lib/format';
@@ -170,6 +171,7 @@ function IssueRow({ issue, project }: { issue: Issue; project: string }) {
           <StateBadge state={issue.state} />
           {issue.provisional && <ProvisionalBadge />}
           <LevelBadge level={issue.level} />
+          <MuteBadge mute={issue.mute} />
           <PlatformTag platform={issue.platform} />
           {issue.last_release && <span className="mono muted" style={{ fontSize: 12 }} title="Last release this issue was seen in">{issue.last_release}</span>}
         </div>
@@ -220,6 +222,7 @@ export function IssuesPage() {
     order: order === 'last_seen' ? 'last_seen' : undefined,
     priority: on('important') ? 'urgent,high' : level || undefined,
     platform: platform || undefined,
+    muted: mutedChoice(params.get('muted')),
     ...Object.fromEntries(TOGGLES.filter((t) => t.key !== 'important' && on(t.key)).map((t) => [t.key, true])),
   };
   const key = JSON.stringify(filters);
@@ -229,7 +232,7 @@ export function IssuesPage() {
     (data: Issue[]) => data,
     [project, key],
   );
-  const filtered = state !== 'all' || q !== '' || release !== '' || platform !== '' || level !== '' || TOGGLES.some((t) => on(t.key));
+  const filtered = mutedChoice(params.get('muted')) === 'only' || state !== 'all' || q !== '' || release !== '' || platform !== '' || level !== '' || TOGGLES.some((t) => on(t.key));
   const unassessed = list.items.length > 0 && list.items.every((i) => !i.priority?.level);
 
   return (
@@ -266,6 +269,7 @@ export function IssuesPage() {
               {PLATFORMS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </select>
           </label>
+          <MutedFilter project={project} value={mutedChoice(params.get('muted'))} onChange={(v) => update({ muted: v === 'exclude' ? '' : v })} />
           <label className="field">
             <span>Order</span>
             <select value={order} onChange={(e) => update({ order: e.target.value })}>

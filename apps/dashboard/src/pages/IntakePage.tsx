@@ -179,6 +179,8 @@ function QuotaForm({ project, value, onSaved }: { project: string; value: Ingest
     if (gib !== null) storage.quota_bytes = Math.round(gib * GIB);
     else delete storage.quota_bytes;
     if (Object.keys(storage).length) body.artifact_storage = storage;
+    // The event budget is set on the Noise and budget page: saving the limits here must not switch it off.
+    if (s.event_budget) body.event_budget = s.event_budget;
     setBusy(true);
     setMsg(null);
     try {

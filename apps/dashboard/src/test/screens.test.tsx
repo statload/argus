@@ -42,7 +42,7 @@ describe('shell', () => {
     open('/');
     await heading('Issues');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Flows', 'Outcomes', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health', 'Data intake', 'Processing']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Issues', 'Flows', 'Outcomes', 'Sessions', 'Releases', 'Web Vitals', 'Dependencies', 'Monitors', 'Alert rules', 'SDK health', 'Data intake', 'Noise and budget', 'Processing']);
     expect(within(nav).getByRole('link', { name: 'Issues' }).getAttribute('aria-current')).toBe('page');
     expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('atlas');
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }));

@@ -14,6 +14,7 @@ import { IssueDetailPage } from './pages/IssueDetailPage';
 import { IssuesPage } from './pages/IssuesPage';
 import { LoginPage } from './pages/LoginPage';
 import { MonitorsPage } from './pages/MonitorsPage';
+import { NoiseBudgetPage } from './pages/NoiseBudgetPage';
 import { OutcomePage, OutcomesPage } from './pages/OutcomesPage';
 import { OperationPage } from './pages/OperationPage';
 import { ReleaseComparePage } from './pages/ReleaseComparePage';
@@ -87,6 +88,7 @@ function App() {
         <Route path="outcomes" element={<OutcomesPage />} />
         <Route path="outcomes/:name" element={<OutcomePage />} />
         <Route path="intake" element={<IntakePage />} />
+        <Route path="noise" element={<NoiseBudgetPage />} />
         <Route path="processing" element={<ProcessingPage />} />
         <Route path="vitals" element={<WebVitalsPage />} />
         <Route path="dependencies" element={<DependenciesPage />} />

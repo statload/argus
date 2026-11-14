@@ -51,6 +51,7 @@ export * from './types';
 export * from './investigation';
 export * from './outcomes';
 export * from './monitoring';
+export * from './noise';
 export { ApiError, onUnauthorized, setTransport, setCsrfToken } from './client';
 
 const p = (project: string) => `/projects/${seg(project)}`;

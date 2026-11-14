@@ -689,3 +689,26 @@ details.disclose > .panel-body { padding-top: 0; }
 .monitoring-proven > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13px; }
 .monitoring-rows > li { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
 .monitoring-rows > li:last-child { border-bottom: 0; }
+
+/* ---- noise and budget (docs/adr/0041) ---- */
+.noise-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 900px) { .noise-pair { grid-template-columns: minmax(0, 1fr); } }
+.noise-control { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.noise-control h3 { font-size: 14px; font-weight: 650; }
+.noise-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-width: 0; }
+.noise-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.noise-form legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.noise-done { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; outline: none; }
+.noise-history { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.noise-history > li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 2px 10px; }
+.noise-history > li p { overflow-wrap: anywhere; }
+@media (max-width: 560px) { .noise-history > li { grid-template-columns: minmax(0, 1fr); } }
+.noise-meter { position: relative; height: 8px; background: var(--sunken); border-radius: 0 4px 4px 0; margin-top: 6px; }
+.noise-meter > .fill { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; min-width: 2px; background: var(--good-mark); }
+.noise-meter > .fill.warn { background: var(--warn-mark); }
+.noise-meter > .fill.bad { background: var(--bad-mark); }
+.noise-meter > .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink-3); }
+.noise-rules > li { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.noise-rules > li:last-child { border-bottom: 0; }
+.noise-classes { display: flex; flex-direction: column; gap: 3px; font-size: 13px; padding-left: 16px; list-style: disc; }
+.noise-classes [data-kept="always"] { color: var(--good); }

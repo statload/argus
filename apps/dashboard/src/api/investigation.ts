@@ -583,6 +583,8 @@ export interface IngestSettingsValue {
   flood?: Partial<FloodCaps>;
   /** Artifact storage quota (docs/adr/0034 §3). */
   artifact_storage?: { quota_bytes?: number; protect_active_days?: number };
+  /** The project event budget (docs/adr/0041), set on the Noise and budget page; kept when the limits here are saved. */
+  event_budget?: { period: string; max_events: number } | null;
 }
 
 export interface ArtifactStorageUsage {

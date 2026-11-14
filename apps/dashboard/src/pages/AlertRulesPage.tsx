@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ApiError, api, type Json, type AlertChannel, type AlertDeliveryState, type AlertRule, type AlertRuleInput, type AlertTrigger, type DependencySystem, type PriorityLevel } from '../api';
 import { useAuth } from '../auth';
 import { useProject } from '../components/Shell';
+import { DeliveryLine, DeliveryToggle, RuleDeliveryEditor } from '../components/NoiseControls';
 import { Badge, ConfirmDelete, Empty, ErrorPanel, FormField, Loading, Mono, Notices, Panel, Time } from '../components/ui';
 import { fmtInt, fmtSeconds } from '../lib/format';
 import { fmtMs, fmtRate, systemLabel } from './DependenciesPage';
@@ -503,6 +504,7 @@ export function AlertRulesPage() {
   useEffect(() => { setDone(null); setSecret(null); setOpenRule(null); }, [project]);
 
   const [editRule, setEditRule] = useState<string | null>(null);
+  const [timingRule, setTimingRule] = useState<string | null>(null);
   const [testMsg, setTestMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const rules = q.data?.data ?? [];
   const shown = rules.find((r) => r.id === openRule) ?? null;
@@ -542,6 +544,7 @@ export function AlertRulesPage() {
                               {r.notify_recovery ? ' · recovery messages' : ''}
                             </div>
                             {r.trigger === 'dependency' && <DependencyThresholds rule={r} />}
+                            <DeliveryLine rule={r} />
                           </td>
                           <td>{TRIGGER_LABEL[r.trigger] ?? r.trigger}</td>
                           <td>{CHANNEL_LABEL[r.channel] ?? r.channel}</td>
@@ -563,6 +566,7 @@ export function AlertRulesPage() {
                               {canWrite && (
                                 <TestButton project={project} rule={r} onSent={(text, ok) => { setTestMsg({ text, ok }); if (ok) setOpenRule(r.id); q.reload(); }} />
                               )}
+                              <DeliveryToggle rule={r} open={timingRule === r.id} onToggle={() => setTimingRule(timingRule === r.id ? null : r.id)} />
                               {canWrite && (
                                 <button type="button" className="btn" aria-expanded={editRule === r.id} aria-label={`Edit ${r.name}`} onClick={() => setEditRule(editRule === r.id ? null : r.id)}>Edit</button>
                               )}
@@ -589,6 +593,7 @@ export function AlertRulesPage() {
                 </div>
               )}
             </Panel>
+            <RuleDeliveryEditor project={project} rule={rules.find((r) => r.id === timingRule) ?? null} onClose={() => setTimingRule(null)} onSaved={q.reload} />
             {testMsg && <p className={testMsg.ok ? 'toast' : 'form-error'} role={testMsg.ok ? 'status' : 'alert'}>{testMsg.text}</p>}
             {editing && (
               <EditRule

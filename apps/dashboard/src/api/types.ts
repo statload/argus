@@ -89,6 +89,10 @@ export interface Issue {
   subjects_affected: number;
   /** Stored by the worker where its facts change (docs/adr/0037). Older servers omit it. */
   priority?: IssuePriority | null;
+  /** Alerts paused (docs/adr/0041); `null` when not muted. Older servers omit it. */
+  mute?: import('./noise').Mute | null;
+  /** Only the first N events per hour kept whole (docs/adr/0041). Older servers omit it. */
+  sampling?: { keep_per_hour: number } | null;
 }
 
 // ---- priority (docs/adr/0037) -------------------------------------------------------------
@@ -236,6 +240,8 @@ export interface IssueListParams {
   has_suspect?: boolean;
   has_triage?: boolean;
   no_fix_attempt?: boolean;
+  /** Muted issues: listed with the others (`include`, the default), left out, or alone (docs/adr/0041). */
+  muted?: 'include' | 'exclude' | 'only';
 }
 
 // ---- raw wire event (docs/protocol/wire-v1.md) --------------------------------------------
@@ -762,6 +768,8 @@ export interface AlertRule {
   dep_min_calls?: number | null;
   dep_window_secs?: number | null;
   dep_system?: DependencySystem | null;
+  /** Digest / quiet hours (docs/adr/0041). Older servers omit it. */
+  delivery?: import('./noise').Delivery | null;
 }
 
 export interface AlertRuleInput {

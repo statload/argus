@@ -25,6 +25,7 @@ export const paths = {
   outcomes: (project: string) => `/p/${e(project)}/outcomes`,
   outcome: (project: string, name: string) => `/p/${e(project)}/outcomes/${e(name)}`,
   intake: (project: string) => `/p/${e(project)}/intake`,
+  noise: (project: string) => `/p/${e(project)}/noise`,
   processing: (project: string) => `/p/${e(project)}/processing`,
   compare: (project: string, base?: string, target?: string) =>
     `/p/${e(project)}/releases/compare${base && target ? `?base=${e(base)}&target=${e(target)}` : ''}`,
