@@ -1,0 +1,498 @@
+//! "Every release proves that monitoring works" (docs/adr/0038) end to end: real ingest, the real
+//! worker (symbolication against the source-map fixture, grouping, the monitoring job, alert
+//! delivery), real Postgres under row level security, the canary and monitoring routes, the
+//! `monitoring_unproven` trigger, `GET …/alarms` and the MCP tool.
+//!
+//! One test per cause that keeps a release from being proven, the proven state, and one test per
+//! place a canary must stay out of.
+
+use argus_e2e::{Harness, Options, fixtures, now_iso, webhook_receiver};
+use argus_server::ServerConfig;
+use argus_server::triage::{Availability, PriceTable};
+use argus_storage_postgres::sqlx::{self, Row};
+use argus_worker::WorkerConfig;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const R: &str = "web@2.0.0";
+const SET: &str = "web-build-2000";
+
+async fn start() -> Harness {
+    start_with(ServerConfig::default()).await
+}
+
+async fn start_with(config: ServerConfig) -> Harness {
+    // No grace and no alarm delay: a test cannot wait 15 minutes.
+    let monitoring = argus_server::monitoring::Config { delay_secs: 0.0, interval_secs: 60.0, grace_secs: 0, alarm_after_secs: 0 };
+    Harness::start_options(Options {
+        config: ServerConfig { ingest_rate_per_sec: 1e6, ingest_burst: 1e6, ..config },
+        worker: WorkerConfig { monitoring, ..Default::default() },
+        remote_mcp: true,
+        ..Default::default()
+    })
+    .await
+}
+
+fn web(release: &str, set: Option<&str>) -> Value {
+    let mut d = json!({ "release": release, "environment": "production", "platform": "web" });
+    if let Some(s) = set {
+        d["artifact_set_id"] = json!(s);
+    }
+    d
+}
+
+/// The minified fixture's real stack (fixtures/js/dist/stack.json) with `message`.
+fn js_error(message: &str, extra: Value) -> Value {
+    let frame = |function: &str, column: u32| json!({ "function": function, "file": "https://app.example.com/assets/app.min.js", "line": 1, "column": column });
+    let mut e = json!({
+        "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(),
+        "exception": { "handled": false, "mechanism": "onerror", "values": [{ "type": "Error", "message": message,
+            "stack": { "format": "js", "frames": [frame("s", 316), frame("a", 397), frame("c", 431)] } }] }
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        e[k] = v.clone();
+    }
+    e
+}
+
+fn ev(kind: &str, name: &str, extra: Value) -> Value {
+    let mut e = json!({ "event_id": Uuid::now_v7(), "kind": kind, "name": name, "occurred_at": now_iso() });
+    for (k, v) in extra.as_object().unwrap() {
+        e[k] = v.clone();
+    }
+    e
+}
+
+fn health(capabilities: Value) -> Value {
+    ev(
+        "health",
+        "sdk.health",
+        json!({ "runtime_id": Uuid::now_v7(), "attributes": { "queue_depth": 0, "dropped": {}, "sampled": true, "sample_rate": 1, "storage": "indexeddb",
+                "capabilities": capabilities } }),
+    )
+}
+
+fn healthy() -> Value {
+    health(json!({ "durable_spool": true }))
+}
+
+async fn upload_maps(h: &Harness, set: &str, release: &str) {
+    let dist = fixtures().join("js/dist");
+    let manifest = json!({
+        "schema_version": 1, "artifact_set_id": set, "platform": "web", "release": release,
+        "files": [{ "kind": "sourcemap", "name": "assets/app.min.js.map", "bundle_name": "/assets/app.min.js", "sha256": "", "size": 0 },
+                  { "kind": "js_bundle", "name": "/assets/app.min.js", "sha256": "", "size": 0 }]
+    });
+    let files = [
+        ("assets/app.min.js.map", std::fs::read(dist.join("app.min.js.map")).unwrap()),
+        ("/assets/app.min.js", std::fs::read(dist.join("app.min.js")).unwrap()),
+    ];
+    h.upload_set(&h.a, manifest, &files).await;
+}
+
+async fn canary(h: &Harness, release: &str, platform: Option<&str>) -> (String, String) {
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/canaries"))
+        .bearer_auth(&h.a.read_key)
+        .json(&json!({ "release": release, "platform": platform, "environment": null, "ttl_seconds": 900 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 201);
+    let body: Value = res.json().await.unwrap();
+    let token = body["data"]["token"].as_str().unwrap().to_string();
+    assert!(token.starts_with("argus-canary-") && token.len() == 45, "{token}");
+    (body["data"]["id"].as_str().unwrap().to_string(), token)
+}
+
+/// One `tools/call` over the remote MCP endpoint; the envelope the tool answered with.
+async fn mcp_call(h: &Harness, tool: &str, args: Value) -> Value {
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+    let res = h
+        .http
+        .post(h.url("/mcp"))
+        .bearer_auth(&h.a.read_key)
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2025-06-18")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let text = res.text().await.unwrap();
+    let json_text = text.lines().find_map(|l| l.strip_prefix("data:")).map(str::trim).unwrap_or(&text);
+    let reply: Value = serde_json::from_str(json_text).unwrap_or_else(|_| panic!("MCP {tool}: {text}"));
+    serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("MCP {tool}: {reply}"))).unwrap()
+}
+
+async fn sql(h: &Harness, q: &str) {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(q.to_string())).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn scalar(h: &Harness, q: &str) -> i64 {
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(q.to_string())).fetch_one(&mut *tx).await.unwrap().get::<i64, _>(0)
+}
+
+/// Runs the check now (the worker's job, through the queue) and returns the release's apps.
+async fn check(h: &Harness, release: &str) -> Vec<Value> {
+    h.drain().await;
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    argus_storage_postgres::monitoring::request(&mut tx, h.a.tenant_id, h.a.project_id, 0.0).await.unwrap();
+    tx.commit().await.unwrap();
+    h.drain().await;
+    let body = h.get(&format!("/releases/{release}/monitoring")).await;
+    assert_eq!(body["data"]["schema"], "argus.release_monitoring");
+    body["data"]["apps"].as_array().unwrap().clone()
+}
+
+fn app<'a>(apps: &'a [Value], platform: &str) -> &'a Value {
+    apps.iter().find(|a| a["platform"] == platform).unwrap_or_else(|| panic!("no {platform} app in {apps:#?}"))
+}
+
+fn part<'a>(app: &'a Value, id: &str) -> &'a Value {
+    app["parts"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap_or_else(|| panic!("no part {id} in {app:#}"))
+}
+
+fn says(app: &Value, id: &str) -> (String, String) {
+    let p = part(app, id);
+    (p["status"].as_str().unwrap().to_string(), format!("{} | {}", p["reason"].as_str().unwrap_or(""), p["fix"].as_str().unwrap_or("")))
+}
+
+#[tokio::test]
+async fn a_release_with_its_canary_resolved_through_its_own_symbols_is_proven() {
+    let h = start().await;
+    upload_maps(&h, SET, R).await;
+    let (id, token) = canary(&h, R, Some("web")).await;
+    let session = Uuid::now_v7();
+    h.ingest(
+        vec![
+            ev("session", "session.start", json!({ "session_id": session })),
+            healthy(),
+            js_error(&format!("Argus verification error (web) {token}"), json!({ "session_id": session })),
+        ],
+        web(R, Some(SET)),
+    )
+    .await;
+    let apps = check(&h, R).await;
+    let a = app(&apps, "web");
+    assert_eq!(a["state"], "proven", "{a:#}");
+    for p in ["events", "sdk_health", "symbols", "not_silenced", "canary"] {
+        assert_eq!(part(a, p)["status"], "proven", "{p}: {a:#}");
+    }
+    for p in ["trace_link", "expected_kinds"] {
+        assert_eq!(part(a, p)["status"], "not_applicable", "{p}: {a:#}");
+    }
+    assert!(a["since"].is_string() && a["live_since"].is_string());
+
+    // The canary's own answer: stored, grouped into the canary issue, symbolicated top frame.
+    let c = h.get(&format!("/canaries/{id}")).await["data"].clone();
+    assert_eq!(c["state"], "arrived", "{c:#}");
+    let arrival = &c["arrivals"][0];
+    assert_eq!(arrival["canary_issue"], true);
+    assert_eq!(arrival["grouping"], "canary");
+    assert_eq!(arrival["symbolication_status"], "symbolicated", "{arrival:#}");
+    assert!(arrival["top_frame"]["file"].as_str().unwrap().ends_with("offer.ts"), "the original source, not the bundle: {arrival:#}");
+    let issue = h.get(&format!("/issues/{}", arrival["issue_id"].as_str().unwrap())).await["data"].clone();
+    assert_eq!(issue["canary"], true, "{issue:#}");
+
+    // The state keeps its `since` while it holds, and the list form shows it too.
+    let again = check(&h, R).await;
+    assert_eq!(app(&again, "web")["since"], a["since"]);
+    let all = h.get("/monitoring").await;
+    assert!(all["data"]["apps"].as_array().unwrap().iter().any(|x| x["release"] == R && x["state"] == "proven"), "{all:#}");
+
+    // MCP returns it.
+    let v = mcp_call(&h, "get_release_monitoring", json!({ "project": "app", "release": R })).await;
+    assert_eq!(v["data"]["apps"][0]["state"], "proven", "{v:#}");
+
+    // Another tenant sees nothing of it.
+    let b = Harness::make_tenant(&h.db, "tenant-b", "other").await;
+    assert_eq!(h.get_as(&b.read_key, &format!("/api/v1/projects/app/canaries/{id}")).await.0, 404);
+    assert_eq!(h.get_as(&b.read_key, &format!("/api/v1/projects/app/releases/{R}/monitoring")).await.0, 404);
+}
+
+#[tokio::test]
+async fn a_canary_stays_out_of_alerts_triage_priority_release_health_flows_and_flood_caps() {
+    let h = start_with(ServerConfig { triage: Availability { provider_configured: true, prices: PriceTable::default() }, ..Default::default() }).await;
+    let (url, seen) = webhook_receiver(200).await;
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/alert-rules"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "name": "new", "trigger": "new_issue", "channel": "webhook", "webhook_url": url }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/triage"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "enabled": true, "monthly_budget_usd_cents": 100 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+
+    let (_, token) = canary(&h, R, None).await;
+    let (session, operation) = (Uuid::now_v7(), Uuid::now_v7());
+    let ev_id = Uuid::now_v7();
+    let mut canary_error =
+        js_error(&format!("Argus verification error {token}"), json!({ "session_id": session, "operation_id": operation, "subject_id": "ci" }));
+    canary_error["event_id"] = json!(ev_id);
+    let res = h.ingest(vec![canary_error], web(R, Some(SET))).await;
+    assert_eq!(res["results"][0]["status"], "accepted");
+    h.drain().await;
+    let issue = h.event(&ev_id.to_string()).await["issue_id"].as_str().unwrap().to_string();
+
+    // Stored and grouped, flagged.
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM issues WHERE id = '{issue}' AND canary")).await, 1);
+    // Alerts: the new_issue rule matched nothing.
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries").await, 0, "a canary never alerts");
+    // Triage: no automatic run.
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM triage_runs WHERE issue_id = '{issue}'")).await, 0, "a canary is never triaged");
+    // Priority: none, and not counted.
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM issues WHERE id = '{issue}' AND priority IS NULL AND NOT priority_dirty")).await, 1);
+    let pr = h.get("/priorities").await;
+    assert_eq!(pr["data"]["counts"]["not_assessed"].as_i64().unwrap_or(0), 0, "{pr:#}");
+    // Release health and release traffic: no scope, no release issue, no session error.
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM release_scopes WHERE release = '{R}'")).await, 0, "a canary is no release traffic");
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM release_issues WHERE issue_id = '{issue}'")).await, 0, "no verdict input");
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM sessions WHERE session_id = '{session}' AND (error_count > 0 OR crashed)")).await, 0);
+    // Flows: no operation link.
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM issue_occurrences WHERE issue_id = '{issue}' AND operation_id IS NOT NULL")).await, 0);
+    // Flood caps: the canary issue took no unit.
+    assert_eq!(scalar(&h, "SELECT COALESCE(sum(new_issues), 0)::bigint FROM flood_windows").await, 0, "a canary takes no flood-cap unit");
+
+    // A random token, or the token of this canary on another release, hides nothing: ordinary
+    // errors, alerted and triaged.
+    let fake = format!("Argus verification error argus-canary-{}", Uuid::new_v4().simple());
+    let other_release = js_error(&format!("Argus verification error {token} again"), json!({}));
+    h.ingest(vec![js_error(&fake, json!({ "fingerprint": ["fake"] }))], web(R, Some(SET))).await;
+    h.ingest(
+        vec![{
+            let mut e = other_release;
+            e["fingerprint"] = json!(["other-release"]);
+            e
+        }],
+        web("web@9.9.9", Some(SET)),
+    )
+    .await;
+    h.drain().await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM issues WHERE canary").await, 1);
+    assert_eq!(scalar(&h, "SELECT count(*) FROM issues WHERE NOT canary").await, 2);
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries WHERE trigger = 'new_issue'").await, 2, "real errors alert");
+    assert!(scalar(&h, "SELECT count(*) FROM triage_runs").await >= 2, "real errors are triaged");
+    for _ in 0..100 {
+        if seen.lock().await.len() >= 2 {
+            break;
+        }
+        h.drain().await;
+        tokio::task::yield_now().await;
+    }
+    // Capped: the 11th event with the same token is an ordinary error again.
+    for _ in 0..10 {
+        h.ingest(vec![js_error(&format!("Argus verification error {token}"), json!({}))], web(R, Some(SET))).await;
+    }
+    h.drain().await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM error_events WHERE canary_id IS NOT NULL").await, 10, "a canary relabels at most 10 events");
+}
+
+#[tokio::test]
+async fn no_events_after_the_build_was_uploaded_is_not_proven() {
+    let h = start().await;
+    upload_maps(&h, SET, R).await;
+    let apps = check(&h, R).await;
+    let a = app(&apps, "web");
+    assert_eq!(a["state"], "not_proven", "{a:#}");
+    let (status, text) = says(a, "events");
+    assert_eq!(status, "missing");
+    assert!(
+        text.contains("No event from this release has reached Argus")
+            && text.contains("its build was uploaded")
+            && text.contains("argus-build verify --release"),
+        "{text}"
+    );
+    assert!(a["summary"].as_str().unwrap().starts_with("Not proven:"), "{a:#}");
+}
+
+#[tokio::test]
+async fn an_sdk_with_consent_withheld_or_switched_off_is_not_proven() {
+    let h = start().await;
+    h.ingest(vec![ev("session", "session.start", json!({})), health(json!({ "consent": "withheld" }))], web(R, None)).await;
+    let apps = check(&h, R).await;
+    let a = app(&apps, "web");
+    assert_eq!(a["state"], "not_proven", "{a:#}");
+    let (status, text) = says(a, "not_silenced");
+    assert_eq!(status, "missing");
+    assert!(text.contains("consent withheld") && text.contains("setConsent"), "{text}");
+
+    let h = start().await;
+    h.ingest(vec![ev("session", "session.start", json!({})), health(json!({ "enabled": false }))], web(R, None)).await;
+    let a = check(&h, R).await;
+    let (status, text) = says(app(&a, "web"), "not_silenced");
+    assert_eq!(status, "missing");
+    assert!(text.contains("switched off") && text.contains("enabled: false"), "{text}");
+}
+
+#[tokio::test]
+async fn errors_without_uploaded_symbols_are_not_proven() {
+    let h = start().await;
+    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", json!({}))], web(R, Some(SET))).await;
+    let a = check(&h, R).await;
+    let a = app(&a, "web");
+    assert_eq!(a["state"], "not_proven", "{a:#}");
+    let (status, text) = says(a, "symbols");
+    assert_eq!(status, "missing");
+    assert!(text.contains(&format!("No symbols were uploaded for build `{SET}`")) && text.contains("argus-build upload"), "{text}");
+}
+
+#[tokio::test]
+async fn a_wrong_build_id_is_named() {
+    // The app names a build whose symbols belong to another release.
+    let h = start().await;
+    upload_maps(&h, "web-build-1000", "web@1.0.0").await;
+    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", json!({}))], web(R, Some("web-build-1000"))).await;
+    let a = check(&h, R).await;
+    let (status, text) = says(app(&a, "web"), "symbols");
+    assert_eq!(status, "missing", "even though the old map resolved the frames");
+    assert!(text.contains("belong to release `web@1.0.0`, not `web@2.0.0`"), "{text}");
+    assert_eq!(app(&a, "web")["state"], "not_proven");
+
+    // The app names one build id, this release's symbols were uploaded under another.
+    let h = start().await;
+    upload_maps(&h, SET, R).await;
+    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", json!({}))], web(R, Some("web-build-2001"))).await;
+    let a = check(&h, R).await;
+    let (status, text) = says(app(&a, "web"), "symbols");
+    assert_eq!(status, "missing");
+    assert!(text.contains("The app names build `web-build-2001`, but this release's symbols were uploaded as `web-build-2000`"), "{text}");
+}
+
+#[tokio::test]
+async fn a_missing_trace_link_keeps_the_release_partly_proven() {
+    let h = start().await;
+    upload_maps(&h, SET, R).await;
+    let (_, token) = canary(&h, R, Some("web")).await;
+    // A backend sends to the project, but under other trace ids.
+    h.ingest(
+        vec![json!({ "event_id": Uuid::now_v7(), "kind": "span", "name": "POST /api/offers", "occurred_at": now_iso(), "trace_id": format!("{:032x}", 1),
+                     "span_id": format!("{:016x}", 2), "duration_ms": 40, "span": { "kind": "server", "status": "ok" } })],
+        json!({ "platform": "node", "release": "api@1.0.0", "environment": "production" }),
+    )
+    .await;
+    h.ingest(
+        vec![
+            healthy(),
+            js_error(&format!("Argus verification error {token}"), json!({})),
+            js_error("Offer exceeds the limit", json!({ "trace_id": format!("{:032x}", 99), "span_id": format!("{:016x}", 98) })),
+        ],
+        web(R, Some(SET)),
+    )
+    .await;
+    let a = check(&h, R).await;
+    let a = app(&a, "web");
+    let (status, text) = says(a, "trace_link");
+    assert_eq!(status, "missing", "{a:#}");
+    assert!(text.contains("do not link to the backend"), "{text}");
+    assert_eq!(a["state"], "partly", "a missing link is not a missing error: {a:#}");
+    assert!(a["summary"].as_str().unwrap().contains("app errors link to the backend"), "{a:#}");
+}
+
+#[tokio::test]
+async fn a_canary_that_never_arrives_is_not_proven_and_alarms_once() {
+    let h = start().await;
+    let (url, seen) = webhook_receiver(200).await;
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/alert-rules"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "name": "proof", "trigger": "monitoring_unproven", "channel": "webhook", "webhook_url": url }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+    upload_maps(&h, SET, R).await;
+    let (id, _token) = canary(&h, R, Some("web")).await;
+    // The release has traffic, but the test error never comes.
+    h.ingest(vec![ev("session", "session.start", json!({})), healthy(), ev("navigation", "navigation", json!({}))], web(R, Some(SET))).await;
+    let a = check(&h, R).await;
+    assert_eq!(says(app(&a, "web"), "canary").0, "unknown", "waiting is not missing");
+    assert_eq!(h.get(&format!("/canaries/{id}")).await["data"]["state"], "waiting");
+
+    sql(&h, &format!("UPDATE canaries SET expires_at = now() - interval '1 second' WHERE id = '{id}'")).await;
+    assert_eq!(h.get(&format!("/canaries/{id}")).await["data"]["state"], "expired");
+    let a = check(&h, R).await;
+    let a = app(&a, "web");
+    assert_eq!(a["state"], "not_proven", "{a:#}");
+    let (status, text) = says(a, "canary");
+    assert_eq!(status, "missing");
+    assert!(text.contains("never arrived") && text.contains("DSN and release name"), "{text}");
+
+    // The alarm: one delivery per release × app, however often the check runs.
+    check(&h, R).await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitoring_unproven'").await, 1);
+    for _ in 0..200 {
+        if !seen.lock().await.is_empty() {
+            break;
+        }
+        h.drain().await;
+        tokio::task::yield_now().await;
+    }
+    let got = seen.lock().await.clone();
+    assert_eq!(got.len(), 1, "{got:?}");
+    let payload: Value = serde_json::from_str(&got[0].1).unwrap();
+    assert_eq!(payload["trigger"], "monitoring_unproven");
+    assert!(payload["issue"].is_null());
+    assert_eq!(payload["monitoring"]["release"], R);
+    assert!(payload["text"].as_str().unwrap().contains("has been live for"), "{payload:#}");
+    assert_eq!(payload["monitoring"]["missing"], json!(["canary"]), "{payload:#}");
+
+    // `GET …/alarms` names it (admin key).
+    let (status, alarms) = h.get_as(&h.a.admin_key, "/api/v1/projects/app/alarms").await;
+    assert_eq!(status, 200);
+    let m = alarms["data"]["alarms"].as_array().unwrap().iter().find(|x| x["check"].as_str().unwrap().starts_with("monitoring.")).cloned();
+    let m = m.unwrap_or_else(|| panic!("{alarms:#}"));
+    assert_eq!(m["level"], "alarm");
+    assert!(m["summary"].as_str().unwrap().contains(R) && m["fix"].as_str().unwrap().contains("DSN"), "{m:#}");
+    // Registering with a key of another kind than read / admin is refused; the token is never shown again.
+    let res = h.http.post(h.url("/api/v1/projects/app/canaries")).bearer_auth(&h.a.ingest_key).json(&json!({ "release": R })).send().await.unwrap();
+    assert_eq!(res.status(), 403);
+    assert!(h.get(&format!("/canaries/{id}")).await["data"]["token"].is_null());
+}
+
+#[tokio::test]
+async fn resolve_check_proves_a_frame_through_this_builds_map() {
+    let h = start().await;
+    upload_maps(&h, SET, R).await;
+    let res = h
+        .http
+        .post(h.url(&format!("/api/v1/projects/app/artifact-sets/{SET}/resolve-check")))
+        .bearer_auth(&h.a.read_key)
+        .json(&json!({ "frames": [
+            { "kind": "js", "file": "https://app.example.com/assets/app.min.js", "line": 1, "column": 316 },
+            { "kind": "js", "file": "https://app.example.com/assets/app.min.js", "line": 9, "column": 5 },
+            { "kind": "native", "file": "x", "line": 1 } ] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let body: Value = res.json().await.unwrap();
+    let frames = body["data"]["frames"].as_array().unwrap();
+    assert!(frames[0]["resolved"]["file"].as_str().unwrap().ends_with("offer.ts"), "{body:#}");
+    assert!(frames[0]["resolved"]["line"].as_u64().unwrap() > 1);
+    assert!(frames[1]["resolved"].is_null() && frames[1]["reason"].as_str().unwrap().contains("no mapping"), "{body:#}");
+    assert!(frames[2]["reason"].as_str().unwrap().contains("not supported yet"), "{body:#}");
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/artifact-sets/nope/resolve-check"))
+        .bearer_auth(&h.a.read_key)
+        .json(&json!({ "frames": [{ "kind": "js", "file": "a.js", "line": 1, "column": 1 }] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 404);
+}

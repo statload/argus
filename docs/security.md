@@ -238,6 +238,11 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/dependencies/{fingerprint}` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/diagnose` | read / admin / fix key, dashboard session | probe matrix |
+| POST | `/api/v1/projects/{project}/canaries` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/canaries/{id}` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/releases/{release}/monitoring` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/monitoring` | read / admin / fix key, dashboard session | probe matrix |
+| POST | `/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/events/{event_id}/symbolication` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/flags` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/flows` | read / admin / fix key, dashboard session | probe matrix |
@@ -278,6 +283,8 @@ caddy and postgres containers keep default capabilities.
 | `artifacts` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `audit_log` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `blobs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `canaries` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `canary_arrivals` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `causal_links` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `causal_occurrences` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `deletion_requests` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
@@ -310,6 +317,7 @@ caddy and postgres containers keep default capabilities.
 | `mcp_access_tokens` | ENABLE | tenant_id | tenant policy, ENABLE (definer lookup argus_resolve_mcp_access) |
 | `mcp_grants` | ENABLE | tenant_id, project_id | tenant policy, ENABLE (definer lookup argus_resolve_mcp_access / argus_find_mcp_refresh) |
 | `memberships` | off | tenant_id | no RLS: user ↔ tenant; read for the signed-in user only |
+| `monitoring_runs` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `monitors` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `oauth_clients` | off | — | no RLS: anonymous OAuth registrations, before any tenant is known; hold no secret |
 | `occurrence_flags` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
@@ -326,6 +334,7 @@ caddy and postgres containers keep default capabilities.
 | `release_commit_sets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_commits` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `release_monitoring` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_owner_rules` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_scopes` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `release_signal_scopes` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |

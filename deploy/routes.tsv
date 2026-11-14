@@ -122,6 +122,11 @@ private    GET      /api/v1/projects/{project}/dependencies
 private    GET      /api/v1/projects/{project}/dependencies/{fingerprint}
 private    GET      /api/v1/projects/{project}/issues/{issue}/symbolication
 private    GET      /api/v1/projects/{project}/diagnose
+private    POST     /api/v1/projects/{project}/canaries
+private    GET      /api/v1/projects/{project}/canaries/{id}
+private    GET      /api/v1/projects/{project}/releases/{release}/monitoring
+private    GET      /api/v1/projects/{project}/monitoring
+private    POST     /api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check
 private    GET      /api/v1/projects/{project}/events/{event_id}/symbolication
 private    GET      /api/v1/projects/{project}/issues/{issue}/flags
 private    GET      /api/v1/projects/{project}/flows

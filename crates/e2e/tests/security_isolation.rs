@@ -170,6 +170,11 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/dependencies/{fingerprint}", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/diagnose", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/canaries", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/canaries/{id}", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/releases/{release}/monitoring", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/monitoring", Gate::Read),
+    r("POST", "/api/v1/projects/{project}/artifact-sets/{set_id}/resolve-check", Gate::Read),
     r("GET", "/api/v1/projects/{project}/events/{event_id}/symbolication", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/flags", Gate::Read),
     r("GET", "/api/v1/projects/{project}/flows", Gate::Read),
@@ -348,6 +353,7 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
         "get_trace" => vec![json!({ "trace_id": ids.trace })],
         "compare_releases" => vec![json!({ "base": ids.release, "target": ids.release2 })],
         "get_release_regressions" => vec![json!({ "release": ids.release2 })],
+        "get_release_monitoring" => vec![json!({}), json!({ "release": ids.release2 })],
         "get_fix_verification" => vec![i(), json!({})],
         "get_artifact_status" => vec![json!({ "artifact_set_id": ids.set_id })],
         "get_investigation_bundle" => vec![json!({ "issue_id": ids.issue, "max_bytes": 4000 }), json!({ "issue_id": ids.issue, "max_bytes": 200000 })],
@@ -406,6 +412,8 @@ struct Ids {
     search: String,
     /// A dependency call's fingerprint (`dp1` + 32 letters a–p).
     dep: String,
+    /// A canary (docs/adr/0038).
+    canary: String,
 }
 
 fn hex(n: usize) -> String {
@@ -438,6 +446,7 @@ impl Ids {
             grant: Uuid::now_v7().to_string(),
             subject: format!("rnd-subject-{tag}"),
             search: format!("rndsearch{tag}"),
+            canary: Uuid::now_v7().to_string(),
             dep: format!("dp1{}", Uuid::new_v4().as_bytes().iter().flat_map(|b| [(b'a' + (b >> 4)) as char, (b'a' + (b & 15)) as char]).collect::<String>()),
         }
     }
@@ -462,6 +471,7 @@ impl Ids {
             (self.subject.clone(), "<subject>"),
             (self.search.clone(), "<search>"),
             (self.dep.clone(), "<dep>"),
+            (self.canary.clone(), "<canary>"),
             (project.to_string(), "<project>"),
         ]
         .into_iter()
@@ -489,12 +499,19 @@ impl Ids {
             &self.grant,
             &self.subject,
             &self.dep,
+            &self.canary,
         ]
     }
 }
 
 fn fill(template: &str, project: &str, ids: &Ids) -> String {
-    let id = if template.contains("/jobs/") { &ids.job } else { &ids.grant };
+    let id = if template.contains("/jobs/") {
+        &ids.job
+    } else if template.contains("/canaries/") {
+        &ids.canary
+    } else {
+        &ids.grant
+    };
     let mut path = template
         .replace("{project}", project)
         .replace("{issue}", &ids.issue)
@@ -533,6 +550,7 @@ fn creates(route: &Route) -> bool {
             | ("POST", "/api/v1/projects/{project}/subjects/delete")
             | ("PUT", "/api/v1/projects/{project}/flows/{name}/settings")
             | ("PUT", "/api/v1/projects/{project}/outcomes/{name}")
+            | ("POST", "/api/v1/projects/{project}/canaries")
     )
 }
 
@@ -542,6 +560,8 @@ fn body_for(method: &str, template: &str, ids: &Ids) -> Option<Value> {
     Some(match (method, t) {
         ("PATCH", _) if t.ends_with("/issues/{issue}") => json!({ "state": "acknowledged" }),
         ("POST", _) if t.ends_with("/subjects/delete") => json!({ "subject_id": ids.subject }),
+        ("POST", _) if t.ends_with("/canaries") => json!({ "release": ids.release2 }),
+        ("POST", _) if t.ends_with("/resolve-check") => json!({ "frames": [{ "kind": "js", "file": "/assets/app.min.js", "line": 1, "column": 1 }] }),
         ("POST", _) if t.ends_with("/alert-rules") => {
             json!({ "name": "probe rule", "trigger": "new_issue", "channel": "webhook", "webhook_url": "https://hooks.example.com/probe" })
         }
@@ -949,6 +969,18 @@ async fn isolation_scenario(plain_owner: bool) {
     assert!(status == 200 || status == 201, "{body}");
     let (status, body) = send(&h, &a_upload, "POST", "/v1/artifact-sets", body_for("POST", "/v1/artifact-sets", &ids).as_ref()).await;
     assert_eq!(status, 201, "{body}");
+    // A canary of the failing release and its arrival (docs/adr/0038): canaries, canary_arrivals,
+    // and through the worker the release's monitoring check.
+    let (status, body) = send(&h, &a_admin, "POST", "/api/v1/projects/app/canaries", Some(&json!({ "release": ids.release2 }))).await;
+    assert_eq!(status, 201, "{body}");
+    let token = body["data"]["token"].as_str().unwrap().to_string();
+    ids.canary = body["data"]["id"].as_str().unwrap().to_string();
+    h.ingest(
+        vec![json!({ "event_id": Uuid::now_v7(), "kind": "error", "occurred_at": now_iso(),
+                     "exception": { "values": [{ "type": "Error", "message": format!("Argus verification error {token}") }] } })],
+        web(&ids.release2),
+    )
+    .await;
     // A verified native artifact (R8 mapping): the bytes a "reuse what is already stored" rule
     // could hand to another project that merely names their hash.
     let mapping = std::fs::read(argus_e2e::fixtures().join("android/mapping.txt")).unwrap();
