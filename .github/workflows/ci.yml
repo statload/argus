@@ -64,8 +64,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: shellcheck --severity=warning deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh deploy/aws/*.sh
+      - run: shellcheck --severity=warning deploy/install.sh deploy/backup.sh deploy/restore-drill.sh deploy/release/make-bundle.sh deploy/test/*.sh deploy/aws/*.sh deploy/cloudflare/*.sh
       - run: deploy/test/install_test.sh
+      # Split deployment (docs/adr/0032): route classes, the on-server part of deploy.sh, the
+      # Cloudflare script against a mock API, and Caddyfile.split in the Caddy version compose pins.
+      - run: python3 -I deploy/test/routes_test.py
+      - run: deploy/test/deploy_remote_test.sh
+      - run: python3 -I deploy/test/cloudflare_test.py
+      - name: split Caddy test
+        run: |
+          curl -fsSL -o /tmp/caddy.tar.gz https://github.com/caddyserver/caddy/releases/download/v2.11.8/caddy_2.11.8_linux_amd64.tar.gz
+          echo "c863699eee84c6b410573de2ec67af81d07eb054f9020bb98f3c6cb256fea4be2fd1acfbd39110c649c3338282593bba3d3ed6424d91b7f5675e8b877a8999e9  /tmp/caddy.tar.gz" | sha512sum -c -
+          tar -xzf /tmp/caddy.tar.gz -C /tmp caddy
+          CADDY=/tmp/caddy deploy/test/split_caddy_test.sh
 
   # The Rust mobile core as it ships inside @getargus/expo (docs/adr/0009): XCFramework + Android
   # .so files, built from the pinned toolchain, smoke-tested, measured against the size budget.

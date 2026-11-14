@@ -8,6 +8,15 @@
 #   ARGUS_DOMAIN=argus.example.com deploy/aws/deploy.sh        # real hostname instead of sslip.io
 #   ARGUS_MCP_REMOTE=true deploy/aws/deploy.sh                 # turn the remote MCP endpoint on (or false: off); unset keeps the server's setting
 #
+# Split deployment (private dashboard behind Cloudflare Access, docs/adr/0032, docs/operations.md
+# "Production with a private dashboard"): name the public ingest hostname too. The tunnel token is
+# read ON the server from SSM /argus/<name>/tunnel-token (deploy/cloudflare/setup.sh puts it there):
+#
+#   ARGUS_DOMAIN=argus.example.com ARGUS_INGEST_DOMAIN=argus-in.example.com deploy/aws/deploy.sh argus-prod
+#
+# A split installation stays split: a later run without ARGUS_INGEST_DOMAIN is refused instead of
+# turning the private dashboard into a public one.
+#
 # Image: the CI artifact is pushed to the account's ECR with your credentials; the server pulls
 # with its instance role and holds no registry token.
 set -euo pipefail
@@ -21,6 +30,13 @@ IP="$(aws ec2 describe-addresses --filters "Name=tag:Name,Values=$NAME" --query 
 [ "$ID" != None ] && [ "$IP" != None ] || { echo "no running instance named $NAME; run provision.sh first"; exit 1; }
 DOMAIN="${ARGUS_DOMAIN:-$(echo "$IP" | tr . -).sslip.io}"
 PROJECT="${ARGUS_PROJECT:-app}"; ADMIN_EMAIL="${ARGUS_ADMIN_EMAIL:-admin@$DOMAIN}"
+# Split deployment: the hostname that reaches this machine directly is the ingest one.
+INGEST="${ARGUS_INGEST_DOMAIN:-}"
+if [ -n "$INGEST" ]; then
+  [ -n "${ARGUS_DOMAIN:-}" ] || { echo "ARGUS_INGEST_DOMAIN needs ARGUS_DOMAIN (the private hostname)"; exit 1; }
+  [ "$INGEST" != "$DOMAIN" ] || { echo "ARGUS_INGEST_DOMAIN must differ from ARGUS_DOMAIN"; exit 1; }
+fi
+PUBLIC="${INGEST:-$DOMAIN}"
 
 # Registry logins go to a throwaway config: nothing is written to ~/.docker (and a broken
 # Docker Desktop credential helper cannot get in the way).
@@ -40,16 +56,25 @@ TAG="run-$RUN"
 crane push "$WORK/argus-image-arm64.tar" "$ECR:$TAG" >/dev/null
 DIGEST="$(crane digest "$ECR:$TAG")"; IMAGE="$ECR@$DIGEST"; echo "   build $RUN → $IMAGE"
 
-# The server may write its bootstrap output to Parameter Store (and nothing else).
-aws iam put-role-policy --role-name "$NAME" --policy-name argus-parameters --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/*\"}]}"
+# The server may write its bootstrap output to Parameter Store (and nothing else); a split
+# installation may also read its tunnel token there.
+STATEMENTS="{\"Effect\":\"Allow\",\"Action\":[\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/*\"}"
+[ -n "$INGEST" ] && STATEMENTS="$STATEMENTS,{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\"],\"Resource\":\"arn:aws:ssm:$REGION:$ACCOUNT:parameter/argus/$NAME/tunnel-token\"}"
+aws iam put-role-policy --role-name "$NAME" --policy-name argus-parameters --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[$STATEMENTS]}"
 
 b64() { base64 < "$1" | tr -d '\n'; }
 REMOTE="$(cat <<'SH'
 set -euo pipefail
 cd /opt/argus
 for i in $(seq 1 90); do [ -f .provisioned ] && break; sleep 2; done
+# A split installation is never turned back into a single-hostname one by omission.
+if [ -z "$INGEST" ] && [ -f .env ] && grep -q '^ARGUS_INGEST_DOMAIN=.' .env; then
+  echo "this installation is split ($(grep '^ARGUS_INGEST_DOMAIN=' .env | cut -d= -f2) public, $(grep '^ARGUS_DOMAIN=' .env | cut -d= -f2) private): pass ARGUS_DOMAIN and ARGUS_INGEST_DOMAIN"
+  exit 1
+fi
 echo "$COMPOSE_B64" | base64 -d > compose.yaml
 echo "$CADDY_B64" | base64 -d > Caddyfile
+echo "$CADDY_SPLIT_B64" | base64 -d > Caddyfile.split
 if [ ! -f .env ]; then
   umask 077
   r() { openssl rand -hex 20; }
@@ -67,15 +92,29 @@ sed -i "/^ARGUS_IMAGE=/d;/^ARGUS_DOMAIN=/d" .env
 { echo "ARGUS_IMAGE=$IMAGE"; echo "ARGUS_DOMAIN=$DOMAIN"; } >> .env
 # Remote MCP endpoint (ADR 0018): only changed when the caller says so; otherwise the server keeps its setting.
 if [ -n "$MCP_REMOTE" ]; then sed -i "/^ARGUS_MCP_REMOTE=/d" .env; echo "ARGUS_MCP_REMOTE=$MCP_REMOTE" >> .env; fi
+if [ -n "$INGEST" ]; then
+  # Split: Caddy serves only ingest on 80/443; the private hostname comes through the tunnel.
+  sed -i "/^ARGUS_INGEST_DOMAIN=/d;/^ARGUS_CADDYFILE=/d;/^ARGUS_TUNNEL_TOKEN=/d;/^COMPOSE_PROFILES=/d" .env
+  { echo "ARGUS_INGEST_DOMAIN=$INGEST"; echo "ARGUS_CADDYFILE=Caddyfile.split"; } >> .env
+  if TOKEN="$(aws ssm get-parameter --region "$REGION" --with-decryption --name "/argus/$NAME/tunnel-token" --query Parameter.Value --output text 2>/dev/null)" && [ -n "$TOKEN" ]; then
+    { echo "ARGUS_TUNNEL_TOKEN=$TOKEN"; echo "COMPOSE_PROFILES=tunnel"; } >> .env
+    echo "tunnel token read from SSM /argus/$NAME/tunnel-token"
+  else
+    echo "WARN no tunnel token in SSM /argus/$NAME/tunnel-token yet (deploy/cloudflare/setup.sh apply): $DOMAIN is not served until it exists and this runs again"
+  fi
+  unset TOKEN
+fi
 # compose never pulls the Argus image itself (pull_policy: never): it is pulled here, by digest.
 docker pull -q "$IMAGE" >/dev/null
 docker compose pull -q postgres caddy
+if grep -q '^COMPOSE_PROFILES=tunnel' .env; then docker compose pull -q cloudflared; fi
 docker compose up -d --no-build --remove-orphans
 for i in $(seq 1 60); do [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] && break; sleep 3; done
 docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
 [ "$(docker compose ps server --format '{{.Health}}')" = healthy ] || { docker compose logs --tail 40 server worker; echo "server did not become healthy"; exit 1; }
 if [ ! -f .bootstrapped ]; then
-  OUT="$(docker compose run --rm -T bootstrap bootstrap --project "$PROJECT" --admin-email "$ADMIN_EMAIL" --public-url "https://$DOMAIN" --json | tail -1)"
+  # The DSN names the hostname apps send to (the ingest hostname when split).
+  OUT="$(docker compose run --rm -T bootstrap bootstrap --project "$PROJECT" --admin-email "$ADMIN_EMAIL" --public-url "https://${INGEST:-$DOMAIN}" --json | tail -1)"
   aws ssm put-parameter --region "$REGION" --name "/argus/$NAME/bootstrap" --type SecureString --overwrite --value "$OUT" >/dev/null
   aws ssm put-parameter --region "$REGION" --name "/argus/$NAME/admin-password" --type SecureString --overwrite --value "$(grep ^ARGUS_ADMIN_PASSWORD= .env | cut -d= -f2)" >/dev/null
   touch .bootstrapped
@@ -86,7 +125,7 @@ SH
 )"
 MCP_REMOTE="${ARGUS_MCP_REMOTE:-}"
 case "$MCP_REMOTE" in ""|true|false) ;; *) echo "ARGUS_MCP_REMOTE must be true or false"; exit 1 ;; esac
-ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")'"
+ENVS="export NAME='$NAME' REGION='$REGION' DOMAIN='$DOMAIN' INGEST='$INGEST' IMAGE='$IMAGE' MCP_REMOTE='$MCP_REMOTE' PROJECT='$PROJECT' ADMIN_EMAIL='$ADMIN_EMAIL' COMPOSE_B64='$(b64 "$HERE/../compose.yaml")' CADDY_B64='$(b64 "$HERE/../Caddyfile")' CADDY_SPLIT_B64='$(b64 "$HERE/../Caddyfile.split")'"
 PARAMS="$(python3 -c "import json,sys;print(json.dumps({'commands':[sys.argv[1], sys.argv[2]], 'executionTimeout':['900']}))" "$ENVS" "$REMOTE")"
 echo "== deploy on $ID ($DOMAIN)"
 for _ in $(seq 1 40); do aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online && break; sleep 5; done
@@ -100,6 +139,25 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query '
 [ "$STATUS" = Success ] || { echo "deploy command ended with status $STATUS"; exit 1; }
 echo "== check"
 # The first request also waits for the TLS certificate to be issued.
-for _ in $(seq 1 30); do curl -fsS --max-time 20 "https://$DOMAIN/health" 2>/dev/null && { echo " ← https://$DOMAIN/health"; OK=1; break; }; sleep 4; done
-[ "${OK:-}" = 1 ] || { echo "https://$DOMAIN/health did not become healthy"; exit 1; }
+for _ in $(seq 1 30); do curl -fsS --max-time 20 "https://$PUBLIC/health" 2>/dev/null && { echo " ← https://$PUBLIC/health"; OK=1; break; }; sleep 4; done
+[ "${OK:-}" = 1 ] || { echo "https://$PUBLIC/health did not become healthy"; exit 1; }
+if [ -n "$INGEST" ]; then
+  # From here (outside): the ingest hostname serves ingest only, the origin IP does not serve the
+  # private hostname, and the private hostname asks for the Access login.
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$INGEST/api/v1/projects" || true)"
+  [ "$code" = 404 ] || { echo "https://$INGEST/api/v1/projects answered $code (must be 404: ingest only)"; exit 1; }
+  echo "ok    https://$INGEST serves ingest only"
+  if curl -s -o /dev/null -k --max-time 20 --resolve "$DOMAIN:443:$IP" "https://$DOMAIN/"; then
+    echo "the origin $IP answers https for $DOMAIN: the private hostname must only come through the tunnel"; exit 1
+  fi
+  echo "ok    the origin $IP does not serve $DOMAIN"
+  read -r code location < <(curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' --max-time 20 "https://$DOMAIN/" || echo "000 ")
+  host="$(printf '%s' "${location:-}" | sed -n 's|^https://\([^/:?]*\).*|\1|p')"
+  case "$code $host" in
+    30[1278]\ *.cloudflareaccess.com | 401\ * | 403\ *) echo "ok    https://$DOMAIN/ asks for the Cloudflare Access login ($code)" ;;
+    000\ *) echo "WARN  https://$DOMAIN/ does not answer (DNS / tunnel not set up yet: deploy/cloudflare/setup.sh apply, then run this again)" ;;
+    *) echo "https://$DOMAIN/ answered $code ${location:-} WITHOUT the Access login: the dashboard is public; check deploy/cloudflare/setup.sh plan"; exit 1 ;;
+  esac
+  echo "dashboard: https://$DOMAIN (Access login, then the Argus login)   apps send to: https://$INGEST"
+fi
 echo "keys:  aws ssm get-parameter --with-decryption --name /argus/$NAME/bootstrap --query Parameter.Value --output text"

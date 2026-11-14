@@ -43,7 +43,11 @@ done
 
 sed "1s/^# argus-release: .*/# argus-release: $VERSION/" "$DEPLOY/compose.yaml" >"$STAGE/compose.yaml"
 head -1 "$STAGE/compose.yaml" | grep -qx "# argus-release: $VERSION" || { echo "compose.yaml has no release stamp line"; exit 1; }
-cp "$DEPLOY/Caddyfile" "$STAGE/"
+cp "$DEPLOY/Caddyfile" "$DEPLOY/Caddyfile.split" "$DEPLOY/routes.tsv" "$STAGE/"
+# The Cloudflare side of the split deployment runs on the operator's machine (docs/operations.md).
+mkdir -p "$STAGE/cloudflare"
+install -m 755 "$DEPLOY/cloudflare/setup.sh" "$STAGE/cloudflare/"
+cp "$DEPLOY/cloudflare/cloudflare.py" "$STAGE/cloudflare/"
 cp "$DEPLOY/.env.example" "$STAGE/env.example"
 install -m 755 "$DEPLOY/install.sh" "$DEPLOY/backup.sh" "$DEPLOY/restore-drill.sh" "$STAGE/"
 cp "$DEPLOY/../docs/operations.md" "$STAGE/OPERATIONS.md" 2>/dev/null || true
