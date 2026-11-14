@@ -202,6 +202,12 @@ function Home() {
     await new Promise((r) => setTimeout(r, 1500));
     await flush(5000);
     showHealth();
+    // Automation: what the SDK says about its queue, as an event the matrix can read on the server.
+    const h = await getHealth();
+    if (h) {
+      track('example.health', { storage: h.storage, durable_spool: String(h.capabilities.durable_spool), dropped: JSON.stringify(h.dropped), queue_depth: h.queue_depth });
+      await flush(3000);
+    }
   };
 
   const section = (title: string) => <Text style={styles.section}>{title}</Text>;

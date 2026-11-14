@@ -104,8 +104,10 @@ class Proxy:
                     proxy.n += 1
                     n, mode = proxy.n, proxy.mode
                 ingest = self.path.startswith("/v1/events") and self.command == "POST"
-                ids = proxy.event_ids(body, self.headers.get("content-encoding")) if ingest else []
-                entry = {"t": now(), "mode": mode, "path": self.path.split("?")[0], "ids": ids, "outcome": None, "statuses": {}}
+                ids, kinds = proxy.event_ids(body, self.headers.get("content-encoding")) if ingest else ([], [])
+                if mode == "hold" and "crash" not in kinds:
+                    mode = "online"  # hold only the upload of a crash report: that is the send being killed
+                entry = {"t": now(), "mode": mode, "path": self.path.split("?")[0], "ids": ids, "kinds": kinds, "outcome": None, "statuses": {}}
                 if ingest and (mode == "offline" or (mode == "flaky" and n % 2 == 1)):
                     entry["outcome"] = "reset_before_upstream"
                     proxy.record(entry)
@@ -160,14 +162,16 @@ class Proxy:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     @staticmethod
-    def event_ids(body: bytes, encoding: str | None) -> list[str]:
+    def event_ids(body: bytes, encoding: str | None) -> tuple[list[str], list[str]]:
         try:
             if encoding and "gzip" in encoding:
                 body = gzip.decompress(body)
             batch = json.loads(body)
-            return [e.get("event_id") for e in batch.get("events", []) if isinstance(e, dict)]
+            events = [e for e in batch.get("events", []) if isinstance(e, dict)]
+            kind = (batch.get("defaults") or {}).get("kind")
+            return [e.get("event_id") for e in events], [e.get("kind") or kind for e in events]
         except Exception:
-            return []
+            return [], []
 
     @staticmethod
     def statuses(data: bytes) -> dict:
@@ -436,6 +440,13 @@ class Server:
     def all_events_count(self, t0: float, t1: float) -> int:
         pid = self.project_id()
         return self.sql(f"SELECT count(*) AS n FROM events WHERE project_id = '{pid}' AND received_at >= '{iso(t0)}' AND received_at < '{iso(t1)}'")[0]["n"]
+
+    def health_reports(self, t0: float, t1: float) -> list:
+        """`example.health` events the example sends after each scenario launch (its SDK health)."""
+        pid = self.project_id()
+        rows = self.sql(f"SELECT payload->'attributes' AS a FROM events WHERE project_id = '{pid}' AND name = 'example.health' "
+                        f"AND received_at >= '{iso(t0)}' AND received_at < '{iso(t1)}' ORDER BY received_at")
+        return [r["a"] for r in rows]
 
     def event(self, event_id: str) -> dict:
         return self.get(f"/events/{event_id}")["data"]
@@ -721,6 +732,10 @@ def check_cell(ctx: dict, matrix: dict, sc: dict, cfg: dict, expect: dict, rows:
         for spec in expect.get("also", []):
             hits = [r for r in matching(spec) if r["issue_id"]]
             need(len(hits) == spec.get("occurrences", 1), f"also {spec.get('title') or spec.get('kind')}: {len(hits)} occurrence(s)")
+        if expect.get("degraded_storage"):
+            hs = server.health_reports(t0, t1)
+            result["health"] = hs
+            need(any(h.get("durable_spool") == "false" or h.get("storage") == "memory_fallback" for h in hs), f"the queue never said it degraded: {hs}")
         for lost in expect.get("lost", []):
             gone = not [r for r in rows if lost["title"] in text_of(r)]
             notes.append(f"{lost['title']}: {'lost' if gone else 'recovered'} ({lost['reason']})")
