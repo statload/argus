@@ -7,7 +7,7 @@
  *
  * One `network` event (`http.client`, the same event the browser and mobile SDKs send) per
  * request, a child of the request / job span it was made in. Sent: method, host, the normalised
- * route (ids → `:id`), status, duration to the response headers, an error class. Never sent:
+ * route (ids → `:id`, opaque tokens → `:token`, see `routeOf`), status, duration to the response headers, an error class. Never sent:
  * the query string, headers, bodies. `traceparent` is added only for `tracePropagationTargets`;
  * a request to any other host says `trace_propagated: false`.
  *
@@ -30,6 +30,13 @@ export interface HttpOptions extends DependencyOptions {
    * coarser when host names carry customer identifiers (`acme.example-shop.com`).
    */
   host?: (host: string) => string;
+  /**
+   * The route as it is reported. Default: the normalised path (`routeOf`). Given the request's
+   * URL and the default route; return `undefined` for the default. For paths whose segments
+   * carry what the default rule cannot recognise (`/v1/tenants/acme-shop/orders` →
+   * `/v1/tenants/:tenant/orders`).
+   */
+  route?: (url: URL, route: string) => string | undefined;
   /** Patch the global `fetch`. Default true. */
   fetch?: boolean;
   /** Patch `http.request` / `https.request` (and `.get`). Default true. */
@@ -37,6 +44,55 @@ export interface HttpOptions extends DependencyOptions {
 }
 
 const DEFAULT_SLOW_MS = 1000;
+
+const RE_TOKEN_ALPHABET = /^[A-Za-z0-9_\-.:~=+%]+$/;
+
+function charClass(c: number): number {
+  if (c >= 97 && c <= 122) return 0; // a-z
+  if (c >= 65 && c <= 90) return 1; // A-Z
+  if (c >= 48 && c <= 57) return 2; // 0-9
+  return 3;
+}
+
+/**
+ * An opaque token as a path segment: a push endpoint's registration token
+ * (`/fcm/send/<token>`), a signed download key, an API key in the path. The rule: at least 16
+ * characters of the base64url / token alphabet, and one of
+ *  - the character class (lower, upper, digit, other) changes between at least 35 % of
+ *    neighbouring characters — random base64url changes at about 64 %, while words,
+ *    `kebab-case`, `snake_case` and `camelCase` names change at 5–27 %
+ *    (`create-subscription-with-payment-method` 20 %, `getAllUsersByOrg` 27 %);
+ *  - letters with at least three separate runs of digits (`k3j9x2…`: random base36 / base32);
+ *    names hold at most two (`IMG_20241114_123456.jpg`, `my-project-123`);
+ *  - 48 characters or longer with a digit (no route name is that long).
+ * Measured in http-route tests on random tokens and real-looking API paths: a false positive
+ * costs a coarser route, a false negative sends the token.
+ */
+export function isOpaqueSegment(seg: string): boolean {
+  const n = seg.length;
+  if (n < 16 || !RE_TOKEN_ALPHABET.test(seg)) return false;
+  if (n >= 48 && /\d/.test(seg)) return true;
+  let changes = 0;
+  let digitRuns = 0;
+  let letters = false;
+  let prev = -1;
+  for (let i = 0; i < n; i++) {
+    const c = charClass(seg.charCodeAt(i));
+    if (c === 2 && prev !== 2) digitRuns++;
+    if (c < 2) letters = true;
+    if (prev >= 0 && c !== prev) changes++;
+    prev = c;
+  }
+  return changes >= 0.35 * (n - 1) || (letters && digitRuns >= 3);
+}
+
+/** The reported route of a path: `normalizePath` (ids → `:id`), then opaque tokens → `:token`. */
+export function routeOf(pathname: string): string {
+  return normalizePath(pathname)
+    .split('/')
+    .map((seg) => (isOpaqueSegment(seg) ? ':token' : seg))
+    .join('/');
+}
 const PATCHED = Symbol.for('argus.http.patched');
 const RETRY_HEADERS = ['x-retry-count', 'x-stainless-retry-count'];
 const RE_METHOD = /^[A-Z]{1,12}$/;
@@ -81,7 +137,15 @@ function finish(start: CallStart, target: Target, propagated: boolean, retries: 
   } catch {
     host = '[unknown]';
   }
-  const route = normalizePath(target.url.pathname);
+  let route = routeOf(target.url.pathname);
+  if (options.route) {
+    try {
+      const r = options.route(target.url, route);
+      if (typeof r === 'string') route = r.slice(0, 200);
+    } catch {
+      route = '[unknown]';
+    }
+  }
   const fingerprint = fingerprintOf(['http', method, host, route]);
   const attributes: Record<string, unknown> = { method, host, route, status_code: result.status ?? 0, 'http.fingerprint': fingerprint };
   if (!propagated) attributes.trace_propagated = false;
