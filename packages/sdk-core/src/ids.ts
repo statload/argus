@@ -18,7 +18,7 @@ function defaultRandomFill(): RandomFill {
         c.getRandomValues!(pool);
         used = 0;
       }
-      b.set(pool.subarray(used, used + b.length));
+      for (let i = 0; i < b.length; i++) b[i] = pool[used + i]!; // no view object per id
       used += b.length;
     };
   }
@@ -28,18 +28,31 @@ function defaultRandomFill(): RandomFill {
   };
 }
 
-const HEX: string[] = [];
-for (let i = 0; i < 256; i++) HEX.push((i + 0x100).toString(16).slice(1));
+/*
+ * Every event takes an id, so formatting one allocates nothing but the result: the bytes go into
+ * a reused scratch array and the characters into a reused code buffer (concatenating 16 two-char
+ * strings made ~300–500 B of intermediate strings per id). All of it is synchronous, so sharing
+ * the scratch buffers is safe.
+ */
+const DIGITS: number[] = Array.from('0123456789abcdef', (c) => c.charCodeAt(0));
+const UUID_BYTES = new Uint8Array(16);
+const UUID_CODES: number[] = new Array<number>(36).fill(0);
+const HEX_CODES = new Map<number, number[]>();
+const fromCodes = (codes: number[]): string => String.fromCharCode.apply(null, codes);
 
-function hex(b: Uint8Array, from: number, to: number): string {
-  let s = '';
-  for (let i = from; i < to; i++) s += HEX[b[i]!];
-  return s;
+function hex(b: Uint8Array): string {
+  let codes = HEX_CODES.get(b.length);
+  if (!codes) HEX_CODES.set(b.length, (codes = new Array<number>(b.length * 2).fill(0)));
+  for (let i = 0; i < b.length; i++) {
+    codes[2 * i] = DIGITS[b[i]! >> 4]!;
+    codes[2 * i + 1] = DIGITS[b[i]! & 15]!;
+  }
+  return fromCodes(codes);
 }
 
 /** RFC 9562 UUIDv7: 48-bit ms timestamp, then random; monotonic within one generator. */
 export function uuidv7(nowMs: number, fill: RandomFill, state?: { lastMs: number; seq: number }): string {
-  const b = new Uint8Array(16);
+  const b = UUID_BYTES;
   fill(b);
   let ms = nowMs;
   if (state) {
@@ -63,21 +76,28 @@ export function uuidv7(nowMs: number, fill: RandomFill, state?: { lastMs: number
   b[5] = ms & 0xff;
   b[6] = (b[6]! & 0x0f) | 0x70;
   b[8] = (b[8]! & 0x3f) | 0x80;
-  return `${hex(b, 0, 4)}-${hex(b, 4, 6)}-${hex(b, 6, 8)}-${hex(b, 8, 10)}-${hex(b, 10, 16)}`;
+  let at = 0;
+  for (let i = 0; i < 16; i++) {
+    if (i === 4 || i === 6 || i === 8 || i === 10) UUID_CODES[at++] = 45; // '-'
+    UUID_CODES[at++] = DIGITS[b[i]! >> 4]!;
+    UUID_CODES[at++] = DIGITS[b[i]! & 15]!;
+  }
+  return fromCodes(UUID_CODES);
 }
 
 export function createIdGenerator(opts: { now?: () => number; randomFill?: RandomFill } = {}): IdGenerator {
   const fill = opts.randomFill ?? defaultRandomFill();
   const now = opts.now ?? (() => Date.now());
   const state = { lastMs: 0, seq: 0 };
+  const scratch = new Map<number, Uint8Array>();
   const randomHex = (bytes: number): string => {
-    const b = new Uint8Array(bytes);
-    for (;;) {
-      fill(b);
-      if (b.some((x) => x !== 0)) return hex(b, 0, bytes);
-      b[bytes - 1] = 1;
-      return hex(b, 0, bytes);
-    }
+    let b = scratch.get(bytes);
+    if (!b) scratch.set(bytes, (b = new Uint8Array(bytes)));
+    fill(b);
+    let zero = true;
+    for (let i = 0; i < bytes && zero; i++) zero = b[i] === 0;
+    if (zero) b[bytes - 1] = 1; // all-zero trace / span ids are invalid
+    return hex(b);
   };
   return {
     uuid: () => uuidv7(now(), fill, state),

@@ -54,7 +54,40 @@ export function keySegments(key: string): string[] {
   return out;
 }
 
+/**
+ * Verdicts per key, per `extra` list. An application uses a small, fixed set of attribute keys
+ * and every event repeats them, so splitting each key again (`keySegments`) was the largest
+ * allocation of an event. Bounded: a cache is cleared when full. A list is checked against the
+ * copy its verdicts were made with, so changing it in place cannot leave a stale verdict.
+ */
+const KEY_VERDICTS_MAX = 2048;
+const KEY_VERDICT_MAX_CHARS = 128;
+const defaultVerdicts = new Map<string, boolean>();
+const extraVerdicts = new WeakMap<readonly string[], { list: string[]; verdicts: Map<string, boolean> }>();
+
+function verdictsFor(extra: readonly string[]): Map<string, boolean> {
+  let entry = extraVerdicts.get(extra);
+  let same = entry !== undefined && entry.list.length === extra.length;
+  for (let i = 0; same && i < extra.length; i++) same = entry!.list[i] === extra[i];
+  if (!same) {
+    entry = { list: [...extra], verdicts: new Map() };
+    extraVerdicts.set(extra, entry);
+  }
+  return entry!.verdicts;
+}
+
 export function isSensitiveKey(key: string, extra?: readonly string[]): boolean {
+  const cache = extra && extra.length > 0 ? verdictsFor(extra) : defaultVerdicts;
+  if (key.length > KEY_VERDICT_MAX_CHARS) return sensitiveKeyVerdict(key, extra);
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  const verdict = sensitiveKeyVerdict(key, extra);
+  if (cache.size >= KEY_VERDICTS_MAX) cache.clear();
+  cache.set(key, verdict);
+  return verdict;
+}
+
+function sensitiveKeyVerdict(key: string, extra?: readonly string[]): boolean {
   const lower = key.toLowerCase();
   for (const k of SUBSTRING_KEYS) if (lower.includes(k)) return true;
   if (extra) for (const k of extra) if (k && lower.includes(k.toLowerCase())) return true;
@@ -218,7 +251,8 @@ interface Walk {
   extra: readonly string[] | undefined;
   /** bounded=true → attribute limits + URL rules; false → report payload (code text). */
   bounded: boolean;
-  seen: Set<object>;
+  /** Containers on the current path (cycle guard); created at the first nested container. */
+  seen: Set<object> | undefined;
   /** Identifier keys of the top-level object (depth 1) only. */
   ids?: Readonly<Record<string, RegExp>> | undefined;
 }
@@ -251,8 +285,9 @@ function scrubAny(value: unknown, depth: number, w: Walk): JsonValue | undefined
   // Containers nested beyond the depth limit are replaced, never silently flattened.
   if (w.bounded && depth >= LIMITS.MAX_ATTRIBUTE_DEPTH - 1) return TRUNCATED;
   if (!w.bounded && depth >= LIMITS.MAX_JSON_DEPTH - 4) return TRUNCATED;
-  if (w.seen.has(obj)) return '[circular]';
-  w.seen.add(obj);
+  const seen = (w.seen ??= new Set()); // only for attributes that nest containers
+  if (seen.has(obj)) return '[circular]';
+  seen.add(obj);
   try {
     if (Array.isArray(obj)) {
       const out: JsonValue[] = [];
@@ -265,7 +300,7 @@ function scrubAny(value: unknown, depth: number, w: Walk): JsonValue | undefined
     }
     return scrubObject(obj as Record<string, unknown>, depth + 1, w);
   } finally {
-    w.seen.delete(obj);
+    seen.delete(obj);
   }
 }
 
@@ -315,7 +350,7 @@ export function scrubAttributes(attrs: unknown, opts: ScrubOptions = {}, event?:
   return scrubObject(attrs as Record<string, unknown>, 1, {
     extra: opts.extraSensitiveKeys,
     bounded: true,
-    seen: new Set(),
+    seen: undefined,
     ids: event ? identifierAttributes(event.kind, event.name) : undefined,
   });
 }
@@ -326,7 +361,7 @@ export function scrubReportPayload(payload: unknown, opts: ScrubOptions = {}): {
   return scrubObject(payload as Record<string, unknown>, 1, {
     extra: opts.extraSensitiveKeys,
     bounded: false,
-    seen: new Set(),
+    seen: undefined,
   });
 }
 

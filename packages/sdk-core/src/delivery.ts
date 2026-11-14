@@ -85,10 +85,14 @@ export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, 
   for (const field of DEFAULTABLE_FIELDS) {
     const first = events[0]![field];
     if (first === undefined) continue;
-    const ref = typeof first === 'object' ? JSON.stringify(first) : first;
+    // Object fields (`device`, `app`) are usually the same object in every event: the same
+    // reference is equal without serialising it (the comparison itself is unchanged).
+    let ref: unknown;
     let same = true;
     for (let i = 1; i < events.length; i++) {
       const v = events[i]![field];
+      if (v === first) continue;
+      ref ??= typeof first === 'object' ? JSON.stringify(first) : first;
       if (v === undefined || (typeof v === 'object' ? JSON.stringify(v) : v) !== ref) {
         same = false;
         break;
@@ -101,10 +105,13 @@ export function buildBatch(events: ArgusEvent[], batchId: string, sdk: SdkInfo, 
   }
   if (hoisted.length === 0) return batch;
   batch.defaults = defaults;
+  // Copies without the hoisted fields, built without `delete` (which turns an object into a slow,
+  // several times larger dictionary): same keys in the same order.
+  const skip = new Set<string>(hoisted);
   batch.events = events.map((ev) => {
-    const copy: ArgusEvent = { ...ev };
-    for (const f of hoisted) delete copy[f];
-    return copy;
+    const copy = {} as Record<string, unknown>;
+    for (const k in ev) if (!skip.has(k) && Object.prototype.hasOwnProperty.call(ev, k)) copy[k] = ev[k as keyof ArgusEvent];
+    return copy as unknown as ArgusEvent;
   });
   return batch;
 }
