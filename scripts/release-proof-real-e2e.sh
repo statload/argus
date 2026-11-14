@@ -11,6 +11,9 @@
 #   wrong-release the probe asks for another release than the app's    exit 1, node:arrived: arrived as an ordinary issue
 #                                                                      with the app's release (the server takes an error
 #                                                                      as the canary only for the registered release)
+#   split        DSN = Caddyfile.split's ingest listener in a real     exit 0 with the upload key alone; switch off:
+#                Caddy (ARGUS_INGEST_PIPELINE=on, then off), ARGUS_URL exit 1 naming ARGUS_INGEST_PIPELINE=on
+#                unreachable (needs CADDY or caddy on PATH)
 #
 # Needs: Postgres on $PG_PORT (scripts/dev-pg.sh), Chrome, `cargo build --bin argus` (target/debug/argus), the SDKs
 # built (pnpm --filter "./packages/*" build) and examples/next-trpc installed (pnpm install).
@@ -31,6 +34,8 @@ mkdir -p "$WORK/data"
 PIDS=()
 cleanup() {
   for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
+  # The split case's Caddy runs below a subshell: stop it through its admin endpoint.
+  [ -z "${C_ADMIN:-}" ] || "$CADDY" stop --address "localhost:$C_ADMIN" >/dev/null 2>&1 || true
   wait 2>/dev/null || true
   [ -n "${STARTED:-}" ] || return 0
   # next-server renames itself; make sure nothing of this run still holds its ports.
@@ -135,6 +140,48 @@ probe proven "$REL_OK" --platform node,web --browser "$CHROME" --timeout 120
 for id in dsn read-key ingest-key node:canary node:route node:arrived node:grouping node:release node:symbols web:canary web:browser web:arrived web:grouping web:release web:symbols; do expect_part proven "$id" pass ""; done
 expect_part proven node:symbols pass "app/api/argus-verify/route.ts"
 expect_part proven web:symbols pass "app/argus-verify/verify-client.tsx"
+
+echo "== split (private dashboard): deploy/Caddyfile.split in a real Caddy in front of the server, the upload key alone"
+# The DSN host is Caddy's public ingest listener (127.0.0.1 with Caddy's internal CA, which the probe's Node trusts
+# through NODE_EXTRA_CA_CERTS); ARGUS_URL is the private hostname, unreachable from CI (here: a closed port). The app
+# keeps sending to the server directly: the canary's arrival is the server's, whatever path it took.
+CADDY="${CADDY:-$(command -v caddy || true)}"
+if [ -x "$CADDY" ]; then
+  : "${SPLIT_PORT_BASE:=57932}"
+  C_HTTPS=$SPLIT_PORT_BASE C_HTTP=$((SPLIT_PORT_BASE + 1)) C_PRIV=$((SPLIT_PORT_BASE + 2)) C_ADMIN=$((SPLIT_PORT_BASE + 3)) CLOSED=$((SPLIT_PORT_BASE + 4))
+  caddy_split() { # $1 = on | off: ARGUS_INGEST_PIPELINE
+    env XDG_DATA_HOME="$WORK/caddy-data" XDG_CONFIG_HOME="$WORK/caddy-config" ARGUS_INGEST_DOMAIN=127.0.0.1 ARGUS_CADDY_TLS="tls internal" \
+      ARGUS_HTTP_PORT="$C_HTTP" ARGUS_HTTPS_PORT="$C_HTTPS" ARGUS_PRIVATE_PORT="$C_PRIV" ARGUS_CADDY_ADMIN="localhost:$C_ADMIN" \
+      ARGUS_CADDY_GLOBAL=skip_install_trust ARGUS_UPSTREAM="127.0.0.1:$ARGUS_PORT" ARGUS_INGEST_PIPELINE="$1" "$CADDY" "${@:2}"
+  }
+  caddy_split on run --config "$ROOT/deploy/Caddyfile.split" --adapter caddyfile > "$WORK/caddy.log" 2>&1 & PIDS+=($!)
+  CA="$WORK/caddy-data/caddy/pki/authorities/local/root.crt"
+  SPLIT_DSN="https://$(printf '%s' "$DSN" | sed -E 's|^https?://([^@]+)@.*|\1|')@127.0.0.1:$C_HTTPS"
+  for _ in $(seq 1 100); do [ -s "$CA" ] && curl -fs -o /dev/null --cacert "$CA" "https://127.0.0.1:$C_HTTPS/health" && break; sleep 0.2; done
+  curl -fs -o /dev/null --cacert "$CA" "https://127.0.0.1:$C_HTTPS/health" || { cat "$WORK/caddy.log"; fail "caddy (split) did not start"; }
+  [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$CA" "https://127.0.0.1:$C_HTTPS/api/v1/projects")" = 404 ] || fail "split: the ingest listener serves the read API"
+  split_probe() { # $1 = case name
+    set +e
+    (cd "$WORK" && env -u ARGUS_API_KEY NODE_EXTRA_CA_CERTS="$CA" ARGUS_UPLOAD_KEY="$UPLOAD_KEY" ARGUS_URL="http://127.0.0.1:$CLOSED" ARGUS_PROJECT="$PROJECT" \
+      $BUILD verify --release "$REL_OK" --dir "$APP" --dsn "$SPLIT_DSN" --platform node --app-url "http://127.0.0.1:$APP_PORT" --work-dir "$WORK" \
+      --timeout 60 --json > "$WORK/$1.json" 2> "$WORK/$1.err")
+    CODE=$?
+    set -e
+    echo "-- $1: exit $CODE"
+  }
+  split_probe split
+  [ "$CODE" = 0 ] || { cat "$WORK/split.json"; fail "split: exit $CODE, wanted 0"; }
+  for id in dsn read-key ingest-key node:canary node:arrived node:grouping node:release node:symbols monitoring:node; do expect_part split "$id" pass ""; done
+  expect_part split read-key pass "the upload key (ARGUS_UPLOAD_KEY)"
+  expect_part split dsn pass "the hints that need the read API are skipped"
+  caddy_split off reload --config "$ROOT/deploy/Caddyfile.split" --adapter caddyfile --address "localhost:$C_ADMIN" > "$WORK/caddy-reload.log" 2>&1 || fail "caddy reload"
+  split_probe split-off
+  [ "$CODE" = 1 ] || fail "split-off: exit $CODE, wanted 1"
+  expect_part split-off read-key fail "ARGUS_INGEST_PIPELINE=on"
+  for c in split split-off; do if grep -qF "$UPLOAD_KEY" "$WORK/$c.json" "$WORK/$c.err"; then fail "$c: the upload key was printed"; fi; done
+else
+  echo "   not run: no caddy binary (CADDY=/path/to/caddy)"
+fi
 
 echo "== wrong-release (the same app, the probe asks for another release)"
 probe wrong-release "next-trpc@other-$RUN" --platform node --timeout 60

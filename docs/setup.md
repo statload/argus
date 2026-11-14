@@ -221,7 +221,10 @@ stripped, worker stopped); results in `docs/VERIFICATION.md` (key G5-DOCTOR).
 `scripts/release-proof-real-e2e.sh`: `verify --release` against a real `next build` / `next start` of a copy of
 `examples/next-trpc` with the generated check route and page, real Chrome and a real server and worker: proven (server
 and browser canary at their marker lines, trace joined, monitoring proven), the app reporting another release, the SDK
-off (no DSN at runtime) and a build without uploaded source maps, each with its exit code and the part named.
+off (no DSN at runtime) and a build without uploaded source maps, each with its exit code and the part named. With a
+`caddy` binary (`CADDY=`) it also runs the split deployment: `deploy/Caddyfile.split` in a real Caddy in front of the
+server, the probe with the upload key alone against the ingest listener and an unreachable `ARGUS_URL` (proven), then
+with `ARGUS_INGEST_PIPELINE` off (exit 1, the switch named).
 
 `scripts/setup-real-e2e.sh` (clean `examples/setup-next-trpc`, real Argus) and
 `scripts/setup-expo-e2e.sh` (clean `examples/setup-expo-router`, up to `expo export` and the upload
