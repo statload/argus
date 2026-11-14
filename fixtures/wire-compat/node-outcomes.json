@@ -1,0 +1,108 @@
+{
+  "sdk": "@getargus/node",
+  "version": "main",
+  "captured": "packages/sdk-node/test/outcome.test.ts",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1dbe8-0e34-76a9-82e4-c2112d1c3b64",
+      "sent_at": "2026-11-14T21:13:00.724Z",
+      "sdk": {
+        "name": "argus-core",
+        "version": "0.7.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1dbe8-0e34-76a5-9c5d-455c222352c8",
+          "kind": "health",
+          "occurred_at": "2026-11-14T21:13:00.724Z",
+          "monotonic_ms": 0,
+          "sequence": 1,
+          "name": "argus.outcome",
+          "level": "info",
+          "attributes": {
+            "within_ms": 120000,
+            "values": {
+              "amount": "120.50",
+              "currency": "TRY"
+            },
+            "states": [
+              "paid"
+            ],
+            "critical": true,
+            "outcome": "order.paid",
+            "outcome_event": "expect",
+            "key": "ord_wire_1"
+          }
+        },
+        {
+          "event_id": "01a1dbe8-0e34-76a6-883a-bd36302af611",
+          "kind": "health",
+          "occurred_at": "2026-11-14T21:13:00.724Z",
+          "monotonic_ms": 0,
+          "sequence": 2,
+          "name": "argus.outcome",
+          "level": "info",
+          "attributes": {
+            "values": {
+              "amount": 120.5,
+              "currency": "TRY"
+            },
+            "state": "paid",
+            "outcome": "order.paid",
+            "outcome_event": "fulfil",
+            "key": "ord_wire_1"
+          }
+        },
+        {
+          "event_id": "01a1dbe8-0e34-76a7-9675-a0df709625c9",
+          "kind": "health",
+          "occurred_at": "2026-11-14T21:13:00.724Z",
+          "monotonic_ms": 0,
+          "sequence": 3,
+          "name": "argus.outcome",
+          "level": "info",
+          "attributes": {
+            "within_ms": 120000,
+            "values": {
+              "amount": "10.00",
+              "currency": "TRY"
+            },
+            "states": [
+              "paid"
+            ],
+            "critical": true,
+            "outcome": "order.paid",
+            "outcome_event": "expect",
+            "key": "ord_wire_2"
+          }
+        },
+        {
+          "event_id": "01a1dbe8-0e34-76a8-9cde-27b63cc8282e",
+          "kind": "health",
+          "occurred_at": "2026-11-14T21:13:00.724Z",
+          "monotonic_ms": 0,
+          "sequence": 4,
+          "name": "argus.outcome",
+          "level": "info",
+          "attributes": {
+            "values": {
+              "amount": 12,
+              "currency": "TRY"
+            },
+            "state": "paid",
+            "outcome": "order.paid",
+            "outcome_event": "fulfil",
+            "key": "ord_wire_2"
+          }
+        }
+      ],
+      "defaults": {
+        "release": "shop@2.0.0",
+        "environment": "production",
+        "platform": "node",
+        "runtime_id": "01a1dbe8-0e34-76a4-a782-8c2e16df1f33"
+      }
+    }
+  ]
+}

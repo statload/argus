@@ -119,6 +119,48 @@ process-global user or session. `setContext()` updates the current request only.
 `wrapProcessor((job) => withOperation('offer.notify', () => notify(job.data)))` — one run per attempt, the error
 re-thrown, BullMQ's retries unchanged.
 
+## Outcome expectations: work that breaks without an exception
+
+A job can complete and have done nothing; a callback can succeed and never start the next step. Say what must
+follow, where something happened, and say when it is durably done; Argus reports the expectation that was not
+fulfilled in time (`unmet`), or fulfilled with a wrong value or state (`wrong`), as an issue of its own
+(docs/adr/0039). Payment → order → worker, with one constant both sides import:
+
+```ts
+// outcomes.ts — shared by the API and the workers
+import { defineOutcome } from '@getargus/node';
+export const orderPaid = defineOutcome<{ amount: string; currency: string }, 'paid'>('order.paid', { within: '2m', states: ['paid'], critical: true });
+
+// payment callback (HTTP handler or tRPC procedure), AFTER the capture is committed
+await db.transaction(async (tx) => markCaptured(tx, payment));
+orderPaid.expect(payment.orderId, { amount: payment.amount.toString(), currency: payment.currency });
+await orderQueue.add('settle', { orderId: payment.orderId });
+
+// the BullMQ job, AFTER the order row is paid (not when the job merely returns)
+const order = await settleOrder(job.data.orderId);
+if (order.state === 'paid') orderPaid.fulfil(order.id, { amount: order.total.toString(), currency: order.currency }, 'paid');
+```
+
+* **Where the calls go.** `expect` after the fact is durable (an expectation of something rolled back cannot be
+  met); `fulfil` where the consequence is durable, inside every path that can produce it (the job, the
+  reconciliation cron, an admin action) — not after "job completed". A job that completes without calling
+  `fulfil` is exactly what this catches ("the worker ran, completed, wrote nothing").
+* **The key** names ONE occurrence (an order id, an invoice id, a refund id): a second `expect` with the same
+  key is a duplicate, never a second expectation. Never personal data: it is digested on the server (keyed
+  HMAC) before storage; `showKey: true` keeps it as scrubbed text to see in examples. A key the SDK's scrubber
+  rewrites (an e-mail, a phone number with `+`) is refused by the server.
+* **Values** are compared, never stored: numbers and decimal text are one value (`'120.50'` = `120.5`); pass
+  a decimal as its string. `states` lists the correct results; `fulfil(key, values, state)` reports one.
+* **Retries, re-deliveries, order:** a fulfilment that arrives first waits for its expectation; the first
+  fulfilment decides and later ones are counted; one that arrives after the deadline turns `unmet` into
+  `late`. Lost telemetry on the fulfilling side (SDK drops in its health report) makes it `unknown`, never
+  `unmet`. Use the file spool (default) on workers so a restart does not lose a `fulfil`.
+* **Without app code:** a rule over events the app already sends (an operation's result, a job's span) —
+  `PUT /api/v1/projects/{project}/outcomes/{name}` with `{ "rule": { "trigger": …, "fulfil": …, "within_seconds": n } }`.
+* Without the constant: `expectOutcome(name, { key, within, values, states, critical })` and
+  `fulfilOutcome(name, { key, values, state })`. Each returns whether it was sent; neither throws, waits or
+  changes anything; a disabled SDK sends nothing.
+
 ## Integrations (no dependency on the libraries; structurally typed)
 
 ```ts

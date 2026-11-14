@@ -156,6 +156,8 @@ export { FileSpool } from './file-spool';
 export { installProcessCapture, drainEmergencyRecords, unhandledRejectionsMode, sourceMapsEnabled, EMERGENCY_STDERR_PREFIX } from './process';
 export type { ProcessCaptureOptions } from './process';
 export { monitor, checkIn, monitorSlug, CHECKIN_EVENT_NAME } from './monitor';
+export { expectOutcome, fulfilOutcome, defineOutcome, outcomeWithinMs, OUTCOME_EVENT_NAME } from './outcome';
+export type { ExpectOptions, FulfilOptions, Outcome, OutcomeValue, OutcomeValues } from './outcome';
 export type { MonitorSchedule, MonitorTolerances, CheckInStatus, CheckInOptions } from './monitor';
 export { startSpan, withSpan, wrapHttpHandler, wrapFetchHandler, extractTraceContext, getTraceparent, getHeader } from './spans';
 export type { SpanHandle, SpanOptions, HeadersLike } from './spans';

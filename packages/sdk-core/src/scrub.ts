@@ -255,6 +255,8 @@ function looksLikePath(s: string): boolean {
  */
 const IDENTIFIER_ATTRIBUTES: readonly { kind: string; name: string; keys: Readonly<Record<string, RegExp>> }[] = [
   { kind: 'health', name: 'argus.monitor.checkin', keys: { monitor: /^[a-z0-9][a-z0-9._-]{0,99}$/, check_in_id: /^[A-Za-z0-9_-]{1,64}$/ } },
+  // An outcome's business key: the server digests it before storing (docs/adr/0039).
+  { kind: 'health', name: 'argus.outcome', keys: { key: /^[\w.:-]{1,128}$/ } },
 ];
 
 function identifierAttributes(kind: unknown, name: unknown): Readonly<Record<string, RegExp>> | undefined {
