@@ -158,6 +158,21 @@ export function withSpan<T>(name: string, opts: SpanOptions, fn: (span: SpanHand
   });
 }
 
+/**
+ * `attributes.route` of a request span: the server keys route latency by it (docs/adr/0013), so it
+ * must be a low-cardinality template. The app's template when given (ids it left in are still
+ * replaced, the query cut), else the normalised path. A throwing `route` option falls back.
+ */
+function requestRoute(custom: (() => string | undefined) | undefined, path: string): string {
+  let r: string | undefined;
+  try {
+    r = custom?.();
+  } catch {
+    r = undefined;
+  }
+  return normalizePath(typeof r === 'string' && r !== '' ? r.slice(0, 200) : path);
+}
+
 interface IncomingLike {
   method?: string;
   url?: string;
@@ -171,7 +186,8 @@ interface ServerResponseLike {
 /**
  * Wraps a Node `http` request listener: one `server` span per request (continuing an incoming
  * `traceparent`), request context for everything inside, `x-request-id` as `request_id`.
- * The route is the normalised path (ids → `:id`, no query); pass `route` for a template.
+ * `attributes.route` is the normalised path (ids → `:id`, no query); pass `route` for a template
+ * (`/listings/:id`).
  */
 export function wrapHttpHandler<Req extends IncomingLike, Res extends ServerResponseLike, R>(
   handler: (req: Req, res: Res) => R,
@@ -182,7 +198,7 @@ export function wrapHttpHandler<Req extends IncomingLike, Res extends ServerResp
     let ctx: ArgusContext;
     try {
       const method = (req.method ?? 'GET').toUpperCase();
-      const route = opts.route?.(req) ?? normalizePath(req.url ?? '/');
+      const route = requestRoute(opts.route && (() => opts.route!(req)), req.url ?? '/');
       span = startSpan(`${method} ${route}`, {
         kind: 'server',
         root: true,
@@ -218,7 +234,8 @@ interface FetchRequestLike {
  * Wraps a fetch-style handler `(request, ...rest) => Response` (Next.js route handlers, tRPC's
  * fetch adapter, Hono, …): one `server` span per request continuing an incoming `traceparent`,
  * and a request context for everything inside. Spans started inside (one per tRPC procedure of
- * an HTTP batch, for example) become children of this request span.
+ * an HTTP batch, for example) become children of this request span. `attributes.route` is the
+ * normalised path, or the `route` you pass (a Next.js template such as `/api/listings/[id]`).
  */
 export function wrapFetchHandler<Req extends FetchRequestLike, Rest extends unknown[], R>(
   handler: (req: Req, ...rest: Rest) => R,
@@ -235,7 +252,8 @@ export function wrapFetchHandler<Req extends FetchRequestLike, Rest extends unkn
       } catch {
         /* keep "/" */
       }
-      const route = (typeof opts.route === 'function' ? opts.route(req) : opts.route) ?? normalizePath(path);
+      const custom = opts.route;
+      const route = requestRoute(custom === undefined ? undefined : () => (typeof custom === 'function' ? custom(req) : custom), path);
       span = startSpan(`${method} ${route}`, { kind: 'server', root: true, traceparent: getHeader(req.headers, 'traceparent'), attributes: { method, route } });
       ctx = { ...span.context };
       const requestId = getHeader(req.headers, 'x-request-id');

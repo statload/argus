@@ -230,8 +230,12 @@ export function createTrpcMiddleware<Ctx = AnyContext>(options: TrpcOptions<Ctx>
       const batchIndex = typeof opts.batchIndex === 'number' && Number.isInteger(opts.batchIndex) && opts.batchIndex >= 0 ? opts.batchIndex : undefined;
       call = { path, type, code: undefined };
       attributes = callAttributes(path, type, batchIndex, options);
-      span = startSpan(`trpc.${path ?? 'unknown'}`, { kind: 'internal', attributes });
-      ctx = { ...getContext(), ...span.context };
+      // `route` is the procedure path (the server keys latency by it, docs/adr/0013). A call that no
+      // request span encloses (the tRPC endpoint is not wrapped in `wrapFetchHandler`) is itself the
+      // server's handling of the request: its span is the `server` span, else a child of the request's.
+      const parent = getContext();
+      span = startSpan(`trpc.${path ?? 'unknown'}`, { kind: parent?.trace_id ? 'internal' : 'server', attributes: path ? { ...attributes, route: path } : attributes });
+      ctx = { ...parent, ...span.context };
       const subject = subjectOf(opts.ctx, options);
       if (subject) ctx.subject_id = subject;
     } catch {

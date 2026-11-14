@@ -133,7 +133,11 @@ An `http.client` event **is** a span: its `trace_id` + `span_id` identify the re
 
 One HTTP request may carry several calls (tRPC HTTP batching). Each call has its own span (`kind: span`,
 `span.kind: internal`, name `trpc.<path>`, a child of the request's `server` span), and the error reported for it
-(`exception.mechanism: trpc`, name `trpc.<path>`) is recorded in that span. Both carry in `attributes`:
+(`exception.mechanism: trpc`, name `trpc.<path>`) is recorded in that span. A call that no request span encloses (the
+endpoint is not wrapped in `wrapFetchHandler`) is the server's handling of the request itself: its span is
+`span.kind: server`, the root of its trace (since the release after 0.6.0; before, `internal` without a parent). The
+call's span carries `attributes.route` = `procedure_path` (absent when the path is not sent). Both carry in
+`attributes`:
 
 | key | value |
 |---|---|
@@ -159,6 +163,7 @@ emitted while the processor runs carry in `attributes`:
 | `job_id`, `job_name` | as given to the queue — application text |
 | `execution_id` | `ex1` + 32 letters `a`–`p`: the first 16 bytes of `SHA-256(queue_namespace "\n" job id "\n" creation timestamp ms)`, each nibble as a letter. One value per execution of a job; a re-run of the same job id is another execution |
 | `attempt`, `max_attempts` | JSON numbers, `attempt` from 1 |
+| `route` | attempt span only: `<queue name>/<job name>`, a segment that looks like an id (§10) replaced by `:id` — application text, keep ids out of job names (since the release after 0.6.0) |
 
 `execution_id` is the identity of the execution **by itself**. `job_id` and `queue_namespace` are scrubbed like any
 other string (§10) — an application may well use a phone number as a de-duplication id — and must not be needed to
@@ -405,7 +410,10 @@ Read side: `GET /api/v1/projects/{project}/stats/mobile-vitals[?platform=ios|and
 per platform (with the count of excluded starts per reason), screen metrics per platform and route. `cold_start`
 (cold, not excluded) and `transition` are also rolled up per release and hour and judged for regressions
 (docs/adr/0013); so is the `duration_ms` of `server` and `consumer` spans (§6), keyed by `attributes.route`, else by
-the span name.
+the span name. Every `server` / `consumer` span of `@getargus/node` carries `route`, a low-cardinality template:
+`wrapHttpHandler` / `wrapFetchHandler` the request path with ids replaced by `:id` and no query, or the template the
+app passes (`/listings/:id`, a Next.js `/api/listings/[id]`; ids left in it are still replaced); a tRPC call span
+the procedure path; a BullMQ attempt `<queue>/<job name>`.
 
 ## 4. `exception`
 

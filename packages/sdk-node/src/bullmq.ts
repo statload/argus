@@ -13,7 +13,7 @@
  *   wrapProcessor(processor, { monitor: true });   // slug `<queue>-<job name>`, schedule = the job's repeat options
  */
 import { createHash } from 'node:crypto';
-import { captureException, getClient, globalSingleton, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@getargus/core';
+import { captureException, getClient, globalSingleton, normalizePath, parseTraceparent, track, type CaptureOptions, type Unsubscribe } from '@getargus/core';
 import { runWithContext } from './context';
 import { checkIn, monitorSlug, type MonitorSchedule, type MonitorTolerances } from './monitor';
 import { getTraceparent, startSpan } from './spans';
@@ -127,6 +127,14 @@ function identity(job: JobLike, ns: string, attempt: number): Record<string, unk
   return out;
 }
 
+// `attributes.route` of an attempt span: `<queue>/<job name>` (the server keys job latency by it,
+// docs/adr/0013). Both are the app's text; a part that looks like an id becomes `:id`.
+function jobRoute(job: JobLike, ns: string): string {
+  const queue = typeof job.queueName === 'string' && job.queueName ? job.queueName : ns;
+  const name = typeof job.name === 'string' && job.name ? `/${job.name}` : '';
+  return normalizePath(`${queue}${name}`.slice(0, 200));
+}
+
 /** The schedule BullMQ itself runs the job on. `every` is milliseconds. */
 function repeatSchedule(job: JobLike): MonitorSchedule | undefined {
   const repeat = job.opts?.repeat;
@@ -224,7 +232,7 @@ async function runAttempt<R>(job: JobLike, options: BullmqOptions, call: () => P
       kind: 'consumer',
       root: true,
       traceparent: (options.getTraceparent ?? defaultTraceparent)(job),
-      attributes: identity(job, ns, attempt),
+      attributes: { ...identity(job, ns, attempt), route: jobRoute(job, ns) },
     });
   } catch {
     return call();
