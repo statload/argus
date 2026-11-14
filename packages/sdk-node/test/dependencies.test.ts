@@ -5,7 +5,8 @@ import { DEPENDENCY_STATS_EVENT, DURATION_BUCKETS_MS, bucketOf, flushDependencyS
 import { instrumentHttp } from '../src/http-client';
 import { getContext, runWithContext, withSpan } from '../src/index';
 import { classifyPgError, instrumentPg, traceQuery } from '../src/pg';
-import { classifyRedisError, instrumentRedis, reduceKey } from '../src/redis';
+import { classifyRedisError, commandShape, instrumentRedis, reduceKey } from '../src/redis';
+import { fingerprintOf } from '../src/sql-normalize';
 import { makeClient } from './util';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -411,6 +412,32 @@ describe('redis: key patterns and commands', () => {
     ]);
     expect(sent[0]!.attributes['db.statement_fingerprint']).toMatch(/^dp1[a-p]{32}$/);
     expect(JSON.stringify(ev)).not.toMatch(/the-secret-value|the-password|9f3a2b1c|job-payload|alice|da39a3ee|zq77/);
+  });
+
+  it('the shape and fingerprint of a command on a key pattern are made once and reused; the cache is bounded', async () => {
+    const get = commandShape('get', 'user:*');
+    expect(get).toEqual({ operation: 'GET', shape: 'GET user:*', fingerprint: fingerprintOf(['redis', 'GET user:*']), spanName: 'redis GET' });
+    expect(commandShape('get', 'user:*')).toBe(get);
+    expect(commandShape('auth', undefined)).toEqual({ operation: 'AUTH', shape: 'AUTH', fingerprint: fingerprintOf(['redis', 'AUTH']), spanName: 'redis AUTH' });
+    expect(commandShape('get', undefined).shape).toBe('GET');
+    // Many patterns (keyPattern: 'hash' or a function): the oldest are forgotten, and made again the same.
+    for (let i = 0; i < 600; i++) commandShape('get', `p${i}:*`);
+    const again = commandShape('get', 'user:*');
+    expect(again).not.toBe(get);
+    expect(again).toEqual(get);
+    // Every call still sends the shape of its own key pattern.
+    const { events } = fresh();
+    const redis = instrumentRedis(fakeRedis(), { sampleRate: 1 });
+    await withSpan('GET /r', { kind: 'server' }, async () => {
+      for (const key of ['user:1', 'user:2', 'order:3', 'user:4']) await redis.call('get', key);
+    });
+    const sent = deps(await events());
+    expect(sent.map((e) => [e.name, e.attributes['db.statement_shape'], e.attributes['db.statement_fingerprint']])).toEqual([
+      ['redis GET', 'GET user:*', get.fingerprint],
+      ['redis GET', 'GET user:*', get.fingerprint],
+      ['redis GET', 'GET order:*', fingerprintOf(['redis', 'GET order:*'])],
+      ['redis GET', 'GET user:*', get.fingerprint],
+    ]);
   });
 
   it('a timeout is always sent, once, even when the reply arrives afterwards; blocking commands are never slow', async () => {

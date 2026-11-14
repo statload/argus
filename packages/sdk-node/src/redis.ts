@@ -11,6 +11,7 @@
  * (`reduceKey`), duration, outcome and an error class. Never sent: values, any other argument,
  * the key itself, the reply, the error message (`ERR value is not an integer` quotes data).
  */
+import { globalSingleton } from '@getargus/core';
 import { beginCall, endCall, errnoOf, transportClass, type CallEnd, type CallStart, type DependencyOptions } from './dependency';
 import { fingerprintOf } from './sql-normalize';
 
@@ -190,21 +191,51 @@ function wrapSendCommand(original: AnyFn, options: RedisOptions): AnyFn {
   return wrapped;
 }
 
+/** What every call of one command on one key pattern shares. */
+export interface CommandShape {
+  operation: string;
+  shape: string;
+  fingerprint: string;
+  spanName: string;
+}
+
+// A command name on a key pattern repeats call after call: the shape and its fingerprint (a
+// SHA-256) are made once per pair, not once per command. Bounded like the SQL statement cache,
+// for key spaces whose patterns are themselves many (`keyPattern: 'hash'`, a function).
+const SHAPES_MAX = 500;
+let shapeCache: Map<string, CommandShape> | undefined;
+const shapes = (): Map<string, CommandShape> => (shapeCache ??= globalSingleton('node.redis.shapes', () => new Map<string, CommandShape>()));
+
+/** The shape of `name` (lower-case command) on `keyPattern`; the same object for the same pair while cached. */
+export function commandShape(name: string, keyPattern: string | undefined): CommandShape {
+  // A command name never holds a space (RE_COMMAND): `name` alone and `name pattern` cannot collide.
+  const cacheKey = keyPattern === undefined ? name : `${name} ${keyPattern}`;
+  const map = shapes();
+  let s = map.get(cacheKey);
+  if (!s) {
+    const operation = name.toUpperCase();
+    const shape = keyPattern === undefined ? operation : `${operation} ${keyPattern}`;
+    s = { operation, shape, fingerprint: fingerprintOf(['redis', shape]), spanName: `redis ${operation}` };
+    if (map.size >= SHAPES_MAX) map.delete(map.keys().next().value as string);
+    map.set(cacheKey, s);
+  }
+  return s;
+}
+
 function finish(start: CallStart, name: string, keyPattern: string | undefined, options: RedisOptions, err: unknown): void {
-  const operation = name.toUpperCase();
-  const shape = keyPattern === undefined ? operation : `${operation} ${keyPattern}`;
+  const { operation, shape, fingerprint, spanName } = commandShape(name, keyPattern);
   const attributes: Record<string, unknown> = {
     'db.system': 'redis',
     'db.operation': operation,
     'db.statement_shape': shape,
-    'db.statement_fingerprint': fingerprintOf(['redis', shape]),
+    'db.statement_fingerprint': fingerprint,
   };
   if (keyPattern !== undefined) attributes['db.key_pattern'] = keyPattern;
   const end: CallEnd = {
     system: 'redis',
     eventKind: 'span',
-    name: `redis ${operation}`,
-    fingerprint: attributes['db.statement_fingerprint'] as string,
+    name: spanName,
+    fingerprint,
     attributes,
     failed: err != null,
     outcome: 'ok',
