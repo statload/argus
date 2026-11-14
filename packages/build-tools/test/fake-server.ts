@@ -15,7 +15,7 @@ interface CommitUpload {
  * A minimal artifacts-v1 server: remembers blobs per set, verifies hashes, finalizes when complete.
  * Also the commit upload of commits-v1: one record per release, in upload order.
  */
-export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?: boolean; noCommits?: boolean } = {}) {
+export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?: boolean; noCommits?: boolean; evictOnPut?: Record<string, unknown>[] } = {}) {
   const key = opts.key ?? 'argus_up_test';
   const sets = new Map<string, { manifest: { platform?: string; release?: string; update_id?: string; files: { sha256: string; name: string; kind?: string; bundle_name?: string; debug_ids?: { debug_id: string; arch?: string }[] }[] }; blobs: Set<string>; ready?: boolean }>();
   const commits = new Map<string, CommitUpload>();
@@ -47,6 +47,8 @@ export function fakeServer(opts: { key?: string; down?: boolean; rejectCommits?:
       if (req.method === 'PUT' && put) {
         if (createHash('sha256').update(body).digest('hex') !== put[2]) return send(422, { error: 'hash_mismatch' });
         sets.get(decodeURIComponent(put[1]!))!.blobs.add(put[2]!);
+        // The artifact storage quota's answer (docs/adr/0034 §3): the builds evicted to make room.
+        if (opts.evictOnPut) return send(200, { state: 'uploaded', evicted: opts.evictOnPut.splice(0), storage: { used_bytes: 1_500_000, quota_bytes: 2_000_000 } });
         return send(200, { state: 'uploaded' });
       }
       const get = /^\/v1\/artifact-sets\/([^/]+)$/.exec(req.url ?? '');

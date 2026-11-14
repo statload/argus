@@ -379,6 +379,8 @@ export interface NativePlanOptions extends UploadMeta {
   sourcemap?: string;
   /** Android: also upload unstripped `.so` files found under the search paths. Default false. */
   includeNativeLibs?: boolean;
+  /** Android: with `includeNativeLibs`, also the libraries of the emulator-only ABIs (x86, x86_64). Default false. */
+  includeEmulatorAbis?: boolean;
 }
 
 function findDsyms(root: string): string[] {
@@ -418,6 +420,7 @@ export function planNative(options: NativePlanOptions): UploadPlan {
   for (const root of roots) if (!existsSync(root)) throw new Error(`Argus: ${root} does not exist`);
 
   const jsMaps: string[] = [];
+  const emulatorLibs: string[] = [];
   for (const root of roots) {
     const isDir = statSync(root).isDirectory();
     if (options.platform === 'ios') {
@@ -429,12 +432,21 @@ export function planNative(options: NativePlanOptions): UploadPlan {
       if (f.split(sep).some((part) => part.endsWith('.dSYM'))) continue; // covered by the bundle directory
       if (options.platform === 'android') {
         if (name === 'mapping.txt') paths.add(f);
-        else if (options.includeNativeLibs && name.endsWith('.so')) paths.add(f);
+        else if (options.includeNativeLibs && name.endsWith('.so')) {
+          // Emulator-only ABIs are left out unless asked for (docs/adr/0034 §3).
+          const abi = basename(dirname(f));
+          if (!options.includeEmulatorAbis && (abi === 'x86' || abi === 'x86_64')) emulatorLibs.push(f);
+          else paths.add(f);
+        }
       }
       if (/\.(jsbundle|bundle)\.map$/.test(name)) jsMaps.push(f);
     }
   }
   if (options.sourcemap) jsMaps.unshift(resolve(options.sourcemap));
+  if (emulatorLibs.length) {
+    const abis = [...new Set(emulatorLibs.map((f) => basename(dirname(f))))].sort().join(', ');
+    warnings.push(`${label}: ${emulatorLibs.length} native librar${emulatorLibs.length === 1 ? 'y' : 'ies'} of emulator-only ABIs (${abis}) not uploaded; --include-emulator-abis uploads them`);
+  }
 
   const uniqueMaps = [...new Set(jsMaps)];
   if (uniqueMaps.length > 1 && !options.sourcemap) {

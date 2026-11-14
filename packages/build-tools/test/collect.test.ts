@@ -211,6 +211,7 @@ describe('native builds', () => {
       'app/build/generated/sourcemaps/react/release/index.android.bundle.map': MAP,
       'app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle': 'bytecode',
       'app/build/intermediates/merged_native_libs/release/out/lib/arm64-v8a/libapp.so': 'elf',
+      'app/build/intermediates/merged_native_libs/release/out/lib/x86_64/libapp.so': 'elf',
     });
     const dir = join(root, 'app/build');
     const bundle = join(dir, 'generated/assets/createBundleReleaseJsAndAssets/index.android.bundle');
@@ -221,7 +222,12 @@ describe('native builds', () => {
       ['proguard', 'outputs/mapping/release/mapping.txt'],
     ]);
     expect(manifestName(plan, plan.files[1]!.path)).toBe('index.android.bundle');
-    expect(planNative({ platform: 'android', artifactSetId: 'a', searchPaths: [dir], includeNativeLibs: true }).files.some((f) => f.kind === 'elf')).toBe(true);
+    const withLibs = planNative({ platform: 'android', artifactSetId: 'a', searchPaths: [dir], includeNativeLibs: true });
+    // Emulator-only ABIs are left out, and the plan says so (docs/adr/0034 §3).
+    expect(withLibs.files.filter((f) => f.kind === 'elf').map((f) => f.path.slice(dir.length + 1))).toEqual(['intermediates/merged_native_libs/release/out/lib/arm64-v8a/libapp.so']);
+    expect(withLibs.warnings.join('\n')).toMatch(/1 native library of emulator-only ABIs \(x86_64\) not uploaded/);
+    const withEmulators = planNative({ platform: 'android', artifactSetId: 'a', searchPaths: [dir], includeNativeLibs: true, includeEmulatorAbis: true });
+    expect(withEmulators.files.filter((f) => f.kind === 'elf')).toHaveLength(2);
     // Without --bundle the map is still uploaded and the missing pieces are named.
     const mapOnly = planNative({ platform: 'android', artifactSetId: 'a', searchPaths: [dir] });
     expect(mapOnly.files.map((f) => f.kind)).toEqual(['sourcemap', 'proguard']);

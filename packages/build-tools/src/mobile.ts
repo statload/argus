@@ -23,7 +23,7 @@
  * configured or when the upload fails) | required (fail the build) | off.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { planExpoExport, planNativeFiles, walkFiles, type MobilePlatform, type UploadPlan } from './collect';
 import { newArtifactSetId, isValidArtifactSetId } from './ids';
@@ -273,6 +273,20 @@ export interface GradleHookOptions {
   policy?: UploadPolicy | undefined;
   /** Native libraries: `debug` (default: only those with DWARF or a symbol table), `all`, `none`. */
   nativeLibs?: 'debug' | 'all' | 'none' | undefined;
+  /** Also upload the libraries of the emulator-only ABIs (x86, x86_64). Default: left out. */
+  includeEmulatorAbis?: boolean | undefined;
+}
+
+/**
+ * ABIs that only emulators run. Their native libraries were 47 % of a measured React Native
+ * Android build (314 of 671 MB, docs/adr/0034 §3); a phone never reports a frame from them.
+ */
+export const EMULATOR_ABIS: readonly string[] = ['x86', 'x86_64'];
+
+/** The ABI directory a merged native library sits in (`…/lib/<abi>/libfoo.so`). */
+export function abiOf(file: string): string | undefined {
+  const parts = file.split(/[\\/]/);
+  return parts.length >= 2 ? parts[parts.length - 2] : undefined;
 }
 
 function firstExisting(paths: string[]): string | undefined {
@@ -280,7 +294,12 @@ function firstExisting(paths: string[]): string | undefined {
 }
 
 /** What a Gradle build of `variant` left for Argus, by the output paths of AGP and the React Native Gradle plugin. */
-export function androidVariantOutputs(appDir: string, variant: string, nativeLibs: 'debug' | 'all' | 'none' = 'debug'): { mapping?: string; sourcemap?: string; bundle?: string; libs: string[]; skippedLibs: string[] } {
+export function androidVariantOutputs(
+  appDir: string,
+  variant: string,
+  nativeLibs: 'debug' | 'all' | 'none' = 'debug',
+  includeEmulatorAbis = false,
+): { mapping?: string; sourcemap?: string; bundle?: string; libs: string[]; skippedLibs: string[]; emulatorLibs: string[] } {
   const b = join(appDir, 'build');
   const mapping = firstExisting([join(b, 'outputs', 'mapping', variant, 'mapping.txt')]);
   const cap = variant.charAt(0).toUpperCase() + variant.slice(1);
@@ -294,10 +313,15 @@ export function androidVariantOutputs(appDir: string, variant: string, nativeLib
   ]);
   const libs: string[] = [];
   const skippedLibs: string[] = [];
+  const emulatorLibs: string[] = [];
   const libRoot = join(b, 'intermediates', 'merged_native_libs', variant);
   if (nativeLibs !== 'none' && existsSync(libRoot)) {
     for (const f of walkFiles(libRoot, { skipDirs: new Set() })) {
       if (!f.endsWith('.so')) continue;
+      if (!includeEmulatorAbis && EMULATOR_ABIS.includes(abiOf(f) ?? '')) {
+        emulatorLibs.push(f);
+        continue;
+      }
       const info = elfInfo(f);
       if (!info?.buildId) {
         skippedLibs.push(f);
@@ -307,7 +331,21 @@ export function androidVariantOutputs(appDir: string, variant: string, nativeLib
       else skippedLibs.push(f);
     }
   }
-  return { ...(mapping ? { mapping } : {}), ...(sourcemap ? { sourcemap } : {}), ...(bundle ? { bundle } : {}), libs, skippedLibs };
+  return { ...(mapping ? { mapping } : {}), ...(sourcemap ? { sourcemap } : {}), ...(bundle ? { bundle } : {}), libs, skippedLibs, emulatorLibs };
+}
+
+/** The build output's line about the emulator-only libraries it left out. */
+export function emulatorAbiNote(files: string[]): string {
+  let bytes = 0;
+  for (const f of files) {
+    try {
+      bytes += statSync(f).size;
+    } catch {
+      /* counted as 0 */
+    }
+  }
+  const abis = [...new Set(files.map((f) => abiOf(f) ?? '?'))].sort().join(', ');
+  return `${files.length} native librar${files.length === 1 ? 'y' : 'ies'} of emulator-only ABIs (${abis}, ${(bytes / 1e6).toFixed(1)} MB) not uploaded: crashes on an emulator stay unsymbolicated in native frames; ARGUS_EMULATOR_ABIS=include (or --include-emulator-abis) uploads them`;
 }
 
 /** `argus-build gradle`: run by the `argusUpload<Variant>` task of `@getargus/expo/android/argus.gradle`. */
@@ -334,11 +372,13 @@ export async function gradleHook(options: GradleHookOptions, io: HookIo): Promis
   const build = options.versionCode ?? '0';
   const release = env.ARGUS_RELEASE || `${options.applicationId ?? 'app'}@${version}+${build}`;
   log(`[argus] Android build identity (${options.variant}): artifact set ${artifactSetId}, release ${release}`);
-  const out = androidVariantOutputs(appDir, options.variant, options.nativeLibs ?? ((env.ARGUS_NATIVE_LIBS as GradleHookOptions['nativeLibs']) || 'debug'));
+  const includeEmulatorAbis = options.includeEmulatorAbis ?? env.ARGUS_EMULATOR_ABIS === 'include';
+  const out = androidVariantOutputs(appDir, options.variant, options.nativeLibs ?? ((env.ARGUS_NATIVE_LIBS as GradleHookOptions['nativeLibs']) || 'debug'), includeEmulatorAbis);
   const problems: string[] = [];
   if (!out.sourcemap) problems.push(`no Hermes source map under ${join(appDir, 'build', 'generated', 'sourcemaps')} for ${options.variant}: JS frames of this build will stay minified`);
   if (!out.mapping) log(`[argus] no R8 mapping for ${options.variant} (minify disabled): Java/Kotlin frames are already readable`);
   if (out.skippedLibs.length) log(`[argus] ${out.skippedLibs.length} stripped native librar${out.skippedLibs.length === 1 ? 'y' : 'ies'} not uploaded (no DWARF / symbol table; ARGUS_NATIVE_LIBS=all uploads them too)`);
+  if (out.emulatorLibs.length) log(`[argus] ${emulatorAbiNote(out.emulatorLibs)}`);
   for (const p of problems) log(`[argus] ${policy === 'required' ? 'error' : 'warning'}: ${p}`);
   const files = [out.mapping, out.sourcemap, out.sourcemap ? out.bundle : undefined, ...out.libs].filter((f): f is string => !!f);
   if (files.length === 0) return policy === 'required' ? 1 : 0;

@@ -241,6 +241,9 @@ function gradleTree(): { root: string; appDir: string; idFile: string } {
   write(b, 'generated/assets/createBundleReleaseJsAndAssets/index.android.bundle', 'hbc');
   write(b, 'intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so', elf(Buffer.alloc(20, 1), { symtab: true }));
   write(b, 'intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libreactnative.so', elf(Buffer.alloc(20, 2)));
+  // Emulator-only ABIs, with symbols: left out unless asked for (docs/adr/0034 §3).
+  write(b, 'intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libapp.so', elf(Buffer.alloc(20, 3), { symtab: true }));
+  write(b, 'intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libapp.so', elf(Buffer.alloc(20, 4), { symtab: true }));
   const idFile = write(b, 'argus/release/artifact-set-id.txt', 'android-1.2.0-34-0123456789abcdef0123456789abcdef');
   return { root, appDir, idFile };
 }
@@ -270,7 +273,31 @@ describe('Gradle task', () => {
     expect(set.manifest.release).toBe('dev.example.app@1.2.0+34');
     expect(set.manifest.files.map((f) => `${f.kind}:${f.name}`)).toEqual(['elf:arm64-v8a/libapp.so', 'js_bundle:index.android.bundle', 'sourcemap:index.android.bundle.map', 'proguard:mapping.txt']);
     expect(log.join('\n')).toMatch(/1 stripped native library not uploaded/);
+    expect(log.join('\n')).toMatch(/2 native libraries of emulator-only ABIs \(x86, x86_64, [0-9.]+ MB\) not uploaded/);
     expect(readRecord(root, 'android')).toMatchObject({ status: 'uploaded', variant: 'release' });
+  });
+
+  it('uploads the emulator ABIs too when asked (flag or ARGUS_EMULATOR_ABIS=include)', async () => {
+    const srv = fakeServer();
+    const url = await srv.start();
+    stop = srv.stop;
+    const { appDir, idFile } = gradleTree();
+    const run = (args: string[], env: Record<string, string>) => main(['gradle', '--app-dir', appDir, '--variant', 'release', '--id-file', idFile, ...args], {
+      env: { ARGUS_URL: url, ARGUS_UPLOAD_KEY: 'argus_up_test', ...env },
+      out: () => {},
+      err: () => {},
+    });
+    expect(await run(['--include-emulator-abis'], {})).toBe(0);
+    const names = srv.sets.get('android-1.2.0-34-0123456789abcdef0123456789abcdef')!.manifest.files.map((f) => f.name);
+    expect(names).toEqual(expect.arrayContaining(['arm64-v8a/libapp.so', 'x86/libapp.so', 'x86_64/libapp.so']));
+    const { appDir: other, idFile: otherId } = gradleTree();
+    writeFileSync(otherId, 'android-1.2.0-35-0123456789abcdef0123456789abcdef');
+    expect(await main(['gradle', '--app-dir', other, '--variant', 'release', '--id-file', otherId], {
+      env: { ARGUS_URL: url, ARGUS_UPLOAD_KEY: 'argus_up_test', ARGUS_EMULATOR_ABIS: 'include' },
+      out: () => {},
+      err: () => {},
+    })).toBe(0);
+    expect(srv.sets.get('android-1.2.0-35-0123456789abcdef0123456789abcdef')!.manifest.files.map((f) => f.name)).toContain('x86_64/libapp.so');
   });
 
   it('missing id file or credentials: warning and success (auto), failure (required)', async () => {

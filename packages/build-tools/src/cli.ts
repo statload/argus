@@ -66,7 +66,9 @@ export const USAGE = `argus-build <command>
   xcode                                     (Xcode run-script phase) give this Release build its artifact set id in the
                                             built Info.plist and upload its dSYMs + Hermes map; installed by @getargus/expo
   gradle --app-dir <android/app> --variant <v> --id-file <f> [--version-name <n>] [--version-code <c>]
-         [--application-id <id>]           (Gradle task) upload R8 mapping, Hermes map and unstripped .so of a variant
+         [--application-id <id>] [--include-emulator-abis]
+                                            (Gradle task) upload R8 mapping, Hermes map and unstripped .so of a variant
+                                            (x86 / x86_64 libraries only with --include-emulator-abis)
   eas-build-hook                            (package.json "eas-build-on-success") confirm the native build's set is ready
                                             on the server; upload again if the build step was skipped or failed
   retry-upload --platform <ios|android>     upload again what the last native build recorded in .argus/builds/
@@ -90,6 +92,7 @@ Targets
                 [--parent-set-id <id> | --ios-parent-set-id <id> --android-parent-set-id <id>] [--runtime-version <v>]
   ios           --set-id <id> --dir <xcarchive | dSYMs | build dir>... [--bundle <main.jsbundle>] [--sourcemap <map>]
   android       --set-id <id> --dir <android/app/build>... [--bundle <f>] [--sourcemap <map>] [--native-libs]
+                [--include-emulator-abis]
   files         --set-id <id> --platform <ios|android|web|node> --dir <dir or file>... [--strip-prefix <p>] [--url-prefix <p>]
 
 Commits options
@@ -118,10 +121,10 @@ Common options
 Environment: ARGUS_UPLOAD_KEY (upload key; never passed on the command line), ARGUS_URL, ARGUS_BIN, ARGUS_GIT_SHA,
 ARGUS_RELEASE, ARGUS_COMMIT_IDENTITY. Mobile build steps: ARGUS_SYMBOL_UPLOAD = auto (default: warn and continue) |
 required (fail the build when symbols cannot be uploaded) | off; ARGUS_ARTIFACT_SET_ID_IOS / _ANDROID to use a given id;
-ARGUS_NATIVE_LIBS = debug (default) | all | none.
+ARGUS_NATIVE_LIBS = debug (default) | all | none; ARGUS_EMULATOR_ABIS = skip (default) | include.
 `;
 
-const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
+const BOOLEAN_FLAGS = new Set(['no-publish', 'yes', 'json', 'dry-run', 'print', 'no-bundles', 'delete-maps', 'native-libs', 'include-emulator-abis', 'include-body', 'help', 'no-install', 'with-verify-route', 'undo', 'no-browser']);
 const MULTI_FLAGS = new Set(['dir', 'entry', 'flow', 'click', 'expect']);
 
 export interface ParsedArgs {
@@ -231,6 +234,7 @@ export function plansFor(target: string, args: ParsedArgs, env: Record<string, s
       if (bundle) opts.bundle = resolve(cwd, bundle);
       if (sourcemap) opts.sourcemap = resolve(cwd, sourcemap);
       if (args.flags['native-libs']) opts.includeNativeLibs = true;
+      if (args.flags['include-emulator-abis']) opts.includeEmulatorAbis = true;
       return [planNative(opts)];
     }
     case 'files': {
@@ -460,6 +464,7 @@ export async function main(argv: string[], io: CliIo = {}): Promise<number> {
             versionCode: s(args.flags['version-code']),
             applicationId: s(args.flags['application-id']),
             policy: policy as UploadPolicy | undefined,
+            includeEmulatorAbis: args.flags['include-emulator-abis'] ? true : undefined,
           },
           hookIo(io, env, out),
         );

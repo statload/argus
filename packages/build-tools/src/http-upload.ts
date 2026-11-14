@@ -230,6 +230,28 @@ export interface HttpUploadResult {
   /** Per-file view after finalize (empty for a dry run). */
   setFiles: UploadedFile[];
   reprocessQueued: number;
+  /** Files the project already stored (same bytes, verified as the same kind): not sent again. */
+  alreadyStored: number;
+  /** Builds the project's artifact storage quota evicted to make room for this upload. */
+  evicted: EvictedBuild[];
+}
+
+/** A build the server evicted under the project's artifact storage quota (docs/adr/0034 §3). */
+export interface EvictedBuild {
+  artifactSetId: string;
+  release?: string;
+  createdAt?: string;
+  freedBytes: number;
+}
+
+function evictedOf(answer: Record<string, unknown>): EvictedBuild[] {
+  if (!Array.isArray(answer.evicted)) return [];
+  return (answer.evicted as Record<string, unknown>[]).map((e) => ({
+    artifactSetId: String(e.artifact_set_id ?? ''),
+    ...(typeof e.release === 'string' ? { release: e.release } : {}),
+    ...(typeof e.created_at === 'string' ? { createdAt: e.created_at } : {}),
+    freedBytes: typeof e.freed_bytes === 'number' ? e.freed_bytes : 0,
+  }));
 }
 
 export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOptions): Promise<HttpUploadResult> {
@@ -237,7 +259,7 @@ export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOp
   const { manifest, found } = await buildManifest(plan);
   if (options.dryRun) {
     log(JSON.stringify(manifest, null, 2));
-    return { status: 'dry_run', uploaded: 0, files: found.length, setFiles: [], reprocessQueued: 0 };
+    return { status: 'dry_run', uploaded: 0, files: found.length, setFiles: [], reprocessQueued: 0, alreadyStored: 0, evicted: [] };
   }
   const base = options.url.replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) throw new Error('Argus: ARGUS_URL must be the server base URL (https://host)');
@@ -260,19 +282,29 @@ export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOp
   const states = Array.isArray(created.files) ? (created.files as { sha256?: string; state?: string }[]) : [];
   const done = new Set<string>();
   let uploaded = 0;
+  const alreadyStored = states.filter((f) => f.state === 'uploaded').length;
+  if (alreadyStored > 0) log(`[argus] ${alreadyStored} file(s) already stored by the project (same bytes): not sent again`);
+  const evicted: EvictedBuild[] = [];
+  let storage: Record<string, unknown> | undefined;
   for (const f of states) {
     if (!f.sha256 || f.state === 'uploaded' || done.has(f.sha256)) continue;
     done.add(f.sha256);
     const local = found.find((x) => x.file.sha256 === f.sha256);
     if (!local) throw new Error(`Argus: server asks for unknown blob ${f.sha256}`);
     log(`[argus] uploading ${local.file.name} (${local.file.size} bytes)`);
-    await call(doFetch, 'PUT', `${base}/v1/artifact-sets/${id}/files/${f.sha256}`, options.uploadKey, { bytes: fileBody(local.path, local.file.size) });
+    const answer = await call(doFetch, 'PUT', `${base}/v1/artifact-sets/${id}/files/${f.sha256}`, options.uploadKey, { bytes: fileBody(local.path, local.file.size) });
+    for (const e of evictedOf(answer)) {
+      evicted.push(e);
+      log(`[argus] storage quota: evicted build ${e.artifactSetId}${e.release ? ` (release ${e.release})` : ''}, ${(e.freedBytes / 1e6).toFixed(1)} MB freed, to make room; its events show "artifact missing" (evicted by quota) until it is uploaded again`);
+    }
+    if (answer.storage && typeof answer.storage === 'object') storage = answer.storage as Record<string, unknown>;
     uploaded++;
   }
   const final = await call(doFetch, 'POST', `${base}/v1/artifact-sets/${id}/finalize`, options.uploadKey);
   const status = typeof final.status === 'string' ? final.status : 'unknown';
   const queued = typeof final.reprocess_queued === 'number' ? final.reprocess_queued : 0;
-  log(`[argus] set ${plan.artifactSetId}: ${status}, ${found.length} file(s), ${uploaded} uploaded${queued > 0 ? `, ${queued} waiting event(s) queued for reprocessing` : ''}`);
+  const used = storage && typeof storage.used_bytes === 'number' && typeof storage.quota_bytes === 'number' ? `; project artifact storage ${(storage.used_bytes / 1e6).toFixed(1)} of ${(storage.quota_bytes / 1e6).toFixed(0)} MB` : '';
+  log(`[argus] set ${plan.artifactSetId}: ${status}, ${found.length} file(s), ${uploaded} uploaded${queued > 0 ? `, ${queued} waiting event(s) queued for reprocessing` : ''}${used}`);
   const setFiles: UploadedFile[] = (Array.isArray(final.files) ? (final.files as Record<string, unknown>[]) : []).map((f) => ({
     name: String(f.name ?? ''),
     kind: String(f.kind ?? ''),
@@ -283,5 +315,5 @@ export async function uploadPlanOverHttp(plan: UploadPlan, options: HttpUploadOp
   }));
   for (const f of setFiles) for (const d of f.debugIds) log(`[argus]   ${f.kind} ${f.name}: debug id ${d.debugId}${d.arch ? ` (${d.arch})` : ''}`);
   if (status !== 'ready') throw new Error(`Argus: artifact set ${plan.artifactSetId} is not ready (${status})`);
-  return { status, uploaded, files: found.length, setFiles, reprocessQueued: queued };
+  return { status, uploaded, files: found.length, setFiles, reprocessQueued: queued, alreadyStored, evicted };
 }

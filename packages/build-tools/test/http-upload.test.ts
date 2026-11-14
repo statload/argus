@@ -55,6 +55,19 @@ describe('http upload', () => {
     expect(srv.requests.filter((r) => r.startsWith('PUT')).length).toBe(puts);
   });
 
+  it('says which builds the project\'s storage quota evicted to make room, and the storage used', async () => {
+    const srv = fakeServer({ evictOnPut: [{ artifact_set_id: 'old-build', release: 'web@0.9', freed_bytes: 3_200_000, release_active: false }] });
+    const url = await srv.start();
+    stop = srv.stop;
+    const plans = planNext({ projectDir: nextTree(), artifactSetId: 'w' });
+    const log: string[] = [];
+    const res = await runUploads(plans, { env: { ARGUS_UPLOAD_KEY: 'argus_up_test', ARGUS_URL: url, PATH: '' }, log: (l) => log.push(l) });
+    expect(res.map((r) => r.code)).toEqual([0, 0]);
+    const text = log.join('\n');
+    expect(text).toContain('storage quota: evicted build old-build (release web@0.9), 3.2 MB freed');
+    expect(text).toContain('project artifact storage 1.5 of 2 MB');
+  });
+
   it('fails the build on a wrong key, an unreachable server or a URL that is not the API', async () => {
     const srv = fakeServer();
     const url = await srv.start();
