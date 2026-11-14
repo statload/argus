@@ -1,6 +1,6 @@
 {
   "id": "dep-http-partner-503",
-  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
   "recorded": {
     "answers": {
       "get_causal_graph?": {
@@ -26,8 +26,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700040000000000000004:0000510400000043",
-                  "edge": "edge:86cdda4708c96696",
-                  "effect": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "edge": "edge:f924b3e878f18d9b",
+                  "effect": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -69,7 +69,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -79,46 +79,46 @@
                       "span:000000007e5700040000000000000004:0000510400000040"
                     ],
                     "path": [
-                      "edge:d6049e599eebda6a"
+                      "edge:5769f23e058708a7"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b651-73a7-8de0-479c60d902f6"
+                    "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "issue_ids": [
-                    "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                    "01a1dad0-0c00-757d-b535-4919cf121fd2"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                      "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                       "short_id": 1,
                       "state": "new",
                       "title": "PartnerUnavailableError: quote service answered 503"
                     }
                   ],
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "nodes": [
                     "span:000000007e5700040000000000000004:0000510400000041",
-                    "event:01a1dab5-b651-73a7-8de0-479c60d902f6"
+                    "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700040000000000000004:0000510400000043",
-                    "edge": "edge:86cdda4708c96696",
-                    "effect": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "edge": "edge:f924b3e878f18d9b",
+                    "effect": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -130,7 +130,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -141,10 +141,10 @@
                       "span:000000007e5700040000000000000004:0000510400000043"
                     ],
                     "path": [
-                      "edge:86cdda4708c96696"
+                      "edge:f924b3e878f18d9b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
@@ -155,14 +155,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -172,7 +172,7 @@
                           "span:000000007e5700040000000000000002:0000510400000023"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -184,7 +184,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -194,16 +194,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                      "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -212,7 +212,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -222,20 +222,20 @@
                           "span:000000007e5700040000000000000002:0000510400000023"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "nodes": [
                       "span:000000007e5700040000000000000002:0000510400000021",
-                      "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                      "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -245,7 +245,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -258,7 +258,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -268,14 +268,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -285,7 +285,7 @@
                           "span:000000007e5700040000000000000003:0000510400000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -297,7 +297,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -307,16 +307,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-47960958b007"
+                      "01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -325,7 +325,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -335,20 +335,20 @@
                           "span:000000007e5700040000000000000003:0000510400000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "nodes": [
                       "span:000000007e5700040000000000000003:0000510400000031",
-                      "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                      "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -358,7 +358,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -371,7 +371,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -384,7 +384,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -394,10 +394,10 @@
                       "span:000000007e5700040000000000000004:0000510400000043"
                     ],
                     "path": [
-                      "edge:86cdda4708c96696"
+                      "edge:f924b3e878f18d9b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -408,7 +408,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -418,46 +418,46 @@
                       "span:000000007e5700040000000000000003:0000510400000030"
                     ],
                     "path": [
-                      "edge:9fd973c840dd868d"
+                      "edge:02af5b891c19b8ec"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b651-73a7-8de0-47960958b007"
+                    "01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "issue_ids": [
-                    "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                    "01a1dad0-0c00-757d-b535-4919cf121fd2"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                      "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                       "short_id": 1,
                       "state": "new",
                       "title": "PartnerUnavailableError: quote service answered 503"
                     }
                   ],
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "nodes": [
                     "span:000000007e5700040000000000000003:0000510400000031",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700040000000000000003:0000510400000033",
-                    "edge": "edge:c3c58906b8b4cb40",
-                    "effect": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "edge": "edge:05b876f6f3316d1b",
+                    "effect": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -469,7 +469,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -480,10 +480,10 @@
                       "span:000000007e5700040000000000000003:0000510400000033"
                     ],
                     "path": [
-                      "edge:c3c58906b8b4cb40"
+                      "edge:05b876f6f3316d1b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
@@ -494,14 +494,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -511,7 +511,7 @@
                           "span:000000007e5700040000000000000002:0000510400000023"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -523,7 +523,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -533,16 +533,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                      "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -551,7 +551,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -561,20 +561,20 @@
                           "span:000000007e5700040000000000000002:0000510400000023"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "nodes": [
                       "span:000000007e5700040000000000000002:0000510400000021",
-                      "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                      "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -584,7 +584,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -597,7 +597,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -607,14 +607,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -624,7 +624,7 @@
                           "span:000000007e5700040000000000000004:0000510400000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -636,7 +636,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -646,16 +646,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-479c60d902f6"
+                      "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -664,7 +664,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -674,20 +674,20 @@
                           "span:000000007e5700040000000000000004:0000510400000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "nodes": [
                       "span:000000007e5700040000000000000004:0000510400000041",
-                      "event:01a1dab5-b651-73a7-8de0-479c60d902f6"
+                      "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -697,7 +697,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -710,7 +710,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -723,7 +723,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -733,10 +733,10 @@
                       "span:000000007e5700040000000000000003:0000510400000033"
                     ],
                     "path": [
-                      "edge:c3c58906b8b4cb40"
+                      "edge:05b876f6f3316d1b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -747,7 +747,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -757,46 +757,46 @@
                       "span:000000007e5700040000000000000002:0000510400000020"
                     ],
                     "path": [
-                      "edge:15426b7d24616137"
+                      "edge:06d69bf7823f7ab4"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                    "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "issue_ids": [
-                    "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                    "01a1dad0-0c00-757d-b535-4919cf121fd2"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                      "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                       "short_id": 1,
                       "state": "new",
                       "title": "PartnerUnavailableError: quote service answered 503"
                     }
                   ],
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "nodes": [
                     "span:000000007e5700040000000000000002:0000510400000021",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700040000000000000002:0000510400000023",
-                    "edge": "edge:96b8569a1e08f0f5",
-                    "effect": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "edge": "edge:5aff533709e6850b",
+                    "effect": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -808,7 +808,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -819,10 +819,10 @@
                       "span:000000007e5700040000000000000002:0000510400000023"
                     ],
                     "path": [
-                      "edge:96b8569a1e08f0f5"
+                      "edge:5aff533709e6850b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
@@ -833,14 +833,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -850,7 +850,7 @@
                           "span:000000007e5700040000000000000003:0000510400000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -862,7 +862,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -872,16 +872,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-47960958b007"
+                      "01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -890,7 +890,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -900,20 +900,20 @@
                           "span:000000007e5700040000000000000003:0000510400000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "nodes": [
                       "span:000000007e5700040000000000000003:0000510400000031",
-                      "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                      "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -923,7 +923,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -936,7 +936,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -946,14 +946,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -963,7 +963,7 @@
                           "span:000000007e5700040000000000000004:0000510400000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
@@ -975,7 +975,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -985,16 +985,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b651-73a7-8de0-479c60d902f6"
+                      "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                     ],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                    "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                    "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "issue_ids": [
-                      "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                      "01a1dad0-0c00-757d-b535-4919cf121fd2"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                        "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                         "short_id": 1,
                         "state": "new",
                         "title": "PartnerUnavailableError: quote service answered 503"
@@ -1003,7 +1003,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                        "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -1013,20 +1013,20 @@
                           "span:000000007e5700040000000000000004:0000510400000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                        "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                         "type": "request"
                       }
                     ],
                     "label": "PartnerUnavailableError: quote service answered 503",
-                    "node": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "node": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "nodes": [
                       "span:000000007e5700040000000000000004:0000510400000041",
-                      "event:01a1dab5-b651-73a7-8de0-479c60d902f6"
+                      "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1036,7 +1036,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1049,7 +1049,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1062,7 +1062,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1072,10 +1072,10 @@
                       "span:000000007e5700040000000000000002:0000510400000023"
                     ],
                     "path": [
-                      "edge:96b8569a1e08f0f5"
+                      "edge:5aff533709e6850b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -1084,19 +1084,19 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "node": "event:01a1dab5-b651-73a7-8de0-479c60d902f6"
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "node": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
               },
               {
-                "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "node": "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
               },
               {
-                "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
               }
             ],
             "graph": {
@@ -1109,8 +1109,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000021",
@@ -1129,8 +1129,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-478d1be2b8d5",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dbffc245528a",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000022",
@@ -1149,8 +1149,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000023",
@@ -1169,8 +1169,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
+                    "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000031",
@@ -1189,8 +1189,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-4793cd629b72",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc053e7515a3",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000032",
@@ -1209,8 +1209,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000033",
@@ -1229,8 +1229,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4797616acbfa",
-                    "event:01a1dab5-b651-73a7-8de0-4798145399e0",
+                    "event:01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
                     "trace:000000007e5700040000000000000004"
                   ],
                   "from": "span:000000007e5700040000000000000004:0000510400000041",
@@ -1249,8 +1249,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4798145399e0",
-                    "event:01a1dab5-b651-73a7-8de0-4799effffd75",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
                     "trace:000000007e5700040000000000000004"
                   ],
                   "from": "span:000000007e5700040000000000000004:0000510400000042",
@@ -1269,8 +1269,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4798145399e0",
-                    "event:01a1dab5-b651-73a7-8de0-479aa219770e",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                     "trace:000000007e5700040000000000000004"
                   ],
                   "from": "span:000000007e5700040000000000000004:0000510400000043",
@@ -1288,14 +1288,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "742aefede216701e",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "ff44651874d0c14a",
                   "kind": "part_of",
-                  "ref": "edge:742aefede216701e",
+                  "ref": "edge:ff44651874d0c14a",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000002:0000510400000021"
@@ -1306,13 +1306,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "38627129c37c8eb4",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "a0a4fd535a6c79ce",
                   "kind": "observed_in",
-                  "ref": "edge:38627129c37c8eb4",
+                  "ref": "edge:a0a4fd535a6c79ce",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1324,14 +1324,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "6ac1189e9a854aaf",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "d0c865db5f497b3d",
                   "kind": "part_of",
-                  "ref": "edge:6ac1189e9a854aaf",
+                  "ref": "edge:d0c865db5f497b3d",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000003:0000510400000031"
@@ -1342,13 +1342,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "069134a0fad516ab",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "6fc8fdece2508530",
                   "kind": "observed_in",
-                  "ref": "edge:069134a0fad516ab",
+                  "ref": "edge:6fc8fdece2508530",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1360,14 +1360,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4798145399e0",
-                    "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "trace:000000007e5700040000000000000004"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-                  "id": "b37a14df752c5520",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                  "id": "ade693fe6aaebfbf",
                   "kind": "part_of",
-                  "ref": "edge:b37a14df752c5520",
+                  "ref": "edge:ade693fe6aaebfbf",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000004:0000510400000041"
@@ -1378,13 +1378,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-                  "id": "698ee23e56b80db6",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                  "id": "331dd52b3a9d33ef",
                   "kind": "observed_in",
-                  "ref": "edge:698ee23e56b80db6",
+                  "ref": "edge:331dd52b3a9d33ef",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1400,14 +1400,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "15426b7d24616137",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "06d69bf7823f7ab4",
                   "kind": "caused_failure",
-                  "ref": "edge:15426b7d24616137",
+                  "ref": "edge:06d69bf7823f7ab4",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000002:0000510400000020"
@@ -1423,17 +1423,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000023",
-                  "id": "96b8569a1e08f0f5",
+                  "id": "5aff533709e6850b",
                   "kind": "caused_failure",
-                  "ref": "edge:96b8569a1e08f0f5",
+                  "ref": "edge:5aff533709e6850b",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                  "to": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                 },
                 {
                   "basis": {
@@ -1446,14 +1446,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "9fd973c840dd868d",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "02af5b891c19b8ec",
                   "kind": "caused_failure",
-                  "ref": "edge:9fd973c840dd868d",
+                  "ref": "edge:02af5b891c19b8ec",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000003:0000510400000030"
@@ -1469,17 +1469,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000033",
-                  "id": "c3c58906b8b4cb40",
+                  "id": "05b876f6f3316d1b",
                   "kind": "caused_failure",
-                  "ref": "edge:c3c58906b8b4cb40",
+                  "ref": "edge:05b876f6f3316d1b",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                  "to": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                 },
                 {
                   "basis": {
@@ -1492,14 +1492,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4797616acbfa",
-                    "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "event:01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "trace:000000007e5700040000000000000004"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-                  "id": "d6049e599eebda6a",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                  "id": "5769f23e058708a7",
                   "kind": "caused_failure",
-                  "ref": "edge:d6049e599eebda6a",
+                  "ref": "edge:5769f23e058708a7",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000004:0000510400000040"
@@ -1515,17 +1515,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-479aa219770e",
-                    "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
+                    "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "trace:000000007e5700040000000000000004"
                   ],
                   "from": "span:000000007e5700040000000000000004:0000510400000043",
-                  "id": "86cdda4708c96696",
+                  "id": "f924b3e878f18d9b",
                   "kind": "caused_failure",
-                  "ref": "edge:86cdda4708c96696",
+                  "ref": "edge:f924b3e878f18d9b",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b651-73a7-8de0-479c60d902f6"
+                  "to": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
                 }
               ],
               "gaps": [
@@ -1553,17 +1553,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000020",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.209Z",
+                  "occurred_at": "2026-11-14T15:57:13Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "handling"
                 },
                 {
@@ -1573,17 +1573,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478ce086d407",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfee34c5350",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000021",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.212Z",
+                  "occurred_at": "2026-11-14T15:57:13.003Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "span"
                 },
                 {
@@ -1594,17 +1594,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478d1be2b8d5",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbffc245528a",
                   "failed": false,
                   "id": "span:000000007e5700040000000000000002:0000510400000022",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT listings",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.214Z",
+                  "occurred_at": "2026-11-14T15:57:13.005Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1618,17 +1618,17 @@
                     "trace_propagated": false
                   },
                   "duration_ms": 120.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000023",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /quote/:id → 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.215Z",
+                  "occurred_at": "2026-11-14T15:57:13.006Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1638,17 +1638,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000030",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.709Z",
+                  "occurred_at": "2026-11-14T15:57:14.500Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "handling"
                 },
                 {
@@ -1658,17 +1658,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-47928c9cc1e1",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc04901a1f66",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000031",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.712Z",
+                  "occurred_at": "2026-11-14T15:57:14.503Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "span"
                 },
                 {
@@ -1679,17 +1679,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4793cd629b72",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc053e7515a3",
                   "failed": false,
                   "id": "span:000000007e5700040000000000000003:0000510400000032",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT listings",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.714Z",
+                  "occurred_at": "2026-11-14T15:57:14.505Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1703,17 +1703,17 @@
                     "trace_propagated": false
                   },
                   "duration_ms": 120.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000033",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /quote/:id → 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.715Z",
+                  "occurred_at": "2026-11-14T15:57:14.506Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1723,17 +1723,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000004:0000510400000040",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:30.209Z",
+                  "occurred_at": "2026-11-14T15:57:16Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "handling"
                 },
                 {
@@ -1743,17 +1743,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4798145399e0",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000004:0000510400000041",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:30.212Z",
+                  "occurred_at": "2026-11-14T15:57:16.003Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "span"
                 },
                 {
@@ -1764,17 +1764,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4799effffd75",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
                   "failed": false,
                   "id": "span:000000007e5700040000000000000004:0000510400000042",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT listings",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:30.214Z",
+                  "occurred_at": "2026-11-14T15:57:16.005Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1788,17 +1788,17 @@
                     "trace_propagated": false
                   },
                   "duration_ms": 120.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000004:0000510400000043",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /quote/:id → 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:30.215Z",
+                  "occurred_at": "2026-11-14T15:57:16.006Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -1807,17 +1807,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "failed": true,
-                  "id": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "id": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "label": "PartnerUnavailableError: quote service answered 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.609Z",
+                  "occurred_at": "2026-11-14T15:57:13.400Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 {
@@ -1826,17 +1826,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "failed": true,
-                  "id": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "id": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "label": "PartnerUnavailableError: quote service answered 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.109Z",
+                  "occurred_at": "2026-11-14T15:57:14.900Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 {
@@ -1845,17 +1845,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "failed": true,
-                  "id": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "id": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "label": "PartnerUnavailableError: quote service answered 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:30.609Z",
+                  "occurred_at": "2026-11-14T15:57:16.400Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 {
@@ -1880,7 +1880,7 @@
               "cause_of": [],
               "consequence_of": [],
               "examined": 5,
-              "first_examined_at": "2026-11-14T15:38:24.363621+00:00",
+              "first_examined_at": "2026-11-14T16:07:10.162351+00:00",
               "link_rows": {
                 "as_cause": 0,
                 "as_effect": 0,
@@ -1888,9 +1888,9 @@
               }
             },
             "issues": {
-              "01a1dab5-b69d-74a3-a919-a6cc1f8857df": {
-                "current_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+              "01a1dad0-0c00-757d-b535-4919cf121fd2": {
+                "current_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                 "level": "error",
                 "occurrence_count": 5,
                 "platform": "node",
@@ -2039,15 +2039,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "issue": {
-                    "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "short_id": 1,
                     "state": "new",
                     "title": "PartnerUnavailableError: quote service answered 503"
                   },
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2061,15 +2061,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "issue": {
-                    "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "short_id": 1,
                     "state": "new",
                     "title": "PartnerUnavailableError: quote service answered 503"
                   },
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2083,15 +2083,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "issue": {
-                    "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                    "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                     "short_id": 1,
                     "state": "new",
                     "title": "PartnerUnavailableError: quote service answered 503"
                   },
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2107,9 +2107,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d6049e599eebda6a"
+                    "edge:5769f23e058708a7"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000004:0000510400000040",
@@ -2120,9 +2120,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:9fd973c840dd868d"
+                    "edge:02af5b891c19b8ec"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000003:0000510400000030",
@@ -2133,9 +2133,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:15426b7d24616137"
+                    "edge:06d69bf7823f7ab4"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000002:0000510400000020",
@@ -2146,11 +2146,11 @@
               ],
               "consequences_total": 3,
               "focus_events": [
-                "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                "01a1dab5-b651-73a7-8de0-47960958b007",
-                "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-b69d-74a3-a919-a6cc1f8857df/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-0c00-757d-b535-4919cf121fd2/causal-graph",
               "gaps": [
                 "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked.",
                 "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked.",
@@ -2162,9 +2162,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:86cdda4708c96696"
+                    "edge:f924b3e878f18d9b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -2177,9 +2177,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:c3c58906b8b4cb40"
+                    "edge:05b876f6f3316d1b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -2192,9 +2192,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:96b8569a1e08f0f5"
+                    "edge:5aff533709e6850b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -2216,43 +2216,43 @@
             }
           },
           "evidence_refs": [
-            "edge:069134a0fad516ab",
-            "edge:15426b7d24616137",
+            "edge:02af5b891c19b8ec",
+            "edge:05b876f6f3316d1b",
+            "edge:06d69bf7823f7ab4",
             "edge:1caf9b2967d78e6b",
-            "edge:38627129c37c8eb4",
+            "edge:331dd52b3a9d33ef",
             "edge:45ad43e1410a8fb6",
             "edge:53058eeeb2f86eb5",
+            "edge:5769f23e058708a7",
+            "edge:5aff533709e6850b",
             "edge:5bcd13d22a0eb68a",
-            "edge:698ee23e56b80db6",
-            "edge:6ac1189e9a854aaf",
-            "edge:742aefede216701e",
-            "edge:86cdda4708c96696",
-            "edge:96b8569a1e08f0f5",
+            "edge:6fc8fdece2508530",
             "edge:9dc66041e4cec43b",
-            "edge:9fd973c840dd868d",
+            "edge:a0a4fd535a6c79ce",
             "edge:a904ee7078ec891e",
-            "edge:b37a14df752c5520",
+            "edge:ade693fe6aaebfbf",
             "edge:b79e6fdc82a248b5",
             "edge:bf3692d9fdce1003",
-            "edge:c3c58906b8b4cb40",
+            "edge:d0c865db5f497b3d",
             "edge:d5090ed757584a6c",
-            "edge:d6049e599eebda6a",
-            "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-            "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-            "event:01a1dab5-b651-73a7-8de0-478d1be2b8d5",
-            "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
-            "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-            "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-            "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-            "event:01a1dab5-b651-73a7-8de0-4793cd629b72",
-            "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
-            "event:01a1dab5-b651-73a7-8de0-47960958b007",
-            "event:01a1dab5-b651-73a7-8de0-4797616acbfa",
-            "event:01a1dab5-b651-73a7-8de0-4798145399e0",
-            "event:01a1dab5-b651-73a7-8de0-4799effffd75",
-            "event:01a1dab5-b651-73a7-8de0-479aa219770e",
-            "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "edge:f924b3e878f18d9b",
+            "edge:ff44651874d0c14a",
+            "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+            "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+            "event:01a1dad0-0bb0-7752-84cf-dbffc245528a",
+            "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
+            "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+            "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+            "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+            "event:01a1dad0-0bb0-7752-84cf-dc053e7515a3",
+            "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
+            "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+            "event:01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
+            "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
+            "event:01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
+            "event:01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
+            "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "release:api@3.4.0",
             "trace:000000007e5700040000000000000002",
             "trace:000000007e5700040000000000000003",
@@ -2272,7 +2272,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-b651-73a7-8de0-4790cfcd391c": {
+      "get_causal_graph?event_id=01a1dad0-0bb0-7752-84cf-dc021ad4591e": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2295,8 +2295,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700040000000000000002:0000510400000023",
-                  "edge": "edge:96b8569a1e08f0f5",
-                  "effect": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "edge": "edge:5aff533709e6850b",
+                  "effect": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2331,7 +2331,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2341,46 +2341,46 @@
                       "span:000000007e5700040000000000000002:0000510400000020"
                     ],
                     "path": [
-                      "edge:15426b7d24616137"
+                      "edge:06d69bf7823f7ab4"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                    "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "issue_ids": [
-                    "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                    "01a1dad0-0c00-757d-b535-4919cf121fd2"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                      "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                       "short_id": 1,
                       "state": "new",
                       "title": "PartnerUnavailableError: quote service answered 503"
                     }
                   ],
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "nodes": [
                     "span:000000007e5700040000000000000002:0000510400000021",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700040000000000000002:0000510400000023",
-                    "edge": "edge:96b8569a1e08f0f5",
-                    "effect": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "edge": "edge:5aff533709e6850b",
+                    "effect": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2392,7 +2392,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2403,10 +2403,10 @@
                       "span:000000007e5700040000000000000002:0000510400000023"
                     ],
                     "path": [
-                      "edge:96b8569a1e08f0f5"
+                      "edge:5aff533709e6850b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
@@ -2419,7 +2419,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2429,10 +2429,10 @@
                       "span:000000007e5700040000000000000002:0000510400000023"
                     ],
                     "path": [
-                      "edge:96b8569a1e08f0f5"
+                      "edge:5aff533709e6850b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2441,9 +2441,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "node": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "node": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
               }
             ],
             "graph": {
@@ -2456,8 +2456,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000021",
@@ -2476,8 +2476,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-478d1be2b8d5",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dbffc245528a",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000022",
@@ -2496,8 +2496,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000023",
@@ -2515,14 +2515,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "742aefede216701e",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "ff44651874d0c14a",
                   "kind": "part_of",
-                  "ref": "edge:742aefede216701e",
+                  "ref": "edge:ff44651874d0c14a",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000002:0000510400000021"
@@ -2533,13 +2533,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "38627129c37c8eb4",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "a0a4fd535a6c79ce",
                   "kind": "observed_in",
-                  "ref": "edge:38627129c37c8eb4",
+                  "ref": "edge:a0a4fd535a6c79ce",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -2555,14 +2555,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                  "id": "15426b7d24616137",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                  "id": "06d69bf7823f7ab4",
                   "kind": "caused_failure",
-                  "ref": "edge:15426b7d24616137",
+                  "ref": "edge:06d69bf7823f7ab4",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000002:0000510400000020"
@@ -2578,17 +2578,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
-                    "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                    "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
+                    "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                     "trace:000000007e5700040000000000000002"
                   ],
                   "from": "span:000000007e5700040000000000000002:0000510400000023",
-                  "id": "96b8569a1e08f0f5",
+                  "id": "5aff533709e6850b",
                   "kind": "caused_failure",
-                  "ref": "edge:96b8569a1e08f0f5",
+                  "ref": "edge:5aff533709e6850b",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                  "to": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                 }
               ],
               "gaps": [
@@ -2606,17 +2606,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000020",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.209Z",
+                  "occurred_at": "2026-11-14T15:57:13Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "handling"
                 },
                 {
@@ -2626,17 +2626,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478ce086d407",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfee34c5350",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000021",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.212Z",
+                  "occurred_at": "2026-11-14T15:57:13.003Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "span"
                 },
                 {
@@ -2647,17 +2647,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478d1be2b8d5",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbffc245528a",
                   "failed": false,
                   "id": "span:000000007e5700040000000000000002:0000510400000022",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT listings",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.214Z",
+                  "occurred_at": "2026-11-14T15:57:13.005Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -2671,17 +2671,17 @@
                     "trace_propagated": false
                   },
                   "duration_ms": 120.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000002:0000510400000023",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /quote/:id → 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.215Z",
+                  "occurred_at": "2026-11-14T15:57:13.006Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -2690,17 +2690,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "failed": true,
-                  "id": "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                  "id": "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "label": "PartnerUnavailableError: quote service answered 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.609Z",
+                  "occurred_at": "2026-11-14T15:57:13.400Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 {
@@ -2723,9 +2723,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-b69d-74a3-a919-a6cc1f8857df": {
-                "current_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+              "01a1dad0-0c00-757d-b535-4919cf121fd2": {
+                "current_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                 "level": "error",
                 "occurrence_count": 5,
                 "platform": "node",
@@ -2870,9 +2870,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:15426b7d24616137"
+                    "edge:06d69bf7823f7ab4"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000002:0000510400000020",
@@ -2883,9 +2883,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-4790cfcd391c/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc021ad4591e/causal-graph",
               "gaps": [
                 "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
               ],
@@ -2895,9 +2895,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:96b8569a1e08f0f5"
+                    "edge:5aff533709e6850b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -2919,19 +2919,19 @@
             }
           },
           "evidence_refs": [
-            "edge:15426b7d24616137",
-            "edge:38627129c37c8eb4",
+            "edge:06d69bf7823f7ab4",
             "edge:45ad43e1410a8fb6",
-            "edge:742aefede216701e",
-            "edge:96b8569a1e08f0f5",
+            "edge:5aff533709e6850b",
+            "edge:a0a4fd535a6c79ce",
             "edge:bf3692d9fdce1003",
             "edge:d5090ed757584a6c",
-            "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
-            "event:01a1dab5-b651-73a7-8de0-478ce086d407",
-            "event:01a1dab5-b651-73a7-8de0-478d1be2b8d5",
-            "event:01a1dab5-b651-73a7-8de0-478e65dcb38f",
-            "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "edge:ff44651874d0c14a",
+            "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
+            "event:01a1dad0-0bb0-7752-84cf-dbfee34c5350",
+            "event:01a1dad0-0bb0-7752-84cf-dbffc245528a",
+            "event:01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
+            "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "release:api@3.4.0",
             "trace:000000007e5700040000000000000002"
           ],
@@ -2947,7 +2947,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-b651-73a7-8de0-47960958b007": {
+      "get_causal_graph?event_id=01a1dad0-0bb0-7752-84cf-dc08c3530aa1": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2970,8 +2970,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700040000000000000003:0000510400000033",
-                  "edge": "edge:c3c58906b8b4cb40",
-                  "effect": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "edge": "edge:05b876f6f3316d1b",
+                  "effect": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -3006,7 +3006,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -3016,46 +3016,46 @@
                       "span:000000007e5700040000000000000003:0000510400000030"
                     ],
                     "path": [
-                      "edge:9fd973c840dd868d"
+                      "edge:02af5b891c19b8ec"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b651-73a7-8de0-47960958b007"
+                    "01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "issue_ids": [
-                    "01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+                    "01a1dad0-0c00-757d-b535-4919cf121fd2"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                      "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                       "short_id": 1,
                       "state": "new",
                       "title": "PartnerUnavailableError: quote service answered 503"
                     }
                   ],
                   "label": "PartnerUnavailableError: quote service answered 503",
-                  "node": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "nodes": [
                     "span:000000007e5700040000000000000003:0000510400000031",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700040000000000000003:0000510400000033",
-                    "edge": "edge:c3c58906b8b4cb40",
-                    "effect": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "edge": "edge:05b876f6f3316d1b",
+                    "effect": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -3067,7 +3067,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -3078,10 +3078,10 @@
                       "span:000000007e5700040000000000000003:0000510400000033"
                     ],
                     "path": [
-                      "edge:c3c58906b8b4cb40"
+                      "edge:05b876f6f3316d1b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
@@ -3094,7 +3094,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -3104,10 +3104,10 @@
                       "span:000000007e5700040000000000000003:0000510400000033"
                     ],
                     "path": [
-                      "edge:c3c58906b8b4cb40"
+                      "edge:05b876f6f3316d1b"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                    "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -3116,9 +3116,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "node": "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "node": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
               }
             ],
             "graph": {
@@ -3131,8 +3131,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
+                    "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000031",
@@ -3151,8 +3151,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-4793cd629b72",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc053e7515a3",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000032",
@@ -3171,8 +3171,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000033",
@@ -3190,14 +3190,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "6ac1189e9a854aaf",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "d0c865db5f497b3d",
                   "kind": "part_of",
-                  "ref": "edge:6ac1189e9a854aaf",
+                  "ref": "edge:d0c865db5f497b3d",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000003:0000510400000031"
@@ -3208,13 +3208,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "069134a0fad516ab",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "6fc8fdece2508530",
                   "kind": "observed_in",
-                  "ref": "edge:069134a0fad516ab",
+                  "ref": "edge:6fc8fdece2508530",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -3230,14 +3230,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
-                  "from": "event:01a1dab5-b651-73a7-8de0-47960958b007",
-                  "id": "9fd973c840dd868d",
+                  "from": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "id": "02af5b891c19b8ec",
                   "kind": "caused_failure",
-                  "ref": "edge:9fd973c840dd868d",
+                  "ref": "edge:02af5b891c19b8ec",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700040000000000000003:0000510400000030"
@@ -3253,17 +3253,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
-                    "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                    "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
+                    "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                     "trace:000000007e5700040000000000000003"
                   ],
                   "from": "span:000000007e5700040000000000000003:0000510400000033",
-                  "id": "c3c58906b8b4cb40",
+                  "id": "05b876f6f3316d1b",
                   "kind": "caused_failure",
-                  "ref": "edge:c3c58906b8b4cb40",
+                  "ref": "edge:05b876f6f3316d1b",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b651-73a7-8de0-47960958b007"
+                  "to": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
                 }
               ],
               "gaps": [
@@ -3281,17 +3281,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000030",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.709Z",
+                  "occurred_at": "2026-11-14T15:57:14.500Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "handling"
                 },
                 {
@@ -3301,17 +3301,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-47928c9cc1e1",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc04901a1f66",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000031",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.partner.quote",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.712Z",
+                  "occurred_at": "2026-11-14T15:57:14.503Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "span"
                 },
                 {
@@ -3322,17 +3322,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4793cd629b72",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc053e7515a3",
                   "failed": false,
                   "id": "span:000000007e5700040000000000000003:0000510400000032",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT listings",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.714Z",
+                  "occurred_at": "2026-11-14T15:57:14.505Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -3346,17 +3346,17 @@
                     "trace_propagated": false
                   },
                   "duration_ms": 120.0,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                   "failed": true,
                   "id": "span:000000007e5700040000000000000003:0000510400000033",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /quote/:id → 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.715Z",
+                  "occurred_at": "2026-11-14T15:57:14.506Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "request"
                 },
                 {
@@ -3365,17 +3365,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "failed": true,
-                  "id": "event:01a1dab5-b651-73a7-8de0-47960958b007",
+                  "id": "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                  "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                   "label": "PartnerUnavailableError: quote service answered 503",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.109Z",
+                  "occurred_at": "2026-11-14T15:57:14.900Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "type": "error"
                 },
                 {
@@ -3398,9 +3398,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-b69d-74a3-a919-a6cc1f8857df": {
-                "current_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-                "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+              "01a1dad0-0c00-757d-b535-4919cf121fd2": {
+                "current_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+                "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                 "level": "error",
                 "occurrence_count": 5,
                 "platform": "node",
@@ -3545,9 +3545,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:9fd973c840dd868d"
+                    "edge:02af5b891c19b8ec"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4791155307b0",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000003:0000510400000030",
@@ -3558,9 +3558,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-b651-73a7-8de0-47960958b007"
+                "01a1dad0-0bb0-7752-84cf-dc08c3530aa1"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-47960958b007/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc08c3530aa1/causal-graph",
               "gaps": [
                 "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
               ],
@@ -3570,9 +3570,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:c3c58906b8b4cb40"
+                    "edge:05b876f6f3316d1b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -3594,19 +3594,19 @@
             }
           },
           "evidence_refs": [
-            "edge:069134a0fad516ab",
+            "edge:02af5b891c19b8ec",
+            "edge:05b876f6f3316d1b",
             "edge:1caf9b2967d78e6b",
-            "edge:6ac1189e9a854aaf",
+            "edge:6fc8fdece2508530",
             "edge:9dc66041e4cec43b",
-            "edge:9fd973c840dd868d",
             "edge:a904ee7078ec891e",
-            "edge:c3c58906b8b4cb40",
-            "event:01a1dab5-b651-73a7-8de0-4791155307b0",
-            "event:01a1dab5-b651-73a7-8de0-47928c9cc1e1",
-            "event:01a1dab5-b651-73a7-8de0-4793cd629b72",
-            "event:01a1dab5-b651-73a7-8de0-4794b6b1080b",
-            "event:01a1dab5-b651-73a7-8de0-47960958b007",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "edge:d0c865db5f497b3d",
+            "event:01a1dad0-0bb0-7752-84cf-dc03c30b8cad",
+            "event:01a1dad0-0bb0-7752-84cf-dc04901a1f66",
+            "event:01a1dad0-0bb0-7752-84cf-dc053e7515a3",
+            "event:01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
+            "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "release:api@3.4.0",
             "trace:000000007e5700040000000000000003"
           ],
@@ -3642,7 +3642,7 @@
             ],
             "in_same_trace": [],
             "issue": {
-              "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+              "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
               "short_id": 1,
               "title": "PartnerUnavailableError: quote service answered 503"
             },
@@ -3663,8 +3663,8 @@
                 "error_class": "http_5xx",
                 "failed": 5,
                 "fingerprint": "dp1pkilhfekbonehjicpbheglolkjgbeohm",
-                "first_observed_at": "2026-11-14T15:38:24.363621+00:00",
-                "last_observed_at": "2026-11-14T15:38:24.386701+00:00",
+                "first_observed_at": "2026-11-14T16:07:10.162351+00:00",
+                "last_observed_at": "2026-11-14T16:07:10.197455+00:00",
                 "occurrences": 5,
                 "of_examined": 5,
                 "operation": "GET",
@@ -3674,8 +3674,8 @@
                   "span_parentage"
                 ],
                 "sample": {
-                  "call_event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
-                  "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                  "call_event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                   "release": "api@3.4.0"
                 },
                 "shape": "GET quotes.partner.example/quote/:id",
@@ -3696,8 +3696,8 @@
           },
           "evidence_refs": [
             "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
-            "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+            "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3708,7 +3708,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-478b91cd31ce": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dbfd787829a5": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3723,7 +3723,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-478b91cd31ce/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dbfd787829a5/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3733,27 +3733,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/partner.quote",
-            "occurred_at": "2026-11-14T15:28:27.209+00:00",
+            "occurred_at": "2026-11-14T15:57:13+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-478b91cd31ce",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dbfd787829a5",
               "kind": "span",
               "name": "GET /trpc/partner.quote",
-              "occurred_at": "2026-11-14T15:28:27.209Z",
+              "occurred_at": "2026-11-14T15:57:13.000Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 11,
               "span": {
                 "kind": "server",
@@ -3763,7 +3763,7 @@
               "trace_id": "000000007e5700040000000000000002"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3771,7 +3771,7 @@
             "trace_id": "000000007e5700040000000000000002"
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-478b91cd31ce",
+            "event:01a1dad0-0bb0-7752-84cf-dbfd787829a5",
             "trace:000000007e5700040000000000000002"
           ],
           "next_cursor": null,
@@ -3782,7 +3782,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-4790cfcd391c": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc021ad4591e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3804,21 +3804,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-4790cfcd391c/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc021ad4591e/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:24.386647+00:00",
+              "examined_at": "2026-11-14T16:07:10.197407+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b651-73a7-8de0-478e65dcb38f",
+                  "call_event_id": "01a1dad0-0bb0-7752-84cf-dc00ebdc5354",
                   "duration_ms": 120,
                   "error_class": "http_5xx",
                   "failed": true,
@@ -3885,21 +3885,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
             "fingerprint": "c3fd061daeffffe21ac7e4772c621e93",
             "flags": null,
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:27.609+00:00",
+            "occurred_at": "2026-11-14T15:57:13.4+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
               "exception": {
-                "capture_id": "01a1dab5-b651-73a7-8de0-478f7cf059e0",
+                "capture_id": "01a1dad0-0bb0-7752-84cf-dc012902b8d9",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3933,17 +3933,17 @@
                 "quote service answered 503"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:27.609Z",
+              "occurred_at": "2026-11-14T15:57:13.400Z",
               "parent_span_id": "0000510400000020",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 15,
               "span_id": "0000510400000021",
               "trace_id": "000000007e5700040000000000000002"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3952,8 +3952,8 @@
           },
           "evidence_refs": [
             "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
-            "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "trace:000000007e5700040000000000000002"
           ],
           "next_cursor": null,
@@ -3966,7 +3966,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-47960958b007": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc08c3530aa1": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3988,21 +3988,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-47960958b007/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc08c3530aa1/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:24.386672+00:00",
+              "examined_at": "2026-11-14T16:07:10.197425+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b651-73a7-8de0-4794b6b1080b",
+                  "call_event_id": "01a1dad0-0bb0-7752-84cf-dc06bfd15fb9",
                   "duration_ms": 120,
                   "error_class": "http_5xx",
                   "failed": true,
@@ -4069,21 +4069,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
             "fingerprint": "c3fd061daeffffe21ac7e4772c621e93",
             "flags": null,
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:29.109+00:00",
+            "occurred_at": "2026-11-14T15:57:14.9+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
               "exception": {
-                "capture_id": "01a1dab5-b651-73a7-8de0-47950374693b",
+                "capture_id": "01a1dad0-0bb0-7752-84cf-dc078c01aaed",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4117,17 +4117,17 @@
                 "quote service answered 503"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:29.109Z",
+              "occurred_at": "2026-11-14T15:57:14.900Z",
               "parent_span_id": "0000510400000030",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 20,
               "span_id": "0000510400000031",
               "trace_id": "000000007e5700040000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4136,8 +4136,8 @@
           },
           "evidence_refs": [
             "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
-            "event:01a1dab5-b651-73a7-8de0-47960958b007",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "trace:000000007e5700040000000000000003"
           ],
           "next_cursor": null,
@@ -4150,7 +4150,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-4797616acbfa": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc09ed064ae2": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4165,7 +4165,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-4797616acbfa/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc09ed064ae2/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4175,27 +4175,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/partner.quote",
-            "occurred_at": "2026-11-14T15:28:30.209+00:00",
+            "occurred_at": "2026-11-14T15:57:16+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
               "kind": "span",
               "name": "GET /trpc/partner.quote",
-              "occurred_at": "2026-11-14T15:28:30.209Z",
+              "occurred_at": "2026-11-14T15:57:16.000Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 21,
               "span": {
                 "kind": "server",
@@ -4205,7 +4205,7 @@
               "trace_id": "000000007e5700040000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4213,7 +4213,7 @@
             "trace_id": "000000007e5700040000000000000004"
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-4797616acbfa",
+            "event:01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
             "trace:000000007e5700040000000000000004"
           ],
           "next_cursor": null,
@@ -4224,7 +4224,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-4798145399e0": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc0acf3299c7": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4239,7 +4239,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-4798145399e0/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc0acf3299c7/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4249,28 +4249,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-4798145399e0",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.partner.quote",
-            "occurred_at": "2026-11-14T15:28:30.212+00:00",
+            "occurred_at": "2026-11-14T15:57:16.003+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-4798145399e0",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
               "kind": "span",
               "name": "trpc.partner.quote",
-              "occurred_at": "2026-11-14T15:28:30.212Z",
+              "occurred_at": "2026-11-14T15:57:16.003Z",
               "outcome": "error",
               "parent_span_id": "0000510400000040",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 22,
               "span": {
                 "kind": "internal",
@@ -4280,7 +4280,7 @@
               "trace_id": "000000007e5700040000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4288,7 +4288,7 @@
             "trace_id": "000000007e5700040000000000000004"
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-4798145399e0",
+            "event:01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
             "trace:000000007e5700040000000000000004"
           ],
           "next_cursor": null,
@@ -4299,7 +4299,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-4799effffd75": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4314,7 +4314,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-4799effffd75/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4324,13 +4324,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-4799effffd75",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "postgresql SELECT listings",
-            "occurred_at": "2026-11-14T15:28:30.214+00:00",
+            "occurred_at": "2026-11-14T15:57:16.005+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4345,15 +4345,15 @@
               },
               "duration_ms": 3.0,
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-4799effffd75",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
               "kind": "span",
               "name": "postgresql SELECT listings",
-              "occurred_at": "2026-11-14T15:28:30.214Z",
+              "occurred_at": "2026-11-14T15:57:16.005Z",
               "outcome": "ok",
               "parent_span_id": "0000510400000041",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 23,
               "span": {
                 "kind": "client",
@@ -4363,7 +4363,7 @@
               "trace_id": "000000007e5700040000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4371,7 +4371,7 @@
             "trace_id": "000000007e5700040000000000000004"
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-4799effffd75",
+            "event:01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
             "trace:000000007e5700040000000000000004"
           ],
           "next_cursor": null,
@@ -4382,7 +4382,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-479aa219770e": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc0c21b1c324": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4397,7 +4397,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-479aa219770e/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc0c21b1c324/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4407,13 +4407,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "network",
             "name": "http.client",
-            "occurred_at": "2026-11-14T15:28:30.215+00:00",
+            "occurred_at": "2026-11-14T15:57:16.006+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4427,21 +4427,21 @@
               },
               "duration_ms": 120.0,
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
               "kind": "network",
               "name": "http.client",
-              "occurred_at": "2026-11-14T15:28:30.215Z",
+              "occurred_at": "2026-11-14T15:57:16.006Z",
               "outcome": "error",
               "parent_span_id": "0000510400000041",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 24,
               "span_id": "0000510400000043",
               "trace_id": "000000007e5700040000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4449,7 +4449,7 @@
             "trace_id": "000000007e5700040000000000000004"
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-479aa219770e",
+            "event:01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
             "trace:000000007e5700040000000000000004"
           ],
           "next_cursor": null,
@@ -4460,7 +4460,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b651-73a7-8de0-479c60d902f6": {
+      "get_event?event_id=01a1dad0-0bb0-7752-84cf-dc0e30bcda6b": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4482,21 +4482,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b651-73a7-8de0-479c60d902f6/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0bb0-7752-84cf-dc0e30bcda6b/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:24.386701+00:00",
+              "examined_at": "2026-11-14T16:07:10.197455+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                  "call_event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                   "duration_ms": 120,
                   "error_class": "http_5xx",
                   "failed": true,
@@ -4563,21 +4563,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+            "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
             "fingerprint": "c3fd061daeffffe21ac7e4772c621e93",
             "flags": null,
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:30.609+00:00",
+            "occurred_at": "2026-11-14T15:57:16.4+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
               "exception": {
-                "capture_id": "01a1dab5-b651-73a7-8de0-479b9d914893",
+                "capture_id": "01a1dad0-0bb0-7752-84cf-dc0ded372aee",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4611,17 +4611,17 @@
                 "quote service answered 503"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:30.609Z",
+              "occurred_at": "2026-11-14T15:57:16.400Z",
               "parent_span_id": "0000510400000040",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+              "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
               "sequence": 25,
               "span_id": "0000510400000041",
               "trace_id": "000000007e5700040000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:24.216105+00:00",
+            "received_at": "2026-11-14T16:07:10.00579+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4630,8 +4630,8 @@
           },
           "evidence_refs": [
             "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
-            "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "trace:000000007e5700040000000000000004"
           ],
           "next_cursor": null,
@@ -4661,12 +4661,12 @@
             }
           },
           "data": {
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "issue_state": "new",
             "state": null
           },
           "evidence_refs": [
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4782,11 +4782,11 @@
           "data": {
             "anchor": {
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:24.216105Z",
+              "first_seen_at": "2026-11-14T16:07:10.005790Z",
               "window_hours": 24
             },
             "before_after": [],
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "linked": {
               "flows": [],
               "operations": {
@@ -4799,7 +4799,7 @@
             "status": "no_flow_linked"
           },
           "evidence_refs": [
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4819,7 +4819,7 @@
             "impact": {
               "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
               "drop_counter_retention_days": 14,
-              "from": "2026-10-15T15:38:24.422526Z",
+              "from": "2026-10-15T16:07:10.244468Z",
               "occurrence_retention_days": 30,
               "occurrences": "exact",
               "occurrences_outside_any_operation": 5,
@@ -4832,7 +4832,7 @@
               "sessions": "lower_bound",
               "subjects": "lower_bound",
               "time_basis": "client occurred_at",
-              "to": "2026-11-14T15:38:24.422526Z"
+              "to": "2026-11-14T16:07:10.244468Z"
             },
             "model": {
               "dimensions": {
@@ -4869,7 +4869,7 @@
                   "summary": "A server runtime reports no session; its context is the trace."
                 }
               },
-              "full": "/api/v1/projects/app/issues/01a1dab5-b69d-74a3-a919-a6cc1f8857df/coverage",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0c00-757d-b535-4919cf121fd2/coverage",
               "limits": {
                 "evidence_gone": [],
                 "known_complete": false,
@@ -4904,13 +4904,13 @@
               "schema": "argus.coverage",
               "schema_version": 1,
               "scope": {
-                "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+                "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
                 "kind": "issue",
                 "note": "Assessed on the sample events an investigation shows (at most three, symbolicated ones first); other occurrences can differ.",
                 "sample_events": [
-                  "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                  "01a1dab5-b651-73a7-8de0-47960958b007",
-                  "01a1dab5-b651-73a7-8de0-4790cfcd391c"
+                  "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                  "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                  "01a1dad0-0bb0-7752-84cf-dc021ad4591e"
                 ]
               },
               "score": {
@@ -4977,9 +4977,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d6049e599eebda6a"
+                    "edge:5769f23e058708a7"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                   "issue": null,
                   "label": "GET /trpc/partner.quote",
                   "node": "span:000000007e5700040000000000000004:0000510400000040",
@@ -5016,9 +5016,9 @@
                 }
               },
               "focus_events": [
-                "01a1dab5-b651-73a7-8de0-479c60d902f6"
+                "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-b69d-74a3-a919-a6cc1f8857df/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-0c00-757d-b535-4919cf121fd2/causal-graph",
               "gaps": [
                 "The server-side request GET /quote/:id → 503 carried no trace context (its host is not a trace propagation target, or it is a third party): its handling cannot be linked."
               ],
@@ -5028,9 +5028,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:86cdda4708c96696"
+                    "edge:f924b3e878f18d9b"
                   ],
-                  "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                   "is_focus": false,
                   "issue": null,
                   "label": "GET /quote/:id → 503",
@@ -5051,7 +5051,7 @@
               }
             },
             "dependencies": {
-              "full": "/api/v1/projects/app/issues/01a1dab5-b69d-74a3-a919-a6cc1f8857df/dependencies",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0c00-757d-b535-4919cf121fd2/dependencies",
               "in_same_trace": [],
               "in_same_trace_total": 0,
               "occurrences": {
@@ -5073,8 +5073,8 @@
                   "operation": "GET",
                   "ref": "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
                   "sample": {
-                    "call_event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
-                    "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                    "call_event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
+                    "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                     "release": "api@3.4.0"
                   },
                   "shape": "GET quotes.partner.example/quote/:id",
@@ -5104,12 +5104,12 @@
             "flow_impact": {
               "anchor": {
                 "first_release": "api@3.4.0",
-                "first_seen_at": "2026-11-14T15:38:24.216105Z",
+                "first_seen_at": "2026-11-14T16:07:10.005790Z",
                 "window_hours": 24
               },
               "before_after": [],
               "flows": [],
-              "full": "/api/v1/projects/app/issues/01a1dab5-b69d-74a3-a919-a6cc1f8857df/flow-impact",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0c00-757d-b535-4919cf121fd2/flow-impact",
               "linked_runs": "exact",
               "note": "Flows are linked through operation_id and proven causal links only. `worse` is a statistical finding at Argus' thresholds, not a cause.",
               "operations": {
@@ -5128,16 +5128,16 @@
               "by_issue": null,
               "by_release": [
                 {
-                  "first_seen_at": "2026-11-14T15:28:24.609+00:00",
-                  "last_seen_at": "2026-11-14T15:28:30.609+00:00",
+                  "first_seen_at": "2026-11-14T15:57:10.4+00:00",
+                  "last_seen_at": "2026-11-14T15:57:16.4+00:00",
                   "occurrences": 5,
                   "release": "api@3.4.0",
                   "sessions": 0,
                   "subjects": 0
                 }
               ],
-              "first_seen_at": "2026-11-14T15:28:24.609+00:00",
-              "last_seen_at": "2026-11-14T15:28:30.609+00:00",
+              "first_seen_at": "2026-11-14T15:57:10.4+00:00",
+              "last_seen_at": "2026-11-14T15:57:16.4+00:00",
               "occurrences": 5,
               "operations": {
                 "critical": [],
@@ -5156,8 +5156,8 @@
                 "occurrences_without_subject": 5
               },
               "window": {
-                "from": "2026-10-15T15:38:24.422526Z",
-                "to": "2026-11-14T15:38:24.422526Z"
+                "from": "2026-10-15T16:07:10.244468Z",
+                "to": "2026-11-14T16:07:10.244468Z"
               }
             },
             "issue": {
@@ -5178,13 +5178,13 @@
                   "provisional": false
                 }
               ],
-              "first_occurred_at": "2026-11-14T15:28:24.609+00:00",
+              "first_occurred_at": "2026-11-14T15:57:10.4+00:00",
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:24.216105+00:00",
-              "id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-              "last_occurred_at": "2026-11-14T15:28:30.609+00:00",
+              "first_seen_at": "2026-11-14T16:07:10.00579+00:00",
+              "id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+              "last_occurred_at": "2026-11-14T15:57:16.4+00:00",
               "last_release": "api@3.4.0",
-              "last_seen_at": "2026-11-14T15:38:24.216105+00:00",
+              "last_seen_at": "2026-11-14T16:07:10.00579+00:00",
               "level": "error",
               "merged_into": null,
               "occurrence_count": 5,
@@ -5193,19 +5193,19 @@
               "releases": [
                 {
                   "count": 5,
-                  "first": "2026-11-14T15:28:24.609+00:00",
-                  "last": "2026-11-14T15:28:30.609+00:00",
+                  "first": "2026-11-14T15:57:10.4+00:00",
+                  "last": "2026-11-14T15:57:16.4+00:00",
                   "release": "api@3.4.0"
                 }
               ],
               "resolved_at": null,
               "resolved_in_release": null,
               "sample_event_ids": [
-                "01a1dab5-b651-73a7-8de0-479c60d902f6",
-                "01a1dab5-b651-73a7-8de0-47960958b007",
-                "01a1dab5-b651-73a7-8de0-4790cfcd391c",
-                "01a1dab5-b651-73a7-8de0-478a2387bfba",
-                "01a1dab5-b651-73a7-8de0-47847db87423"
+                "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+                "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+                "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+                "01a1dad0-0bb0-7752-84cf-dbfcdb8a3082",
+                "01a1dad0-0bb0-7752-84cf-dbf6f68e21ee"
               ],
               "sessions_affected": 0,
               "short_id": 1,
@@ -5262,7 +5262,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5270,10 +5270,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:30.609+00:00",
+                "occurred_at": "2026-11-14T15:57:16.4+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:24.216105+00:00",
+                "received_at": "2026-11-14T16:07:10.00579+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5320,7 +5320,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b651-73a7-8de0-47960958b007",
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5328,10 +5328,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:29.109+00:00",
+                "occurred_at": "2026-11-14T15:57:14.9+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:24.216105+00:00",
+                "received_at": "2026-11-14T16:07:10.00579+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5378,7 +5378,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b651-73a7-8de0-4790cfcd391c",
+                "event_id": "01a1dad0-0bb0-7752-84cf-dc021ad4591e",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5386,10 +5386,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:27.609+00:00",
+                "occurred_at": "2026-11-14T15:57:13.4+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:24.216105+00:00",
+                "received_at": "2026-11-14T16:07:10.00579+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5446,17 +5446,17 @@
                           },
                           "children": [],
                           "duration_ms": 3,
-                          "event_id": "01a1dab5-b651-73a7-8de0-4799effffd75",
+                          "event_id": "01a1dad0-0bb0-7752-84cf-dc0b2fdb5e35",
                           "events": [],
                           "kind": "span",
                           "name": "postgresql SELECT listings",
-                          "occurred_at": "2026-11-14T15:28:30.214+00:00",
+                          "occurred_at": "2026-11-14T15:57:16.005+00:00",
                           "outcome": "ok",
                           "parent_span_id": "0000510400000041",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:24.216105+00:00",
+                          "received_at": "2026-11-14T16:07:10.00579+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                          "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                           "sequence": 23,
                           "session_id": null,
                           "span": {
@@ -5476,17 +5476,17 @@
                           },
                           "children": [],
                           "duration_ms": 120,
-                          "event_id": "01a1dab5-b651-73a7-8de0-479aa219770e",
+                          "event_id": "01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
                           "events": [],
                           "kind": "network",
                           "name": "http.client",
-                          "occurred_at": "2026-11-14T15:28:30.215+00:00",
+                          "occurred_at": "2026-11-14T15:57:16.006+00:00",
                           "outcome": "error",
                           "parent_span_id": "0000510400000041",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:24.216105+00:00",
+                          "received_at": "2026-11-14T16:07:10.00579+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                          "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                           "sequence": 24,
                           "session_id": null,
                           "span_id": "0000510400000043",
@@ -5494,10 +5494,10 @@
                         }
                       ],
                       "duration_ms": 90,
-                      "event_id": "01a1dab5-b651-73a7-8de0-4798145399e0",
+                      "event_id": "01a1dad0-0bb0-7752-84cf-dc0acf3299c7",
                       "events": [
                         {
-                          "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+                          "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
                           "exception": {
                             "handled": false,
                             "mechanism": "trpc_error",
@@ -5505,12 +5505,12 @@
                             "type": "PartnerUnavailableError"
                           },
                           "kind": "error",
-                          "occurred_at": "2026-11-14T15:28:30.609+00:00",
+                          "occurred_at": "2026-11-14T15:57:16.4+00:00",
                           "parent_span_id": "0000510400000040",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:24.216105+00:00",
+                          "received_at": "2026-11-14T16:07:10.00579+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                          "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                           "sequence": 25,
                           "session_id": null,
                           "span_id": "0000510400000041",
@@ -5519,13 +5519,13 @@
                       ],
                       "kind": "span",
                       "name": "trpc.partner.quote",
-                      "occurred_at": "2026-11-14T15:28:30.212+00:00",
+                      "occurred_at": "2026-11-14T15:57:16.003+00:00",
                       "outcome": "error",
                       "parent_span_id": "0000510400000040",
                       "platform": "node",
-                      "received_at": "2026-11-14T15:38:24.216105+00:00",
+                      "received_at": "2026-11-14T16:07:10.00579+00:00",
                       "release": "api@3.4.0",
-                      "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                      "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                       "sequence": 22,
                       "session_id": null,
                       "span": {
@@ -5537,16 +5537,16 @@
                     }
                   ],
                   "duration_ms": 90,
-                  "event_id": "01a1dab5-b651-73a7-8de0-4797616acbfa",
+                  "event_id": "01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
                   "events": [],
                   "kind": "span",
                   "name": "GET /trpc/partner.quote",
-                  "occurred_at": "2026-11-14T15:28:30.209+00:00",
+                  "occurred_at": "2026-11-14T15:57:16+00:00",
                   "outcome": "error",
                   "platform": "node",
-                  "received_at": "2026-11-14T15:38:24.216105+00:00",
+                  "received_at": "2026-11-14T16:07:10.00579+00:00",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b651-73a7-8de0-477ec28871cf",
+                  "runtime_id": "01a1dad0-0bb0-7752-84cf-dbf0d1129952",
                   "sequence": 21,
                   "session_id": null,
                   "span": {
@@ -5563,12 +5563,12 @@
             "triage": null,
             "uncertainties": [
               "suspect commits: No commit data was uploaded for release api@3.4.0: its build did not run `argus-build commits` (or `withArgus` with upload credentials and a release). Nothing can be said about which commits it contains.",
-              "event 01a1dab5-b651-73a7-8de0-479c60d902f6: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b651-73a7-8de0-479c60d902f6: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-b651-73a7-8de0-47960958b007: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b651-73a7-8de0-47960958b007: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-b651-73a7-8de0-4790cfcd391c: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b651-73a7-8de0-4790cfcd391c: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0bb0-7752-84cf-dc0e30bcda6b: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0bb0-7752-84cf-dc0e30bcda6b: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0bb0-7752-84cf-dc08c3530aa1: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0bb0-7752-84cf-dc08c3530aa1: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0bb0-7752-84cf-dc021ad4591e: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0bb0-7752-84cf-dc021ad4591e: event has no artifact_set_id; the SDK build integration is not configured",
               "The sample event has no session_id; user activity before the error is unknown.",
               "The sample event has no artifact_set_id: the exact build cannot be identified, so no commit can be cited.",
               "first_bad_release is the first release in which the issue was OBSERVED (within retention), not proof of where the defect was introduced.",
@@ -5578,14 +5578,14 @@
           },
           "evidence_refs": [
             "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm",
-            "edge:86cdda4708c96696",
-            "edge:d6049e599eebda6a",
-            "event:01a1dab5-b651-73a7-8de0-4790cfcd391c",
-            "event:01a1dab5-b651-73a7-8de0-47960958b007",
-            "event:01a1dab5-b651-73a7-8de0-4797616acbfa",
-            "event:01a1dab5-b651-73a7-8de0-479aa219770e",
-            "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "edge:5769f23e058708a7",
+            "edge:f924b3e878f18d9b",
+            "event:01a1dad0-0bb0-7752-84cf-dc021ad4591e",
+            "event:01a1dad0-0bb0-7752-84cf-dc08c3530aa1",
+            "event:01a1dad0-0bb0-7752-84cf-dc09ed064ae2",
+            "event:01a1dad0-0bb0-7752-84cf-dc0c21b1c324",
+            "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "trace:000000007e5700040000000000000002",
             "trace:000000007e5700040000000000000003",
             "trace:000000007e5700040000000000000004"
@@ -5608,10 +5608,10 @@
             "flags_compared": 0,
             "flags_not_comparable": 0,
             "flags_with_unknown_exposure": 0,
-            "from": "2026-10-31T15:38:24.555704Z",
+            "from": "2026-10-31T16:07:10.451169Z",
             "occurrences_aggregated": 5,
             "time_basis": "occurrences: client occurred_at; exposure: UTC day of server receive time, from one day before `from`",
-            "to": "2026-11-14T15:38:24.555704Z",
+            "to": "2026-11-14T16:07:10.451169Z",
             "unit": "sessions that declared their flags in a session event (session.start / session.flags)"
           },
           "data": {
@@ -5629,7 +5629,7 @@
             "comparisons": 0,
             "findings": [],
             "flags": [],
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "release": null,
             "scopes": [
               {
@@ -5649,12 +5649,12 @@
               "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)"
             },
             "window": {
-              "from": "2026-10-31T15:38:24.555704Z",
-              "to": "2026-11-14T15:38:24.555704Z"
+              "from": "2026-10-31T16:07:10.451169Z",
+              "to": "2026-11-14T16:07:10.451169Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5669,7 +5669,7 @@
           "coverage": {
             "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
             "drop_counter_retention_days": 14,
-            "from": "2026-10-15T15:38:24.544502Z",
+            "from": "2026-10-15T16:07:10.430807Z",
             "occurrence_retention_days": 30,
             "occurrences": "exact",
             "occurrences_outside_any_operation": 5,
@@ -5682,23 +5682,23 @@
             "sessions": "lower_bound",
             "subjects": "lower_bound",
             "time_basis": "client occurred_at",
-            "to": "2026-11-14T15:38:24.544502Z"
+            "to": "2026-11-14T16:07:10.430807Z"
           },
           "data": {
             "by_issue": null,
             "by_release": [
               {
-                "first_seen_at": "2026-11-14T15:28:24.609+00:00",
-                "last_seen_at": "2026-11-14T15:28:30.609+00:00",
+                "first_seen_at": "2026-11-14T15:57:10.4+00:00",
+                "last_seen_at": "2026-11-14T15:57:16.4+00:00",
                 "occurrences": 5,
                 "release": "api@3.4.0",
                 "sessions": 0,
                 "subjects": 0
               }
             ],
-            "first_seen_at": "2026-11-14T15:28:24.609+00:00",
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
-            "last_seen_at": "2026-11-14T15:28:30.609+00:00",
+            "first_seen_at": "2026-11-14T15:57:10.4+00:00",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
+            "last_seen_at": "2026-11-14T15:57:16.4+00:00",
             "occurrences": 5,
             "operations": {
               "critical": [],
@@ -5717,12 +5717,12 @@
               "occurrences_without_subject": 5
             },
             "window": {
-              "from": "2026-10-15T15:38:24.544502Z",
-              "to": "2026-11-14T15:38:24.544502Z"
+              "from": "2026-10-15T16:07:10.430807Z",
+              "to": "2026-11-14T16:07:10.430807Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df"
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5833,7 +5833,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:24.216105+00:00",
+            "first_seen_at": "2026-11-14T16:07:10.00579+00:00",
             "impact": null,
             "release": "api@3.4.0",
             "scopes": [
@@ -5851,9 +5851,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:24.400699+00:00",
+                "evaluated_at": "2026-11-14T16:07:10.212936+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:24.216105+00:00",
+                "first_seen_at": "2026-11-14T16:07:10.00579+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -5878,7 +5878,7 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:24.216105+00:00",
+                "last_seen_at": "2026-11-14T16:07:10.00579+00:00",
                 "observation_open": true,
                 "platform": "node",
                 "regressed": [],
@@ -5889,7 +5889,7 @@
                       "insufficient_data": 1
                     }
                   },
-                  "evaluated_at": "2026-11-14T15:38:24.387425+00:00",
+                  "evaluated_at": "2026-11-14T16:07:10.198421+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -5966,11 +5966,11 @@
               "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.",
               "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.",
               "Commits older than the range: a defect written earlier and only now reached is outside it.",
-              "Function boundaries: source maps carry none, so `function_overlap` is proximity within 20 lines.",
+              "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within 20 lines (`function_basis: line_proximity`), not a proven change to the same function.",
               "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address."
             ],
             "frames": {
-              "event_id": "01a1dab5-b651-73a7-8de0-479c60d902f6",
+              "event_id": "01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
               "event_release": "api@3.4.0",
               "in_app": 2,
               "line_numbers_comparable": false,
@@ -5980,7 +5980,7 @@
             },
             "in_range_no_overlap": [],
             "in_range_not_compared": [],
-            "issue_id": "01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "issue_id": "01a1dad0-0c00-757d-b535-4919cf121fd2",
             "range": {
               "commits": 0,
               "complete": false,
@@ -6007,8 +6007,8 @@
             "suspects": []
           },
           "evidence_refs": [
-            "event:01a1dab5-b651-73a7-8de0-479c60d902f6",
-            "issue:01a1dab5-b69d-74a3-a919-a6cc1f8857df",
+            "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b",
+            "issue:01a1dad0-0c00-757d-b535-4919cf121fd2",
             "release:api@3.4.0"
           ],
           "next_cursor": null,
@@ -6038,7 +6038,7 @@
           "contradicting_evidence": [],
           "statement": "The partner quote service answered 503.",
           "supporting_evidence": [
-            "frame:01a1dab5-b651-73a7-8de0-479c60d902f6:0.0"
+            "frame:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b:0.0"
           ]
         }
       ],
@@ -6054,8 +6054,8 @@
   "truth": {
     "evidence": {
       "dep:dp1pkilhfekbonehjicpbheglolkjgbeohm": "partner_503",
-      "event:01a1dab5-b651-73a7-8de0-479c60d902f6": "context",
-      "frame:01a1dab5-b651-73a7-8de0-479c60d902f6:0.0": "context"
+      "event:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b": "context",
+      "frame:01a1dad0-0bb0-7752-84cf-dc0e30bcda6b:0.0": "context"
     },
     "expect": "root_cause",
     "misleading": [

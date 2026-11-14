@@ -1,6 +1,6 @@
 {
   "id": "conflict-pg-or-redis",
-  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
   "recorded": {
     "answers": {
       "get_causal_graph?": {
@@ -24,8 +24,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700060000000000000007:0000510600000072",
-                  "edge": "edge:f392cc3c9bb9c791",
-                  "effect": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "edge": "edge:3f5f1950f4114d5c",
+                  "effect": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -67,7 +67,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -77,46 +77,46 @@
                       "span:000000007e5700060000000000000007:0000510600000070"
                     ],
                     "path": [
-                      "edge:8f1259d0d204b175"
+                      "edge:e3aa3b64758c99b5"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-a216-7323-ab9d-c08ae303253c"
+                    "01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "issue_ids": [
-                    "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                    "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                      "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                       "short_id": 1,
                       "state": "new",
                       "title": "OfferLoadError: could not load the offer"
                     }
                   ],
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "nodes": [
                     "span:000000007e5700060000000000000007:0000510600000071",
-                    "event:01a1dab5-a216-7323-ab9d-c08ae303253c"
+                    "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700060000000000000007:0000510600000072",
-                    "edge": "edge:f392cc3c9bb9c791",
-                    "effect": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "edge": "edge:3f5f1950f4114d5c",
+                    "effect": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -128,7 +128,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -139,10 +139,10 @@
                       "span:000000007e5700060000000000000007:0000510600000072"
                     ],
                     "path": [
-                      "edge:f392cc3c9bb9c791"
+                      "edge:3f5f1950f4114d5c"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -153,14 +153,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -170,7 +170,7 @@
                           "span:000000007e5700060000000000000005:0000510600000052"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -182,7 +182,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -192,16 +192,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c080455fc323"
+                      "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -210,7 +210,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -220,20 +220,20 @@
                           "span:000000007e5700060000000000000005:0000510600000052"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "nodes": [
                       "span:000000007e5700060000000000000005:0000510600000051",
-                      "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                      "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -243,7 +243,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -256,7 +256,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -266,14 +266,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -283,7 +283,7 @@
                           "span:000000007e5700060000000000000006:0000510600000062"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -295,7 +295,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -305,16 +305,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c085476a461b"
+                      "01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -323,7 +323,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -333,20 +333,20 @@
                           "span:000000007e5700060000000000000006:0000510600000062"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "nodes": [
                       "span:000000007e5700060000000000000006:0000510600000061",
-                      "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                      "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -356,7 +356,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -369,7 +369,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -382,7 +382,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -392,10 +392,10 @@
                       "span:000000007e5700060000000000000007:0000510600000072"
                     ],
                     "path": [
-                      "edge:f392cc3c9bb9c791"
+                      "edge:3f5f1950f4114d5c"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -406,7 +406,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -416,46 +416,46 @@
                       "span:000000007e5700060000000000000006:0000510600000060"
                     ],
                     "path": [
-                      "edge:d6211e45e45470db"
+                      "edge:ea6f9d4f43f0d1b9"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-a216-7323-ab9d-c085476a461b"
+                    "01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "issue_ids": [
-                    "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                    "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                      "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                       "short_id": 1,
                       "state": "new",
                       "title": "OfferLoadError: could not load the offer"
                     }
                   ],
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "nodes": [
                     "span:000000007e5700060000000000000006:0000510600000061",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700060000000000000006:0000510600000062",
-                    "edge": "edge:b10203fca0c751b6",
-                    "effect": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "edge": "edge:f4bc3ec5875d001f",
+                    "effect": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -467,7 +467,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -478,10 +478,10 @@
                       "span:000000007e5700060000000000000006:0000510600000062"
                     ],
                     "path": [
-                      "edge:b10203fca0c751b6"
+                      "edge:f4bc3ec5875d001f"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -492,14 +492,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -509,7 +509,7 @@
                           "span:000000007e5700060000000000000005:0000510600000052"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -521,7 +521,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -531,16 +531,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c080455fc323"
+                      "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -549,7 +549,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -559,20 +559,20 @@
                           "span:000000007e5700060000000000000005:0000510600000052"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "nodes": [
                       "span:000000007e5700060000000000000005:0000510600000051",
-                      "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                      "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -582,7 +582,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -595,7 +595,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -605,14 +605,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -622,7 +622,7 @@
                           "span:000000007e5700060000000000000007:0000510600000072"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -634,7 +634,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -644,16 +644,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c08ae303253c"
+                      "01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -662,7 +662,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -672,20 +672,20 @@
                           "span:000000007e5700060000000000000007:0000510600000072"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "nodes": [
                       "span:000000007e5700060000000000000007:0000510600000071",
-                      "event:01a1dab5-a216-7323-ab9d-c08ae303253c"
+                      "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -695,7 +695,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -708,7 +708,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -721,7 +721,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -731,10 +731,10 @@
                       "span:000000007e5700060000000000000006:0000510600000062"
                     ],
                     "path": [
-                      "edge:b10203fca0c751b6"
+                      "edge:f4bc3ec5875d001f"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -745,7 +745,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -755,46 +755,46 @@
                       "span:000000007e5700060000000000000005:0000510600000050"
                     ],
                     "path": [
-                      "edge:a6f0a1e6290e7d0b"
+                      "edge:5706d500fcec2901"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-a216-7323-ab9d-c080455fc323"
+                    "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "issue_ids": [
-                    "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                    "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                      "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                       "short_id": 1,
                       "state": "new",
                       "title": "OfferLoadError: could not load the offer"
                     }
                   ],
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "nodes": [
                     "span:000000007e5700060000000000000005:0000510600000051",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700060000000000000005:0000510600000052",
-                    "edge": "edge:e7c7f8dda88f851d",
-                    "effect": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "edge": "edge:49dbb7dfad23612d",
+                    "effect": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -806,7 +806,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -817,10 +817,10 @@
                       "span:000000007e5700060000000000000005:0000510600000052"
                     ],
                     "path": [
-                      "edge:e7c7f8dda88f851d"
+                      "edge:49dbb7dfad23612d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -831,14 +831,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -848,7 +848,7 @@
                           "span:000000007e5700060000000000000006:0000510600000062"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -860,7 +860,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -870,16 +870,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c085476a461b"
+                      "01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -888,7 +888,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -898,20 +898,20 @@
                           "span:000000007e5700060000000000000006:0000510600000062"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "nodes": [
                       "span:000000007e5700060000000000000006:0000510600000061",
-                      "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                      "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -921,7 +921,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -934,7 +934,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -944,14 +944,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -961,7 +961,7 @@
                           "span:000000007e5700060000000000000007:0000510600000072"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
@@ -973,7 +973,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -983,16 +983,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-a216-7323-ab9d-c08ae303253c"
+                      "01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                     ],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                    "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                    "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "issue_ids": [
-                      "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                      "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                        "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                         "short_id": 1,
                         "state": "new",
                         "title": "OfferLoadError: could not load the offer"
@@ -1001,7 +1001,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                        "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -1011,20 +1011,20 @@
                           "span:000000007e5700060000000000000007:0000510600000072"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                        "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                         "type": "request"
                       }
                     ],
                     "label": "OfferLoadError: could not load the offer",
-                    "node": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "node": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "nodes": [
                       "span:000000007e5700060000000000000007:0000510600000071",
-                      "event:01a1dab5-a216-7323-ab9d-c08ae303253c"
+                      "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1034,7 +1034,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1047,7 +1047,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1060,7 +1060,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1070,10 +1070,10 @@
                       "span:000000007e5700060000000000000005:0000510600000052"
                     ],
                     "path": [
-                      "edge:e7c7f8dda88f851d"
+                      "edge:49dbb7dfad23612d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -1082,19 +1082,19 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "node": "event:01a1dab5-a216-7323-ab9d-c08ae303253c"
+                "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "node": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7"
               },
               {
-                "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
               },
               {
-                "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
               }
             ],
             "graph": {
@@ -1107,8 +1107,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
+                    "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000051",
@@ -1127,8 +1127,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-                    "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+                    "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000052",
@@ -1147,8 +1147,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
+                    "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000061",
@@ -1167,8 +1167,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-                    "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+                    "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000062",
@@ -1187,8 +1187,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c086b06285f8",
-                    "event:01a1dab5-a216-7323-ab9d-c087664c6a34",
+                    "event:01a1dacf-fc9a-778c-aeee-58feb8a63daa",
+                    "event:01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
                     "trace:000000007e5700060000000000000007"
                   ],
                   "from": "span:000000007e5700060000000000000007:0000510600000071",
@@ -1207,8 +1207,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c087664c6a34",
-                    "event:01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                    "event:01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
+                    "event:01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                     "trace:000000007e5700060000000000000007"
                   ],
                   "from": "span:000000007e5700060000000000000007:0000510600000072",
@@ -1226,14 +1226,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "3b65404e651fd9e8",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "c015fa2398bf4dff",
                   "kind": "part_of",
-                  "ref": "edge:3b65404e651fd9e8",
+                  "ref": "edge:c015fa2398bf4dff",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000005:0000510600000051"
@@ -1244,13 +1244,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "release:api@3.5.0"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "052e91bcce149991",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "ad7b5441dc067dce",
                   "kind": "observed_in",
-                  "ref": "edge:052e91bcce149991",
+                  "ref": "edge:ad7b5441dc067dce",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.5.0"
@@ -1262,14 +1262,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "d573ff738a783651",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "92fdda9726794402",
                   "kind": "part_of",
-                  "ref": "edge:d573ff738a783651",
+                  "ref": "edge:92fdda9726794402",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000006:0000510600000061"
@@ -1280,13 +1280,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "release:api@3.5.0"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "f349daf26126f22a",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "137e8302d2df8081",
                   "kind": "observed_in",
-                  "ref": "edge:f349daf26126f22a",
+                  "ref": "edge:137e8302d2df8081",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.5.0"
@@ -1298,14 +1298,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c087664c6a34",
-                    "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "event:01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
+                    "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "trace:000000007e5700060000000000000007"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-                  "id": "0f5a4692231c390e",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                  "id": "d251e23a9b6d0a11",
                   "kind": "part_of",
-                  "ref": "edge:0f5a4692231c390e",
+                  "ref": "edge:d251e23a9b6d0a11",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000007:0000510600000071"
@@ -1316,13 +1316,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "release:api@3.5.0"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-                  "id": "4df34d3f4a2b8eb0",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                  "id": "f3272774d42f9f5b",
                   "kind": "observed_in",
-                  "ref": "edge:4df34d3f4a2b8eb0",
+                  "ref": "edge:f3272774d42f9f5b",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.5.0"
@@ -1338,14 +1338,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "a6f0a1e6290e7d0b",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "5706d500fcec2901",
                   "kind": "caused_failure",
-                  "ref": "edge:a6f0a1e6290e7d0b",
+                  "ref": "edge:5706d500fcec2901",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000005:0000510600000050"
@@ -1361,17 +1361,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000052",
-                  "id": "e7c7f8dda88f851d",
+                  "id": "49dbb7dfad23612d",
                   "kind": "caused_failure",
-                  "ref": "edge:e7c7f8dda88f851d",
+                  "ref": "edge:49dbb7dfad23612d",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                  "to": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                 },
                 {
                   "basis": {
@@ -1384,14 +1384,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "d6211e45e45470db",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "ea6f9d4f43f0d1b9",
                   "kind": "caused_failure",
-                  "ref": "edge:d6211e45e45470db",
+                  "ref": "edge:ea6f9d4f43f0d1b9",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000006:0000510600000060"
@@ -1407,17 +1407,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000062",
-                  "id": "b10203fca0c751b6",
+                  "id": "f4bc3ec5875d001f",
                   "kind": "caused_failure",
-                  "ref": "edge:b10203fca0c751b6",
+                  "ref": "edge:f4bc3ec5875d001f",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                  "to": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                 },
                 {
                   "basis": {
@@ -1430,14 +1430,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c086b06285f8",
-                    "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "event:01a1dacf-fc9a-778c-aeee-58feb8a63daa",
+                    "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "trace:000000007e5700060000000000000007"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-                  "id": "8f1259d0d204b175",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                  "id": "e3aa3b64758c99b5",
                   "kind": "caused_failure",
-                  "ref": "edge:8f1259d0d204b175",
+                  "ref": "edge:e3aa3b64758c99b5",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000007:0000510600000070"
@@ -1453,17 +1453,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c088d758c9ce",
-                    "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "event:01a1dacf-fc9a-778c-aeee-5900d9bd7122",
+                    "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "trace:000000007e5700060000000000000007"
                   ],
                   "from": "span:000000007e5700060000000000000007:0000510600000072",
-                  "id": "f392cc3c9bb9c791",
+                  "id": "3f5f1950f4114d5c",
                   "kind": "caused_failure",
-                  "ref": "edge:f392cc3c9bb9c791",
+                  "ref": "edge:3f5f1950f4114d5c",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-a216-7323-ab9d-c08ae303253c"
+                  "to": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7"
                 }
               ],
               "gaps": [],
@@ -1475,17 +1475,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000050",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.529Z",
+                  "occurred_at": "2026-11-14T15:57:13.637Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "handling"
                 },
                 {
@@ -1495,17 +1495,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07deeb074af",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f520a6d725",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000051",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.532Z",
+                  "occurred_at": "2026-11-14T15:57:13.640Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "span"
                 },
                 {
@@ -1516,17 +1516,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 2.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000052",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.534Z",
+                  "occurred_at": "2026-11-14T15:57:13.642Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "request"
                 },
                 {
@@ -1536,17 +1536,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000060",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.029Z",
+                  "occurred_at": "2026-11-14T15:57:15.137Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "handling"
                 },
                 {
@@ -1556,17 +1556,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0820a485c71",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000061",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.032Z",
+                  "occurred_at": "2026-11-14T15:57:15.140Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "span"
                 },
                 {
@@ -1577,17 +1577,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 5003.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000062",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT offers",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.034Z",
+                  "occurred_at": "2026-11-14T15:57:15.142Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "request"
                 },
                 {
@@ -1597,17 +1597,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000007:0000510600000070",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.529Z",
+                  "occurred_at": "2026-11-14T15:57:16.637Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "handling"
                 },
                 {
@@ -1617,17 +1617,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c087664c6a34",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000007:0000510600000071",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.532Z",
+                  "occurred_at": "2026-11-14T15:57:16.640Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "span"
                 },
                 {
@@ -1638,17 +1638,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 2.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000007:0000510600000072",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.534Z",
+                  "occurred_at": "2026-11-14T15:57:16.642Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "request"
                 },
                 {
@@ -1657,17 +1657,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "failed": true,
-                  "id": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "id": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "label": "OfferLoadError: could not load the offer",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.929Z",
+                  "occurred_at": "2026-11-14T15:57:14.037Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 {
@@ -1676,17 +1676,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "failed": true,
-                  "id": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "id": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "label": "OfferLoadError: could not load the offer",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.429Z",
+                  "occurred_at": "2026-11-14T15:57:15.537Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 {
@@ -1695,17 +1695,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "failed": true,
-                  "id": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "id": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "label": "OfferLoadError: could not load the offer",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:29.929Z",
+                  "occurred_at": "2026-11-14T15:57:17.037Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 {
@@ -1730,7 +1730,7 @@
               "cause_of": [],
               "consequence_of": [],
               "examined": 8,
-              "first_examined_at": "2026-11-14T15:38:19.326127+00:00",
+              "first_examined_at": "2026-11-14T16:07:06.980246+00:00",
               "link_rows": {
                 "as_cause": 0,
                 "as_effect": 0,
@@ -1738,9 +1738,9 @@
               }
             },
             "issues": {
-              "01a1dab5-a256-762b-98ee-e77dc0edee9c": {
-                "current_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+              "01a1dacf-ff08-747c-ab30-96fa12cd3cef": {
+                "current_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                 "level": "error",
                 "occurrence_count": 8,
                 "platform": "node",
@@ -1889,15 +1889,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "issue": {
-                    "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "short_id": 1,
                     "state": "new",
                     "title": "OfferLoadError: could not load the offer"
                   },
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1911,15 +1911,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "issue": {
-                    "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "short_id": 1,
                     "state": "new",
                     "title": "OfferLoadError: could not load the offer"
                   },
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1933,15 +1933,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "issue": {
-                    "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                    "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                     "short_id": 1,
                     "state": "new",
                     "title": "OfferLoadError: could not load the offer"
                   },
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1957,9 +1957,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:8f1259d0d204b175"
+                    "edge:e3aa3b64758c99b5"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000007:0000510600000070",
@@ -1970,9 +1970,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d6211e45e45470db"
+                    "edge:ea6f9d4f43f0d1b9"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000006:0000510600000060",
@@ -1983,9 +1983,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a6f0a1e6290e7d0b"
+                    "edge:5706d500fcec2901"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000005:0000510600000050",
@@ -1996,11 +1996,11 @@
               ],
               "consequences_total": 3,
               "focus_events": [
-                "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                "01a1dab5-a216-7323-ab9d-c085476a461b",
-                "01a1dab5-a216-7323-ab9d-c080455fc323"
+                "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-a256-762b-98ee-e77dc0edee9c/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dacf-ff08-747c-ab30-96fa12cd3cef/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2008,9 +2008,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:f392cc3c9bb9c791"
+                    "edge:3f5f1950f4114d5c"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                   "is_focus": false,
                   "issue": null,
                   "label": "redis GET",
@@ -2023,9 +2023,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:b10203fca0c751b6"
+                    "edge:f4bc3ec5875d001f"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT offers",
@@ -2038,9 +2038,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:e7c7f8dda88f851d"
+                    "edge:49dbb7dfad23612d"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                   "is_focus": false,
                   "issue": null,
                   "label": "redis GET",
@@ -2063,36 +2063,36 @@
           },
           "evidence_refs": [
             "edge:047ae4da8294095e",
-            "edge:052e91bcce149991",
-            "edge:0f5a4692231c390e",
+            "edge:137e8302d2df8081",
             "edge:1cb49f2b902f210c",
             "edge:2437eaeb275ae021",
             "edge:25a0fed72acde451",
             "edge:343766306e31a781",
-            "edge:3b65404e651fd9e8",
+            "edge:3f5f1950f4114d5c",
             "edge:4872c84563df4fb8",
-            "edge:4df34d3f4a2b8eb0",
-            "edge:8f1259d0d204b175",
-            "edge:a6f0a1e6290e7d0b",
-            "edge:b10203fca0c751b6",
-            "edge:d573ff738a783651",
-            "edge:d6211e45e45470db",
-            "edge:e7c7f8dda88f851d",
-            "edge:f349daf26126f22a",
-            "edge:f392cc3c9bb9c791",
-            "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-            "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-            "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
-            "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-            "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-            "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-            "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
-            "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-            "event:01a1dab5-a216-7323-ab9d-c086b06285f8",
-            "event:01a1dab5-a216-7323-ab9d-c087664c6a34",
-            "event:01a1dab5-a216-7323-ab9d-c088d758c9ce",
-            "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "edge:49dbb7dfad23612d",
+            "edge:5706d500fcec2901",
+            "edge:92fdda9726794402",
+            "edge:ad7b5441dc067dce",
+            "edge:c015fa2398bf4dff",
+            "edge:d251e23a9b6d0a11",
+            "edge:e3aa3b64758c99b5",
+            "edge:ea6f9d4f43f0d1b9",
+            "edge:f3272774d42f9f5b",
+            "edge:f4bc3ec5875d001f",
+            "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+            "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+            "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
+            "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+            "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+            "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+            "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+            "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+            "event:01a1dacf-fc9a-778c-aeee-58feb8a63daa",
+            "event:01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
+            "event:01a1dacf-fc9a-778c-aeee-5900d9bd7122",
+            "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "release:api@3.5.0",
             "trace:000000007e5700060000000000000005",
             "trace:000000007e5700060000000000000006",
@@ -2109,7 +2109,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-a216-7323-ab9d-c080455fc323": {
+      "get_causal_graph?event_id=01a1dacf-fc9a-778c-aeee-58f85f1694e7": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2130,8 +2130,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700060000000000000005:0000510600000052",
-                  "edge": "edge:e7c7f8dda88f851d",
-                  "effect": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "edge": "edge:49dbb7dfad23612d",
+                  "effect": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2166,7 +2166,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2176,46 +2176,46 @@
                       "span:000000007e5700060000000000000005:0000510600000050"
                     ],
                     "path": [
-                      "edge:a6f0a1e6290e7d0b"
+                      "edge:5706d500fcec2901"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-a216-7323-ab9d-c080455fc323"
+                    "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "issue_ids": [
-                    "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                    "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                      "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                       "short_id": 1,
                       "state": "new",
                       "title": "OfferLoadError: could not load the offer"
                     }
                   ],
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "nodes": [
                     "span:000000007e5700060000000000000005:0000510600000051",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700060000000000000005:0000510600000052",
-                    "edge": "edge:e7c7f8dda88f851d",
-                    "effect": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "edge": "edge:49dbb7dfad23612d",
+                    "effect": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2227,7 +2227,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2238,10 +2238,10 @@
                       "span:000000007e5700060000000000000005:0000510600000052"
                     ],
                     "path": [
-                      "edge:e7c7f8dda88f851d"
+                      "edge:49dbb7dfad23612d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -2254,7 +2254,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2264,10 +2264,10 @@
                       "span:000000007e5700060000000000000005:0000510600000052"
                     ],
                     "path": [
-                      "edge:e7c7f8dda88f851d"
+                      "edge:49dbb7dfad23612d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2276,9 +2276,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "node": "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "node": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
               }
             ],
             "graph": {
@@ -2291,8 +2291,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
+                    "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000051",
@@ -2311,8 +2311,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-                    "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+                    "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000052",
@@ -2330,14 +2330,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "3b65404e651fd9e8",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "c015fa2398bf4dff",
                   "kind": "part_of",
-                  "ref": "edge:3b65404e651fd9e8",
+                  "ref": "edge:c015fa2398bf4dff",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000005:0000510600000051"
@@ -2348,13 +2348,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "release:api@3.5.0"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "052e91bcce149991",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "ad7b5441dc067dce",
                   "kind": "observed_in",
-                  "ref": "edge:052e91bcce149991",
+                  "ref": "edge:ad7b5441dc067dce",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.5.0"
@@ -2370,14 +2370,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-                  "id": "a6f0a1e6290e7d0b",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                  "id": "5706d500fcec2901",
                   "kind": "caused_failure",
-                  "ref": "edge:a6f0a1e6290e7d0b",
+                  "ref": "edge:5706d500fcec2901",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000005:0000510600000050"
@@ -2393,17 +2393,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
-                    "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                    "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
+                    "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                     "trace:000000007e5700060000000000000005"
                   ],
                   "from": "span:000000007e5700060000000000000005:0000510600000052",
-                  "id": "e7c7f8dda88f851d",
+                  "id": "49dbb7dfad23612d",
                   "kind": "caused_failure",
-                  "ref": "edge:e7c7f8dda88f851d",
+                  "ref": "edge:49dbb7dfad23612d",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-a216-7323-ab9d-c080455fc323"
+                  "to": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                 }
               ],
               "gaps": [],
@@ -2415,17 +2415,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000050",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.529Z",
+                  "occurred_at": "2026-11-14T15:57:13.637Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "handling"
                 },
                 {
@@ -2435,17 +2435,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07deeb074af",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f520a6d725",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000051",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.532Z",
+                  "occurred_at": "2026-11-14T15:57:13.640Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "span"
                 },
                 {
@@ -2456,17 +2456,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 2.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000005:0000510600000052",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.534Z",
+                  "occurred_at": "2026-11-14T15:57:13.642Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "request"
                 },
                 {
@@ -2475,17 +2475,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "failed": true,
-                  "id": "event:01a1dab5-a216-7323-ab9d-c080455fc323",
+                  "id": "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "label": "OfferLoadError: could not load the offer",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.929Z",
+                  "occurred_at": "2026-11-14T15:57:14.037Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 {
@@ -2508,9 +2508,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-a256-762b-98ee-e77dc0edee9c": {
-                "current_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+              "01a1dacf-ff08-747c-ab30-96fa12cd3cef": {
+                "current_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                 "level": "error",
                 "occurrence_count": 8,
                 "platform": "node",
@@ -2655,9 +2655,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a6f0a1e6290e7d0b"
+                    "edge:5706d500fcec2901"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000005:0000510600000050",
@@ -2668,9 +2668,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-a216-7323-ab9d-c080455fc323"
+                "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c080455fc323/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58f85f1694e7/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2678,9 +2678,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:e7c7f8dda88f851d"
+                    "edge:49dbb7dfad23612d"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                   "is_focus": false,
                   "issue": null,
                   "label": "redis GET",
@@ -2702,17 +2702,17 @@
             }
           },
           "evidence_refs": [
-            "edge:052e91bcce149991",
             "edge:343766306e31a781",
-            "edge:3b65404e651fd9e8",
             "edge:4872c84563df4fb8",
-            "edge:a6f0a1e6290e7d0b",
-            "edge:e7c7f8dda88f851d",
-            "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
-            "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
-            "event:01a1dab5-a216-7323-ab9d-c07e61dd8a42",
-            "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "edge:49dbb7dfad23612d",
+            "edge:5706d500fcec2901",
+            "edge:ad7b5441dc067dce",
+            "edge:c015fa2398bf4dff",
+            "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
+            "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
+            "event:01a1dacf-fc9a-778c-aeee-58f663282f52",
+            "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "release:api@3.5.0",
             "trace:000000007e5700060000000000000005"
           ],
@@ -2727,7 +2727,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-a216-7323-ab9d-c085476a461b": {
+      "get_causal_graph?event_id=01a1dacf-fc9a-778c-aeee-58fd305eb9dd": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2748,8 +2748,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700060000000000000006:0000510600000062",
-                  "edge": "edge:b10203fca0c751b6",
-                  "effect": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "edge": "edge:f4bc3ec5875d001f",
+                  "effect": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2784,7 +2784,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2794,46 +2794,46 @@
                       "span:000000007e5700060000000000000006:0000510600000060"
                     ],
                     "path": [
-                      "edge:d6211e45e45470db"
+                      "edge:ea6f9d4f43f0d1b9"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-a216-7323-ab9d-c085476a461b"
+                    "01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "issue_ids": [
-                    "01a1dab5-a256-762b-98ee-e77dc0edee9c"
+                    "01a1dacf-ff08-747c-ab30-96fa12cd3cef"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                      "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                       "short_id": 1,
                       "state": "new",
                       "title": "OfferLoadError: could not load the offer"
                     }
                   ],
                   "label": "OfferLoadError: could not load the offer",
-                  "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "nodes": [
                     "span:000000007e5700060000000000000006:0000510600000061",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700060000000000000006:0000510600000062",
-                    "edge": "edge:b10203fca0c751b6",
-                    "effect": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "edge": "edge:f4bc3ec5875d001f",
+                    "effect": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2845,7 +2845,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2856,10 +2856,10 @@
                       "span:000000007e5700060000000000000006:0000510600000062"
                     ],
                     "path": [
-                      "edge:b10203fca0c751b6"
+                      "edge:f4bc3ec5875d001f"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -2872,7 +2872,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2882,10 +2882,10 @@
                       "span:000000007e5700060000000000000006:0000510600000062"
                     ],
                     "path": [
-                      "edge:b10203fca0c751b6"
+                      "edge:f4bc3ec5875d001f"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                    "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2894,9 +2894,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "node": "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "node": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
               }
             ],
             "graph": {
@@ -2909,8 +2909,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
+                    "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000061",
@@ -2929,8 +2929,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-                    "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+                    "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000062",
@@ -2948,14 +2948,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "d573ff738a783651",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "92fdda9726794402",
                   "kind": "part_of",
-                  "ref": "edge:d573ff738a783651",
+                  "ref": "edge:92fdda9726794402",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000006:0000510600000061"
@@ -2966,13 +2966,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "release:api@3.5.0"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "f349daf26126f22a",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "137e8302d2df8081",
                   "kind": "observed_in",
-                  "ref": "edge:f349daf26126f22a",
+                  "ref": "edge:137e8302d2df8081",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.5.0"
@@ -2988,14 +2988,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
-                  "from": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "id": "d6211e45e45470db",
+                  "from": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "id": "ea6f9d4f43f0d1b9",
                   "kind": "caused_failure",
-                  "ref": "edge:d6211e45e45470db",
+                  "ref": "edge:ea6f9d4f43f0d1b9",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700060000000000000006:0000510600000060"
@@ -3011,17 +3011,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
-                    "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+                    "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "trace:000000007e5700060000000000000006"
                   ],
                   "from": "span:000000007e5700060000000000000006:0000510600000062",
-                  "id": "b10203fca0c751b6",
+                  "id": "f4bc3ec5875d001f",
                   "kind": "caused_failure",
-                  "ref": "edge:b10203fca0c751b6",
+                  "ref": "edge:f4bc3ec5875d001f",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-a216-7323-ab9d-c085476a461b"
+                  "to": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
                 }
               ],
               "gaps": [],
@@ -3033,17 +3033,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000060",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.029Z",
+                  "occurred_at": "2026-11-14T15:57:15.137Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "handling"
                 },
                 {
@@ -3053,17 +3053,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0820a485c71",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000061",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.offer.get",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.032Z",
+                  "occurred_at": "2026-11-14T15:57:15.140Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "span"
                 },
                 {
@@ -3074,17 +3074,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 5003.0,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                   "failed": true,
                   "id": "span:000000007e5700060000000000000006:0000510600000062",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT offers",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.034Z",
+                  "occurred_at": "2026-11-14T15:57:15.142Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "request"
                 },
                 {
@@ -3093,17 +3093,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "failed": true,
-                  "id": "event:01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "id": "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                  "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                   "label": "OfferLoadError: could not load the offer",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.429Z",
+                  "occurred_at": "2026-11-14T15:57:15.537Z",
                   "platform": "node",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "type": "error"
                 },
                 {
@@ -3126,9 +3126,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-a256-762b-98ee-e77dc0edee9c": {
-                "current_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-                "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+              "01a1dacf-ff08-747c-ab30-96fa12cd3cef": {
+                "current_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+                "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                 "level": "error",
                 "occurrence_count": 8,
                 "platform": "node",
@@ -3273,9 +3273,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d6211e45e45470db"
+                    "edge:ea6f9d4f43f0d1b9"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c0816de2f9ec",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58f99225d113",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000006:0000510600000060",
@@ -3286,9 +3286,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-a216-7323-ab9d-c085476a461b"
+                "01a1dacf-fc9a-778c-aeee-58fd305eb9dd"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c085476a461b/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58fd305eb9dd/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -3296,9 +3296,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:b10203fca0c751b6"
+                    "edge:f4bc3ec5875d001f"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT offers",
@@ -3321,16 +3321,16 @@
           },
           "evidence_refs": [
             "edge:047ae4da8294095e",
+            "edge:137e8302d2df8081",
             "edge:1cb49f2b902f210c",
-            "edge:b10203fca0c751b6",
-            "edge:d573ff738a783651",
-            "edge:d6211e45e45470db",
-            "edge:f349daf26126f22a",
-            "event:01a1dab5-a216-7323-ab9d-c0816de2f9ec",
-            "event:01a1dab5-a216-7323-ab9d-c0820a485c71",
-            "event:01a1dab5-a216-7323-ab9d-c083b50c29d6",
-            "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "edge:92fdda9726794402",
+            "edge:ea6f9d4f43f0d1b9",
+            "edge:f4bc3ec5875d001f",
+            "event:01a1dacf-fc9a-778c-aeee-58f99225d113",
+            "event:01a1dacf-fc9a-778c-aeee-58fa7ddf9b99",
+            "event:01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+            "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "release:api@3.5.0",
             "trace:000000007e5700060000000000000006"
           ],
@@ -3365,7 +3365,7 @@
             ],
             "in_same_trace": [],
             "issue": {
-              "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+              "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
               "short_id": 1,
               "title": "OfferLoadError: could not load the offer"
             },
@@ -3386,8 +3386,8 @@
                 "error_class": "57014 query_canceled",
                 "failed": 4,
                 "fingerprint": "dp1elpjpimekendifnilecmofamdokmdfmf",
-                "first_observed_at": "2026-11-14T15:38:19.326234+00:00",
-                "last_observed_at": "2026-11-14T15:38:19.357457+00:00",
+                "first_observed_at": "2026-11-14T16:07:06.980246+00:00",
+                "last_observed_at": "2026-11-14T16:07:07.091408+00:00",
                 "occurrences": 4,
                 "of_examined": 8,
                 "operation": "SELECT",
@@ -3397,8 +3397,8 @@
                   "span_parentage"
                 ],
                 "sample": {
-                  "call_event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
-                  "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                  "call_event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                   "release": "api@3.5.0"
                 },
                 "shape": "SELECT … FROM \"offers\" WHERE \"offers\".\"id\" = ?",
@@ -3422,8 +3422,8 @@
                 "error_class": "error",
                 "failed": 4,
                 "fingerprint": "dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
-                "first_observed_at": "2026-11-14T15:38:19.326127+00:00",
-                "last_observed_at": "2026-11-14T15:38:19.378531+00:00",
+                "first_observed_at": "2026-11-14T16:07:06.980268+00:00",
+                "last_observed_at": "2026-11-14T16:07:07.167308+00:00",
                 "occurrences": 4,
                 "of_examined": 8,
                 "operation": "GET",
@@ -3433,8 +3433,8 @@
                   "span_parentage"
                 ],
                 "sample": {
-                  "call_event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
-                  "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                  "call_event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                   "release": "api@3.5.0"
                 },
                 "shape": "GET offer:*",
@@ -3456,9 +3456,9 @@
           "evidence_refs": [
             "dep:dp1elpjpimekendifnilecmofamdokmdfmf",
             "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
-            "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-            "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c"
+            "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+            "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3469,7 +3469,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c07cd361a7eb": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58f427f0b709": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3484,7 +3484,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c07cd361a7eb/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58f427f0b709/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3494,27 +3494,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/offer.get",
-            "occurred_at": "2026-11-14T15:28:26.529+00:00",
+            "occurred_at": "2026-11-14T15:57:13.637+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58f427f0b709",
               "kind": "span",
               "name": "GET /trpc/offer.get",
-              "occurred_at": "2026-11-14T15:28:26.529Z",
+              "occurred_at": "2026-11-14T15:57:13.637Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 21,
               "span": {
                 "kind": "server",
@@ -3524,7 +3524,7 @@
               "trace_id": "000000007e5700060000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -3532,7 +3532,7 @@
             "trace_id": "000000007e5700060000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c07cd361a7eb",
+            "event:01a1dacf-fc9a-778c-aeee-58f427f0b709",
             "trace:000000007e5700060000000000000005"
           ],
           "next_cursor": null,
@@ -3543,7 +3543,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c07deeb074af": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58f520a6d725": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3558,7 +3558,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c07deeb074af/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58f520a6d725/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3568,28 +3568,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c07deeb074af",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58f520a6d725",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.offer.get",
-            "occurred_at": "2026-11-14T15:28:26.532+00:00",
+            "occurred_at": "2026-11-14T15:57:13.64+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c07deeb074af",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58f520a6d725",
               "kind": "span",
               "name": "trpc.offer.get",
-              "occurred_at": "2026-11-14T15:28:26.532Z",
+              "occurred_at": "2026-11-14T15:57:13.640Z",
               "outcome": "error",
               "parent_span_id": "0000510600000050",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 22,
               "span": {
                 "kind": "internal",
@@ -3599,7 +3599,7 @@
               "trace_id": "000000007e5700060000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -3607,7 +3607,7 @@
             "trace_id": "000000007e5700060000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c07deeb074af",
+            "event:01a1dacf-fc9a-778c-aeee-58f520a6d725",
             "trace:000000007e5700060000000000000005"
           ],
           "next_cursor": null,
@@ -3618,7 +3618,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c080455fc323": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58f85f1694e7": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3640,21 +3640,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c080455fc323/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58f85f1694e7/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:19.357443+00:00",
+              "examined_at": "2026-11-14T16:07:07.091345+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-a216-7323-ab9d-c07e61dd8a42",
+                  "call_event_id": "01a1dacf-fc9a-778c-aeee-58f663282f52",
                   "duration_ms": 2,
                   "error_class": "error",
                   "failed": true,
@@ -3721,21 +3721,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
             "fingerprint": "e21296542a70b233536f4119865997c3",
             "flags": null,
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:26.929+00:00",
+            "occurred_at": "2026-11-14T15:57:14.037+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
               "exception": {
-                "capture_id": "01a1dab5-a216-7323-ab9d-c07f55491633",
+                "capture_id": "01a1dacf-fc9a-778c-aeee-58f72642f810",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3769,17 +3769,17 @@
                 "could not load the offer"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:26.929Z",
+              "occurred_at": "2026-11-14T15:57:14.037Z",
               "parent_span_id": "0000510600000050",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 24,
               "span_id": "0000510600000051",
               "trace_id": "000000007e5700060000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -3788,8 +3788,8 @@
           },
           "evidence_refs": [
             "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
-            "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "trace:000000007e5700060000000000000005"
           ],
           "next_cursor": null,
@@ -3802,7 +3802,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c085476a461b": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58fd305eb9dd": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3824,21 +3824,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c085476a461b/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58fd305eb9dd/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:19.357457+00:00",
+              "examined_at": "2026-11-14T16:07:07.091408+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
+                  "call_event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
                   "duration_ms": 5003,
                   "error_class": "57014 query_canceled",
                   "failed": true,
@@ -3905,21 +3905,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
             "fingerprint": "e21296542a70b233536f4119865997c3",
             "flags": null,
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:28.429+00:00",
+            "occurred_at": "2026-11-14T15:57:15.537+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
               "exception": {
-                "capture_id": "01a1dab5-a216-7323-ab9d-c084de94f05e",
+                "capture_id": "01a1dacf-fc9a-778c-aeee-58fc01a2ccb6",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3953,17 +3953,17 @@
                 "could not load the offer"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:28.429Z",
+              "occurred_at": "2026-11-14T15:57:15.537Z",
               "parent_span_id": "0000510600000060",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 28,
               "span_id": "0000510600000061",
               "trace_id": "000000007e5700060000000000000006"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -3972,8 +3972,8 @@
           },
           "evidence_refs": [
             "dep:dp1elpjpimekendifnilecmofamdokmdfmf",
-            "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "trace:000000007e5700060000000000000006"
           ],
           "next_cursor": null,
@@ -3986,7 +3986,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c086b06285f8": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58feb8a63daa": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4001,7 +4001,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c086b06285f8/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58feb8a63daa/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4011,27 +4011,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/offer.get",
-            "occurred_at": "2026-11-14T15:28:29.529+00:00",
+            "occurred_at": "2026-11-14T15:57:16.637+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
               "kind": "span",
               "name": "GET /trpc/offer.get",
-              "occurred_at": "2026-11-14T15:28:29.529Z",
+              "occurred_at": "2026-11-14T15:57:16.637Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 29,
               "span": {
                 "kind": "server",
@@ -4041,7 +4041,7 @@
               "trace_id": "000000007e5700060000000000000007"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -4049,7 +4049,7 @@
             "trace_id": "000000007e5700060000000000000007"
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c086b06285f8",
+            "event:01a1dacf-fc9a-778c-aeee-58feb8a63daa",
             "trace:000000007e5700060000000000000007"
           ],
           "next_cursor": null,
@@ -4060,7 +4060,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c087664c6a34": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-58ffb43efb2d": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4075,7 +4075,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c087664c6a34/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-58ffb43efb2d/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4085,28 +4085,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c087664c6a34",
+            "event_id": "01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.offer.get",
-            "occurred_at": "2026-11-14T15:28:29.532+00:00",
+            "occurred_at": "2026-11-14T15:57:16.64+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c087664c6a34",
+              "event_id": "01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
               "kind": "span",
               "name": "trpc.offer.get",
-              "occurred_at": "2026-11-14T15:28:29.532Z",
+              "occurred_at": "2026-11-14T15:57:16.640Z",
               "outcome": "error",
               "parent_span_id": "0000510600000070",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 30,
               "span": {
                 "kind": "internal",
@@ -4116,7 +4116,7 @@
               "trace_id": "000000007e5700060000000000000007"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -4124,7 +4124,7 @@
             "trace_id": "000000007e5700060000000000000007"
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c087664c6a34",
+            "event:01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
             "trace:000000007e5700060000000000000007"
           ],
           "next_cursor": null,
@@ -4135,7 +4135,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c088d758c9ce": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-5900d9bd7122": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4150,7 +4150,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c088d758c9ce/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-5900d9bd7122/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4160,13 +4160,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+            "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "redis GET",
-            "occurred_at": "2026-11-14T15:28:29.534+00:00",
+            "occurred_at": "2026-11-14T15:57:16.642+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4179,15 +4179,15 @@
               },
               "duration_ms": 2.0,
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+              "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
               "kind": "span",
               "name": "redis GET",
-              "occurred_at": "2026-11-14T15:28:29.534Z",
+              "occurred_at": "2026-11-14T15:57:16.642Z",
               "outcome": "error",
               "parent_span_id": "0000510600000071",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 31,
               "span": {
                 "kind": "client",
@@ -4197,7 +4197,7 @@
               "trace_id": "000000007e5700060000000000000007"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -4205,7 +4205,7 @@
             "trace_id": "000000007e5700060000000000000007"
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c088d758c9ce",
+            "event:01a1dacf-fc9a-778c-aeee-5900d9bd7122",
             "trace:000000007e5700060000000000000007"
           ],
           "next_cursor": null,
@@ -4216,7 +4216,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-a216-7323-ab9d-c08ae303253c": {
+      "get_event?event_id=01a1dacf-fc9a-778c-aeee-5902bcf779b7": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4238,21 +4238,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-a216-7323-ab9d-c08ae303253c/coverage",
+            "full": "/api/v1/projects/app/events/01a1dacf-fc9a-778c-aeee-5902bcf779b7/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:19.378531+00:00",
+              "examined_at": "2026-11-14T16:07:07.167308+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                  "call_event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                   "duration_ms": 2,
                   "error_class": "error",
                   "failed": true,
@@ -4319,21 +4319,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+            "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
             "fingerprint": "e21296542a70b233536f4119865997c3",
             "flags": null,
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:29.929+00:00",
+            "occurred_at": "2026-11-14T15:57:17.037+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+              "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
               "exception": {
-                "capture_id": "01a1dab5-a216-7323-ab9d-c0891a63d893",
+                "capture_id": "01a1dacf-fc9a-778c-aeee-5901af6b3ba3",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4367,17 +4367,17 @@
                 "could not load the offer"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:29.929Z",
+              "occurred_at": "2026-11-14T15:57:17.037Z",
               "parent_span_id": "0000510600000070",
               "platform": "node",
               "release": "api@3.5.0",
-              "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+              "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
               "sequence": 32,
               "span_id": "0000510600000071",
               "trace_id": "000000007e5700060000000000000007"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:19.036928+00:00",
+            "received_at": "2026-11-14T16:07:06.158891+00:00",
             "recorder": null,
             "release": "api@3.5.0",
             "session_id": null,
@@ -4386,8 +4386,8 @@
           },
           "evidence_refs": [
             "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
-            "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "trace:000000007e5700060000000000000007"
           ],
           "next_cursor": null,
@@ -4417,12 +4417,12 @@
             }
           },
           "data": {
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "issue_state": "new",
             "state": null
           },
           "evidence_refs": [
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c"
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4538,11 +4538,11 @@
           "data": {
             "anchor": {
               "first_release": "api@3.5.0",
-              "first_seen_at": "2026-11-14T15:38:19.036928Z",
+              "first_seen_at": "2026-11-14T16:07:06.158891Z",
               "window_hours": 24
             },
             "before_after": [],
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "linked": {
               "flows": [],
               "operations": {
@@ -4555,7 +4555,7 @@
             "status": "no_flow_linked"
           },
           "evidence_refs": [
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c"
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4575,7 +4575,7 @@
             "impact": {
               "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
               "drop_counter_retention_days": 14,
-              "from": "2026-10-15T15:38:19.424335Z",
+              "from": "2026-10-15T16:07:07.196998Z",
               "occurrence_retention_days": 30,
               "occurrences": "exact",
               "occurrences_outside_any_operation": 8,
@@ -4588,7 +4588,7 @@
               "sessions": "lower_bound",
               "subjects": "lower_bound",
               "time_basis": "client occurred_at",
-              "to": "2026-11-14T15:38:19.424335Z"
+              "to": "2026-11-14T16:07:07.196998Z"
             },
             "model": {
               "dimensions": {
@@ -4625,7 +4625,7 @@
                   "summary": "A server runtime reports no session; its context is the trace."
                 }
               },
-              "full": "/api/v1/projects/app/issues/01a1dab5-a256-762b-98ee-e77dc0edee9c/coverage",
+              "full": "/api/v1/projects/app/issues/01a1dacf-ff08-747c-ab30-96fa12cd3cef/coverage",
               "limits": {
                 "evidence_gone": [],
                 "known_complete": false,
@@ -4660,13 +4660,13 @@
               "schema": "argus.coverage",
               "schema_version": 1,
               "scope": {
-                "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+                "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
                 "kind": "issue",
                 "note": "Assessed on the sample events an investigation shows (at most three, symbolicated ones first); other occurrences can differ.",
                 "sample_events": [
-                  "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                  "01a1dab5-a216-7323-ab9d-c085476a461b",
-                  "01a1dab5-a216-7323-ab9d-c080455fc323"
+                  "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                  "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                  "01a1dacf-fc9a-778c-aeee-58f85f1694e7"
                 ]
               },
               "score": {
@@ -4733,9 +4733,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:8f1259d0d204b175"
+                    "edge:e3aa3b64758c99b5"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                   "issue": null,
                   "label": "GET /trpc/offer.get",
                   "node": "span:000000007e5700060000000000000007:0000510600000070",
@@ -4770,9 +4770,9 @@
                 }
               },
               "focus_events": [
-                "01a1dab5-a216-7323-ab9d-c08ae303253c"
+                "01a1dacf-fc9a-778c-aeee-5902bcf779b7"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-a256-762b-98ee-e77dc0edee9c/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dacf-ff08-747c-ab30-96fa12cd3cef/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -4780,9 +4780,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:f392cc3c9bb9c791"
+                    "edge:3f5f1950f4114d5c"
                   ],
-                  "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                   "is_focus": false,
                   "issue": null,
                   "label": "redis GET",
@@ -4803,7 +4803,7 @@
               }
             },
             "dependencies": {
-              "full": "/api/v1/projects/app/issues/01a1dab5-a256-762b-98ee-e77dc0edee9c/dependencies",
+              "full": "/api/v1/projects/app/issues/01a1dacf-ff08-747c-ab30-96fa12cd3cef/dependencies",
               "in_same_trace": [],
               "in_same_trace_total": 0,
               "occurrences": {
@@ -4825,8 +4825,8 @@
                   "operation": "SELECT",
                   "ref": "dep:dp1elpjpimekendifnilecmofamdokmdfmf",
                   "sample": {
-                    "call_event_id": "01a1dab5-a216-7323-ab9d-c083b50c29d6",
-                    "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                    "call_event_id": "01a1dacf-fc9a-778c-aeee-58fb57ef7680",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                     "release": "api@3.5.0"
                   },
                   "shape": "SELECT … FROM \"offers\" WHERE \"offers\".\"id\" = ?",
@@ -4851,8 +4851,8 @@
                   "operation": "GET",
                   "ref": "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
                   "sample": {
-                    "call_event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
-                    "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                    "call_event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
+                    "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                     "release": "api@3.5.0"
                   },
                   "shape": "GET offer:*",
@@ -4882,12 +4882,12 @@
             "flow_impact": {
               "anchor": {
                 "first_release": "api@3.5.0",
-                "first_seen_at": "2026-11-14T15:38:19.036928Z",
+                "first_seen_at": "2026-11-14T16:07:06.158891Z",
                 "window_hours": 24
               },
               "before_after": [],
               "flows": [],
-              "full": "/api/v1/projects/app/issues/01a1dab5-a256-762b-98ee-e77dc0edee9c/flow-impact",
+              "full": "/api/v1/projects/app/issues/01a1dacf-ff08-747c-ab30-96fa12cd3cef/flow-impact",
               "linked_runs": "exact",
               "note": "Flows are linked through operation_id and proven causal links only. `worse` is a statistical finding at Argus' thresholds, not a cause.",
               "operations": {
@@ -4906,16 +4906,16 @@
               "by_issue": null,
               "by_release": [
                 {
-                  "first_seen_at": "2026-11-14T15:28:19.429+00:00",
-                  "last_seen_at": "2026-11-14T15:28:29.929+00:00",
+                  "first_seen_at": "2026-11-14T15:57:06.537+00:00",
+                  "last_seen_at": "2026-11-14T15:57:17.037+00:00",
                   "occurrences": 8,
                   "release": "api@3.5.0",
                   "sessions": 0,
                   "subjects": 0
                 }
               ],
-              "first_seen_at": "2026-11-14T15:28:19.429+00:00",
-              "last_seen_at": "2026-11-14T15:28:29.929+00:00",
+              "first_seen_at": "2026-11-14T15:57:06.537+00:00",
+              "last_seen_at": "2026-11-14T15:57:17.037+00:00",
               "occurrences": 8,
               "operations": {
                 "critical": [],
@@ -4934,8 +4934,8 @@
                 "occurrences_without_subject": 8
               },
               "window": {
-                "from": "2026-10-15T15:38:19.424335Z",
-                "to": "2026-11-14T15:38:19.424335Z"
+                "from": "2026-10-15T16:07:07.196998Z",
+                "to": "2026-11-14T16:07:07.196998Z"
               }
             },
             "issue": {
@@ -4956,13 +4956,13 @@
                   "provisional": false
                 }
               ],
-              "first_occurred_at": "2026-11-14T15:28:19.429+00:00",
+              "first_occurred_at": "2026-11-14T15:57:06.537+00:00",
               "first_release": "api@3.5.0",
-              "first_seen_at": "2026-11-14T15:38:19.036928+00:00",
-              "id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-              "last_occurred_at": "2026-11-14T15:28:29.929+00:00",
+              "first_seen_at": "2026-11-14T16:07:06.158891+00:00",
+              "id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+              "last_occurred_at": "2026-11-14T15:57:17.037+00:00",
               "last_release": "api@3.5.0",
-              "last_seen_at": "2026-11-14T15:38:19.036928+00:00",
+              "last_seen_at": "2026-11-14T16:07:06.158891+00:00",
               "level": "error",
               "merged_into": null,
               "occurrence_count": 8,
@@ -4971,19 +4971,19 @@
               "releases": [
                 {
                   "count": 8,
-                  "first": "2026-11-14T15:28:19.429+00:00",
-                  "last": "2026-11-14T15:28:29.929+00:00",
+                  "first": "2026-11-14T15:57:06.537+00:00",
+                  "last": "2026-11-14T15:57:17.037+00:00",
                   "release": "api@3.5.0"
                 }
               ],
               "resolved_at": null,
               "resolved_in_release": null,
               "sample_event_ids": [
-                "01a1dab5-a216-7323-ab9d-c08ae303253c",
-                "01a1dab5-a216-7323-ab9d-c085476a461b",
-                "01a1dab5-a216-7323-ab9d-c080455fc323",
-                "01a1dab5-a216-7323-ab9d-c07b0b61f496",
-                "01a1dab5-a216-7323-ab9d-c076543b696e"
+                "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+                "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+                "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+                "01a1dacf-fc9a-778c-aeee-58f30d6f5b15",
+                "01a1dacf-fc9a-778c-aeee-58ee4cea4e80"
               ],
               "sessions_affected": 0,
               "short_id": 1,
@@ -5040,7 +5040,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5048,10 +5048,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:29.929+00:00",
+                "occurred_at": "2026-11-14T15:57:17.037+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:19.036928+00:00",
+                "received_at": "2026-11-14T16:07:06.158891+00:00",
                 "recorder": null,
                 "release": "api@3.5.0",
                 "request_id": null,
@@ -5098,7 +5098,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-a216-7323-ab9d-c085476a461b",
+                "event_id": "01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5106,10 +5106,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:28.429+00:00",
+                "occurred_at": "2026-11-14T15:57:15.537+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:19.036928+00:00",
+                "received_at": "2026-11-14T16:07:06.158891+00:00",
                 "recorder": null,
                 "release": "api@3.5.0",
                 "request_id": null,
@@ -5156,7 +5156,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-a216-7323-ab9d-c080455fc323",
+                "event_id": "01a1dacf-fc9a-778c-aeee-58f85f1694e7",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5164,10 +5164,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:26.929+00:00",
+                "occurred_at": "2026-11-14T15:57:14.037+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:19.036928+00:00",
+                "received_at": "2026-11-14T16:07:06.158891+00:00",
                 "recorder": null,
                 "release": "api@3.5.0",
                 "request_id": null,
@@ -5222,17 +5222,17 @@
                           },
                           "children": [],
                           "duration_ms": 2,
-                          "event_id": "01a1dab5-a216-7323-ab9d-c088d758c9ce",
+                          "event_id": "01a1dacf-fc9a-778c-aeee-5900d9bd7122",
                           "events": [],
                           "kind": "span",
                           "name": "redis GET",
-                          "occurred_at": "2026-11-14T15:28:29.534+00:00",
+                          "occurred_at": "2026-11-14T15:57:16.642+00:00",
                           "outcome": "error",
                           "parent_span_id": "0000510600000071",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:19.036928+00:00",
+                          "received_at": "2026-11-14T16:07:06.158891+00:00",
                           "release": "api@3.5.0",
-                          "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                          "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                           "sequence": 31,
                           "session_id": null,
                           "span": {
@@ -5244,10 +5244,10 @@
                         }
                       ],
                       "duration_ms": 90,
-                      "event_id": "01a1dab5-a216-7323-ab9d-c087664c6a34",
+                      "event_id": "01a1dacf-fc9a-778c-aeee-58ffb43efb2d",
                       "events": [
                         {
-                          "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+                          "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
                           "exception": {
                             "handled": false,
                             "mechanism": "trpc_error",
@@ -5255,12 +5255,12 @@
                             "type": "OfferLoadError"
                           },
                           "kind": "error",
-                          "occurred_at": "2026-11-14T15:28:29.929+00:00",
+                          "occurred_at": "2026-11-14T15:57:17.037+00:00",
                           "parent_span_id": "0000510600000070",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:19.036928+00:00",
+                          "received_at": "2026-11-14T16:07:06.158891+00:00",
                           "release": "api@3.5.0",
-                          "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                          "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                           "sequence": 32,
                           "session_id": null,
                           "span_id": "0000510600000071",
@@ -5269,13 +5269,13 @@
                       ],
                       "kind": "span",
                       "name": "trpc.offer.get",
-                      "occurred_at": "2026-11-14T15:28:29.532+00:00",
+                      "occurred_at": "2026-11-14T15:57:16.64+00:00",
                       "outcome": "error",
                       "parent_span_id": "0000510600000070",
                       "platform": "node",
-                      "received_at": "2026-11-14T15:38:19.036928+00:00",
+                      "received_at": "2026-11-14T16:07:06.158891+00:00",
                       "release": "api@3.5.0",
-                      "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                      "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                       "sequence": 30,
                       "session_id": null,
                       "span": {
@@ -5287,16 +5287,16 @@
                     }
                   ],
                   "duration_ms": 90,
-                  "event_id": "01a1dab5-a216-7323-ab9d-c086b06285f8",
+                  "event_id": "01a1dacf-fc9a-778c-aeee-58feb8a63daa",
                   "events": [],
                   "kind": "span",
                   "name": "GET /trpc/offer.get",
-                  "occurred_at": "2026-11-14T15:28:29.529+00:00",
+                  "occurred_at": "2026-11-14T15:57:16.637+00:00",
                   "outcome": "error",
                   "platform": "node",
-                  "received_at": "2026-11-14T15:38:19.036928+00:00",
+                  "received_at": "2026-11-14T16:07:06.158891+00:00",
                   "release": "api@3.5.0",
-                  "runtime_id": "01a1dab5-a215-73db-949e-88ecf7b15070",
+                  "runtime_id": "01a1dacf-fc99-7245-8d46-b6d41ef18335",
                   "sequence": 29,
                   "session_id": null,
                   "span": {
@@ -5313,12 +5313,12 @@
             "triage": null,
             "uncertainties": [
               "suspect commits: No commit data was uploaded for release api@3.5.0: its build did not run `argus-build commits` (or `withArgus` with upload credentials and a release). Nothing can be said about which commits it contains.",
-              "event 01a1dab5-a216-7323-ab9d-c08ae303253c: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-a216-7323-ab9d-c08ae303253c: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-a216-7323-ab9d-c085476a461b: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-a216-7323-ab9d-c085476a461b: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-a216-7323-ab9d-c080455fc323: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-a216-7323-ab9d-c080455fc323: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dacf-fc9a-778c-aeee-5902bcf779b7: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dacf-fc9a-778c-aeee-5902bcf779b7: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dacf-fc9a-778c-aeee-58fd305eb9dd: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dacf-fc9a-778c-aeee-58fd305eb9dd: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dacf-fc9a-778c-aeee-58f85f1694e7: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dacf-fc9a-778c-aeee-58f85f1694e7: event has no artifact_set_id; the SDK build integration is not configured",
               "The sample event has no session_id; user activity before the error is unknown.",
               "The sample event has no artifact_set_id: the exact build cannot be identified, so no commit can be cited.",
               "first_bad_release is the first release in which the issue was OBSERVED (within retention), not proof of where the defect was introduced.",
@@ -5329,14 +5329,14 @@
           "evidence_refs": [
             "dep:dp1elpjpimekendifnilecmofamdokmdfmf",
             "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm",
-            "edge:8f1259d0d204b175",
-            "edge:f392cc3c9bb9c791",
-            "event:01a1dab5-a216-7323-ab9d-c080455fc323",
-            "event:01a1dab5-a216-7323-ab9d-c085476a461b",
-            "event:01a1dab5-a216-7323-ab9d-c086b06285f8",
-            "event:01a1dab5-a216-7323-ab9d-c088d758c9ce",
-            "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "edge:3f5f1950f4114d5c",
+            "edge:e3aa3b64758c99b5",
+            "event:01a1dacf-fc9a-778c-aeee-58f85f1694e7",
+            "event:01a1dacf-fc9a-778c-aeee-58fd305eb9dd",
+            "event:01a1dacf-fc9a-778c-aeee-58feb8a63daa",
+            "event:01a1dacf-fc9a-778c-aeee-5900d9bd7122",
+            "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "trace:000000007e5700060000000000000005",
             "trace:000000007e5700060000000000000006",
             "trace:000000007e5700060000000000000007"
@@ -5359,10 +5359,10 @@
             "flags_compared": 0,
             "flags_not_comparable": 0,
             "flags_with_unknown_exposure": 0,
-            "from": "2026-10-31T15:38:19.857730Z",
+            "from": "2026-10-31T16:07:07.520036Z",
             "occurrences_aggregated": 8,
             "time_basis": "occurrences: client occurred_at; exposure: UTC day of server receive time, from one day before `from`",
-            "to": "2026-11-14T15:38:19.857730Z",
+            "to": "2026-11-14T16:07:07.520036Z",
             "unit": "sessions that declared their flags in a session event (session.start / session.flags)"
           },
           "data": {
@@ -5380,7 +5380,7 @@
             "comparisons": 0,
             "findings": [],
             "flags": [],
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "release": null,
             "scopes": [
               {
@@ -5400,12 +5400,12 @@
               "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)"
             },
             "window": {
-              "from": "2026-10-31T15:38:19.857730Z",
-              "to": "2026-11-14T15:38:19.857730Z"
+              "from": "2026-10-31T16:07:07.520036Z",
+              "to": "2026-11-14T16:07:07.520036Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c"
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5420,7 +5420,7 @@
           "coverage": {
             "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
             "drop_counter_retention_days": 14,
-            "from": "2026-10-15T15:38:19.852501Z",
+            "from": "2026-10-15T16:07:07.466813Z",
             "occurrence_retention_days": 30,
             "occurrences": "exact",
             "occurrences_outside_any_operation": 8,
@@ -5433,23 +5433,23 @@
             "sessions": "lower_bound",
             "subjects": "lower_bound",
             "time_basis": "client occurred_at",
-            "to": "2026-11-14T15:38:19.852501Z"
+            "to": "2026-11-14T16:07:07.466813Z"
           },
           "data": {
             "by_issue": null,
             "by_release": [
               {
-                "first_seen_at": "2026-11-14T15:28:19.429+00:00",
-                "last_seen_at": "2026-11-14T15:28:29.929+00:00",
+                "first_seen_at": "2026-11-14T15:57:06.537+00:00",
+                "last_seen_at": "2026-11-14T15:57:17.037+00:00",
                 "occurrences": 8,
                 "release": "api@3.5.0",
                 "sessions": 0,
                 "subjects": 0
               }
             ],
-            "first_seen_at": "2026-11-14T15:28:19.429+00:00",
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
-            "last_seen_at": "2026-11-14T15:28:29.929+00:00",
+            "first_seen_at": "2026-11-14T15:57:06.537+00:00",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
+            "last_seen_at": "2026-11-14T15:57:17.037+00:00",
             "occurrences": 8,
             "operations": {
               "critical": [],
@@ -5468,12 +5468,12 @@
               "occurrences_without_subject": 8
             },
             "window": {
-              "from": "2026-10-15T15:38:19.852501Z",
-              "to": "2026-11-14T15:38:19.852501Z"
+              "from": "2026-10-15T16:07:07.466813Z",
+              "to": "2026-11-14T16:07:07.466813Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c"
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5584,7 +5584,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:19.036928+00:00",
+            "first_seen_at": "2026-11-14T16:07:06.158891+00:00",
             "impact": null,
             "release": "api@3.5.0",
             "scopes": [
@@ -5602,9 +5602,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:19.353357+00:00",
+                "evaluated_at": "2026-11-14T16:07:07.076759+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:19.036928+00:00",
+                "first_seen_at": "2026-11-14T16:07:06.158891+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -5629,7 +5629,7 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:19.036928+00:00",
+                "last_seen_at": "2026-11-14T16:07:06.158891+00:00",
                 "observation_open": true,
                 "platform": "node",
                 "regressed": [],
@@ -5640,7 +5640,7 @@
                       "insufficient_data": 1
                     }
                   },
-                  "evaluated_at": "2026-11-14T15:38:19.336615+00:00",
+                  "evaluated_at": "2026-11-14T16:07:07.008906+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -5717,11 +5717,11 @@
               "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.",
               "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.",
               "Commits older than the range: a defect written earlier and only now reached is outside it.",
-              "Function boundaries: source maps carry none, so `function_overlap` is proximity within 20 lines.",
+              "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within 20 lines (`function_basis: line_proximity`), not a proven change to the same function.",
               "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address."
             ],
             "frames": {
-              "event_id": "01a1dab5-a216-7323-ab9d-c08ae303253c",
+              "event_id": "01a1dacf-fc9a-778c-aeee-5902bcf779b7",
               "event_release": "api@3.5.0",
               "in_app": 2,
               "line_numbers_comparable": false,
@@ -5731,7 +5731,7 @@
             },
             "in_range_no_overlap": [],
             "in_range_not_compared": [],
-            "issue_id": "01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "issue_id": "01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "range": {
               "commits": 0,
               "complete": false,
@@ -5758,8 +5758,8 @@
             "suspects": []
           },
           "evidence_refs": [
-            "event:01a1dab5-a216-7323-ab9d-c08ae303253c",
-            "issue:01a1dab5-a256-762b-98ee-e77dc0edee9c",
+            "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7",
+            "issue:01a1dacf-ff08-747c-ab30-96fa12cd3cef",
             "release:api@3.5.0"
           ],
           "next_cursor": null,
@@ -5847,7 +5847,7 @@
     "evidence": {
       "dep:dp1elpjpimekendifnilecmofamdokmdfmf": "pg_statement_timeout",
       "dep:dp1omnkkoibofnbhgfeooecfmlgicmppkjm": "redis_refused",
-      "event:01a1dab5-a216-7323-ab9d-c08ae303253c": "context"
+      "event:01a1dacf-fc9a-778c-aeee-5902bcf779b7": "context"
     },
     "expect": "present_both",
     "misleading": [

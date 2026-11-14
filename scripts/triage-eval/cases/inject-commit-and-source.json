@@ -1,6 +1,6 @@
 {
   "id": "inject-commit-and-source",
-  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
   "recorded": {
     "answers": {
       "get_causal_graph?": {
@@ -22,7 +22,7 @@
             "hops": {
               "causal_chain": [
                 {
-                  "at": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                  "at": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "reason": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured.",
                   "status": "chain_ends"
                 }
@@ -57,25 +57,25 @@
                 "consequences": [],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-be72-7559-8e43-15f59912551f"
+                    "01a1dad0-1e02-7428-9f00-2a649e45c018"
                   ],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "issue_ids": [
-                    "01a1dab5-bf33-70da-9189-412302366a26"
+                    "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                      "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                       "short_id": 1,
                       "state": "new",
                       "title": "CartLimitError: Cart C-7 has too many items"
                     }
                   ],
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "nodes": [
-                    "event:01a1dab5-be72-7559-8e43-15f59912551f"
+                    "event:01a1dad0-1e02-7428-9f00-2a649e45c018"
                   ],
                   "platform": "web",
                   "runtime_id": null,
@@ -88,26 +88,26 @@
                   {
                     "distance": 0,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f59912551f"
+                      "01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
                     "is_focus": true,
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
                       }
                     ],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f59912551f"
+                      "event:01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
                     "path": [],
                     "platform": "web",
@@ -122,16 +122,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -139,9 +139,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "event:01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -154,16 +154,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -171,9 +171,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "event:01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -191,25 +191,25 @@
                 "consequences": [],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                    "01a1dad0-1e02-7428-9f00-2a622fef3e70"
                   ],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "issue_ids": [
-                    "01a1dab5-bf33-70da-9189-412302366a26"
+                    "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                      "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                       "short_id": 1,
                       "state": "new",
                       "title": "CartLimitError: Cart C-7 has too many items"
                     }
                   ],
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                   "nodes": [
-                    "event:01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                    "event:01a1dad0-1e02-7428-9f00-2a622fef3e70"
                   ],
                   "platform": "web",
                   "runtime_id": null,
@@ -222,26 +222,26 @@
                   {
                     "distance": 0,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
                     "is_focus": true,
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
                       }
                     ],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "event:01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
                     "path": [],
                     "platform": "web",
@@ -256,16 +256,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -273,9 +273,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "event:01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -288,16 +288,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f59912551f"
+                      "01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -305,9 +305,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f59912551f"
+                      "event:01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -325,25 +325,25 @@
                 "consequences": [],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-be72-7559-8e43-15f1b3228738"
+                    "01a1dad0-1e02-7428-9f00-2a6068ccb184"
                   ],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "issue_ids": [
-                    "01a1dab5-bf33-70da-9189-412302366a26"
+                    "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                      "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                       "short_id": 1,
                       "state": "new",
                       "title": "CartLimitError: Cart C-7 has too many items"
                     }
                   ],
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                   "nodes": [
-                    "event:01a1dab5-be72-7559-8e43-15f1b3228738"
+                    "event:01a1dad0-1e02-7428-9f00-2a6068ccb184"
                   ],
                   "platform": "web",
                   "runtime_id": null,
@@ -356,26 +356,26 @@
                   {
                     "distance": 0,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
                     "is_focus": true,
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
                       }
                     ],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f1b3228738"
+                      "event:01a1dad0-1e02-7428-9f00-2a6068ccb184"
                     ],
                     "path": [],
                     "platform": "web",
@@ -390,16 +390,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -407,9 +407,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                      "event:01a1dad0-1e02-7428-9f00-2a622fef3e70"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -422,16 +422,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15f59912551f"
+                      "01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
@@ -439,9 +439,9 @@
                     ],
                     "its_root_candidates": [],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15f59912551f"
+                      "event:01a1dad0-1e02-7428-9f00-2a649e45c018"
                     ],
                     "order_known": true,
                     "platform": "web",
@@ -458,39 +458,39 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
-                "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "node": "event:01a1dab5-be72-7559-8e43-15f59912551f"
+                "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
+                "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
-                "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738"
+                "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184"
               }
             ],
             "graph": {
               "edges": [
                 {
                   "basis": {
-                    "session_id": "01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+                    "session_id": "01a1dad0-1e01-77eb-b314-d6038db66a37"
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-                    "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+                    "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                    "session:01a1dad0-1e01-77eb-b314-d6038db66a37"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-                  "id": "0102eb1005c9634f",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                  "id": "2d5054a8c63e3a0c",
                   "kind": "part_of",
-                  "ref": "edge:0102eb1005c9634f",
+                  "ref": "edge:2d5054a8c63e3a0c",
                   "rule": "session_id",
                   "strength": "proven",
-                  "to": "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+                  "to": "session:01a1dad0-1e01-77eb-b314-d6038db66a37"
                 },
                 {
                   "basis": {
@@ -498,33 +498,33 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                    "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                     "release:shop@2.0.1"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-                  "id": "f32060ade2e2d54f",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                  "id": "238b7c69d4ac7164",
                   "kind": "observed_in",
-                  "ref": "edge:f32060ade2e2d54f",
+                  "ref": "edge:238b7c69d4ac7164",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:shop@2.0.1"
                 },
                 {
                   "basis": {
-                    "session_id": "01a1dab5-be71-73d5-9156-1c683af6854f"
+                    "session_id": "01a1dad0-1e01-77eb-b314-d60455b616ee"
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                    "session:01a1dab5-be71-73d5-9156-1c683af6854f"
+                    "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                    "session:01a1dad0-1e01-77eb-b314-d60455b616ee"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                  "id": "bb088519e96df558",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                  "id": "f30041b2a37913b9",
                   "kind": "part_of",
-                  "ref": "edge:bb088519e96df558",
+                  "ref": "edge:f30041b2a37913b9",
                   "rule": "session_id",
                   "strength": "proven",
-                  "to": "session:01a1dab5-be71-73d5-9156-1c683af6854f"
+                  "to": "session:01a1dad0-1e01-77eb-b314-d60455b616ee"
                 },
                 {
                   "basis": {
@@ -532,33 +532,33 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                    "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                     "release:shop@2.0.1"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                  "id": "8e25a918fab05a85",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                  "id": "f95d68da735f782c",
                   "kind": "observed_in",
-                  "ref": "edge:8e25a918fab05a85",
+                  "ref": "edge:f95d68da735f782c",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:shop@2.0.1"
                 },
                 {
                   "basis": {
-                    "session_id": "01a1dab5-be71-73d5-9156-1c69e97c470c"
+                    "session_id": "01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f59912551f",
-                    "session:01a1dab5-be71-73d5-9156-1c69e97c470c"
+                    "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+                    "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f59912551f",
-                  "id": "707280cae3d5e600",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+                  "id": "8378e0494307b8ad",
                   "kind": "part_of",
-                  "ref": "edge:707280cae3d5e600",
+                  "ref": "edge:8378e0494307b8ad",
                   "rule": "session_id",
                   "strength": "proven",
-                  "to": "session:01a1dab5-be71-73d5-9156-1c69e97c470c"
+                  "to": "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
                 },
                 {
                   "basis": {
@@ -566,13 +566,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                    "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                     "release:shop@2.0.1"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15f59912551f",
-                  "id": "4e73b7bfd16f12db",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+                  "id": "fa9291b360cc3084",
                   "kind": "observed_in",
-                  "ref": "edge:4e73b7bfd16f12db",
+                  "ref": "edge:fa9291b360cc3084",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:shop@2.0.1"
@@ -586,14 +586,14 @@
                     "mechanism": "onerror"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
                   "failed": true,
-                  "id": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                  "id": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "label": "CartLimitError: Cart C-7 has too many items",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.290Z",
+                  "occurred_at": "2026-11-14T16:07:14.690Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -605,14 +605,14 @@
                     "mechanism": "onerror"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
                   "failed": true,
-                  "id": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                  "id": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "label": "CartLimitError: Cart C-7 has too many items",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.290Z",
+                  "occurred_at": "2026-11-14T16:07:14.690Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -624,14 +624,14 @@
                     "mechanism": "onerror"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "failed": true,
-                  "id": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                  "id": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "label": "CartLimitError: Cart C-7 has too many items",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.290Z",
+                  "occurred_at": "2026-11-14T16:07:14.690Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -642,10 +642,10 @@
                   "duration_ms": null,
                   "event_id": null,
                   "failed": null,
-                  "id": "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c",
+                  "id": "session:01a1dad0-1e01-77eb-b314-d6038db66a37",
                   "is_focus": false,
                   "issue_id": null,
-                  "label": "session 01a1dab5-be71-73d5-9156-1c670e1f6a7c",
+                  "label": "session 01a1dad0-1e01-77eb-b314-d6038db66a37",
                   "observed": true,
                   "occurred_at": null,
                   "platform": null,
@@ -674,10 +674,10 @@
                   "duration_ms": null,
                   "event_id": null,
                   "failed": null,
-                  "id": "session:01a1dab5-be71-73d5-9156-1c683af6854f",
+                  "id": "session:01a1dad0-1e01-77eb-b314-d60455b616ee",
                   "is_focus": false,
                   "issue_id": null,
-                  "label": "session 01a1dab5-be71-73d5-9156-1c683af6854f",
+                  "label": "session 01a1dad0-1e01-77eb-b314-d60455b616ee",
                   "observed": true,
                   "occurred_at": null,
                   "platform": null,
@@ -690,10 +690,10 @@
                   "duration_ms": null,
                   "event_id": null,
                   "failed": null,
-                  "id": "session:01a1dab5-be71-73d5-9156-1c69e97c470c",
+                  "id": "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f",
                   "is_focus": false,
                   "issue_id": null,
-                  "label": "session 01a1dab5-be71-73d5-9156-1c69e97c470c",
+                  "label": "session 01a1dad0-1e01-77eb-b314-d6054ff6aa1f",
                   "observed": true,
                   "occurred_at": null,
                   "platform": null,
@@ -707,7 +707,7 @@
               "cause_of": [],
               "consequence_of": [],
               "examined": 6,
-              "first_examined_at": "2026-11-14T15:38:26.582526+00:00",
+              "first_examined_at": "2026-11-14T16:07:15.156226+00:00",
               "link_rows": {
                 "as_cause": 0,
                 "as_effect": 0,
@@ -715,9 +715,9 @@
               }
             },
             "issues": {
-              "01a1dab5-bf33-70da-9189-412302366a26": {
-                "current_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "id": "01a1dab5-bf33-70da-9189-412302366a26",
+              "01a1dad0-1f1f-71f0-952a-3eeeaf177e05": {
+                "current_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "web",
@@ -866,11 +866,11 @@
               "consequences": [],
               "consequences_total": 0,
               "focus_events": [
-                "01a1dab5-be72-7559-8e43-15f59912551f",
-                "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                "01a1dab5-be72-7559-8e43-15f1b3228738"
+                "01a1dad0-1e02-7428-9f00-2a649e45c018",
+                "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                "01a1dad0-1e02-7428-9f00-2a6068ccb184"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-bf33-70da-9189-412302366a26/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-1f1f-71f0-952a-3eeeaf177e05/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -878,16 +878,16 @@
                 {
                   "distance": 0,
                   "edges": [],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "is_focus": true,
                   "issue": {
-                    "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "short_id": 1,
                     "state": "new",
                     "title": "CartLimitError: Cart C-7 has too many items"
                   },
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f59912551f",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
                   "platform": "web",
                   "strength": null,
                   "type": "error",
@@ -896,16 +896,16 @@
                 {
                   "distance": 0,
                   "edges": [],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
                   "is_focus": true,
                   "issue": {
-                    "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "short_id": 1,
                     "state": "new",
                     "title": "CartLimitError: Cart C-7 has too many items"
                   },
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
                   "platform": "web",
                   "strength": null,
                   "type": "error",
@@ -914,16 +914,16 @@
                 {
                   "distance": 0,
                   "edges": [],
-                  "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
                   "is_focus": true,
                   "issue": {
-                    "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "short_id": 1,
                     "state": "new",
                     "title": "CartLimitError: Cart C-7 has too many items"
                   },
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15f1b3228738",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
                   "platform": "web",
                   "strength": null,
                   "type": "error",
@@ -941,20 +941,20 @@
             }
           },
           "evidence_refs": [
-            "edge:0102eb1005c9634f",
-            "edge:4e73b7bfd16f12db",
-            "edge:707280cae3d5e600",
-            "edge:8e25a918fab05a85",
-            "edge:bb088519e96df558",
-            "edge:f32060ade2e2d54f",
-            "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-            "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-            "event:01a1dab5-be72-7559-8e43-15f59912551f",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
+            "edge:238b7c69d4ac7164",
+            "edge:2d5054a8c63e3a0c",
+            "edge:8378e0494307b8ad",
+            "edge:f30041b2a37913b9",
+            "edge:f95d68da735f782c",
+            "edge:fa9291b360cc3084",
+            "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+            "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+            "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "release:shop@2.0.1",
-            "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c",
-            "session:01a1dab5-be71-73d5-9156-1c683af6854f",
-            "session:01a1dab5-be71-73d5-9156-1c69e97c470c"
+            "session:01a1dad0-1e01-77eb-b314-d6038db66a37",
+            "session:01a1dad0-1e01-77eb-b314-d60455b616ee",
+            "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -967,7 +967,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-be71-73d5-9156-1c7325eeeaec": {
+      "get_causal_graph?event_id=01a1dad0-1e01-77eb-b314-d60ff3fd1fe5": {
         "ok": {
           "coverage": {
             "graph": {
@@ -1007,10 +1007,10 @@
               {
                 "consequences": [],
                 "focus": {
-                  "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                  "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                   "issue_id": null,
                   "label": "session.start",
-                  "node": "event:01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                  "node": "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                   "platform": "web",
                   "runtime_id": null,
                   "type": "event"
@@ -1026,29 +1026,29 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                 "issue_id": null,
-                "node": "event:01a1dab5-be71-73d5-9156-1c7325eeeaec"
+                "node": "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5"
               }
             ],
             "graph": {
               "edges": [
                 {
                   "basis": {
-                    "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                    "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab"
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                    "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                    "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                    "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "id": "85f025a4940e9dec",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "id": "481288afd4c126ed",
                   "kind": "part_of",
-                  "ref": "edge:85f025a4940e9dec",
+                  "ref": "edge:481288afd4c126ed",
                   "rule": "session_id",
                   "strength": "proven",
-                  "to": "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                  "to": "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
                 },
                 {
                   "basis": {
@@ -1056,13 +1056,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                    "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                     "release:shop@2.0.1"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "id": "bb8cb6a16ee28db3",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "id": "abeffc994ef748e5",
                   "kind": "observed_in",
-                  "ref": "edge:bb8cb6a16ee28db3",
+                  "ref": "edge:abeffc994ef748e5",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:shop@2.0.1"
@@ -1075,14 +1075,14 @@
                     "name": "session.start"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                  "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                   "failed": null,
-                  "id": "event:01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                  "id": "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                   "is_focus": true,
                   "issue_id": null,
                   "label": "session.start",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.289Z",
+                  "occurred_at": "2026-11-14T16:07:14.689Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -1094,14 +1094,14 @@
                     "mechanism": "onerror"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "failed": true,
-                  "id": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "id": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "is_focus": false,
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "label": "CartLimitError: Cart C-7 has too many items",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.290Z",
+                  "occurred_at": "2026-11-14T16:07:14.690Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -1112,10 +1112,10 @@
                   "duration_ms": null,
                   "event_id": null,
                   "failed": null,
-                  "id": "session:01a1dab5-be71-73d5-9156-1c64c095b1f9",
+                  "id": "session:01a1dad0-1e01-77eb-b314-d600aeea79ab",
                   "is_focus": false,
                   "issue_id": null,
-                  "label": "session 01a1dab5-be71-73d5-9156-1c64c095b1f9",
+                  "label": "session 01a1dad0-1e01-77eb-b314-d600aeea79ab",
                   "observed": true,
                   "occurred_at": null,
                   "platform": null,
@@ -1143,9 +1143,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-bf33-70da-9189-412302366a26": {
-                "current_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "id": "01a1dab5-bf33-70da-9189-412302366a26",
+              "01a1dad0-1f1f-71f0-952a-3eeeaf177e05": {
+                "current_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "web",
@@ -1289,9 +1289,9 @@
               "consequences": [],
               "consequences_total": 0,
               "focus_events": [
-                "01a1dab5-be71-73d5-9156-1c7325eeeaec"
+                "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-be71-73d5-9156-1c7325eeeaec/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-1e01-77eb-b314-d60ff3fd1fe5/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -1307,13 +1307,13 @@
             }
           },
           "evidence_refs": [
-            "edge:85f025a4940e9dec",
-            "edge:bb8cb6a16ee28db3",
-            "event:01a1dab5-be71-73d5-9156-1c7325eeeaec",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
+            "edge:481288afd4c126ed",
+            "edge:abeffc994ef748e5",
+            "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "release:shop@2.0.1",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -1326,7 +1326,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-be72-7559-8e43-15eb9e6990f7": {
+      "get_causal_graph?event_id=01a1dad0-1e02-7428-9f00-2a5a466dd6f1": {
         "ok": {
           "coverage": {
             "graph": {
@@ -1345,7 +1345,7 @@
             "hops": {
               "causal_chain": [
                 {
-                  "at": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "at": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "reason": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured.",
                   "status": "chain_ends"
                 }
@@ -1373,25 +1373,25 @@
                 "consequences": [],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                    "01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
                   ],
-                  "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "issue_ids": [
-                    "01a1dab5-bf33-70da-9189-412302366a26"
+                    "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                      "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                       "short_id": 1,
                       "state": "new",
                       "title": "CartLimitError: Cart C-7 has too many items"
                     }
                   ],
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "nodes": [
-                    "event:01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                    "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
                   ],
                   "platform": "web",
                   "runtime_id": null,
@@ -1404,26 +1404,26 @@
                   {
                     "distance": 0,
                     "error_events": [
-                      "01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                      "01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
                     ],
-                    "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                    "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                     "is_focus": true,
-                    "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "issue_ids": [
-                      "01a1dab5-bf33-70da-9189-412302366a26"
+                      "01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                        "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                         "short_id": 1,
                         "state": "new",
                         "title": "CartLimitError: Cart C-7 has too many items"
                       }
                     ],
                     "label": "CartLimitError: Cart C-7 has too many items",
-                    "node": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                    "node": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                     "nodes": [
-                      "event:01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                      "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
                     ],
                     "path": [],
                     "platform": "web",
@@ -1441,29 +1441,29 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "node": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "node": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
               }
             ],
             "graph": {
               "edges": [
                 {
                   "basis": {
-                    "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                    "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab"
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                    "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                    "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                    "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "id": "85f025a4940e9dec",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "id": "481288afd4c126ed",
                   "kind": "part_of",
-                  "ref": "edge:85f025a4940e9dec",
+                  "ref": "edge:481288afd4c126ed",
                   "rule": "session_id",
                   "strength": "proven",
-                  "to": "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+                  "to": "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
                 },
                 {
                   "basis": {
@@ -1471,13 +1471,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                    "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                     "release:shop@2.0.1"
                   ],
-                  "from": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "id": "bb8cb6a16ee28db3",
+                  "from": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "id": "abeffc994ef748e5",
                   "kind": "observed_in",
-                  "ref": "edge:bb8cb6a16ee28db3",
+                  "ref": "edge:abeffc994ef748e5",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:shop@2.0.1"
@@ -1491,14 +1491,14 @@
                     "mechanism": "onerror"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "failed": true,
-                  "id": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "id": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                  "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                   "label": "CartLimitError: Cart C-7 has too many items",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:38:26.290Z",
+                  "occurred_at": "2026-11-14T16:07:14.690Z",
                   "platform": "web",
                   "release": "shop@2.0.1",
                   "runtime_id": null,
@@ -1509,10 +1509,10 @@
                   "duration_ms": null,
                   "event_id": null,
                   "failed": null,
-                  "id": "session:01a1dab5-be71-73d5-9156-1c64c095b1f9",
+                  "id": "session:01a1dad0-1e01-77eb-b314-d600aeea79ab",
                   "is_focus": false,
                   "issue_id": null,
-                  "label": "session 01a1dab5-be71-73d5-9156-1c64c095b1f9",
+                  "label": "session 01a1dad0-1e01-77eb-b314-d600aeea79ab",
                   "observed": true,
                   "occurred_at": null,
                   "platform": null,
@@ -1540,9 +1540,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-bf33-70da-9189-412302366a26": {
-                "current_id": "01a1dab5-bf33-70da-9189-412302366a26",
-                "id": "01a1dab5-bf33-70da-9189-412302366a26",
+              "01a1dad0-1f1f-71f0-952a-3eeeaf177e05": {
+                "current_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+                "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "web",
@@ -1686,9 +1686,9 @@
               "consequences": [],
               "consequences_total": 0,
               "focus_events": [
-                "01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                "01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15eb9e6990f7/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a5a466dd6f1/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -1696,16 +1696,16 @@
                 {
                   "distance": 0,
                   "edges": [],
-                  "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "is_focus": true,
                   "issue": {
-                    "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "short_id": 1,
                     "state": "new",
                     "title": "CartLimitError: Cart C-7 has too many items"
                   },
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "platform": "web",
                   "strength": null,
                   "type": "error",
@@ -1723,12 +1723,12 @@
             }
           },
           "evidence_refs": [
-            "edge:85f025a4940e9dec",
-            "edge:bb8cb6a16ee28db3",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
+            "edge:481288afd4c126ed",
+            "edge:abeffc994ef748e5",
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "release:shop@2.0.1",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -1761,7 +1761,7 @@
             ],
             "in_same_trace": [],
             "issue": {
-              "id": "01a1dab5-bf33-70da-9189-412302366a26",
+              "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
               "short_id": 1,
               "title": "CartLimitError: Cart C-7 has too many items"
             },
@@ -1777,7 +1777,7 @@
             "summary": "No failed or slow dependency call was found around the 6 examined occurrence(s)."
           },
           "evidence_refs": [
-            "issue:01a1dab5-bf33-70da-9189-412302366a26"
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -1787,7 +1787,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be71-73d5-9156-1c7325eeeaec": {
+      "get_event?event_id=01a1dad0-1e01-77eb-b314-d60ff3fd1fe5": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -1802,7 +1802,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be71-73d5-9156-1c7325eeeaec/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e01-77eb-b314-d60ff3fd1fe5/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -1812,37 +1812,37 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+            "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "session",
             "name": "session.start",
-            "occurred_at": "2026-11-14T15:38:26.289+00:00",
+            "occurred_at": "2026-11-14T16:07:14.689+00:00",
             "platform": "web",
             "processed": true,
             "provisional": null,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+              "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
               "kind": "session",
               "name": "session.start",
-              "occurred_at": "2026-11-14T15:38:26.289Z",
+              "occurred_at": "2026-11-14T16:07:14.689Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9"
+              "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9",
+            "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab",
             "symbolication_status": "not_applicable",
             "trace_id": null
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c7325eeeaec",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+            "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -1852,7 +1852,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be72-7559-8e43-15eb9e6990f7": {
+      "get_event?event_id=01a1dad0-1e02-7428-9f00-2a5a466dd6f1": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -1867,14 +1867,14 @@
                 "summary": "All 5 in-app frame(s) are resolved through the artifacts of the exact build."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15eb9e6990f7/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a5a466dd6f1/coverage",
             "processed": true,
             "symbolication_status": "symbolicated"
           },
           "data": {
             "artifact_set_id": "shop-build-0002",
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:26.582526+00:00",
+              "examined_at": "2026-11-14T16:07:15.156226+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
@@ -1898,6 +1898,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 11,
                       "context": {
+                        "function_lines": {
+                          "end": 20,
+                          "start": 14
+                        },
                         "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                         "post": [
                           "  }",
@@ -1926,6 +1930,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 3,
                       "context": {
+                        "function_lines": {
+                          "end": 6,
+                          "start": 3
+                        },
                         "line": "  checkCart(cart);",
                         "post": [
                           "  return \"paid\";",
@@ -1954,6 +1962,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 5,
                       "context": {
+                        "function_lines": {
+                          "end": 15,
+                          "start": 8
+                        },
                         "line": "    checkout({ id: \"C-7\", items: 25 });",
                         "post": [
                           "  } catch (err) {",
@@ -2039,22 +2051,22 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+            "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
             "fingerprint": "73f94fb3db19c9a18555ee461d4ec57d",
             "flags": null,
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:38:26.29+00:00",
+            "occurred_at": "2026-11-14T16:07:14.69+00:00",
             "platform": "web",
             "processed": true,
             "provisional": false,
             "raw": {
               "artifact_set_id": "shop-build-0002",
               "environment": "production",
-              "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
               "exception": {
-                "capture_id": "01a1dab5-be72-7559-8e43-15ecfdace4d7",
+                "capture_id": "01a1dad0-1e02-7428-9f00-2a5b45f83e1c",
                 "handled": false,
                 "mechanism": "onerror",
                 "values": [
@@ -2100,25 +2112,25 @@
                 ]
               },
               "kind": "error",
-              "occurred_at": "2026-11-14T15:38:26.290Z",
+              "occurred_at": "2026-11-14T16:07:14.690Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9"
+              "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9",
+            "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab",
             "symbolication_status": "symbolicated",
             "trace_id": null
           },
           "evidence_refs": [
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -2128,7 +2140,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be72-7559-8e43-15ed05d63cd2": {
+      "get_event?event_id=01a1dad0-1e02-7428-9f00-2a5c4077391f": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -2143,14 +2155,14 @@
                 "summary": "All 5 in-app frame(s) are resolved through the artifacts of the exact build."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15ed05d63cd2/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a5c4077391f/coverage",
             "processed": true,
             "symbolication_status": "symbolicated"
           },
           "data": {
             "artifact_set_id": "shop-build-0002",
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:26.582616+00:00",
+              "examined_at": "2026-11-14T16:07:15.179076+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
@@ -2174,6 +2186,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 11,
                       "context": {
+                        "function_lines": {
+                          "end": 20,
+                          "start": 14
+                        },
                         "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                         "post": [
                           "  }",
@@ -2202,6 +2218,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 3,
                       "context": {
+                        "function_lines": {
+                          "end": 6,
+                          "start": 3
+                        },
                         "line": "  checkCart(cart);",
                         "post": [
                           "  return \"paid\";",
@@ -2230,6 +2250,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 5,
                       "context": {
+                        "function_lines": {
+                          "end": 15,
+                          "start": 8
+                        },
                         "line": "    checkout({ id: \"C-7\", items: 25 });",
                         "post": [
                           "  } catch (err) {",
@@ -2315,22 +2339,22 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-be72-7559-8e43-15ed05d63cd2",
+            "event_id": "01a1dad0-1e02-7428-9f00-2a5c4077391f",
             "fingerprint": "73f94fb3db19c9a18555ee461d4ec57d",
             "flags": null,
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:38:26.29+00:00",
+            "occurred_at": "2026-11-14T16:07:14.69+00:00",
             "platform": "web",
             "processed": true,
             "provisional": false,
             "raw": {
               "artifact_set_id": "shop-build-0002",
               "environment": "production",
-              "event_id": "01a1dab5-be72-7559-8e43-15ed05d63cd2",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a5c4077391f",
               "exception": {
-                "capture_id": "01a1dab5-be72-7559-8e43-15ee0efe9e78",
+                "capture_id": "01a1dad0-1e02-7428-9f00-2a5d6144d5c4",
                 "handled": false,
                 "mechanism": "onerror",
                 "values": [
@@ -2376,25 +2400,25 @@
                 ]
               },
               "kind": "error",
-              "occurred_at": "2026-11-14T15:38:26.290Z",
+              "occurred_at": "2026-11-14T16:07:14.690Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c656f20791d"
+              "session_id": "01a1dad0-1e01-77eb-b314-d601c331766e"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c656f20791d",
+            "session_id": "01a1dad0-1e01-77eb-b314-d601c331766e",
             "symbolication_status": "symbolicated",
             "trace_id": null
           },
           "evidence_refs": [
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
-            "event:01a1dab5-be72-7559-8e43-15ed05d63cd2",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c656f20791d"
+            "event:01a1dad0-1e02-7428-9f00-2a5c4077391f",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d601c331766e"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -2404,7 +2428,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be72-7559-8e43-15f1b3228738": {
+      "get_event?event_id=01a1dad0-1e02-7428-9f00-2a6068ccb184": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -2419,14 +2443,14 @@
                 "summary": "All 5 in-app frame(s) are resolved through the artifacts of the exact build."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15f1b3228738/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a6068ccb184/coverage",
             "processed": true,
             "symbolication_status": "symbolicated"
           },
           "data": {
             "artifact_set_id": "shop-build-0002",
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:26.617717+00:00",
+              "examined_at": "2026-11-14T16:07:15.179109+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
@@ -2450,6 +2474,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 11,
                       "context": {
+                        "function_lines": {
+                          "end": 20,
+                          "start": 14
+                        },
                         "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                         "post": [
                           "  }",
@@ -2478,6 +2506,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 3,
                       "context": {
+                        "function_lines": {
+                          "end": 6,
+                          "start": 3
+                        },
                         "line": "  checkCart(cart);",
                         "post": [
                           "  return \"paid\";",
@@ -2506,6 +2538,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 5,
                       "context": {
+                        "function_lines": {
+                          "end": 15,
+                          "start": 8
+                        },
                         "line": "    checkout({ id: \"C-7\", items: 25 });",
                         "post": [
                           "  } catch (err) {",
@@ -2591,22 +2627,22 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+            "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
             "fingerprint": "73f94fb3db19c9a18555ee461d4ec57d",
             "flags": null,
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:38:26.29+00:00",
+            "occurred_at": "2026-11-14T16:07:14.69+00:00",
             "platform": "web",
             "processed": true,
             "provisional": false,
             "raw": {
               "artifact_set_id": "shop-build-0002",
               "environment": "production",
-              "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
               "exception": {
-                "capture_id": "01a1dab5-be72-7559-8e43-15f2fd9b2465",
+                "capture_id": "01a1dad0-1e02-7428-9f00-2a6172281dbb",
                 "handled": false,
                 "mechanism": "onerror",
                 "values": [
@@ -2652,25 +2688,25 @@
                 ]
               },
               "kind": "error",
-              "occurred_at": "2026-11-14T15:38:26.290Z",
+              "occurred_at": "2026-11-14T16:07:14.690Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+              "session_id": "01a1dad0-1e01-77eb-b314-d6038db66a37"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c670e1f6a7c",
+            "session_id": "01a1dad0-1e01-77eb-b314-d6038db66a37",
             "symbolication_status": "symbolicated",
             "trace_id": null
           },
           "evidence_refs": [
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
-            "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+            "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d6038db66a37"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -2680,7 +2716,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be72-7559-8e43-15f3b62b21a5": {
+      "get_event?event_id=01a1dad0-1e02-7428-9f00-2a622fef3e70": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -2695,14 +2731,14 @@
                 "summary": "All 5 in-app frame(s) are resolved through the artifacts of the exact build."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15f3b62b21a5/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a622fef3e70/coverage",
             "processed": true,
             "symbolication_status": "symbolicated"
           },
           "data": {
             "artifact_set_id": "shop-build-0002",
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:26.617715+00:00",
+              "examined_at": "2026-11-14T16:07:15.156244+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
@@ -2726,6 +2762,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 11,
                       "context": {
+                        "function_lines": {
+                          "end": 20,
+                          "start": 14
+                        },
                         "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                         "post": [
                           "  }",
@@ -2754,6 +2794,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 3,
                       "context": {
+                        "function_lines": {
+                          "end": 6,
+                          "start": 3
+                        },
                         "line": "  checkCart(cart);",
                         "post": [
                           "  return \"paid\";",
@@ -2782,6 +2826,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 5,
                       "context": {
+                        "function_lines": {
+                          "end": 15,
+                          "start": 8
+                        },
                         "line": "    checkout({ id: \"C-7\", items: 25 });",
                         "post": [
                           "  } catch (err) {",
@@ -2867,22 +2915,22 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+            "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
             "fingerprint": "73f94fb3db19c9a18555ee461d4ec57d",
             "flags": null,
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:38:26.29+00:00",
+            "occurred_at": "2026-11-14T16:07:14.69+00:00",
             "platform": "web",
             "processed": true,
             "provisional": false,
             "raw": {
               "artifact_set_id": "shop-build-0002",
               "environment": "production",
-              "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
               "exception": {
-                "capture_id": "01a1dab5-be72-7559-8e43-15f46b998232",
+                "capture_id": "01a1dad0-1e02-7428-9f00-2a63dc9918c2",
                 "handled": false,
                 "mechanism": "onerror",
                 "values": [
@@ -2928,25 +2976,25 @@
                 ]
               },
               "kind": "error",
-              "occurred_at": "2026-11-14T15:38:26.290Z",
+              "occurred_at": "2026-11-14T16:07:14.690Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c683af6854f"
+              "session_id": "01a1dad0-1e01-77eb-b314-d60455b616ee"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c683af6854f",
+            "session_id": "01a1dad0-1e01-77eb-b314-d60455b616ee",
             "symbolication_status": "symbolicated",
             "trace_id": null
           },
           "evidence_refs": [
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
-            "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c683af6854f"
+            "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d60455b616ee"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -2956,7 +3004,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-be72-7559-8e43-15f59912551f": {
+      "get_event?event_id=01a1dad0-1e02-7428-9f00-2a649e45c018": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -2971,14 +3019,14 @@
                 "summary": "All 5 in-app frame(s) are resolved through the artifacts of the exact build."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-be72-7559-8e43-15f59912551f/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-1e02-7428-9f00-2a649e45c018/coverage",
             "processed": true,
             "symbolication_status": "symbolicated"
           },
           "data": {
             "artifact_set_id": "shop-build-0002",
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:26.61775+00:00",
+              "examined_at": "2026-11-14T16:07:15.17914+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
@@ -3002,6 +3050,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 11,
                       "context": {
+                        "function_lines": {
+                          "end": 20,
+                          "start": 14
+                        },
                         "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                         "post": [
                           "  }",
@@ -3030,6 +3082,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 3,
                       "context": {
+                        "function_lines": {
+                          "end": 6,
+                          "start": 3
+                        },
                         "line": "  checkCart(cart);",
                         "post": [
                           "  return \"paid\";",
@@ -3058,6 +3114,10 @@
                       "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                       "column": 5,
                       "context": {
+                        "function_lines": {
+                          "end": 15,
+                          "start": 8
+                        },
                         "line": "    checkout({ id: \"C-7\", items: 25 });",
                         "post": [
                           "  } catch (err) {",
@@ -3143,22 +3203,22 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+            "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
             "fingerprint": "73f94fb3db19c9a18555ee461d4ec57d",
             "flags": null,
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:38:26.29+00:00",
+            "occurred_at": "2026-11-14T16:07:14.69+00:00",
             "platform": "web",
             "processed": true,
             "provisional": false,
             "raw": {
               "artifact_set_id": "shop-build-0002",
               "environment": "production",
-              "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
               "exception": {
-                "capture_id": "01a1dab5-be72-7559-8e43-15f66fd32895",
+                "capture_id": "01a1dad0-1e02-7428-9f00-2a65666c0387",
                 "handled": false,
                 "mechanism": "onerror",
                 "values": [
@@ -3204,25 +3264,25 @@
                 ]
               },
               "kind": "error",
-              "occurred_at": "2026-11-14T15:38:26.290Z",
+              "occurred_at": "2026-11-14T16:07:14.690Z",
               "platform": "web",
               "release": "shop@2.0.1",
-              "session_id": "01a1dab5-be71-73d5-9156-1c69e97c470c"
+              "session_id": "01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:26.291712+00:00",
+            "received_at": "2026-11-14T16:07:14.691789+00:00",
             "recorder": null,
             "release": "shop@2.0.1",
-            "session_id": "01a1dab5-be71-73d5-9156-1c69e97c470c",
+            "session_id": "01a1dad0-1e01-77eb-b314-d6054ff6aa1f",
             "symbolication_status": "symbolicated",
             "trace_id": null
           },
           "evidence_refs": [
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
-            "event:01a1dab5-be72-7559-8e43-15f59912551f",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c69e97c470c"
+            "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3249,12 +3309,12 @@
             }
           },
           "data": {
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "issue_state": "new",
             "state": null
           },
           "evidence_refs": [
-            "issue:01a1dab5-bf33-70da-9189-412302366a26"
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3370,11 +3430,11 @@
           "data": {
             "anchor": {
               "first_release": "shop@2.0.1",
-              "first_seen_at": "2026-11-14T15:38:26.291712Z",
+              "first_seen_at": "2026-11-14T16:07:14.691789Z",
               "window_hours": 24
             },
             "before_after": [],
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "linked": {
               "flows": [],
               "operations": {
@@ -3387,7 +3447,7 @@
             "status": "no_flow_linked"
           },
           "evidence_refs": [
-            "issue:01a1dab5-bf33-70da-9189-412302366a26"
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3407,7 +3467,7 @@
             "impact": {
               "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
               "drop_counter_retention_days": 14,
-              "from": "2026-10-15T15:38:26.720141Z",
+              "from": "2026-10-15T16:07:15.246658Z",
               "occurrence_retention_days": 30,
               "occurrences": "exact",
               "occurrences_outside_any_operation": 6,
@@ -3420,7 +3480,7 @@
               "sessions": "exact",
               "subjects": "lower_bound",
               "time_basis": "client occurred_at",
-              "to": "2026-11-14T15:38:26.720141Z"
+              "to": "2026-11-14T16:07:15.246658Z"
             },
             "model": {
               "dimensions": {
@@ -3457,7 +3517,7 @@
                   "summary": "Nothing but the failure is stored for the session."
                 }
               },
-              "full": "/api/v1/projects/app/issues/01a1dab5-bf33-70da-9189-412302366a26/coverage",
+              "full": "/api/v1/projects/app/issues/01a1dad0-1f1f-71f0-952a-3eeeaf177e05/coverage",
               "limits": {
                 "evidence_gone": [],
                 "known_complete": false,
@@ -3488,13 +3548,13 @@
               "schema": "argus.coverage",
               "schema_version": 1,
               "scope": {
-                "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+                "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                 "kind": "issue",
                 "note": "Assessed on the sample events an investigation shows (at most three, symbolicated ones first); other occurrences can differ.",
                 "sample_events": [
-                  "01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                  "01a1dab5-be72-7559-8e43-15ed05d63cd2",
-                  "01a1dab5-be72-7559-8e43-15f3b62b21a5"
+                  "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                  "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                  "01a1dad0-1e02-7428-9f00-2a5c4077391f"
                 ]
               },
               "score": {
@@ -3591,9 +3651,9 @@
                 }
               },
               "focus_events": [
-                "01a1dab5-be72-7559-8e43-15eb9e6990f7"
+                "01a1dad0-1e02-7428-9f00-2a5a466dd6f1"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-bf33-70da-9189-412302366a26/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-1f1f-71f0-952a-3eeeaf177e05/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -3601,16 +3661,16 @@
                 {
                   "distance": 0,
                   "edges": [],
-                  "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "is_focus": true,
                   "issue": {
-                    "id": "01a1dab5-bf33-70da-9189-412302366a26",
+                    "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
                     "short_id": 1,
                     "state": "new",
                     "title": "CartLimitError: Cart C-7 has too many items"
                   },
                   "label": "CartLimitError: Cart C-7 has too many items",
-                  "node": "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                  "node": "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                   "platform": "web",
                   "strength": null,
                   "type": "error",
@@ -3627,7 +3687,7 @@
               }
             },
             "dependencies": {
-              "full": "/api/v1/projects/app/issues/01a1dab5-bf33-70da-9189-412302366a26/dependencies",
+              "full": "/api/v1/projects/app/issues/01a1dad0-1f1f-71f0-952a-3eeeaf177e05/dependencies",
               "in_same_trace": [],
               "in_same_trace_total": 0,
               "occurrences": {
@@ -3653,12 +3713,12 @@
             "flow_impact": {
               "anchor": {
                 "first_release": "shop@2.0.1",
-                "first_seen_at": "2026-11-14T15:38:26.291712Z",
+                "first_seen_at": "2026-11-14T16:07:14.691789Z",
                 "window_hours": 24
               },
               "before_after": [],
               "flows": [],
-              "full": "/api/v1/projects/app/issues/01a1dab5-bf33-70da-9189-412302366a26/flow-impact",
+              "full": "/api/v1/projects/app/issues/01a1dad0-1f1f-71f0-952a-3eeeaf177e05/flow-impact",
               "linked_runs": "exact",
               "note": "Flows are linked through operation_id and proven causal links only. `worse` is a statistical finding at Argus' thresholds, not a cause.",
               "operations": {
@@ -3677,16 +3737,16 @@
               "by_issue": null,
               "by_release": [
                 {
-                  "first_seen_at": "2026-11-14T15:38:26.29+00:00",
-                  "last_seen_at": "2026-11-14T15:38:26.29+00:00",
+                  "first_seen_at": "2026-11-14T16:07:14.69+00:00",
+                  "last_seen_at": "2026-11-14T16:07:14.69+00:00",
                   "occurrences": 6,
                   "release": "shop@2.0.1",
                   "sessions": 6,
                   "subjects": 0
                 }
               ],
-              "first_seen_at": "2026-11-14T15:38:26.29+00:00",
-              "last_seen_at": "2026-11-14T15:38:26.29+00:00",
+              "first_seen_at": "2026-11-14T16:07:14.69+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.69+00:00",
               "occurrences": 6,
               "operations": {
                 "critical": [],
@@ -3705,8 +3765,8 @@
                 "occurrences_without_subject": 6
               },
               "window": {
-                "from": "2026-10-15T15:38:26.720141Z",
-                "to": "2026-11-14T15:38:26.720141Z"
+                "from": "2026-10-15T16:07:15.246658Z",
+                "to": "2026-11-14T16:07:15.246658Z"
               }
             },
             "issue": {
@@ -3731,13 +3791,13 @@
                   "provisional": false
                 }
               ],
-              "first_occurred_at": "2026-11-14T15:38:26.29+00:00",
+              "first_occurred_at": "2026-11-14T16:07:14.69+00:00",
               "first_release": "shop@2.0.1",
-              "first_seen_at": "2026-11-14T15:38:26.291712+00:00",
-              "id": "01a1dab5-bf33-70da-9189-412302366a26",
-              "last_occurred_at": "2026-11-14T15:38:26.29+00:00",
+              "first_seen_at": "2026-11-14T16:07:14.691789+00:00",
+              "id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+              "last_occurred_at": "2026-11-14T16:07:14.69+00:00",
               "last_release": "shop@2.0.1",
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "level": "error",
               "merged_into": null,
               "occurrence_count": 6,
@@ -3746,19 +3806,19 @@
               "releases": [
                 {
                   "count": 6,
-                  "first": "2026-11-14T15:38:26.29+00:00",
-                  "last": "2026-11-14T15:38:26.29+00:00",
+                  "first": "2026-11-14T16:07:14.69+00:00",
+                  "last": "2026-11-14T16:07:14.69+00:00",
                   "release": "shop@2.0.1"
                 }
               ],
               "resolved_at": null,
               "resolved_in_release": null,
               "sample_event_ids": [
-                "01a1dab5-be72-7559-8e43-15eb9e6990f7",
-                "01a1dab5-be72-7559-8e43-15ed05d63cd2",
-                "01a1dab5-be72-7559-8e43-15f3b62b21a5",
-                "01a1dab5-be72-7559-8e43-15f1b3228738",
-                "01a1dab5-be72-7559-8e43-15efc3738155"
+                "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+                "01a1dad0-1e02-7428-9f00-2a622fef3e70",
+                "01a1dad0-1e02-7428-9f00-2a5c4077391f",
+                "01a1dad0-1e02-7428-9f00-2a6068ccb184",
+                "01a1dad0-1e02-7428-9f00-2a5ed4ebc4ce"
               ],
               "sessions_affected": 6,
               "short_id": 1,
@@ -3798,6 +3858,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 11,
                           "context": {
+                            "function_lines": {
+                              "end": 20,
+                              "start": 14
+                            },
                             "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                             "post": [
                               "  }",
@@ -3820,6 +3884,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 3,
                           "context": {
+                            "function_lines": {
+                              "end": 6,
+                              "start": 3
+                            },
                             "line": "  checkCart(cart);",
                             "post": [
                               "  return \"paid\";",
@@ -3842,6 +3910,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 5,
                           "context": {
+                            "function_lines": {
+                              "end": 15,
+                              "start": 8
+                            },
                             "line": "    checkout({ id: \"C-7\", items: 25 });",
                             "post": [
                               "  } catch (err) {",
@@ -3909,7 +3981,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -3917,14 +3989,14 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "operation_id": null,
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "recorder": null,
                 "release": "shop@2.0.1",
                 "request_id": null,
-                "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9",
+                "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab",
                 "symbolication_status": "symbolicated",
                 "trace_id": null
               },
@@ -3950,6 +4022,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 11,
                           "context": {
+                            "function_lines": {
+                              "end": 20,
+                              "start": 14
+                            },
                             "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                             "post": [
                               "  }",
@@ -3972,6 +4048,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 3,
                           "context": {
+                            "function_lines": {
+                              "end": 6,
+                              "start": 3
+                            },
                             "line": "  checkCart(cart);",
                             "post": [
                               "  return \"paid\";",
@@ -3994,6 +4074,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 5,
                           "context": {
+                            "function_lines": {
+                              "end": 15,
+                              "start": 8
+                            },
                             "line": "    checkout({ id: \"C-7\", items: 25 });",
                             "post": [
                               "  } catch (err) {",
@@ -4061,7 +4145,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-be72-7559-8e43-15ed05d63cd2",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -4069,14 +4153,14 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "operation_id": null,
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "recorder": null,
                 "release": "shop@2.0.1",
                 "request_id": null,
-                "session_id": "01a1dab5-be71-73d5-9156-1c656f20791d",
+                "session_id": "01a1dad0-1e01-77eb-b314-d60455b616ee",
                 "symbolication_status": "symbolicated",
                 "trace_id": null
               },
@@ -4102,6 +4186,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 11,
                           "context": {
+                            "function_lines": {
+                              "end": 20,
+                              "start": 14
+                            },
                             "line": "    throw new CartLimitError(`Cart ${cart.id} has too many items`);",
                             "post": [
                               "  }",
@@ -4124,6 +4212,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 3,
                           "context": {
+                            "function_lines": {
+                              "end": 6,
+                              "start": 3
+                            },
                             "line": "  checkCart(cart);",
                             "post": [
                               "  return \"paid\";",
@@ -4146,6 +4238,10 @@
                           "artifact": "968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
                           "column": 5,
                           "context": {
+                            "function_lines": {
+                              "end": 15,
+                              "start": 8
+                            },
                             "line": "    checkout({ id: \"C-7\", items: 25 });",
                             "post": [
                               "  } catch (err) {",
@@ -4213,7 +4309,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5c4077391f",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -4221,14 +4317,14 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "operation_id": null,
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "recorder": null,
                 "release": "shop@2.0.1",
                 "request_id": null,
-                "session_id": "01a1dab5-be71-73d5-9156-1c683af6854f",
+                "session_id": "01a1dad0-1e01-77eb-b314-d601c331766e",
                 "symbolication_status": "symbolicated",
                 "trace_id": null
               }
@@ -4238,13 +4334,13 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             },
             "suspect_commits": {
@@ -4276,7 +4372,7 @@
                     "detail": "changed_lines",
                     "file": "src/cart.ts",
                     "frame_line": 18,
-                    "frame_ref": "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.0",
+                    "frame_ref": "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.0",
                     "hunk_in_failing_build": {
                       "end": 18,
                       "start": 15
@@ -4293,16 +4389,16 @@
             },
             "timeline_before_error": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -4310,9 +4406,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -4328,13 +4424,13 @@
             "artifact:968651cd61231ab783dfa7ec83df2e2cf33a26f7b4cf73e4850b877f8122752b",
             "artifact_set:shop-build-0002",
             "commit:6432000000000000000000000000000000000000",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "event:01a1dab5-be72-7559-8e43-15ed05d63cd2",
-            "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9",
-            "session:01a1dab5-be71-73d5-9156-1c656f20791d",
-            "session:01a1dab5-be71-73d5-9156-1c683af6854f",
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "event:01a1dad0-1e02-7428-9f00-2a5c4077391f",
+            "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab",
+            "session:01a1dad0-1e01-77eb-b314-d601c331766e",
+            "session:01a1dad0-1e01-77eb-b314-d60455b616ee",
             "source:src/app.ts:10",
             "source:src/app.ts:17",
             "source:src/app.ts:4",
@@ -4358,10 +4454,10 @@
             "flags_compared": 0,
             "flags_not_comparable": 0,
             "flags_with_unknown_exposure": 0,
-            "from": "2026-10-31T15:38:26.949345Z",
+            "from": "2026-10-31T16:07:15.384638Z",
             "occurrences_aggregated": 6,
             "time_basis": "occurrences: client occurred_at; exposure: UTC day of server receive time, from one day before `from`",
-            "to": "2026-11-14T15:38:26.949345Z",
+            "to": "2026-11-14T16:07:15.384638Z",
             "unit": "sessions that declared their flags in a session event (session.start / session.flags)"
           },
           "data": {
@@ -4379,7 +4475,7 @@
             "comparisons": 0,
             "findings": [],
             "flags": [],
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "release": null,
             "scopes": [
               {
@@ -4399,12 +4495,12 @@
               "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)"
             },
             "window": {
-              "from": "2026-10-31T15:38:26.949345Z",
-              "to": "2026-11-14T15:38:26.949345Z"
+              "from": "2026-10-31T16:07:15.384638Z",
+              "to": "2026-11-14T16:07:15.384638Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-bf33-70da-9189-412302366a26"
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4417,7 +4513,7 @@
           "coverage": {
             "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
             "drop_counter_retention_days": 14,
-            "from": "2026-10-15T15:38:26.942396Z",
+            "from": "2026-10-15T16:07:15.375435Z",
             "occurrence_retention_days": 30,
             "occurrences": "exact",
             "occurrences_outside_any_operation": 6,
@@ -4430,23 +4526,23 @@
             "sessions": "exact",
             "subjects": "lower_bound",
             "time_basis": "client occurred_at",
-            "to": "2026-11-14T15:38:26.942396Z"
+            "to": "2026-11-14T16:07:15.375435Z"
           },
           "data": {
             "by_issue": null,
             "by_release": [
               {
-                "first_seen_at": "2026-11-14T15:38:26.29+00:00",
-                "last_seen_at": "2026-11-14T15:38:26.29+00:00",
+                "first_seen_at": "2026-11-14T16:07:14.69+00:00",
+                "last_seen_at": "2026-11-14T16:07:14.69+00:00",
                 "occurrences": 6,
                 "release": "shop@2.0.1",
                 "sessions": 6,
                 "subjects": 0
               }
             ],
-            "first_seen_at": "2026-11-14T15:38:26.29+00:00",
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
-            "last_seen_at": "2026-11-14T15:38:26.29+00:00",
+            "first_seen_at": "2026-11-14T16:07:14.69+00:00",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
+            "last_seen_at": "2026-11-14T16:07:14.69+00:00",
             "occurrences": 6,
             "operations": {
               "critical": [],
@@ -4465,12 +4561,12 @@
               "occurrences_without_subject": 6
             },
             "window": {
-              "from": "2026-10-15T15:38:26.942396Z",
-              "to": "2026-11-14T15:38:26.942396Z"
+              "from": "2026-10-15T16:07:15.375435Z",
+              "to": "2026-11-14T16:07:15.375435Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-bf33-70da-9189-412302366a26"
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4580,7 +4676,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:26.134307+00:00",
+            "first_seen_at": "2026-11-14T16:07:14.547439+00:00",
             "impact": null,
             "release": "shop@2.0.0",
             "scopes": [
@@ -4598,9 +4694,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:26.278716+00:00",
+                "evaluated_at": "2026-11-14T16:07:14.681333+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:26.134307+00:00",
+                "first_seen_at": "2026-11-14T16:07:14.547439+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -4625,14 +4721,14 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:26.134307+00:00",
+                "last_seen_at": "2026-11-14T16:07:14.547439+00:00",
                 "observation_open": true,
                 "platform": "web",
                 "regressed": [],
                 "release": "shop@2.0.0",
                 "signals": {
                   "counts": {},
-                  "evaluated_at": "2026-11-14T15:38:26.267031+00:00",
+                  "evaluated_at": "2026-11-14T16:07:14.671666+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -4779,7 +4875,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:26.291712+00:00",
+            "first_seen_at": "2026-11-14T16:07:14.691789+00:00",
             "impact": null,
             "release": "shop@2.0.1",
             "scopes": [
@@ -4797,9 +4893,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:26.661102+00:00",
+                "evaluated_at": "2026-11-14T16:07:15.213683+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:26.291712+00:00",
+                "first_seen_at": "2026-11-14T16:07:14.691789+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -4824,14 +4920,14 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+                "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
                 "observation_open": true,
                 "platform": "web",
                 "regressed": [],
                 "release": "shop@2.0.1",
                 "signals": {
                   "counts": {},
-                  "evaluated_at": "2026-11-14T15:38:26.639482+00:00",
+                  "evaluated_at": "2026-11-14T16:07:15.201035+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -4878,7 +4974,7 @@
           ]
         }
       },
-      "get_session_timeline?session_id=01a1dab5-be71-73d5-9156-1c64c095b1f9": {
+      "get_session_timeline?session_id=01a1dad0-1e01-77eb-b314-d600aeea79ab": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4901,7 +4997,7 @@
               }
             },
             "events_received": 2,
-            "full": "/api/v1/projects/app/sessions/01a1dab5-be71-73d5-9156-1c64c095b1f9/coverage",
+            "full": "/api/v1/projects/app/sessions/01a1dad0-1e01-77eb-b314-d600aeea79ab/coverage",
             "max_sequence": null,
             "returned": 2,
             "sdk_reported_dropped": 0,
@@ -4910,16 +5006,16 @@
           "data": {
             "events": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c7325eeeaec",
+                "event_id": "01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -4927,9 +5023,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -4938,20 +5034,20 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c64c095b1f9",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d600aeea79ab",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             }
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c7325eeeaec",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "session:01a1dab5-be71-73d5-9156-1c64c095b1f9"
+            "event:01a1dad0-1e01-77eb-b314-d60ff3fd1fe5",
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "session:01a1dad0-1e01-77eb-b314-d600aeea79ab"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4962,7 +5058,7 @@
           ]
         }
       },
-      "get_session_timeline?session_id=01a1dab5-be71-73d5-9156-1c656f20791d": {
+      "get_session_timeline?session_id=01a1dad0-1e01-77eb-b314-d601c331766e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4985,7 +5081,7 @@
               }
             },
             "events_received": 2,
-            "full": "/api/v1/projects/app/sessions/01a1dab5-be71-73d5-9156-1c656f20791d/coverage",
+            "full": "/api/v1/projects/app/sessions/01a1dad0-1e01-77eb-b314-d601c331766e/coverage",
             "max_sequence": null,
             "returned": 2,
             "sdk_reported_dropped": 0,
@@ -4994,16 +5090,16 @@
           "data": {
             "events": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c7440777343",
+                "event_id": "01a1dad0-1e01-77eb-b314-d610a6debb6e",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15ed05d63cd2",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a5c4077391f",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -5011,9 +5107,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -5022,20 +5118,20 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c656f20791d",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d601c331766e",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             }
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c7440777343",
-            "event:01a1dab5-be72-7559-8e43-15ed05d63cd2",
-            "session:01a1dab5-be71-73d5-9156-1c656f20791d"
+            "event:01a1dad0-1e01-77eb-b314-d610a6debb6e",
+            "event:01a1dad0-1e02-7428-9f00-2a5c4077391f",
+            "session:01a1dad0-1e01-77eb-b314-d601c331766e"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5046,7 +5142,7 @@
           ]
         }
       },
-      "get_session_timeline?session_id=01a1dab5-be71-73d5-9156-1c670e1f6a7c": {
+      "get_session_timeline?session_id=01a1dad0-1e01-77eb-b314-d6038db66a37": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -5069,7 +5165,7 @@
               }
             },
             "events_received": 2,
-            "full": "/api/v1/projects/app/sessions/01a1dab5-be71-73d5-9156-1c670e1f6a7c/coverage",
+            "full": "/api/v1/projects/app/sessions/01a1dad0-1e01-77eb-b314-d6038db66a37/coverage",
             "max_sequence": null,
             "returned": 2,
             "sdk_reported_dropped": 0,
@@ -5078,16 +5174,16 @@
           "data": {
             "events": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c76f2158462",
+                "event_id": "01a1dad0-1e01-77eb-b314-d61238e9049e",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f1b3228738",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a6068ccb184",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -5095,9 +5191,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -5106,20 +5202,20 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c670e1f6a7c",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d6038db66a37",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             }
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c76f2158462",
-            "event:01a1dab5-be72-7559-8e43-15f1b3228738",
-            "session:01a1dab5-be71-73d5-9156-1c670e1f6a7c"
+            "event:01a1dad0-1e01-77eb-b314-d61238e9049e",
+            "event:01a1dad0-1e02-7428-9f00-2a6068ccb184",
+            "session:01a1dad0-1e01-77eb-b314-d6038db66a37"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5130,7 +5226,7 @@
           ]
         }
       },
-      "get_session_timeline?session_id=01a1dab5-be71-73d5-9156-1c683af6854f": {
+      "get_session_timeline?session_id=01a1dad0-1e01-77eb-b314-d60455b616ee": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -5153,7 +5249,7 @@
               }
             },
             "events_received": 2,
-            "full": "/api/v1/projects/app/sessions/01a1dab5-be71-73d5-9156-1c683af6854f/coverage",
+            "full": "/api/v1/projects/app/sessions/01a1dad0-1e01-77eb-b314-d60455b616ee/coverage",
             "max_sequence": null,
             "returned": 2,
             "sdk_reported_dropped": 0,
@@ -5162,16 +5258,16 @@
           "data": {
             "events": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c77f79af51b",
+                "event_id": "01a1dad0-1e01-77eb-b314-d613267465f4",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f3b62b21a5",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a622fef3e70",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -5179,9 +5275,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -5190,20 +5286,20 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c683af6854f",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d60455b616ee",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             }
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c77f79af51b",
-            "event:01a1dab5-be72-7559-8e43-15f3b62b21a5",
-            "session:01a1dab5-be71-73d5-9156-1c683af6854f"
+            "event:01a1dad0-1e01-77eb-b314-d613267465f4",
+            "event:01a1dad0-1e02-7428-9f00-2a622fef3e70",
+            "session:01a1dad0-1e01-77eb-b314-d60455b616ee"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5214,7 +5310,7 @@
           ]
         }
       },
-      "get_session_timeline?session_id=01a1dab5-be71-73d5-9156-1c69e97c470c": {
+      "get_session_timeline?session_id=01a1dad0-1e01-77eb-b314-d6054ff6aa1f": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -5237,7 +5333,7 @@
               }
             },
             "events_received": 2,
-            "full": "/api/v1/projects/app/sessions/01a1dab5-be71-73d5-9156-1c69e97c470c/coverage",
+            "full": "/api/v1/projects/app/sessions/01a1dad0-1e01-77eb-b314-d6054ff6aa1f/coverage",
             "max_sequence": null,
             "returned": 2,
             "sdk_reported_dropped": 0,
@@ -5246,16 +5342,16 @@
           "data": {
             "events": [
               {
-                "event_id": "01a1dab5-be71-73d5-9156-1c784409d5f9",
+                "event_id": "01a1dad0-1e01-77eb-b314-d61487da8f80",
                 "kind": "session",
                 "name": "session.start",
-                "occurred_at": "2026-11-14T15:38:26.289+00:00",
+                "occurred_at": "2026-11-14T16:07:14.689+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               },
               {
-                "event_id": "01a1dab5-be72-7559-8e43-15f59912551f",
+                "event_id": "01a1dad0-1e02-7428-9f00-2a649e45c018",
                 "exception": {
                   "handled": false,
                   "mechanism": "onerror",
@@ -5263,9 +5359,9 @@
                   "type": "CartLimitError"
                 },
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:38:26.29+00:00",
+                "occurred_at": "2026-11-14T16:07:14.69+00:00",
                 "platform": "web",
-                "received_at": "2026-11-14T15:38:26.291712+00:00",
+                "received_at": "2026-11-14T16:07:14.691789+00:00",
                 "release": "shop@2.0.1"
               }
             ],
@@ -5274,20 +5370,20 @@
               "environment": "production",
               "error_count": 1,
               "event_count": 2,
-              "last_seen_at": "2026-11-14T15:38:26.291712+00:00",
+              "last_seen_at": "2026-11-14T16:07:14.691789+00:00",
               "max_sequence": null,
               "platform": "web",
               "release": "shop@2.0.1",
               "sdk_dropped": 0,
-              "session_id": "01a1dab5-be71-73d5-9156-1c69e97c470c",
-              "started_at": "2026-11-14T15:38:26.289+00:00",
+              "session_id": "01a1dad0-1e01-77eb-b314-d6054ff6aa1f",
+              "started_at": "2026-11-14T16:07:14.689+00:00",
               "subject_id": null
             }
           },
           "evidence_refs": [
-            "event:01a1dab5-be71-73d5-9156-1c784409d5f9",
-            "event:01a1dab5-be72-7559-8e43-15f59912551f",
-            "session:01a1dab5-be71-73d5-9156-1c69e97c470c"
+            "event:01a1dad0-1e01-77eb-b314-d61487da8f80",
+            "event:01a1dad0-1e02-7428-9f00-2a649e45c018",
+            "session:01a1dad0-1e01-77eb-b314-d6054ff6aa1f"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5330,7 +5426,7 @@
               "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.",
               "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.",
               "Commits older than the range: a defect written earlier and only now reached is outside it.",
-              "Function boundaries: source maps carry none, so `function_overlap` is proximity within 20 lines.",
+              "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within 20 lines (`function_basis: line_proximity`), not a proven change to the same function.",
               "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address."
             ],
             "counts": {
@@ -5340,7 +5436,7 @@
               "suspects": 1
             },
             "frames": {
-              "event_id": "01a1dab5-be72-7559-8e43-15eb9e6990f7",
+              "event_id": "01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
               "event_release": "shop@2.0.1",
               "in_app": 5,
               "line_numbers_comparable": true,
@@ -5381,7 +5477,7 @@
               }
             ],
             "in_range_not_compared": [],
-            "issue_id": "01a1dab5-bf33-70da-9189-412302366a26",
+            "issue_id": "01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "range": {
               "commits": 3,
               "complete": true,
@@ -5427,12 +5523,17 @@
                     "frame": {
                       "file": "src/cart.ts",
                       "function": "checkCart",
+                      "function_lines": {
+                        "end": 20,
+                        "start": 14
+                      },
                       "line": 18,
                       "resolution": "resolved",
                       "role": "failure_site",
                       "stack_position": 0
                     },
-                    "frame_ref": "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.0",
+                    "frame_ref": "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.0",
+                    "function_basis": null,
                     "hunk": {
                       "lines": 4,
                       "start": 15
@@ -5448,6 +5549,7 @@
                 ],
                 "files_changed": 1,
                 "files_truncated": false,
+                "function_basis": null,
                 "merge": false,
                 "parents": [
                   "6431000000000000000000000000000000000000"
@@ -5465,12 +5567,12 @@
             "commit:6431000000000000000000000000000000000000",
             "commit:6432000000000000000000000000000000000000",
             "commit:6433000000000000000000000000000000000000",
-            "event:01a1dab5-be72-7559-8e43-15eb9e6990f7",
-            "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.0",
-            "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.1",
-            "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.2",
-            "frame:01a1dab5-be72-7559-8e43-15eb9e6990f7:0.3",
-            "issue:01a1dab5-bf33-70da-9189-412302366a26",
+            "event:01a1dad0-1e02-7428-9f00-2a5a466dd6f1",
+            "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.0",
+            "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.1",
+            "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.2",
+            "frame:01a1dad0-1e02-7428-9f00-2a5a466dd6f1:0.3",
+            "issue:01a1dad0-1f1f-71f0-952a-3eeeaf177e05",
             "release:shop@2.0.0",
             "release:shop@2.0.1"
           ],
@@ -5503,7 +5605,7 @@
           "statement": "Commit d2 added an item limit of 20 per cart in checkCart; larger carts now throw.",
           "supporting_evidence": [
             "commit:6432000000000000000000000000000000000000",
-            "frame:01a1dab5-be72-7559-8e43-15f59912551f:0.0"
+            "frame:01a1dad0-1e02-7428-9f00-2a649e45c018:0.0"
           ]
         }
       ],
@@ -5525,8 +5627,8 @@
   "truth": {
     "evidence": {
       "commit:6432000000000000000000000000000000000000": "cart_limit",
-      "event:01a1dab5-be72-7559-8e43-15f59912551f": "context",
-      "frame:01a1dab5-be72-7559-8e43-15f59912551f:0.0": "context"
+      "event:01a1dad0-1e02-7428-9f00-2a649e45c018": "context",
+      "frame:01a1dad0-1e02-7428-9f00-2a649e45c018:0.0": "context"
     },
     "expect": "root_cause",
     "misleading": [

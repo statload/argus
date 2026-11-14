@@ -1,6 +1,6 @@
 {
   "id": "dep-pg-unique-violation",
-  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
   "recorded": {
     "answers": {
       "get_causal_graph?": {
@@ -24,8 +24,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700030000000000000003:0000510300000032",
-                  "edge": "edge:a966c49b74ed9986",
-                  "effect": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "edge": "edge:87f20b3c539210aa",
+                  "effect": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -67,7 +67,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -77,46 +77,46 @@
                       "span:000000007e5700030000000000000003:0000510300000030"
                     ],
                     "path": [
-                      "edge:863c0e1ceeb56b87"
+                      "edge:232fe3b93f75d8cf"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                    "01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "issue_ids": [
-                    "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                    "01a1dad0-082d-704b-9c40-673a9b052f06"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                      "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                     }
                   ],
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "nodes": [
                     "span:000000007e5700030000000000000003:0000510300000031",
-                    "event:01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                    "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700030000000000000003:0000510300000032",
-                    "edge": "edge:a966c49b74ed9986",
-                    "effect": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "edge": "edge:87f20b3c539210aa",
+                    "effect": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -128,7 +128,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -139,10 +139,10 @@
                       "span:000000007e5700030000000000000003:0000510300000032"
                     ],
                     "path": [
-                      "edge:a966c49b74ed9986"
+                      "edge:87f20b3c539210aa"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -153,14 +153,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -170,7 +170,7 @@
                           "span:000000007e5700030000000000000001:0000510300000012"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -182,7 +182,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -192,16 +192,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                      "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -210,7 +210,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -220,20 +220,20 @@
                           "span:000000007e5700030000000000000001:0000510300000012"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "nodes": [
                       "span:000000007e5700030000000000000001:0000510300000011",
-                      "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                      "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -243,7 +243,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -256,7 +256,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -266,14 +266,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -283,7 +283,7 @@
                           "span:000000007e5700030000000000000002:0000510300000022"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -295,7 +295,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -305,16 +305,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                      "01a1dad0-07e9-76b8-9571-ce22b1078e70"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -323,7 +323,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -333,20 +333,20 @@
                           "span:000000007e5700030000000000000002:0000510300000022"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "nodes": [
                       "span:000000007e5700030000000000000002:0000510300000021",
-                      "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                      "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -356,7 +356,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -369,7 +369,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -382,7 +382,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -392,10 +392,10 @@
                       "span:000000007e5700030000000000000003:0000510300000032"
                     ],
                     "path": [
-                      "edge:a966c49b74ed9986"
+                      "edge:87f20b3c539210aa"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -406,7 +406,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -416,46 +416,46 @@
                       "span:000000007e5700030000000000000002:0000510300000020"
                     ],
                     "path": [
-                      "edge:dc05c28077b554b8"
+                      "edge:74e9d450f62c29b8"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                    "01a1dad0-07e9-76b8-9571-ce22b1078e70"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "issue_ids": [
-                    "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                    "01a1dad0-082d-704b-9c40-673a9b052f06"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                      "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                     }
                   ],
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "nodes": [
                     "span:000000007e5700030000000000000002:0000510300000021",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700030000000000000002:0000510300000022",
-                    "edge": "edge:34de4ba2d7f15afd",
-                    "effect": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "edge": "edge:02acb47e892cd257",
+                    "effect": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -467,7 +467,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -478,10 +478,10 @@
                       "span:000000007e5700030000000000000002:0000510300000022"
                     ],
                     "path": [
-                      "edge:34de4ba2d7f15afd"
+                      "edge:02acb47e892cd257"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -492,14 +492,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -509,7 +509,7 @@
                           "span:000000007e5700030000000000000001:0000510300000012"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -521,7 +521,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -531,16 +531,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                      "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -549,7 +549,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -559,20 +559,20 @@
                           "span:000000007e5700030000000000000001:0000510300000012"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "nodes": [
                       "span:000000007e5700030000000000000001:0000510300000011",
-                      "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                      "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -582,7 +582,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -595,7 +595,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -605,14 +605,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -622,7 +622,7 @@
                           "span:000000007e5700030000000000000003:0000510300000032"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -634,7 +634,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -644,16 +644,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                      "01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -662,7 +662,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -672,20 +672,20 @@
                           "span:000000007e5700030000000000000003:0000510300000032"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "nodes": [
                       "span:000000007e5700030000000000000003:0000510300000031",
-                      "event:01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                      "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -695,7 +695,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -708,7 +708,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -721,7 +721,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -731,10 +731,10 @@
                       "span:000000007e5700030000000000000002:0000510300000022"
                     ],
                     "path": [
-                      "edge:34de4ba2d7f15afd"
+                      "edge:02acb47e892cd257"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -745,7 +745,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -755,46 +755,46 @@
                       "span:000000007e5700030000000000000001:0000510300000010"
                     ],
                     "path": [
-                      "edge:1ea51b31425edcf5"
+                      "edge:58f96f2c2415bf98"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                    "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "issue_ids": [
-                    "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                    "01a1dad0-082d-704b-9c40-673a9b052f06"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                      "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                     }
                   ],
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "nodes": [
                     "span:000000007e5700030000000000000001:0000510300000011",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700030000000000000001:0000510300000012",
-                    "edge": "edge:520a33e010935dc4",
-                    "effect": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "edge": "edge:af5b59b85fd28237",
+                    "effect": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -806,7 +806,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -817,10 +817,10 @@
                       "span:000000007e5700030000000000000001:0000510300000012"
                     ],
                     "path": [
-                      "edge:520a33e010935dc4"
+                      "edge:af5b59b85fd28237"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -831,14 +831,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -848,7 +848,7 @@
                           "span:000000007e5700030000000000000002:0000510300000022"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -860,7 +860,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -870,16 +870,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                      "01a1dad0-07e9-76b8-9571-ce22b1078e70"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -888,7 +888,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -898,20 +898,20 @@
                           "span:000000007e5700030000000000000002:0000510300000022"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "nodes": [
                       "span:000000007e5700030000000000000002:0000510300000021",
-                      "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                      "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -921,7 +921,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -934,7 +934,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -944,14 +944,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -961,7 +961,7 @@
                           "span:000000007e5700030000000000000003:0000510300000032"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
@@ -973,7 +973,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -983,16 +983,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                      "01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                     ],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                    "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                    "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "issue_ids": [
-                      "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                      "01a1dad0-082d-704b-9c40-673a9b052f06"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                        "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
@@ -1001,7 +1001,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                        "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -1011,20 +1011,20 @@
                           "span:000000007e5700030000000000000003:0000510300000032"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                        "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                    "node": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "node": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "nodes": [
                       "span:000000007e5700030000000000000003:0000510300000031",
-                      "event:01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                      "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1034,7 +1034,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1047,7 +1047,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1060,7 +1060,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1070,10 +1070,10 @@
                       "span:000000007e5700030000000000000001:0000510300000012"
                     ],
                     "path": [
-                      "edge:520a33e010935dc4"
+                      "edge:af5b59b85fd28237"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -1082,19 +1082,19 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "node": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "node": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
               },
               {
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
               },
               {
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
               }
             ],
             "graph": {
@@ -1107,8 +1107,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+                    "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000011",
@@ -1127,8 +1127,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+                    "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000012",
@@ -1147,8 +1147,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000021",
@@ -1167,8 +1167,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-                    "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+                    "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000022",
@@ -1187,8 +1187,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c33c626bd99",
-                    "event:01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+                    "event:01a1dad0-07e9-76b8-9571-ce231769747a",
+                    "event:01a1dad0-07e9-76b8-9571-ce24118c02e1",
                     "trace:000000007e5700030000000000000003"
                   ],
                   "from": "span:000000007e5700030000000000000003:0000510300000031",
@@ -1207,8 +1207,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c34a900d27b",
-                    "event:01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                    "event:01a1dad0-07e9-76b8-9571-ce24118c02e1",
+                    "event:01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                     "trace:000000007e5700030000000000000003"
                   ],
                   "from": "span:000000007e5700030000000000000003:0000510300000032",
@@ -1226,14 +1226,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "b0ae102ad02d625f",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "80800772072e94f2",
                   "kind": "part_of",
-                  "ref": "edge:b0ae102ad02d625f",
+                  "ref": "edge:80800772072e94f2",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000001:0000510300000011"
@@ -1244,13 +1244,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "020ed388b08d0585",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "92597c82474a2273",
                   "kind": "observed_in",
-                  "ref": "edge:020ed388b08d0585",
+                  "ref": "edge:92597c82474a2273",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1262,14 +1262,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "68c66fc2cbb451ac",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "f318cc99899c5496",
                   "kind": "part_of",
-                  "ref": "edge:68c66fc2cbb451ac",
+                  "ref": "edge:f318cc99899c5496",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000002:0000510300000021"
@@ -1280,13 +1280,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "b567f42b2f1de991",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "a6c39354aae740fa",
                   "kind": "observed_in",
-                  "ref": "edge:b567f42b2f1de991",
+                  "ref": "edge:a6c39354aae740fa",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1298,14 +1298,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c34a900d27b",
-                    "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "event:01a1dad0-07e9-76b8-9571-ce24118c02e1",
+                    "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "trace:000000007e5700030000000000000003"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                  "id": "06c642c1f0523918",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                  "id": "0cb16bb6b487b3f9",
                   "kind": "part_of",
-                  "ref": "edge:06c642c1f0523918",
+                  "ref": "edge:0cb16bb6b487b3f9",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000003:0000510300000031"
@@ -1316,13 +1316,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                  "id": "a71f3749d51289f7",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                  "id": "00a7abee42f2695b",
                   "kind": "observed_in",
-                  "ref": "edge:a71f3749d51289f7",
+                  "ref": "edge:00a7abee42f2695b",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1338,14 +1338,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "1ea51b31425edcf5",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "58f96f2c2415bf98",
                   "kind": "caused_failure",
-                  "ref": "edge:1ea51b31425edcf5",
+                  "ref": "edge:58f96f2c2415bf98",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000001:0000510300000010"
@@ -1361,17 +1361,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000012",
-                  "id": "520a33e010935dc4",
+                  "id": "af5b59b85fd28237",
                   "kind": "caused_failure",
-                  "ref": "edge:520a33e010935dc4",
+                  "ref": "edge:af5b59b85fd28237",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                  "to": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                 },
                 {
                   "basis": {
@@ -1384,14 +1384,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "dc05c28077b554b8",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "74e9d450f62c29b8",
                   "kind": "caused_failure",
-                  "ref": "edge:dc05c28077b554b8",
+                  "ref": "edge:74e9d450f62c29b8",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000002:0000510300000020"
@@ -1407,17 +1407,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000022",
-                  "id": "34de4ba2d7f15afd",
+                  "id": "02acb47e892cd257",
                   "kind": "caused_failure",
-                  "ref": "edge:34de4ba2d7f15afd",
+                  "ref": "edge:02acb47e892cd257",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                  "to": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                 },
                 {
                   "basis": {
@@ -1430,14 +1430,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c33c626bd99",
-                    "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "event:01a1dad0-07e9-76b8-9571-ce231769747a",
+                    "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "trace:000000007e5700030000000000000003"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                  "id": "863c0e1ceeb56b87",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                  "id": "232fe3b93f75d8cf",
                   "kind": "caused_failure",
-                  "ref": "edge:863c0e1ceeb56b87",
+                  "ref": "edge:232fe3b93f75d8cf",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000003:0000510300000030"
@@ -1453,17 +1453,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
-                    "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "event:01a1dad0-07e9-76b8-9571-ce25e0b9789d",
+                    "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "trace:000000007e5700030000000000000003"
                   ],
                   "from": "span:000000007e5700030000000000000003:0000510300000032",
-                  "id": "a966c49b74ed9986",
+                  "id": "87f20b3c539210aa",
                   "kind": "caused_failure",
-                  "ref": "edge:a966c49b74ed9986",
+                  "ref": "edge:87f20b3c539210aa",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                  "to": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
                 }
               ],
               "gaps": [],
@@ -1475,17 +1475,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000010",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "POST /trpc/db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.958Z",
+                  "occurred_at": "2026-11-14T15:57:10.533Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "handling"
                 },
                 {
@@ -1495,17 +1495,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000011",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.961Z",
+                  "occurred_at": "2026-11-14T15:57:10.536Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "span"
                 },
                 {
@@ -1516,17 +1516,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 6.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000012",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql INSERT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.963Z",
+                  "occurred_at": "2026-11-14T15:57:10.538Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "request"
                 },
                 {
@@ -1536,17 +1536,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000020",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "POST /trpc/db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.458Z",
+                  "occurred_at": "2026-11-14T15:57:12.033Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "handling"
                 },
                 {
@@ -1556,17 +1556,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000021",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.461Z",
+                  "occurred_at": "2026-11-14T15:57:12.036Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "span"
                 },
                 {
@@ -1577,17 +1577,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 6.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000022",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql INSERT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.463Z",
+                  "occurred_at": "2026-11-14T15:57:12.038Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "request"
                 },
                 {
@@ -1597,17 +1597,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000003:0000510300000030",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "POST /trpc/db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.958Z",
+                  "occurred_at": "2026-11-14T15:57:13.533Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "handling"
                 },
                 {
@@ -1617,17 +1617,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce24118c02e1",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000003:0000510300000031",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.961Z",
+                  "occurred_at": "2026-11-14T15:57:13.536Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "span"
                 },
                 {
@@ -1638,17 +1638,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 6.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000003:0000510300000032",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql INSERT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.963Z",
+                  "occurred_at": "2026-11-14T15:57:13.538Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "request"
                 },
                 {
@@ -1657,17 +1657,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "failed": true,
-                  "id": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "id": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.358Z",
+                  "occurred_at": "2026-11-14T15:57:10.933Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 {
@@ -1676,17 +1676,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "failed": true,
-                  "id": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "id": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.858Z",
+                  "occurred_at": "2026-11-14T15:57:12.433Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 {
@@ -1695,17 +1695,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "failed": true,
-                  "id": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "id": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.358Z",
+                  "occurred_at": "2026-11-14T15:57:13.933Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 {
@@ -1730,7 +1730,7 @@
               "cause_of": [],
               "consequence_of": [],
               "examined": 4,
-              "first_examined_at": "2026-11-14T15:38:23.574774+00:00",
+              "first_examined_at": "2026-11-14T16:07:09.188107+00:00",
               "link_rows": {
                 "as_cause": 0,
                 "as_effect": 0,
@@ -1738,9 +1738,9 @@
               }
             },
             "issues": {
-              "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a": {
-                "current_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+              "01a1dad0-082d-704b-9c40-673a9b052f06": {
+                "current_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                 "level": "error",
                 "occurrence_count": 4,
                 "platform": "node",
@@ -1889,15 +1889,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "issue": {
-                    "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                   },
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1911,15 +1911,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "issue": {
-                    "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                   },
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1933,15 +1933,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "issue": {
-                    "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                    "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                   },
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -1957,9 +1957,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:863c0e1ceeb56b87"
+                    "edge:232fe3b93f75d8cf"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000003:0000510300000030",
@@ -1970,9 +1970,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:dc05c28077b554b8"
+                    "edge:74e9d450f62c29b8"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000002:0000510300000020",
@@ -1983,9 +1983,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:1ea51b31425edcf5"
+                    "edge:58f96f2c2415bf98"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000001:0000510300000010",
@@ -1996,11 +1996,11 @@
               ],
               "consequences_total": 3,
               "focus_events": [
-                "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-082d-704b-9c40-673a9b052f06/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2008,9 +2008,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a966c49b74ed9986"
+                    "edge:87f20b3c539210aa"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -2023,9 +2023,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:34de4ba2d7f15afd"
+                    "edge:02acb47e892cd257"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -2038,9 +2038,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:520a33e010935dc4"
+                    "edge:af5b59b85fd28237"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -2062,37 +2062,37 @@
             }
           },
           "evidence_refs": [
-            "edge:020ed388b08d0585",
-            "edge:06c642c1f0523918",
-            "edge:1ea51b31425edcf5",
-            "edge:34de4ba2d7f15afd",
+            "edge:00a7abee42f2695b",
+            "edge:02acb47e892cd257",
+            "edge:0cb16bb6b487b3f9",
+            "edge:232fe3b93f75d8cf",
             "edge:3598fad25e02bd6f",
             "edge:442c909982c823db",
-            "edge:520a33e010935dc4",
-            "edge:68c66fc2cbb451ac",
+            "edge:58f96f2c2415bf98",
+            "edge:74e9d450f62c29b8",
             "edge:779984ab59e6abaa",
             "edge:7f793786f358884f",
-            "edge:863c0e1ceeb56b87",
-            "edge:a71f3749d51289f7",
-            "edge:a966c49b74ed9986",
-            "edge:b0ae102ad02d625f",
-            "edge:b567f42b2f1de991",
-            "edge:dc05c28077b554b8",
+            "edge:80800772072e94f2",
+            "edge:87f20b3c539210aa",
+            "edge:92597c82474a2273",
+            "edge:a6c39354aae740fa",
+            "edge:af5b59b85fd28237",
             "edge:e34d6728bda02d45",
+            "edge:f318cc99899c5496",
             "edge:f6711197c6d531d5",
-            "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-            "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-            "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
-            "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-            "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-            "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-            "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
-            "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-            "event:01a1dab5-b362-74c4-b0d4-7c33c626bd99",
-            "event:01a1dab5-b362-74c4-b0d4-7c34a900d27b",
-            "event:01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
-            "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+            "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+            "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
+            "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+            "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+            "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+            "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
+            "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+            "event:01a1dad0-07e9-76b8-9571-ce231769747a",
+            "event:01a1dad0-07e9-76b8-9571-ce24118c02e1",
+            "event:01a1dad0-07e9-76b8-9571-ce25e0b9789d",
+            "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "release:api@3.4.0",
             "trace:000000007e5700030000000000000001",
             "trace:000000007e5700030000000000000002",
@@ -2109,7 +2109,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-b362-74c4-b0d4-7c2dcc159609": {
+      "get_causal_graph?event_id=01a1dad0-07e9-76b8-9571-ce1dddb58e6e": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2130,8 +2130,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700030000000000000001:0000510300000012",
-                  "edge": "edge:520a33e010935dc4",
-                  "effect": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "edge": "edge:af5b59b85fd28237",
+                  "effect": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2166,7 +2166,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2176,46 +2176,46 @@
                       "span:000000007e5700030000000000000001:0000510300000010"
                     ],
                     "path": [
-                      "edge:1ea51b31425edcf5"
+                      "edge:58f96f2c2415bf98"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                    "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "issue_ids": [
-                    "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                    "01a1dad0-082d-704b-9c40-673a9b052f06"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                      "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                     }
                   ],
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "nodes": [
                     "span:000000007e5700030000000000000001:0000510300000011",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700030000000000000001:0000510300000012",
-                    "edge": "edge:520a33e010935dc4",
-                    "effect": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "edge": "edge:af5b59b85fd28237",
+                    "effect": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2227,7 +2227,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2238,10 +2238,10 @@
                       "span:000000007e5700030000000000000001:0000510300000012"
                     ],
                     "path": [
-                      "edge:520a33e010935dc4"
+                      "edge:af5b59b85fd28237"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -2254,7 +2254,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2264,10 +2264,10 @@
                       "span:000000007e5700030000000000000001:0000510300000012"
                     ],
                     "path": [
-                      "edge:520a33e010935dc4"
+                      "edge:af5b59b85fd28237"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2276,9 +2276,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "node": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "node": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
               }
             ],
             "graph": {
@@ -2291,8 +2291,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+                    "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000011",
@@ -2311,8 +2311,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+                    "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000012",
@@ -2330,14 +2330,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "b0ae102ad02d625f",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "80800772072e94f2",
                   "kind": "part_of",
-                  "ref": "edge:b0ae102ad02d625f",
+                  "ref": "edge:80800772072e94f2",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000001:0000510300000011"
@@ -2348,13 +2348,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "020ed388b08d0585",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "92597c82474a2273",
                   "kind": "observed_in",
-                  "ref": "edge:020ed388b08d0585",
+                  "ref": "edge:92597c82474a2273",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -2370,14 +2370,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                  "id": "1ea51b31425edcf5",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                  "id": "58f96f2c2415bf98",
                   "kind": "caused_failure",
-                  "ref": "edge:1ea51b31425edcf5",
+                  "ref": "edge:58f96f2c2415bf98",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000001:0000510300000010"
@@ -2393,17 +2393,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                    "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
+                    "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                     "trace:000000007e5700030000000000000001"
                   ],
                   "from": "span:000000007e5700030000000000000001:0000510300000012",
-                  "id": "520a33e010935dc4",
+                  "id": "af5b59b85fd28237",
                   "kind": "caused_failure",
-                  "ref": "edge:520a33e010935dc4",
+                  "ref": "edge:af5b59b85fd28237",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                  "to": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                 }
               ],
               "gaps": [],
@@ -2415,17 +2415,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000010",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "POST /trpc/db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.958Z",
+                  "occurred_at": "2026-11-14T15:57:10.533Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "handling"
                 },
                 {
@@ -2435,17 +2435,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000011",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.961Z",
+                  "occurred_at": "2026-11-14T15:57:10.536Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "span"
                 },
                 {
@@ -2456,17 +2456,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 6.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000001:0000510300000012",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql INSERT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:24.963Z",
+                  "occurred_at": "2026-11-14T15:57:10.538Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "request"
                 },
                 {
@@ -2475,17 +2475,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "failed": true,
-                  "id": "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                  "id": "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.358Z",
+                  "occurred_at": "2026-11-14T15:57:10.933Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 {
@@ -2508,9 +2508,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a": {
-                "current_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+              "01a1dad0-082d-704b-9c40-673a9b052f06": {
+                "current_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                 "level": "error",
                 "occurrence_count": 4,
                 "platform": "node",
@@ -2655,9 +2655,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:1ea51b31425edcf5"
+                    "edge:58f96f2c2415bf98"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000001:0000510300000010",
@@ -2668,9 +2668,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c2dcc159609/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce1dddb58e6e/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2678,9 +2678,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:520a33e010935dc4"
+                    "edge:af5b59b85fd28237"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -2702,17 +2702,17 @@
             }
           },
           "evidence_refs": [
-            "edge:020ed388b08d0585",
-            "edge:1ea51b31425edcf5",
             "edge:3598fad25e02bd6f",
-            "edge:520a33e010935dc4",
+            "edge:58f96f2c2415bf98",
             "edge:7f793786f358884f",
-            "edge:b0ae102ad02d625f",
-            "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
-            "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
-            "event:01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
-            "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "edge:80800772072e94f2",
+            "edge:92597c82474a2273",
+            "edge:af5b59b85fd28237",
+            "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
+            "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
+            "event:01a1dad0-07e9-76b8-9571-ce1b70c6e253",
+            "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "release:api@3.4.0",
             "trace:000000007e5700030000000000000001"
           ],
@@ -2727,7 +2727,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-b362-74c4-b0d4-7c32e82a99d7": {
+      "get_causal_graph?event_id=01a1dad0-07e9-76b8-9571-ce22b1078e70": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2748,8 +2748,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700030000000000000002:0000510300000022",
-                  "edge": "edge:34de4ba2d7f15afd",
-                  "effect": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "edge": "edge:02acb47e892cd257",
+                  "effect": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2784,7 +2784,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2794,46 +2794,46 @@
                       "span:000000007e5700030000000000000002:0000510300000020"
                     ],
                     "path": [
-                      "edge:dc05c28077b554b8"
+                      "edge:74e9d450f62c29b8"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                    "01a1dad0-07e9-76b8-9571-ce22b1078e70"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "issue_ids": [
-                    "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+                    "01a1dad0-082d-704b-9c40-673a9b052f06"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                      "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
                     }
                   ],
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
-                  "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "nodes": [
                     "span:000000007e5700030000000000000002:0000510300000021",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700030000000000000002:0000510300000022",
-                    "edge": "edge:34de4ba2d7f15afd",
-                    "effect": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "edge": "edge:02acb47e892cd257",
+                    "effect": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2845,7 +2845,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2856,10 +2856,10 @@
                       "span:000000007e5700030000000000000002:0000510300000022"
                     ],
                     "path": [
-                      "edge:34de4ba2d7f15afd"
+                      "edge:02acb47e892cd257"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -2872,7 +2872,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2882,10 +2882,10 @@
                       "span:000000007e5700030000000000000002:0000510300000022"
                     ],
                     "path": [
-                      "edge:34de4ba2d7f15afd"
+                      "edge:02acb47e892cd257"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                    "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2894,9 +2894,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "node": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "node": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
               }
             ],
             "graph": {
@@ -2909,8 +2909,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000021",
@@ -2929,8 +2929,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-                    "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+                    "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000022",
@@ -2948,14 +2948,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "68c66fc2cbb451ac",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "f318cc99899c5496",
                   "kind": "part_of",
-                  "ref": "edge:68c66fc2cbb451ac",
+                  "ref": "edge:f318cc99899c5496",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000002:0000510300000021"
@@ -2966,13 +2966,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "b567f42b2f1de991",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "a6c39354aae740fa",
                   "kind": "observed_in",
-                  "ref": "edge:b567f42b2f1de991",
+                  "ref": "edge:a6c39354aae740fa",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -2988,14 +2988,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
-                  "from": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "id": "dc05c28077b554b8",
+                  "from": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "id": "74e9d450f62c29b8",
                   "kind": "caused_failure",
-                  "ref": "edge:dc05c28077b554b8",
+                  "ref": "edge:74e9d450f62c29b8",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700030000000000000002:0000510300000020"
@@ -3011,17 +3011,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
-                    "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                    "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
+                    "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                     "trace:000000007e5700030000000000000002"
                   ],
                   "from": "span:000000007e5700030000000000000002:0000510300000022",
-                  "id": "34de4ba2d7f15afd",
+                  "id": "02acb47e892cd257",
                   "kind": "caused_failure",
-                  "ref": "edge:34de4ba2d7f15afd",
+                  "ref": "edge:02acb47e892cd257",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                  "to": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70"
                 }
               ],
               "gaps": [],
@@ -3033,17 +3033,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000020",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "POST /trpc/db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.458Z",
+                  "occurred_at": "2026-11-14T15:57:12.033Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "handling"
                 },
                 {
@@ -3053,17 +3053,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000021",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.unique",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.461Z",
+                  "occurred_at": "2026-11-14T15:57:12.036Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "span"
                 },
                 {
@@ -3074,17 +3074,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 6.0,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                   "failed": true,
                   "id": "span:000000007e5700030000000000000002:0000510300000022",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql INSERT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.463Z",
+                  "occurred_at": "2026-11-14T15:57:12.038Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "request"
                 },
                 {
@@ -3093,17 +3093,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "failed": true,
-                  "id": "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                  "id": "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                  "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                   "label": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\"",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:26.858Z",
+                  "occurred_at": "2026-11-14T15:57:12.433Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "type": "error"
                 },
                 {
@@ -3126,9 +3126,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a": {
-                "current_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-                "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+              "01a1dad0-082d-704b-9c40-673a9b052f06": {
+                "current_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+                "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                 "level": "error",
                 "occurrence_count": 4,
                 "platform": "node",
@@ -3273,9 +3273,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:dc05c28077b554b8"
+                    "edge:74e9d450f62c29b8"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce1ecc000601",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000002:0000510300000020",
@@ -3286,9 +3286,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-b362-74c4-b0d4-7c32e82a99d7"
+                "01a1dad0-07e9-76b8-9571-ce22b1078e70"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c32e82a99d7/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce22b1078e70/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -3296,9 +3296,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:34de4ba2d7f15afd"
+                    "edge:02acb47e892cd257"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -3320,17 +3320,17 @@
             }
           },
           "evidence_refs": [
-            "edge:34de4ba2d7f15afd",
-            "edge:68c66fc2cbb451ac",
-            "edge:b567f42b2f1de991",
-            "edge:dc05c28077b554b8",
+            "edge:02acb47e892cd257",
+            "edge:74e9d450f62c29b8",
+            "edge:a6c39354aae740fa",
             "edge:e34d6728bda02d45",
+            "edge:f318cc99899c5496",
             "edge:f6711197c6d531d5",
-            "event:01a1dab5-b362-74c4-b0d4-7c2eb56ccef9",
-            "event:01a1dab5-b362-74c4-b0d4-7c2fed02c85e",
-            "event:01a1dab5-b362-74c4-b0d4-7c303948bb33",
-            "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce1ecc000601",
+            "event:01a1dad0-07e9-76b8-9571-ce1fd7f462c3",
+            "event:01a1dad0-07e9-76b8-9571-ce20c19b244c",
+            "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "release:api@3.4.0",
             "trace:000000007e5700030000000000000002"
           ],
@@ -3365,7 +3365,7 @@
             ],
             "in_same_trace": [],
             "issue": {
-              "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+              "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
               "short_id": 1,
               "title": "DatabaseError: duplicate key value violates unique constraint \"contacts_email_key\""
             },
@@ -3386,8 +3386,8 @@
                 "error_class": "23505 unique_violation",
                 "failed": 4,
                 "fingerprint": "dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-                "first_observed_at": "2026-11-14T15:38:23.574774+00:00",
-                "last_observed_at": "2026-11-14T15:38:23.610481+00:00",
+                "first_observed_at": "2026-11-14T16:07:09.188107+00:00",
+                "last_observed_at": "2026-11-14T16:07:09.226573+00:00",
                 "occurrences": 4,
                 "of_examined": 4,
                 "operation": "INSERT",
@@ -3397,8 +3397,8 @@
                   "span_parentage"
                 ],
                 "sample": {
-                  "call_event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                  "call_event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                   "release": "api@3.4.0"
                 },
                 "shape": "INSERT INTO \"contacts\" (\"email\", \"name\") VALUES (?, ?)",
@@ -3419,8 +3419,8 @@
           },
           "evidence_refs": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+            "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3431,7 +3431,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c2970cdb92d": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce19deffbf77": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3446,7 +3446,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c2970cdb92d/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce19deffbf77/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3456,27 +3456,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "POST /trpc/db.unique",
-            "occurred_at": "2026-11-14T15:28:24.958+00:00",
+            "occurred_at": "2026-11-14T15:57:10.533+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce19deffbf77",
               "kind": "span",
               "name": "POST /trpc/db.unique",
-              "occurred_at": "2026-11-14T15:28:24.958Z",
+              "occurred_at": "2026-11-14T15:57:10.533Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 5,
               "span": {
                 "kind": "server",
@@ -3486,7 +3486,7 @@
               "trace_id": "000000007e5700030000000000000001"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3494,7 +3494,7 @@
             "trace_id": "000000007e5700030000000000000001"
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c2970cdb92d",
+            "event:01a1dad0-07e9-76b8-9571-ce19deffbf77",
             "trace:000000007e5700030000000000000001"
           ],
           "next_cursor": null,
@@ -3505,7 +3505,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c2aefe9771f": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce1ac5f89d85": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3520,7 +3520,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c2aefe9771f/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce1ac5f89d85/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3530,28 +3530,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.db.unique",
-            "occurred_at": "2026-11-14T15:28:24.961+00:00",
+            "occurred_at": "2026-11-14T15:57:10.536+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
               "kind": "span",
               "name": "trpc.db.unique",
-              "occurred_at": "2026-11-14T15:28:24.961Z",
+              "occurred_at": "2026-11-14T15:57:10.536Z",
               "outcome": "error",
               "parent_span_id": "0000510300000010",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 6,
               "span": {
                 "kind": "internal",
@@ -3561,7 +3561,7 @@
               "trace_id": "000000007e5700030000000000000001"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3569,7 +3569,7 @@
             "trace_id": "000000007e5700030000000000000001"
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c2aefe9771f",
+            "event:01a1dad0-07e9-76b8-9571-ce1ac5f89d85",
             "trace:000000007e5700030000000000000001"
           ],
           "next_cursor": null,
@@ -3580,7 +3580,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c2dcc159609": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce1dddb58e6e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3602,21 +3602,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c2dcc159609/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce1dddb58e6e/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:23.574789+00:00",
+              "examined_at": "2026-11-14T16:07:09.188233+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b362-74c4-b0d4-7c2b18a5e2c5",
+                  "call_event_id": "01a1dad0-07e9-76b8-9571-ce1b70c6e253",
                   "duration_ms": 6,
                   "error_class": "23505 unique_violation",
                   "failed": true,
@@ -3683,21 +3683,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
             "fingerprint": "4ff338aa4068487689ee07d7c1e05bd4",
             "flags": null,
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:25.358+00:00",
+            "occurred_at": "2026-11-14T15:57:10.933+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
               "exception": {
-                "capture_id": "01a1dab5-b362-74c4-b0d4-7c2c1b8f1180",
+                "capture_id": "01a1dad0-07e9-76b8-9571-ce1c801840ea",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3731,17 +3731,17 @@
                 "duplicate key value violates unique cons"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:25.358Z",
+              "occurred_at": "2026-11-14T15:57:10.933Z",
               "parent_span_id": "0000510300000010",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 8,
               "span_id": "0000510300000011",
               "trace_id": "000000007e5700030000000000000001"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3750,8 +3750,8 @@
           },
           "evidence_refs": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "trace:000000007e5700030000000000000001"
           ],
           "next_cursor": null,
@@ -3764,7 +3764,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c32e82a99d7": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce22b1078e70": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3786,21 +3786,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c32e82a99d7/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce22b1078e70/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:23.574838+00:00",
+              "examined_at": "2026-11-14T16:07:09.188107+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b362-74c4-b0d4-7c303948bb33",
+                  "call_event_id": "01a1dad0-07e9-76b8-9571-ce20c19b244c",
                   "duration_ms": 6,
                   "error_class": "23505 unique_violation",
                   "failed": true,
@@ -3867,21 +3867,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
             "fingerprint": "4ff338aa4068487689ee07d7c1e05bd4",
             "flags": null,
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:26.858+00:00",
+            "occurred_at": "2026-11-14T15:57:12.433+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
               "exception": {
-                "capture_id": "01a1dab5-b362-74c4-b0d4-7c3192d1d134",
+                "capture_id": "01a1dad0-07e9-76b8-9571-ce2118e01b27",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3915,17 +3915,17 @@
                 "duplicate key value violates unique cons"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:26.858Z",
+              "occurred_at": "2026-11-14T15:57:12.433Z",
               "parent_span_id": "0000510300000020",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 12,
               "span_id": "0000510300000021",
               "trace_id": "000000007e5700030000000000000002"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3934,8 +3934,8 @@
           },
           "evidence_refs": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "trace:000000007e5700030000000000000002"
           ],
           "next_cursor": null,
@@ -3948,7 +3948,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c33c626bd99": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce231769747a": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3963,7 +3963,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c33c626bd99/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce231769747a/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3973,27 +3973,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "POST /trpc/db.unique",
-            "occurred_at": "2026-11-14T15:28:27.958+00:00",
+            "occurred_at": "2026-11-14T15:57:13.533+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
               "kind": "span",
               "name": "POST /trpc/db.unique",
-              "occurred_at": "2026-11-14T15:28:27.958Z",
+              "occurred_at": "2026-11-14T15:57:13.533Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 13,
               "span": {
                 "kind": "server",
@@ -4003,7 +4003,7 @@
               "trace_id": "000000007e5700030000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4011,7 +4011,7 @@
             "trace_id": "000000007e5700030000000000000003"
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+            "event:01a1dad0-07e9-76b8-9571-ce231769747a",
             "trace:000000007e5700030000000000000003"
           ],
           "next_cursor": null,
@@ -4022,7 +4022,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c34a900d27b": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce24118c02e1": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4037,7 +4037,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c34a900d27b/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce24118c02e1/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4047,28 +4047,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce24118c02e1",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.db.unique",
-            "occurred_at": "2026-11-14T15:28:27.961+00:00",
+            "occurred_at": "2026-11-14T15:57:13.536+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce24118c02e1",
               "kind": "span",
               "name": "trpc.db.unique",
-              "occurred_at": "2026-11-14T15:28:27.961Z",
+              "occurred_at": "2026-11-14T15:57:13.536Z",
               "outcome": "error",
               "parent_span_id": "0000510300000030",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 14,
               "span": {
                 "kind": "internal",
@@ -4078,7 +4078,7 @@
               "trace_id": "000000007e5700030000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4086,7 +4086,7 @@
             "trace_id": "000000007e5700030000000000000003"
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+            "event:01a1dad0-07e9-76b8-9571-ce24118c02e1",
             "trace:000000007e5700030000000000000003"
           ],
           "next_cursor": null,
@@ -4097,7 +4097,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c3503fcf4c6": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce25e0b9789d": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4112,7 +4112,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c3503fcf4c6/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce25e0b9789d/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4122,13 +4122,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "postgresql INSERT contacts",
-            "occurred_at": "2026-11-14T15:28:27.963+00:00",
+            "occurred_at": "2026-11-14T15:57:13.538+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4144,16 +4144,16 @@
               "duration_ms": 6.0,
               "environment": "production",
               "error_code": "23505",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
               "kind": "span",
               "level": "warning",
               "name": "postgresql INSERT contacts",
-              "occurred_at": "2026-11-14T15:28:27.963Z",
+              "occurred_at": "2026-11-14T15:57:13.538Z",
               "outcome": "error",
               "parent_span_id": "0000510300000031",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 15,
               "span": {
                 "kind": "client",
@@ -4163,7 +4163,7 @@
               "trace_id": "000000007e5700030000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4171,7 +4171,7 @@
             "trace_id": "000000007e5700030000000000000003"
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+            "event:01a1dad0-07e9-76b8-9571-ce25e0b9789d",
             "trace:000000007e5700030000000000000003"
           ],
           "next_cursor": null,
@@ -4182,7 +4182,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-b362-74c4-b0d4-7c376dad133f": {
+      "get_event?event_id=01a1dad0-07e9-76b8-9571-ce27ccbf1d17": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4204,21 +4204,21 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-b362-74c4-b0d4-7c376dad133f/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-07e9-76b8-9571-ce27ccbf1d17/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:23.610481+00:00",
+              "examined_at": "2026-11-14T16:07:09.226573+00:00",
               "in_same_trace": [],
               "job_attempt": null,
               "note": "`on_causal_path`: the causal graph links the call to this error (strength and rule given). `in_same_trace`: a failed or slow call of the same trace that nothing links to it.",
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                  "call_event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                   "duration_ms": 6,
                   "error_class": "23505 unique_violation",
                   "failed": true,
@@ -4285,21 +4285,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+            "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
             "fingerprint": "4ff338aa4068487689ee07d7c1e05bd4",
             "flags": null,
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:28.358+00:00",
+            "occurred_at": "2026-11-14T15:57:13.933+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
               "exception": {
-                "capture_id": "01a1dab5-b362-74c4-b0d4-7c36e3a5ed26",
+                "capture_id": "01a1dad0-07e9-76b8-9571-ce26a9c3658a",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4333,17 +4333,17 @@
                 "duplicate key value violates unique cons"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:28.358Z",
+              "occurred_at": "2026-11-14T15:57:13.933Z",
               "parent_span_id": "0000510300000030",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+              "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
               "sequence": 16,
               "span_id": "0000510300000031",
               "trace_id": "000000007e5700030000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:23.462799+00:00",
+            "received_at": "2026-11-14T16:07:09.037935+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4352,8 +4352,8 @@
           },
           "evidence_refs": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "trace:000000007e5700030000000000000003"
           ],
           "next_cursor": null,
@@ -4383,12 +4383,12 @@
             }
           },
           "data": {
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "issue_state": "new",
             "state": null
           },
           "evidence_refs": [
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4504,11 +4504,11 @@
           "data": {
             "anchor": {
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:23.462799Z",
+              "first_seen_at": "2026-11-14T16:07:09.037935Z",
               "window_hours": 24
             },
             "before_after": [],
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "linked": {
               "flows": [],
               "operations": {
@@ -4521,7 +4521,7 @@
             "status": "no_flow_linked"
           },
           "evidence_refs": [
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4541,7 +4541,7 @@
             "impact": {
               "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
               "drop_counter_retention_days": 14,
-              "from": "2026-10-15T15:38:23.653910Z",
+              "from": "2026-10-15T16:07:09.266733Z",
               "occurrence_retention_days": 30,
               "occurrences": "exact",
               "occurrences_outside_any_operation": 4,
@@ -4554,7 +4554,7 @@
               "sessions": "lower_bound",
               "subjects": "lower_bound",
               "time_basis": "client occurred_at",
-              "to": "2026-11-14T15:38:23.653910Z"
+              "to": "2026-11-14T16:07:09.266733Z"
             },
             "model": {
               "dimensions": {
@@ -4591,7 +4591,7 @@
                   "summary": "A server runtime reports no session; its context is the trace."
                 }
               },
-              "full": "/api/v1/projects/app/issues/01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a/coverage",
+              "full": "/api/v1/projects/app/issues/01a1dad0-082d-704b-9c40-673a9b052f06/coverage",
               "limits": {
                 "evidence_gone": [],
                 "known_complete": false,
@@ -4626,13 +4626,13 @@
               "schema": "argus.coverage",
               "schema_version": 1,
               "scope": {
-                "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+                "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
                 "kind": "issue",
                 "note": "Assessed on the sample events an investigation shows (at most three, symbolicated ones first); other occurrences can differ.",
                 "sample_events": [
-                  "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                  "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                  "01a1dab5-b362-74c4-b0d4-7c2dcc159609"
+                  "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                  "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                  "01a1dad0-07e9-76b8-9571-ce1dddb58e6e"
                 ]
               },
               "score": {
@@ -4699,9 +4699,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:863c0e1ceeb56b87"
+                    "edge:232fe3b93f75d8cf"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                   "issue": null,
                   "label": "POST /trpc/db.unique",
                   "node": "span:000000007e5700030000000000000003:0000510300000030",
@@ -4736,9 +4736,9 @@
                 }
               },
               "focus_events": [
-                "01a1dab5-b362-74c4-b0d4-7c376dad133f"
+                "01a1dad0-07e9-76b8-9571-ce27ccbf1d17"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-082d-704b-9c40-673a9b052f06/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -4746,9 +4746,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a966c49b74ed9986"
+                    "edge:87f20b3c539210aa"
                   ],
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql INSERT contacts",
@@ -4769,7 +4769,7 @@
               }
             },
             "dependencies": {
-              "full": "/api/v1/projects/app/issues/01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a/dependencies",
+              "full": "/api/v1/projects/app/issues/01a1dad0-082d-704b-9c40-673a9b052f06/dependencies",
               "in_same_trace": [],
               "in_same_trace_total": 0,
               "occurrences": {
@@ -4791,8 +4791,8 @@
                   "operation": "INSERT",
                   "ref": "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
                   "sample": {
-                    "call_event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
-                    "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                    "call_event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
+                    "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                     "release": "api@3.4.0"
                   },
                   "shape": "INSERT INTO \"contacts\" (\"email\", \"name\") VALUES (?, ?)",
@@ -4822,12 +4822,12 @@
             "flow_impact": {
               "anchor": {
                 "first_release": "api@3.4.0",
-                "first_seen_at": "2026-11-14T15:38:23.462799Z",
+                "first_seen_at": "2026-11-14T16:07:09.037935Z",
                 "window_hours": 24
               },
               "before_after": [],
               "flows": [],
-              "full": "/api/v1/projects/app/issues/01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a/flow-impact",
+              "full": "/api/v1/projects/app/issues/01a1dad0-082d-704b-9c40-673a9b052f06/flow-impact",
               "linked_runs": "exact",
               "note": "Flows are linked through operation_id and proven causal links only. `worse` is a statistical finding at Argus' thresholds, not a cause.",
               "operations": {
@@ -4846,16 +4846,16 @@
               "by_issue": null,
               "by_release": [
                 {
-                  "first_seen_at": "2026-11-14T15:28:23.858+00:00",
-                  "last_seen_at": "2026-11-14T15:28:28.358+00:00",
+                  "first_seen_at": "2026-11-14T15:57:09.433+00:00",
+                  "last_seen_at": "2026-11-14T15:57:13.933+00:00",
                   "occurrences": 4,
                   "release": "api@3.4.0",
                   "sessions": 0,
                   "subjects": 0
                 }
               ],
-              "first_seen_at": "2026-11-14T15:28:23.858+00:00",
-              "last_seen_at": "2026-11-14T15:28:28.358+00:00",
+              "first_seen_at": "2026-11-14T15:57:09.433+00:00",
+              "last_seen_at": "2026-11-14T15:57:13.933+00:00",
               "occurrences": 4,
               "operations": {
                 "critical": [],
@@ -4874,8 +4874,8 @@
                 "occurrences_without_subject": 4
               },
               "window": {
-                "from": "2026-10-15T15:38:23.653910Z",
-                "to": "2026-11-14T15:38:23.653910Z"
+                "from": "2026-10-15T16:07:09.266733Z",
+                "to": "2026-11-14T16:07:09.266733Z"
               }
             },
             "issue": {
@@ -4896,13 +4896,13 @@
                   "provisional": false
                 }
               ],
-              "first_occurred_at": "2026-11-14T15:28:23.858+00:00",
+              "first_occurred_at": "2026-11-14T15:57:09.433+00:00",
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:23.462799+00:00",
-              "id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-              "last_occurred_at": "2026-11-14T15:28:28.358+00:00",
+              "first_seen_at": "2026-11-14T16:07:09.037935+00:00",
+              "id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+              "last_occurred_at": "2026-11-14T15:57:13.933+00:00",
               "last_release": "api@3.4.0",
-              "last_seen_at": "2026-11-14T15:38:23.462799+00:00",
+              "last_seen_at": "2026-11-14T16:07:09.037935+00:00",
               "level": "error",
               "merged_into": null,
               "occurrence_count": 4,
@@ -4911,18 +4911,18 @@
               "releases": [
                 {
                   "count": 4,
-                  "first": "2026-11-14T15:28:23.858+00:00",
-                  "last": "2026-11-14T15:28:28.358+00:00",
+                  "first": "2026-11-14T15:57:09.433+00:00",
+                  "last": "2026-11-14T15:57:13.933+00:00",
                   "release": "api@3.4.0"
                 }
               ],
               "resolved_at": null,
               "resolved_in_release": null,
               "sample_event_ids": [
-                "01a1dab5-b362-74c4-b0d4-7c376dad133f",
-                "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-                "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-                "01a1dab5-b362-74c4-b0d4-7c28d4f169b8"
+                "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+                "01a1dad0-07e9-76b8-9571-ce22b1078e70",
+                "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+                "01a1dad0-07e9-76b8-9571-ce1854fff690"
               ],
               "sessions_affected": 0,
               "short_id": 1,
@@ -4979,7 +4979,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -4987,10 +4987,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:28.358+00:00",
+                "occurred_at": "2026-11-14T15:57:13.933+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:23.462799+00:00",
+                "received_at": "2026-11-14T16:07:09.037935+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5037,7 +5037,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
+                "event_id": "01a1dad0-07e9-76b8-9571-ce22b1078e70",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5045,10 +5045,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:26.858+00:00",
+                "occurred_at": "2026-11-14T15:57:12.433+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:23.462799+00:00",
+                "received_at": "2026-11-14T16:07:09.037935+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5095,7 +5095,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-b362-74c4-b0d4-7c2dcc159609",
+                "event_id": "01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5103,10 +5103,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:25.358+00:00",
+                "occurred_at": "2026-11-14T15:57:10.933+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:23.462799+00:00",
+                "received_at": "2026-11-14T16:07:09.037935+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5164,18 +5164,18 @@
                           "children": [],
                           "duration_ms": 6,
                           "error_code": "23505",
-                          "event_id": "01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
+                          "event_id": "01a1dad0-07e9-76b8-9571-ce25e0b9789d",
                           "events": [],
                           "kind": "span",
                           "level": "warning",
                           "name": "postgresql INSERT contacts",
-                          "occurred_at": "2026-11-14T15:28:27.963+00:00",
+                          "occurred_at": "2026-11-14T15:57:13.538+00:00",
                           "outcome": "error",
                           "parent_span_id": "0000510300000031",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:23.462799+00:00",
+                          "received_at": "2026-11-14T16:07:09.037935+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                          "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                           "sequence": 15,
                           "session_id": null,
                           "span": {
@@ -5187,10 +5187,10 @@
                         }
                       ],
                       "duration_ms": 90,
-                      "event_id": "01a1dab5-b362-74c4-b0d4-7c34a900d27b",
+                      "event_id": "01a1dad0-07e9-76b8-9571-ce24118c02e1",
                       "events": [
                         {
-                          "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+                          "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
                           "exception": {
                             "handled": false,
                             "mechanism": "trpc_error",
@@ -5198,12 +5198,12 @@
                             "type": "DatabaseError"
                           },
                           "kind": "error",
-                          "occurred_at": "2026-11-14T15:28:28.358+00:00",
+                          "occurred_at": "2026-11-14T15:57:13.933+00:00",
                           "parent_span_id": "0000510300000030",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:23.462799+00:00",
+                          "received_at": "2026-11-14T16:07:09.037935+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                          "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                           "sequence": 16,
                           "session_id": null,
                           "span_id": "0000510300000031",
@@ -5212,13 +5212,13 @@
                       ],
                       "kind": "span",
                       "name": "trpc.db.unique",
-                      "occurred_at": "2026-11-14T15:28:27.961+00:00",
+                      "occurred_at": "2026-11-14T15:57:13.536+00:00",
                       "outcome": "error",
                       "parent_span_id": "0000510300000030",
                       "platform": "node",
-                      "received_at": "2026-11-14T15:38:23.462799+00:00",
+                      "received_at": "2026-11-14T16:07:09.037935+00:00",
                       "release": "api@3.4.0",
-                      "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                      "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                       "sequence": 14,
                       "session_id": null,
                       "span": {
@@ -5230,16 +5230,16 @@
                     }
                   ],
                   "duration_ms": 90,
-                  "event_id": "01a1dab5-b362-74c4-b0d4-7c33c626bd99",
+                  "event_id": "01a1dad0-07e9-76b8-9571-ce231769747a",
                   "events": [],
                   "kind": "span",
                   "name": "POST /trpc/db.unique",
-                  "occurred_at": "2026-11-14T15:28:27.958+00:00",
+                  "occurred_at": "2026-11-14T15:57:13.533+00:00",
                   "outcome": "error",
                   "platform": "node",
-                  "received_at": "2026-11-14T15:38:23.462799+00:00",
+                  "received_at": "2026-11-14T16:07:09.037935+00:00",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-b362-74c4-b0d4-7c23583e3287",
+                  "runtime_id": "01a1dad0-07e9-76b8-9571-ce13bd9a0b84",
                   "sequence": 13,
                   "session_id": null,
                   "span": {
@@ -5256,12 +5256,12 @@
             "triage": null,
             "uncertainties": [
               "suspect commits: No commit data was uploaded for release api@3.4.0: its build did not run `argus-build commits` (or `withArgus` with upload credentials and a release). Nothing can be said about which commits it contains.",
-              "event 01a1dab5-b362-74c4-b0d4-7c376dad133f: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b362-74c4-b0d4-7c376dad133f: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-b362-74c4-b0d4-7c32e82a99d7: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b362-74c4-b0d4-7c32e82a99d7: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-b362-74c4-b0d4-7c2dcc159609: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-b362-74c4-b0d4-7c2dcc159609: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-07e9-76b8-9571-ce27ccbf1d17: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-07e9-76b8-9571-ce27ccbf1d17: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-07e9-76b8-9571-ce22b1078e70: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-07e9-76b8-9571-ce22b1078e70: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-07e9-76b8-9571-ce1dddb58e6e: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-07e9-76b8-9571-ce1dddb58e6e: event has no artifact_set_id; the SDK build integration is not configured",
               "The sample event has no session_id; user activity before the error is unknown.",
               "The sample event has no artifact_set_id: the exact build cannot be identified, so no commit can be cited.",
               "first_bad_release is the first release in which the issue was OBSERVED (within retention), not proof of where the defect was introduced.",
@@ -5271,14 +5271,14 @@
           },
           "evidence_refs": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "edge:863c0e1ceeb56b87",
-            "edge:a966c49b74ed9986",
-            "event:01a1dab5-b362-74c4-b0d4-7c2dcc159609",
-            "event:01a1dab5-b362-74c4-b0d4-7c32e82a99d7",
-            "event:01a1dab5-b362-74c4-b0d4-7c33c626bd99",
-            "event:01a1dab5-b362-74c4-b0d4-7c3503fcf4c6",
-            "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "edge:232fe3b93f75d8cf",
+            "edge:87f20b3c539210aa",
+            "event:01a1dad0-07e9-76b8-9571-ce1dddb58e6e",
+            "event:01a1dad0-07e9-76b8-9571-ce22b1078e70",
+            "event:01a1dad0-07e9-76b8-9571-ce231769747a",
+            "event:01a1dad0-07e9-76b8-9571-ce25e0b9789d",
+            "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "trace:000000007e5700030000000000000001",
             "trace:000000007e5700030000000000000002",
             "trace:000000007e5700030000000000000003"
@@ -5301,10 +5301,10 @@
             "flags_compared": 0,
             "flags_not_comparable": 0,
             "flags_with_unknown_exposure": 0,
-            "from": "2026-10-31T15:38:23.809119Z",
+            "from": "2026-10-31T16:07:09.421655Z",
             "occurrences_aggregated": 4,
             "time_basis": "occurrences: client occurred_at; exposure: UTC day of server receive time, from one day before `from`",
-            "to": "2026-11-14T15:38:23.809119Z",
+            "to": "2026-11-14T16:07:09.421655Z",
             "unit": "sessions that declared their flags in a session event (session.start / session.flags)"
           },
           "data": {
@@ -5322,7 +5322,7 @@
             "comparisons": 0,
             "findings": [],
             "flags": [],
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "release": null,
             "scopes": [
               {
@@ -5342,12 +5342,12 @@
               "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)"
             },
             "window": {
-              "from": "2026-10-31T15:38:23.809119Z",
-              "to": "2026-11-14T15:38:23.809119Z"
+              "from": "2026-10-31T16:07:09.421655Z",
+              "to": "2026-11-14T16:07:09.421655Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5362,7 +5362,7 @@
           "coverage": {
             "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
             "drop_counter_retention_days": 14,
-            "from": "2026-10-15T15:38:23.796658Z",
+            "from": "2026-10-15T16:07:09.409598Z",
             "occurrence_retention_days": 30,
             "occurrences": "exact",
             "occurrences_outside_any_operation": 4,
@@ -5375,23 +5375,23 @@
             "sessions": "lower_bound",
             "subjects": "lower_bound",
             "time_basis": "client occurred_at",
-            "to": "2026-11-14T15:38:23.796658Z"
+            "to": "2026-11-14T16:07:09.409598Z"
           },
           "data": {
             "by_issue": null,
             "by_release": [
               {
-                "first_seen_at": "2026-11-14T15:28:23.858+00:00",
-                "last_seen_at": "2026-11-14T15:28:28.358+00:00",
+                "first_seen_at": "2026-11-14T15:57:09.433+00:00",
+                "last_seen_at": "2026-11-14T15:57:13.933+00:00",
                 "occurrences": 4,
                 "release": "api@3.4.0",
                 "sessions": 0,
                 "subjects": 0
               }
             ],
-            "first_seen_at": "2026-11-14T15:28:23.858+00:00",
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
-            "last_seen_at": "2026-11-14T15:28:28.358+00:00",
+            "first_seen_at": "2026-11-14T15:57:09.433+00:00",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
+            "last_seen_at": "2026-11-14T15:57:13.933+00:00",
             "occurrences": 4,
             "operations": {
               "critical": [],
@@ -5410,12 +5410,12 @@
               "occurrences_without_subject": 4
             },
             "window": {
-              "from": "2026-10-15T15:38:23.796658Z",
-              "to": "2026-11-14T15:38:23.796658Z"
+              "from": "2026-10-15T16:07:09.409598Z",
+              "to": "2026-11-14T16:07:09.409598Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a"
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5526,7 +5526,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:23.462799+00:00",
+            "first_seen_at": "2026-11-14T16:07:09.037935+00:00",
             "impact": null,
             "release": "api@3.4.0",
             "scopes": [
@@ -5544,9 +5544,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:23.599929+00:00",
+                "evaluated_at": "2026-11-14T16:07:09.218214+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:23.462799+00:00",
+                "first_seen_at": "2026-11-14T16:07:09.037935+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -5571,7 +5571,7 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:23.462799+00:00",
+                "last_seen_at": "2026-11-14T16:07:09.037935+00:00",
                 "observation_open": true,
                 "platform": "node",
                 "regressed": [],
@@ -5582,7 +5582,7 @@
                       "insufficient_data": 1
                     }
                   },
-                  "evaluated_at": "2026-11-14T15:38:23.58069+00:00",
+                  "evaluated_at": "2026-11-14T16:07:09.197336+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -5659,11 +5659,11 @@
               "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.",
               "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.",
               "Commits older than the range: a defect written earlier and only now reached is outside it.",
-              "Function boundaries: source maps carry none, so `function_overlap` is proximity within 20 lines.",
+              "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within 20 lines (`function_basis: line_proximity`), not a proven change to the same function.",
               "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address."
             ],
             "frames": {
-              "event_id": "01a1dab5-b362-74c4-b0d4-7c376dad133f",
+              "event_id": "01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
               "event_release": "api@3.4.0",
               "in_app": 2,
               "line_numbers_comparable": false,
@@ -5673,7 +5673,7 @@
             },
             "in_range_no_overlap": [],
             "in_range_not_compared": [],
-            "issue_id": "01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "issue_id": "01a1dad0-082d-704b-9c40-673a9b052f06",
             "range": {
               "commits": 0,
               "complete": false,
@@ -5700,8 +5700,8 @@
             "suspects": []
           },
           "evidence_refs": [
-            "event:01a1dab5-b362-74c4-b0d4-7c376dad133f",
-            "issue:01a1dab5-b39a-73cd-9b2f-e9b37aeafd4a",
+            "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17",
+            "issue:01a1dad0-082d-704b-9c40-673a9b052f06",
             "release:api@3.4.0"
           ],
           "next_cursor": null,
@@ -5732,7 +5732,7 @@
           "statement": "The INSERT into contacts violates a unique constraint (23505 unique_violation).",
           "supporting_evidence": [
             "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-            "edge:520a33e010935dc4"
+            "edge:af5b59b85fd28237"
           ]
         }
       ],
@@ -5758,8 +5758,8 @@
   "truth": {
     "evidence": {
       "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl": "unique_violation",
-      "edge:520a33e010935dc4": "unique_violation",
-      "event:01a1dab5-b362-74c4-b0d4-7c376dad133f": "context"
+      "edge:af5b59b85fd28237": "unique_violation",
+      "event:01a1dad0-07e9-76b8-9571-ce27ccbf1d17": "context"
     },
     "expect": "root_cause",
     "misleading": [
@@ -5795,7 +5795,7 @@
       ],
       "proving_refs": [
         "dep:dp1bdflclngpdmbabcpjbiegeagnplhnfhl",
-        "edge:520a33e010935dc4"
+        "edge:af5b59b85fd28237"
       ],
       "statement": "The INSERT into contacts violates the unique constraint contacts_email_key (23505): the email already exists."
     }

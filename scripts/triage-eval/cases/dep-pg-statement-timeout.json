@@ -1,6 +1,6 @@
 {
   "id": "dep-pg-statement-timeout",
-  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
   "recorded": {
     "answers": {
       "get_causal_graph?": {
@@ -24,8 +24,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700020000000000000005:0000510200000053",
-                  "edge": "edge:af0c4f77ef296f52",
-                  "effect": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "edge": "edge:0811622026b0408d",
+                  "effect": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -67,7 +67,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -77,46 +77,46 @@
                       "span:000000007e5700020000000000000005:0000510200000050"
                     ],
                     "path": [
-                      "edge:d7810796b82298de"
+                      "edge:cb35fe0f6b682d91"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                    "01a1dad0-0f07-707f-928f-3f8a66058e00"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "issue_ids": [
-                    "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                    "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                      "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: canceling statement due to statement timeout"
                     }
                   ],
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "nodes": [
                     "span:000000007e5700020000000000000005:0000510200000051",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                    "event:01a1dad0-0f07-707f-928f-3f8a66058e00"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700020000000000000005:0000510200000053",
-                    "edge": "edge:af0c4f77ef296f52",
-                    "effect": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "edge": "edge:0811622026b0408d",
+                    "effect": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -128,7 +128,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -139,10 +139,10 @@
                       "span:000000007e5700020000000000000005:0000510200000053"
                     ],
                     "path": [
-                      "edge:af0c4f77ef296f52"
+                      "edge:0811622026b0408d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -153,14 +153,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -170,7 +170,7 @@
                           "span:000000007e5700020000000000000003:0000510200000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -182,7 +182,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -192,16 +192,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                      "01a1dad0-0f07-707f-928f-3f7e6a00775e"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -210,7 +210,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -220,20 +220,20 @@
                           "span:000000007e5700020000000000000003:0000510200000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "nodes": [
                       "span:000000007e5700020000000000000003:0000510200000031",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                      "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -243,7 +243,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -256,7 +256,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -266,14 +266,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -283,7 +283,7 @@
                           "span:000000007e5700020000000000000004:0000510200000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -295,7 +295,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -305,16 +305,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                      "01a1dad0-0f07-707f-928f-3f843236111e"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -323,7 +323,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -333,20 +333,20 @@
                           "span:000000007e5700020000000000000004:0000510200000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "nodes": [
                       "span:000000007e5700020000000000000004:0000510200000041",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                      "event:01a1dad0-0f07-707f-928f-3f843236111e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -356,7 +356,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -369,7 +369,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -382,7 +382,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -392,10 +392,10 @@
                       "span:000000007e5700020000000000000005:0000510200000053"
                     ],
                     "path": [
-                      "edge:af0c4f77ef296f52"
+                      "edge:0811622026b0408d"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -406,7 +406,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -416,46 +416,46 @@
                       "span:000000007e5700020000000000000004:0000510200000040"
                     ],
                     "path": [
-                      "edge:81252c376745e9f2"
+                      "edge:dbee515e58d45a6a"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                    "01a1dad0-0f07-707f-928f-3f843236111e"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "issue_ids": [
-                    "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                    "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                      "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: canceling statement due to statement timeout"
                     }
                   ],
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "nodes": [
                     "span:000000007e5700020000000000000004:0000510200000041",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700020000000000000004:0000510200000043",
-                    "edge": "edge:9f2fe5c3af027beb",
-                    "effect": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "edge": "edge:43c62824f027baa7",
+                    "effect": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -467,7 +467,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -478,10 +478,10 @@
                       "span:000000007e5700020000000000000004:0000510200000043"
                     ],
                     "path": [
-                      "edge:9f2fe5c3af027beb"
+                      "edge:43c62824f027baa7"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -492,14 +492,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -509,7 +509,7 @@
                           "span:000000007e5700020000000000000003:0000510200000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -521,7 +521,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -531,16 +531,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                      "01a1dad0-0f07-707f-928f-3f7e6a00775e"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -549,7 +549,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -559,20 +559,20 @@
                           "span:000000007e5700020000000000000003:0000510200000033"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "nodes": [
                       "span:000000007e5700020000000000000003:0000510200000031",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                      "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -582,7 +582,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -595,7 +595,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -605,14 +605,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -622,7 +622,7 @@
                           "span:000000007e5700020000000000000005:0000510200000053"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -634,7 +634,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -644,16 +644,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                      "01a1dad0-0f07-707f-928f-3f8a66058e00"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -662,7 +662,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -672,20 +672,20 @@
                           "span:000000007e5700020000000000000005:0000510200000053"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "nodes": [
                       "span:000000007e5700020000000000000005:0000510200000051",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                      "event:01a1dad0-0f07-707f-928f-3f8a66058e00"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -695,7 +695,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -708,7 +708,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -721,7 +721,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -731,10 +731,10 @@
                       "span:000000007e5700020000000000000004:0000510200000043"
                     ],
                     "path": [
-                      "edge:9f2fe5c3af027beb"
+                      "edge:43c62824f027baa7"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -745,7 +745,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -755,46 +755,46 @@
                       "span:000000007e5700020000000000000003:0000510200000030"
                     ],
                     "path": [
-                      "edge:a00935bfd4fbc68f"
+                      "edge:f11b41c33f022044"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                    "01a1dad0-0f07-707f-928f-3f7e6a00775e"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "issue_ids": [
-                    "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                    "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                      "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: canceling statement due to statement timeout"
                     }
                   ],
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "nodes": [
                     "span:000000007e5700020000000000000003:0000510200000031",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700020000000000000003:0000510200000033",
-                    "edge": "edge:0a422196e9321f25",
-                    "effect": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "edge": "edge:817365c5172c9c09",
+                    "effect": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -806,7 +806,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -817,10 +817,10 @@
                       "span:000000007e5700020000000000000003:0000510200000033"
                     ],
                     "path": [
-                      "edge:0a422196e9321f25"
+                      "edge:817365c5172c9c09"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -831,14 +831,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -848,7 +848,7 @@
                           "span:000000007e5700020000000000000004:0000510200000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -860,7 +860,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -870,16 +870,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                      "01a1dad0-0f07-707f-928f-3f843236111e"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -888,7 +888,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -898,20 +898,20 @@
                           "span:000000007e5700020000000000000004:0000510200000043"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "nodes": [
                       "span:000000007e5700020000000000000004:0000510200000041",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                      "event:01a1dad0-0f07-707f-928f-3f843236111e"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -921,7 +921,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -934,7 +934,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -944,14 +944,14 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -961,7 +961,7 @@
                           "span:000000007e5700020000000000000005:0000510200000053"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
@@ -973,7 +973,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -983,16 +983,16 @@
                   {
                     "edge": null,
                     "error_events": [
-                      "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                      "01a1dad0-0f07-707f-928f-3f8a66058e00"
                     ],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                    "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                    "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "issue_ids": [
-                      "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                      "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                     ],
                     "issues": [
                       {
-                        "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                        "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                         "short_id": 1,
                         "state": "new",
                         "title": "DatabaseError: canceling statement due to statement timeout"
@@ -1001,7 +1001,7 @@
                     "its_root_candidates": [
                       {
                         "error_events": [],
-                        "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                        "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                         "issue_id": null,
                         "issue_ids": [],
                         "issues": [],
@@ -1011,20 +1011,20 @@
                           "span:000000007e5700020000000000000005:0000510200000053"
                         ],
                         "platform": "node",
-                        "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                        "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                         "type": "request"
                       }
                     ],
                     "label": "DatabaseError: canceling statement due to statement timeout",
-                    "node": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "node": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "nodes": [
                       "span:000000007e5700020000000000000005:0000510200000051",
-                      "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                      "event:01a1dad0-0f07-707f-928f-3f8a66058e00"
                     ],
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1034,7 +1034,7 @@
                   {
                     "edge": null,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1047,7 +1047,7 @@
                     "order_known": true,
                     "platform": "node",
                     "relation": "unproven",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "shares": [
                       "runtime_id"
                     ],
@@ -1060,7 +1060,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -1070,10 +1070,10 @@
                       "span:000000007e5700020000000000000003:0000510200000033"
                     ],
                     "path": [
-                      "edge:0a422196e9321f25"
+                      "edge:817365c5172c9c09"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -1082,19 +1082,19 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "node": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "node": "event:01a1dad0-0f07-707f-928f-3f8a66058e00"
               },
               {
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "node": "event:01a1dad0-0f07-707f-928f-3f843236111e"
               },
               {
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
               }
             ],
             "graph": {
@@ -1107,8 +1107,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
+                    "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000031",
@@ -1127,8 +1127,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7b31d6703f",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000032",
@@ -1147,8 +1147,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000033",
@@ -1167,8 +1167,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
+                    "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000041",
@@ -1187,8 +1187,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dde716d795",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f812531821b",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000042",
@@ -1207,8 +1207,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000043",
@@ -1227,8 +1227,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+                    "event:01a1dad0-0f07-707f-928f-3f859b5c9cdd",
+                    "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
                     "trace:000000007e5700020000000000000005"
                   ],
                   "from": "span:000000007e5700020000000000000005:0000510200000051",
@@ -1247,8 +1247,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+                    "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
+                    "event:01a1dad0-0f07-707f-928f-3f87d8952b96",
                     "trace:000000007e5700020000000000000005"
                   ],
                   "from": "span:000000007e5700020000000000000005:0000510200000052",
@@ -1267,8 +1267,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                    "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
+                    "event:01a1dad0-0f07-707f-928f-3f889462a988",
                     "trace:000000007e5700020000000000000005"
                   ],
                   "from": "span:000000007e5700020000000000000005:0000510200000053",
@@ -1286,14 +1286,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "ac05e3ddbfe42fc8",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "68fcd369e8630695",
                   "kind": "part_of",
-                  "ref": "edge:ac05e3ddbfe42fc8",
+                  "ref": "edge:68fcd369e8630695",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000003:0000510200000031"
@@ -1304,13 +1304,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "b864aca76bb10d15",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "8044302956125549",
                   "kind": "observed_in",
-                  "ref": "edge:b864aca76bb10d15",
+                  "ref": "edge:8044302956125549",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1322,14 +1322,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "6487ca78f0379d6a",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "9ffcf66b9366abb3",
                   "kind": "part_of",
-                  "ref": "edge:6487ca78f0379d6a",
+                  "ref": "edge:9ffcf66b9366abb3",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000004:0000510200000041"
@@ -1340,13 +1340,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "93343a9c79cd5eb5",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "f923d0088d8d19a9",
                   "kind": "observed_in",
-                  "ref": "edge:93343a9c79cd5eb5",
+                  "ref": "edge:f923d0088d8d19a9",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1358,14 +1358,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
+                    "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "trace:000000007e5700020000000000000005"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                  "id": "2d4d7a94b69aa903",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+                  "id": "a8cf00fe91612123",
                   "kind": "part_of",
-                  "ref": "edge:2d4d7a94b69aa903",
+                  "ref": "edge:a8cf00fe91612123",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000005:0000510200000051"
@@ -1376,13 +1376,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                  "id": "b9228df203b5b6cc",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+                  "id": "2cb999e292cfb42b",
                   "kind": "observed_in",
-                  "ref": "edge:b9228df203b5b6cc",
+                  "ref": "edge:2cb999e292cfb42b",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -1398,14 +1398,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "a00935bfd4fbc68f",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "f11b41c33f022044",
                   "kind": "caused_failure",
-                  "ref": "edge:a00935bfd4fbc68f",
+                  "ref": "edge:f11b41c33f022044",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000003:0000510200000030"
@@ -1421,17 +1421,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000033",
-                  "id": "0a422196e9321f25",
+                  "id": "817365c5172c9c09",
                   "kind": "caused_failure",
-                  "ref": "edge:0a422196e9321f25",
+                  "ref": "edge:817365c5172c9c09",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                  "to": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                 },
                 {
                   "basis": {
@@ -1444,14 +1444,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "81252c376745e9f2",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "dbee515e58d45a6a",
                   "kind": "caused_failure",
-                  "ref": "edge:81252c376745e9f2",
+                  "ref": "edge:dbee515e58d45a6a",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000004:0000510200000040"
@@ -1467,17 +1467,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000043",
-                  "id": "9f2fe5c3af027beb",
+                  "id": "43c62824f027baa7",
                   "kind": "caused_failure",
-                  "ref": "edge:9f2fe5c3af027beb",
+                  "ref": "edge:43c62824f027baa7",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                  "to": "event:01a1dad0-0f07-707f-928f-3f843236111e"
                 },
                 {
                   "basis": {
@@ -1490,14 +1490,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "event:01a1dad0-0f07-707f-928f-3f859b5c9cdd",
+                    "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "trace:000000007e5700020000000000000005"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                  "id": "d7810796b82298de",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+                  "id": "cb35fe0f6b682d91",
                   "kind": "caused_failure",
-                  "ref": "edge:d7810796b82298de",
+                  "ref": "edge:cb35fe0f6b682d91",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000005:0000510200000050"
@@ -1513,17 +1513,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "event:01a1dad0-0f07-707f-928f-3f889462a988",
+                    "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "trace:000000007e5700020000000000000005"
                   ],
                   "from": "span:000000007e5700020000000000000005:0000510200000053",
-                  "id": "af0c4f77ef296f52",
+                  "id": "0811622026b0408d",
                   "kind": "caused_failure",
-                  "ref": "edge:af0c4f77ef296f52",
+                  "ref": "edge:0811622026b0408d",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                  "to": "event:01a1dad0-0f07-707f-928f-3f8a66058e00"
                 }
               ],
               "gaps": [],
@@ -1535,17 +1535,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000030",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.562Z",
+                  "occurred_at": "2026-11-14T15:57:15.355Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "handling"
                 },
                 {
@@ -1555,17 +1555,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d657960e39",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000031",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.565Z",
+                  "occurred_at": "2026-11-14T15:57:15.358Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "span"
                 },
                 {
@@ -1576,17 +1576,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 240.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7b31d6703f",
                   "failed": false,
                   "id": "span:000000007e5700020000000000000003:0000510200000032",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.567Z",
+                  "occurred_at": "2026-11-14T15:57:15.360Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1597,17 +1597,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3003.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000033",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.568Z",
+                  "occurred_at": "2026-11-14T15:57:15.361Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1617,17 +1617,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000040",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.062Z",
+                  "occurred_at": "2026-11-14T15:57:16.855Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "handling"
                 },
                 {
@@ -1637,17 +1637,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f803bd552b2",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000041",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.065Z",
+                  "occurred_at": "2026-11-14T15:57:16.858Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "span"
                 },
                 {
@@ -1658,17 +1658,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 240.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dde716d795",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f812531821b",
                   "failed": false,
                   "id": "span:000000007e5700020000000000000004:0000510200000042",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.067Z",
+                  "occurred_at": "2026-11-14T15:57:16.860Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1679,17 +1679,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3003.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000043",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.068Z",
+                  "occurred_at": "2026-11-14T15:57:16.861Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1699,17 +1699,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000005:0000510200000050",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.562Z",
+                  "occurred_at": "2026-11-14T15:57:18.355Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "handling"
                 },
                 {
@@ -1719,17 +1719,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8669ab446e",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000005:0000510200000051",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.565Z",
+                  "occurred_at": "2026-11-14T15:57:18.358Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "span"
                 },
                 {
@@ -1740,17 +1740,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 240.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
                   "failed": false,
                   "id": "span:000000007e5700020000000000000005:0000510200000052",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.567Z",
+                  "occurred_at": "2026-11-14T15:57:18.360Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1761,17 +1761,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3003.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000005:0000510200000053",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.568Z",
+                  "occurred_at": "2026-11-14T15:57:18.361Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -1780,17 +1780,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "failed": true,
-                  "id": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "id": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "label": "DatabaseError: canceling statement due to statement timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.962Z",
+                  "occurred_at": "2026-11-14T15:57:15.755Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 {
@@ -1799,17 +1799,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
                   "failed": true,
-                  "id": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "id": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "label": "DatabaseError: canceling statement due to statement timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.462Z",
+                  "occurred_at": "2026-11-14T15:57:17.255Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 {
@@ -1818,17 +1818,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "failed": true,
-                  "id": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "id": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "label": "DatabaseError: canceling statement due to statement timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:28.962Z",
+                  "occurred_at": "2026-11-14T15:57:18.755Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 {
@@ -1853,7 +1853,7 @@
               "cause_of": [],
               "consequence_of": [],
               "examined": 6,
-              "first_examined_at": "2026-11-14T15:38:21.212245+00:00",
+              "first_examined_at": "2026-11-14T16:07:11.011672+00:00",
               "link_rows": {
                 "as_cause": 0,
                 "as_effect": 0,
@@ -1861,9 +1861,9 @@
               }
             },
             "issues": {
-              "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc": {
-                "current_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+              "01a1dad0-0f55-76e6-8e75-cc35118da3a0": {
+                "current_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "node",
@@ -2012,15 +2012,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "issue": {
-                    "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: canceling statement due to statement timeout"
                   },
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2034,15 +2034,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
                   "issue": {
-                    "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: canceling statement due to statement timeout"
                   },
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2056,15 +2056,15 @@
                   "distance": null,
                   "edge": null,
                   "edges": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "issue": {
-                    "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                    "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                     "short_id": 1,
                     "state": "new",
                     "title": "DatabaseError: canceling statement due to statement timeout"
                   },
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "order_known": true,
                   "platform": "node",
                   "relation": "unproven",
@@ -2080,9 +2080,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d7810796b82298de"
+                    "edge:cb35fe0f6b682d91"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000005:0000510200000050",
@@ -2093,9 +2093,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:81252c376745e9f2"
+                    "edge:dbee515e58d45a6a"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000004:0000510200000040",
@@ -2106,9 +2106,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a00935bfd4fbc68f"
+                    "edge:f11b41c33f022044"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000003:0000510200000030",
@@ -2119,11 +2119,11 @@
               ],
               "consequences_total": 3,
               "focus_events": [
-                "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                "01a1dad0-0f07-707f-928f-3f843236111e",
+                "01a1dad0-0f07-707f-928f-3f7e6a00775e"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-0f55-76e6-8e75-cc35118da3a0/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2131,9 +2131,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:af0c4f77ef296f52"
+                    "edge:0811622026b0408d"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -2146,9 +2146,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:9f2fe5c3af027beb"
+                    "edge:43c62824f027baa7"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -2161,9 +2161,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:0a422196e9321f25"
+                    "edge:817365c5172c9c09"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -2185,43 +2185,43 @@
             }
           },
           "evidence_refs": [
+            "edge:0811622026b0408d",
             "edge:098822706f489a83",
-            "edge:0a422196e9321f25",
-            "edge:2d4d7a94b69aa903",
+            "edge:2cb999e292cfb42b",
             "edge:2ecc0415dc5071b6",
             "edge:348d1d5479922149",
             "edge:38aa01a0a1d0ecf9",
+            "edge:43c62824f027baa7",
             "edge:49cb796f886071d6",
-            "edge:6487ca78f0379d6a",
-            "edge:81252c376745e9f2",
-            "edge:93343a9c79cd5eb5",
+            "edge:68fcd369e8630695",
+            "edge:8044302956125549",
+            "edge:817365c5172c9c09",
             "edge:9eda280280ba85de",
-            "edge:9f2fe5c3af027beb",
-            "edge:a00935bfd4fbc68f",
+            "edge:9ffcf66b9366abb3",
+            "edge:a8cf00fe91612123",
             "edge:ab775f4154aa067c",
-            "edge:ac05e3ddbfe42fc8",
             "edge:acc6ee2f84ed39d8",
-            "edge:af0c4f77ef296f52",
-            "edge:b864aca76bb10d15",
-            "edge:b9228df203b5b6cc",
-            "edge:d7810796b82298de",
+            "edge:cb35fe0f6b682d91",
+            "edge:dbee515e58d45a6a",
+            "edge:f11b41c33f022044",
+            "edge:f923d0088d8d19a9",
             "edge:fda22086fe2bdf7a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
-            "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dde716d795",
-            "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+            "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+            "event:01a1dad0-0f07-707f-928f-3f7b31d6703f",
+            "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
+            "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+            "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+            "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+            "event:01a1dad0-0f07-707f-928f-3f812531821b",
+            "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
+            "event:01a1dad0-0f07-707f-928f-3f843236111e",
+            "event:01a1dad0-0f07-707f-928f-3f859b5c9cdd",
+            "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
+            "event:01a1dad0-0f07-707f-928f-3f87d8952b96",
+            "event:01a1dad0-0f07-707f-928f-3f889462a988",
+            "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "release:api@3.4.0",
             "trace:000000007e5700020000000000000003",
             "trace:000000007e5700020000000000000004",
@@ -2238,7 +2238,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c": {
+      "get_causal_graph?event_id=01a1dad0-0f07-707f-928f-3f7e6a00775e": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2259,8 +2259,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700020000000000000003:0000510200000033",
-                  "edge": "edge:0a422196e9321f25",
-                  "effect": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "edge": "edge:817365c5172c9c09",
+                  "effect": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2295,7 +2295,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2305,46 +2305,46 @@
                       "span:000000007e5700020000000000000003:0000510200000030"
                     ],
                     "path": [
-                      "edge:a00935bfd4fbc68f"
+                      "edge:f11b41c33f022044"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                    "01a1dad0-0f07-707f-928f-3f7e6a00775e"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "issue_ids": [
-                    "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                    "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                      "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: canceling statement due to statement timeout"
                     }
                   ],
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "nodes": [
                     "span:000000007e5700020000000000000003:0000510200000031",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700020000000000000003:0000510200000033",
-                    "edge": "edge:0a422196e9321f25",
-                    "effect": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "edge": "edge:817365c5172c9c09",
+                    "effect": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -2356,7 +2356,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -2367,10 +2367,10 @@
                       "span:000000007e5700020000000000000003:0000510200000033"
                     ],
                     "path": [
-                      "edge:0a422196e9321f25"
+                      "edge:817365c5172c9c09"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -2383,7 +2383,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2393,10 +2393,10 @@
                       "span:000000007e5700020000000000000003:0000510200000033"
                     ],
                     "path": [
-                      "edge:0a422196e9321f25"
+                      "edge:817365c5172c9c09"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -2405,9 +2405,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "node": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "node": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
               }
             ],
             "graph": {
@@ -2420,8 +2420,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
+                    "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000031",
@@ -2440,8 +2440,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7b31d6703f",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000032",
@@ -2460,8 +2460,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000033",
@@ -2479,14 +2479,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "ac05e3ddbfe42fc8",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "68fcd369e8630695",
                   "kind": "part_of",
-                  "ref": "edge:ac05e3ddbfe42fc8",
+                  "ref": "edge:68fcd369e8630695",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000003:0000510200000031"
@@ -2497,13 +2497,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "b864aca76bb10d15",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "8044302956125549",
                   "kind": "observed_in",
-                  "ref": "edge:b864aca76bb10d15",
+                  "ref": "edge:8044302956125549",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -2519,14 +2519,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                  "id": "a00935bfd4fbc68f",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                  "id": "f11b41c33f022044",
                   "kind": "caused_failure",
-                  "ref": "edge:a00935bfd4fbc68f",
+                  "ref": "edge:f11b41c33f022044",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000003:0000510200000030"
@@ -2542,17 +2542,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                    "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
+                    "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                     "trace:000000007e5700020000000000000003"
                   ],
                   "from": "span:000000007e5700020000000000000003:0000510200000033",
-                  "id": "0a422196e9321f25",
+                  "id": "817365c5172c9c09",
                   "kind": "caused_failure",
-                  "ref": "edge:0a422196e9321f25",
+                  "ref": "edge:817365c5172c9c09",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                  "to": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e"
                 }
               ],
               "gaps": [],
@@ -2564,17 +2564,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000030",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.562Z",
+                  "occurred_at": "2026-11-14T15:57:15.355Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "handling"
                 },
                 {
@@ -2584,17 +2584,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d657960e39",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000031",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.565Z",
+                  "occurred_at": "2026-11-14T15:57:15.358Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "span"
                 },
                 {
@@ -2605,17 +2605,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 240.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7b31d6703f",
                   "failed": false,
                   "id": "span:000000007e5700020000000000000003:0000510200000032",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.567Z",
+                  "occurred_at": "2026-11-14T15:57:15.360Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -2626,17 +2626,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3003.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000003:0000510200000033",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.568Z",
+                  "occurred_at": "2026-11-14T15:57:15.361Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -2645,17 +2645,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "failed": true,
-                  "id": "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                  "id": "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "label": "DatabaseError: canceling statement due to statement timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:25.962Z",
+                  "occurred_at": "2026-11-14T15:57:15.755Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 {
@@ -2678,9 +2678,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc": {
-                "current_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+              "01a1dad0-0f55-76e6-8e75-cc35118da3a0": {
+                "current_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "node",
@@ -2825,9 +2825,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:a00935bfd4fbc68f"
+                    "edge:f11b41c33f022044"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000003:0000510200000030",
@@ -2838,9 +2838,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                "01a1dad0-0f07-707f-928f-3f7e6a00775e"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f7e6a00775e/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -2848,9 +2848,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:0a422196e9321f25"
+                    "edge:817365c5172c9c09"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -2872,19 +2872,19 @@
             }
           },
           "evidence_refs": [
-            "edge:0a422196e9321f25",
             "edge:38aa01a0a1d0ecf9",
-            "edge:a00935bfd4fbc68f",
+            "edge:68fcd369e8630695",
+            "edge:8044302956125549",
+            "edge:817365c5172c9c09",
             "edge:ab775f4154aa067c",
-            "edge:ac05e3ddbfe42fc8",
-            "edge:b864aca76bb10d15",
+            "edge:f11b41c33f022044",
             "edge:fda22086fe2bdf7a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d657960e39",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
-            "event:01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
-            "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f79d3662443",
+            "event:01a1dad0-0f07-707f-928f-3f7a2e49d4aa",
+            "event:01a1dad0-0f07-707f-928f-3f7b31d6703f",
+            "event:01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
+            "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "release:api@3.4.0",
             "trace:000000007e5700020000000000000003"
           ],
@@ -2899,7 +2899,7 @@
           ]
         }
       },
-      "get_causal_graph?event_id=01a1dab5-aa06-75f0-bc4e-c3e0c05527e9": {
+      "get_causal_graph?event_id=01a1dad0-0f07-707f-928f-3f843236111e": {
         "ok": {
           "coverage": {
             "graph": {
@@ -2920,8 +2920,8 @@
               "causal_chain": [
                 {
                   "cause": "span:000000007e5700020000000000000004:0000510200000043",
-                  "edge": "edge:9f2fe5c3af027beb",
-                  "effect": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "edge": "edge:43c62824f027baa7",
+                  "effect": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "kind": "caused_failure",
                   "rule": "span_parentage",
                   "strength": "proven"
@@ -2956,7 +2956,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -2966,46 +2966,46 @@
                       "span:000000007e5700020000000000000004:0000510200000040"
                     ],
                     "path": [
-                      "edge:81252c376745e9f2"
+                      "edge:dbee515e58d45a6a"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "handling"
                   }
                 ],
                 "focus": {
                   "error_events": [
-                    "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                    "01a1dad0-0f07-707f-928f-3f843236111e"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "issue_ids": [
-                    "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+                    "01a1dad0-0f55-76e6-8e75-cc35118da3a0"
                   ],
                   "issues": [
                     {
-                      "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                      "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                       "short_id": 1,
                       "state": "new",
                       "title": "DatabaseError: canceling statement due to statement timeout"
                     }
                   ],
                   "label": "DatabaseError: canceling statement due to statement timeout",
-                  "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "node": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "nodes": [
                     "span:000000007e5700020000000000000004:0000510200000041",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e"
                   ],
                   "platform": "node",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 "hops": [
                   {
                     "cause": "span:000000007e5700020000000000000004:0000510200000043",
-                    "edge": "edge:9f2fe5c3af027beb",
-                    "effect": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "edge": "edge:43c62824f027baa7",
+                    "effect": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "kind": "caused_failure",
                     "rule": "span_parentage",
                     "strength": "proven"
@@ -3017,7 +3017,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "is_focus": false,
                     "issue_id": null,
                     "issue_ids": [],
@@ -3028,10 +3028,10 @@
                       "span:000000007e5700020000000000000004:0000510200000043"
                     ],
                     "path": [
-                      "edge:9f2fe5c3af027beb"
+                      "edge:43c62824f027baa7"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request",
                     "why_the_chain_ends_here": "No earlier failure is linked to this one by any identifier: it is the earliest failure in the evidence, or its cause was not captured."
@@ -3044,7 +3044,7 @@
                   {
                     "distance": 1,
                     "error_events": [],
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "issue_id": null,
                     "issue_ids": [],
                     "issues": [],
@@ -3054,10 +3054,10 @@
                       "span:000000007e5700020000000000000004:0000510200000043"
                     ],
                     "path": [
-                      "edge:9f2fe5c3af027beb"
+                      "edge:43c62824f027baa7"
                     ],
                     "platform": "node",
-                    "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                    "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                     "strength": "proven",
                     "type": "request"
                   }
@@ -3066,9 +3066,9 @@
             ],
             "focus": [
               {
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "node": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "node": "event:01a1dad0-0f07-707f-928f-3f843236111e"
               }
             ],
             "graph": {
@@ -3081,8 +3081,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
+                    "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000041",
@@ -3101,8 +3101,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dde716d795",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f812531821b",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000042",
@@ -3121,8 +3121,8 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000043",
@@ -3140,14 +3140,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "6487ca78f0379d6a",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "9ffcf66b9366abb3",
                   "kind": "part_of",
-                  "ref": "edge:6487ca78f0379d6a",
+                  "ref": "edge:9ffcf66b9366abb3",
                   "rule": "span_id",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000004:0000510200000041"
@@ -3158,13 +3158,13 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "release:api@3.4.0"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "93343a9c79cd5eb5",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "f923d0088d8d19a9",
                   "kind": "observed_in",
-                  "ref": "edge:93343a9c79cd5eb5",
+                  "ref": "edge:f923d0088d8d19a9",
                   "rule": "release",
                   "strength": "proven",
                   "to": "release:api@3.4.0"
@@ -3180,14 +3180,14 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
-                  "from": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "id": "81252c376745e9f2",
+                  "from": "event:01a1dad0-0f07-707f-928f-3f843236111e",
+                  "id": "dbee515e58d45a6a",
                   "kind": "caused_failure",
-                  "ref": "edge:81252c376745e9f2",
+                  "ref": "edge:dbee515e58d45a6a",
                   "rule": "span_parentage",
                   "strength": "proven",
                   "to": "span:000000007e5700020000000000000004:0000510200000040"
@@ -3203,17 +3203,17 @@
                   },
                   "directed": true,
                   "evidence_refs": [
-                    "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
-                    "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                    "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
+                    "event:01a1dad0-0f07-707f-928f-3f843236111e",
                     "trace:000000007e5700020000000000000004"
                   ],
                   "from": "span:000000007e5700020000000000000004:0000510200000043",
-                  "id": "9f2fe5c3af027beb",
+                  "id": "43c62824f027baa7",
                   "kind": "caused_failure",
-                  "ref": "edge:9f2fe5c3af027beb",
+                  "ref": "edge:43c62824f027baa7",
                   "rule": "span_parentage",
                   "strength": "proven",
-                  "to": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                  "to": "event:01a1dad0-0f07-707f-928f-3f843236111e"
                 }
               ],
               "gaps": [],
@@ -3225,17 +3225,17 @@
                     "span_kind": "server"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000040",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "GET /trpc/db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.062Z",
+                  "occurred_at": "2026-11-14T15:57:16.855Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "handling"
                 },
                 {
@@ -3245,17 +3245,17 @@
                     "span_kind": "internal"
                   },
                   "duration_ms": 90.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f803bd552b2",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000041",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "trpc.db.timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.065Z",
+                  "occurred_at": "2026-11-14T15:57:16.858Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "span"
                 },
                 {
@@ -3266,17 +3266,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 240.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dde716d795",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f812531821b",
                   "failed": false,
                   "id": "span:000000007e5700020000000000000004:0000510200000042",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "redis GET",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.067Z",
+                  "occurred_at": "2026-11-14T15:57:16.860Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -3287,17 +3287,17 @@
                     "span_kind": "client"
                   },
                   "duration_ms": 3003.0,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                   "failed": true,
                   "id": "span:000000007e5700020000000000000004:0000510200000043",
                   "is_focus": false,
                   "issue_id": null,
                   "label": "postgresql SELECT contacts",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.068Z",
+                  "occurred_at": "2026-11-14T15:57:16.861Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "request"
                 },
                 {
@@ -3306,17 +3306,17 @@
                     "mechanism": "trpc_error"
                   },
                   "duration_ms": null,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
                   "failed": true,
-                  "id": "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                  "id": "event:01a1dad0-0f07-707f-928f-3f843236111e",
                   "is_focus": true,
-                  "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                  "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                   "label": "DatabaseError: canceling statement due to statement timeout",
                   "observed": true,
-                  "occurred_at": "2026-11-14T15:28:27.462Z",
+                  "occurred_at": "2026-11-14T15:57:17.255Z",
                   "platform": "node",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "type": "error"
                 },
                 {
@@ -3339,9 +3339,9 @@
             },
             "issue_links": null,
             "issues": {
-              "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc": {
-                "current_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-                "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+              "01a1dad0-0f55-76e6-8e75-cc35118da3a0": {
+                "current_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+                "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                 "level": "error",
                 "occurrence_count": 6,
                 "platform": "node",
@@ -3486,9 +3486,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:81252c376745e9f2"
+                    "edge:dbee515e58d45a6a"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f7fda531da8",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000004:0000510200000040",
@@ -3499,9 +3499,9 @@
               ],
               "consequences_total": 1,
               "focus_events": [
-                "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9"
+                "01a1dad0-0f07-707f-928f-3f843236111e"
               ],
-              "full_graph": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e0c05527e9/causal-graph",
+              "full_graph": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f843236111e/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -3509,9 +3509,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:9f2fe5c3af027beb"
+                    "edge:43c62824f027baa7"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -3534,18 +3534,18 @@
           },
           "evidence_refs": [
             "edge:348d1d5479922149",
-            "edge:6487ca78f0379d6a",
-            "edge:81252c376745e9f2",
-            "edge:93343a9c79cd5eb5",
+            "edge:43c62824f027baa7",
             "edge:9eda280280ba85de",
-            "edge:9f2fe5c3af027beb",
+            "edge:9ffcf66b9366abb3",
             "edge:acc6ee2f84ed39d8",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dbc33ba650",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dc7f13fdf1",
-            "event:01a1dab5-aa06-75f0-bc4e-c3dde716d795",
-            "event:01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "edge:dbee515e58d45a6a",
+            "edge:f923d0088d8d19a9",
+            "event:01a1dad0-0f07-707f-928f-3f7fda531da8",
+            "event:01a1dad0-0f07-707f-928f-3f803bd552b2",
+            "event:01a1dad0-0f07-707f-928f-3f812531821b",
+            "event:01a1dad0-0f07-707f-928f-3f82dedbecd2",
+            "event:01a1dad0-0f07-707f-928f-3f843236111e",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "release:api@3.4.0",
             "trace:000000007e5700020000000000000004"
           ],
@@ -3589,16 +3589,16 @@
                 "error_class": null,
                 "failed": 0,
                 "fingerprint": "dp1dnbfhepkapodmigkpjhijllipkbbapdc",
-                "first_observed_at": "2026-11-14T15:38:21.212245+00:00",
-                "last_observed_at": "2026-11-14T15:38:21.272432+00:00",
+                "first_observed_at": "2026-11-14T16:07:11.011672+00:00",
+                "last_observed_at": "2026-11-14T16:07:11.061582+00:00",
                 "occurrences": 6,
                 "of_examined": 6,
                 "operation": "GET",
                 "ref": "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
                 "relation": "same_trace",
                 "sample": {
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "release": "api@3.4.0"
                 },
                 "shape": "GET profile:*",
@@ -3610,7 +3610,7 @@
               }
             ],
             "issue": {
-              "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+              "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
               "short_id": 1,
               "title": "DatabaseError: canceling statement due to statement timeout"
             },
@@ -3631,8 +3631,8 @@
                 "error_class": "57014 query_canceled",
                 "failed": 6,
                 "fingerprint": "dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-                "first_observed_at": "2026-11-14T15:38:21.212245+00:00",
-                "last_observed_at": "2026-11-14T15:38:21.272432+00:00",
+                "first_observed_at": "2026-11-14T16:07:11.011672+00:00",
+                "last_observed_at": "2026-11-14T16:07:11.061582+00:00",
                 "occurrences": 6,
                 "of_examined": 6,
                 "operation": "SELECT",
@@ -3642,8 +3642,8 @@
                   "span_parentage"
                 ],
                 "sample": {
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                   "release": "api@3.4.0"
                 },
                 "shape": "SELECT pg_sleep(?), ? AS contact, ?::text AS tckn",
@@ -3665,8 +3665,8 @@
           "evidence_refs": [
             "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+            "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -3677,7 +3677,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3d542394e9a": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f79d3662443": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3692,7 +3692,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3d542394e9a/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f79d3662443/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -3702,27 +3702,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+            "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/db.timeout",
-            "occurred_at": "2026-11-14T15:28:25.562+00:00",
+            "occurred_at": "2026-11-14T15:57:15.355+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+              "event_id": "01a1dad0-0f07-707f-928f-3f79d3662443",
               "kind": "span",
               "name": "GET /trpc/db.timeout",
-              "occurred_at": "2026-11-14T15:28:25.562Z",
+              "occurred_at": "2026-11-14T15:57:15.355Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 16,
               "span": {
                 "kind": "server",
@@ -3732,7 +3732,7 @@
               "trace_id": "000000007e5700020000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3740,7 +3740,7 @@
             "trace_id": "000000007e5700020000000000000003"
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3d542394e9a",
+            "event:01a1dad0-0f07-707f-928f-3f79d3662443",
             "trace:000000007e5700020000000000000003"
           ],
           "next_cursor": null,
@@ -3751,7 +3751,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f7e6a00775e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3773,18 +3773,18 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f7e6a00775e/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:21.247986+00:00",
+              "examined_at": "2026-11-14T16:07:11.039071+00:00",
               "in_same_trace": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3d76614d0b7",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f7b31d6703f",
                   "duration_ms": 240,
                   "error_class": null,
                   "failed": false,
@@ -3806,7 +3806,7 @@
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3d8da6fb778",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f7c5c1b57bf",
                   "duration_ms": 3003,
                   "error_class": "57014 query_canceled",
                   "failed": true,
@@ -3873,21 +3873,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+            "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
             "fingerprint": "4650a7d91e0739d0204e8279dec3a7f4",
             "flags": null,
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:25.962+00:00",
+            "occurred_at": "2026-11-14T15:57:15.755+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+              "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
               "exception": {
-                "capture_id": "01a1dab5-aa06-75f0-bc4e-c3d9eddb670b",
+                "capture_id": "01a1dad0-0f07-707f-928f-3f7d25019101",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -3921,17 +3921,17 @@
                 "canceling statement due to statement tim"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:25.962Z",
+              "occurred_at": "2026-11-14T15:57:15.755Z",
               "parent_span_id": "0000510200000030",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 20,
               "span_id": "0000510200000031",
               "trace_id": "000000007e5700020000000000000003"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -3941,8 +3941,8 @@
           "evidence_refs": [
             "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "trace:000000007e5700020000000000000003"
           ],
           "next_cursor": null,
@@ -3955,7 +3955,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e0c05527e9": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f843236111e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -3977,18 +3977,18 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e0c05527e9/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f843236111e/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:21.247977+00:00",
+              "examined_at": "2026-11-14T16:07:11.039082+00:00",
               "in_same_trace": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3dde716d795",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f812531821b",
                   "duration_ms": 240,
                   "error_class": null,
                   "failed": false,
@@ -4010,7 +4010,7 @@
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3de69ea9fbc",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f82dedbecd2",
                   "duration_ms": 3003,
                   "error_class": "57014 query_canceled",
                   "failed": true,
@@ -4077,21 +4077,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+            "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
             "fingerprint": "4650a7d91e0739d0204e8279dec3a7f4",
             "flags": null,
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:27.462+00:00",
+            "occurred_at": "2026-11-14T15:57:17.255+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+              "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
               "exception": {
-                "capture_id": "01a1dab5-aa06-75f0-bc4e-c3dffc28d90c",
+                "capture_id": "01a1dad0-0f07-707f-928f-3f834dac3436",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4125,17 +4125,17 @@
                 "canceling statement due to statement tim"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:27.462Z",
+              "occurred_at": "2026-11-14T15:57:17.255Z",
               "parent_span_id": "0000510200000040",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 25,
               "span_id": "0000510200000041",
               "trace_id": "000000007e5700020000000000000004"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4145,8 +4145,8 @@
           "evidence_refs": [
             "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f843236111e",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "trace:000000007e5700020000000000000004"
           ],
           "next_cursor": null,
@@ -4159,7 +4159,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e1952fb81a": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f859b5c9cdd": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4174,7 +4174,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e1952fb81a/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f859b5c9cdd/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4184,27 +4184,27 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+            "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "GET /trpc/db.timeout",
-            "occurred_at": "2026-11-14T15:28:28.562+00:00",
+            "occurred_at": "2026-11-14T15:57:18.355+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+              "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
               "kind": "span",
               "name": "GET /trpc/db.timeout",
-              "occurred_at": "2026-11-14T15:28:28.562Z",
+              "occurred_at": "2026-11-14T15:57:18.355Z",
               "outcome": "error",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 26,
               "span": {
                 "kind": "server",
@@ -4214,7 +4214,7 @@
               "trace_id": "000000007e5700020000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4222,7 +4222,7 @@
             "trace_id": "000000007e5700020000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+            "event:01a1dad0-0f07-707f-928f-3f859b5c9cdd",
             "trace:000000007e5700020000000000000005"
           ],
           "next_cursor": null,
@@ -4233,7 +4233,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f8669ab446e": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4248,7 +4248,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f8669ab446e/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4258,28 +4258,28 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+            "event_id": "01a1dad0-0f07-707f-928f-3f8669ab446e",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "trpc.db.timeout",
-            "occurred_at": "2026-11-14T15:28:28.565+00:00",
+            "occurred_at": "2026-11-14T15:57:18.358+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
             "raw": {
               "duration_ms": 90,
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+              "event_id": "01a1dad0-0f07-707f-928f-3f8669ab446e",
               "kind": "span",
               "name": "trpc.db.timeout",
-              "occurred_at": "2026-11-14T15:28:28.565Z",
+              "occurred_at": "2026-11-14T15:57:18.358Z",
               "outcome": "error",
               "parent_span_id": "0000510200000050",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 27,
               "span": {
                 "kind": "internal",
@@ -4289,7 +4289,7 @@
               "trace_id": "000000007e5700020000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4297,7 +4297,7 @@
             "trace_id": "000000007e5700020000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+            "event:01a1dad0-0f07-707f-928f-3f8669ab446e",
             "trace:000000007e5700020000000000000005"
           ],
           "next_cursor": null,
@@ -4308,7 +4308,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e3575f8355": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f87d8952b96": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4323,7 +4323,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e3575f8355/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f87d8952b96/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4333,13 +4333,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+            "event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "redis GET",
-            "occurred_at": "2026-11-14T15:28:28.567+00:00",
+            "occurred_at": "2026-11-14T15:57:18.36+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4352,15 +4352,15 @@
               },
               "duration_ms": 240.0,
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+              "event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
               "kind": "span",
               "name": "redis GET",
-              "occurred_at": "2026-11-14T15:28:28.567Z",
+              "occurred_at": "2026-11-14T15:57:18.360Z",
               "outcome": "ok",
               "parent_span_id": "0000510200000051",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 28,
               "span": {
                 "kind": "client",
@@ -4370,7 +4370,7 @@
               "trace_id": "000000007e5700020000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4378,7 +4378,7 @@
             "trace_id": "000000007e5700020000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+            "event:01a1dad0-0f07-707f-928f-3f87d8952b96",
             "trace:000000007e5700020000000000000005"
           ],
           "next_cursor": null,
@@ -4389,7 +4389,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f889462a988": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4404,7 +4404,7 @@
                 "summary": "The event is not an error or crash: it carries no stack."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f889462a988/coverage",
             "processed": true,
             "symbolication_status": "not_applicable"
           },
@@ -4414,13 +4414,13 @@
             "derived": null,
             "derived_version": null,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+            "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
             "fingerprint": null,
             "flags": null,
             "issue_id": null,
             "kind": "span",
             "name": "postgresql SELECT contacts",
-            "occurred_at": "2026-11-14T15:28:28.568+00:00",
+            "occurred_at": "2026-11-14T15:57:18.361+00:00",
             "platform": "node",
             "processed": true,
             "provisional": null,
@@ -4437,16 +4437,16 @@
               "duration_ms": 3003.0,
               "environment": "production",
               "error_code": "57014",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+              "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
               "kind": "span",
               "level": "warning",
               "name": "postgresql SELECT contacts",
-              "occurred_at": "2026-11-14T15:28:28.568Z",
+              "occurred_at": "2026-11-14T15:57:18.361Z",
               "outcome": "timeout",
               "parent_span_id": "0000510200000051",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 29,
               "span": {
                 "kind": "client",
@@ -4456,7 +4456,7 @@
               "trace_id": "000000007e5700020000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4464,7 +4464,7 @@
             "trace_id": "000000007e5700020000000000000005"
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+            "event:01a1dad0-0f07-707f-928f-3f889462a988",
             "trace:000000007e5700020000000000000005"
           ],
           "next_cursor": null,
@@ -4475,7 +4475,7 @@
           ]
         }
       },
-      "get_event?event_id=01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd": {
+      "get_event?event_id=01a1dad0-0f07-707f-928f-3f8a66058e00": {
         "ok": {
           "coverage": {
             "dimensions": {
@@ -4497,18 +4497,18 @@
                 "summary": "No in-app frame has a usable source location."
               }
             },
-            "full": "/api/v1/projects/app/events/01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd/coverage",
+            "full": "/api/v1/projects/app/events/01a1dad0-0f07-707f-928f-3f8a66058e00/coverage",
             "processed": true,
             "symbolication_status": "missing_artifact"
           },
           "data": {
             "artifact_set_id": null,
             "dependencies": {
-              "examined_at": "2026-11-14T15:38:21.272432+00:00",
+              "examined_at": "2026-11-14T16:07:11.061582+00:00",
               "in_same_trace": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
                   "duration_ms": 240,
                   "error_class": null,
                   "failed": false,
@@ -4530,7 +4530,7 @@
               "on_causal_path": [
                 {
                   "baseline": null,
-                  "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                  "call_event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                   "duration_ms": 3003,
                   "error_class": "57014 query_canceled",
                   "failed": true,
@@ -4597,21 +4597,21 @@
             },
             "derived_version": 1,
             "environment": "production",
-            "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+            "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
             "fingerprint": "4650a7d91e0739d0204e8279dec3a7f4",
             "flags": null,
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "kind": "error",
             "name": null,
-            "occurred_at": "2026-11-14T15:28:28.962+00:00",
+            "occurred_at": "2026-11-14T15:57:18.755+00:00",
             "platform": "node",
             "processed": true,
             "provisional": false,
             "raw": {
               "environment": "production",
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+              "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
               "exception": {
-                "capture_id": "01a1dab5-aa06-75f0-bc4e-c3e592e6cb8c",
+                "capture_id": "01a1dad0-0f07-707f-928f-3f897d0f6924",
                 "handled": false,
                 "mechanism": "trpc_error",
                 "values": [
@@ -4645,17 +4645,17 @@
                 "canceling statement due to statement tim"
               ],
               "kind": "error",
-              "occurred_at": "2026-11-14T15:28:28.962Z",
+              "occurred_at": "2026-11-14T15:57:18.755Z",
               "parent_span_id": "0000510200000050",
               "platform": "node",
               "release": "api@3.4.0",
-              "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+              "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
               "sequence": 30,
               "span_id": "0000510200000051",
               "trace_id": "000000007e5700020000000000000005"
             },
             "raw_state": "stored",
-            "received_at": "2026-11-14T15:38:21.066689+00:00",
+            "received_at": "2026-11-14T16:07:10.860866+00:00",
             "recorder": null,
             "release": "api@3.4.0",
             "session_id": null,
@@ -4665,8 +4665,8 @@
           "evidence_refs": [
             "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "trace:000000007e5700020000000000000005"
           ],
           "next_cursor": null,
@@ -4696,12 +4696,12 @@
             }
           },
           "data": {
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "issue_state": "new",
             "state": null
           },
           "evidence_refs": [
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4817,11 +4817,11 @@
           "data": {
             "anchor": {
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:21.066689Z",
+              "first_seen_at": "2026-11-14T16:07:10.860866Z",
               "window_hours": 24
             },
             "before_after": [],
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "linked": {
               "flows": [],
               "operations": {
@@ -4834,7 +4834,7 @@
             "status": "no_flow_linked"
           },
           "evidence_refs": [
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -4854,7 +4854,7 @@
             "impact": {
               "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
               "drop_counter_retention_days": 14,
-              "from": "2026-10-15T15:38:21.314321Z",
+              "from": "2026-10-15T16:07:11.101991Z",
               "occurrence_retention_days": 30,
               "occurrences": "exact",
               "occurrences_outside_any_operation": 6,
@@ -4867,7 +4867,7 @@
               "sessions": "lower_bound",
               "subjects": "lower_bound",
               "time_basis": "client occurred_at",
-              "to": "2026-11-14T15:38:21.314321Z"
+              "to": "2026-11-14T16:07:11.101991Z"
             },
             "model": {
               "dimensions": {
@@ -4904,7 +4904,7 @@
                   "summary": "A server runtime reports no session; its context is the trace."
                 }
               },
-              "full": "/api/v1/projects/app/issues/01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc/coverage",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0f55-76e6-8e75-cc35118da3a0/coverage",
               "limits": {
                 "evidence_gone": [],
                 "known_complete": false,
@@ -4939,13 +4939,13 @@
               "schema": "argus.coverage",
               "schema_version": 1,
               "scope": {
-                "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+                "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
                 "kind": "issue",
                 "note": "Assessed on the sample events an investigation shows (at most three, symbolicated ones first); other occurrences can differ.",
                 "sample_events": [
-                  "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                  "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                  "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c"
+                  "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                  "01a1dad0-0f07-707f-928f-3f843236111e",
+                  "01a1dad0-0f07-707f-928f-3f7e6a00775e"
                 ]
               },
               "score": {
@@ -5012,9 +5012,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:d7810796b82298de"
+                    "edge:cb35fe0f6b682d91"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                   "issue": null,
                   "label": "GET /trpc/db.timeout",
                   "node": "span:000000007e5700020000000000000005:0000510200000050",
@@ -5049,9 +5049,9 @@
                 }
               },
               "focus_events": [
-                "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd"
+                "01a1dad0-0f07-707f-928f-3f8a66058e00"
               ],
-              "full_graph": "/api/v1/projects/app/issues/01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc/causal-graph",
+              "full_graph": "/api/v1/projects/app/issues/01a1dad0-0f55-76e6-8e75-cc35118da3a0/causal-graph",
               "gaps": [],
               "gaps_total": 0,
               "origin": [],
@@ -5059,9 +5059,9 @@
                 {
                   "distance": 1,
                   "edges": [
-                    "edge:af0c4f77ef296f52"
+                    "edge:0811622026b0408d"
                   ],
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                   "is_focus": false,
                   "issue": null,
                   "label": "postgresql SELECT contacts",
@@ -5082,7 +5082,7 @@
               }
             },
             "dependencies": {
-              "full": "/api/v1/projects/app/issues/01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc/dependencies",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0f55-76e6-8e75-cc35118da3a0/dependencies",
               "in_same_trace": [
                 {
                   "baseline": null,
@@ -5096,8 +5096,8 @@
                   "operation": "GET",
                   "ref": "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
                   "sample": {
-                    "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "call_event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "release": "api@3.4.0"
                   },
                   "shape": "GET profile:*",
@@ -5128,8 +5128,8 @@
                   "operation": "SELECT",
                   "ref": "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
                   "sample": {
-                    "call_event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
-                    "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                    "call_event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
+                    "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                     "release": "api@3.4.0"
                   },
                   "shape": "SELECT pg_sleep(?), ? AS contact, ?::text AS tckn",
@@ -5159,12 +5159,12 @@
             "flow_impact": {
               "anchor": {
                 "first_release": "api@3.4.0",
-                "first_seen_at": "2026-11-14T15:38:21.066689Z",
+                "first_seen_at": "2026-11-14T16:07:10.860866Z",
                 "window_hours": 24
               },
               "before_after": [],
               "flows": [],
-              "full": "/api/v1/projects/app/issues/01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc/flow-impact",
+              "full": "/api/v1/projects/app/issues/01a1dad0-0f55-76e6-8e75-cc35118da3a0/flow-impact",
               "linked_runs": "exact",
               "note": "Flows are linked through operation_id and proven causal links only. `worse` is a statistical finding at Argus' thresholds, not a cause.",
               "operations": {
@@ -5183,16 +5183,16 @@
               "by_issue": null,
               "by_release": [
                 {
-                  "first_seen_at": "2026-11-14T15:28:21.462+00:00",
-                  "last_seen_at": "2026-11-14T15:28:28.962+00:00",
+                  "first_seen_at": "2026-11-14T15:57:11.255+00:00",
+                  "last_seen_at": "2026-11-14T15:57:18.755+00:00",
                   "occurrences": 6,
                   "release": "api@3.4.0",
                   "sessions": 0,
                   "subjects": 0
                 }
               ],
-              "first_seen_at": "2026-11-14T15:28:21.462+00:00",
-              "last_seen_at": "2026-11-14T15:28:28.962+00:00",
+              "first_seen_at": "2026-11-14T15:57:11.255+00:00",
+              "last_seen_at": "2026-11-14T15:57:18.755+00:00",
               "occurrences": 6,
               "operations": {
                 "critical": [],
@@ -5211,8 +5211,8 @@
                 "occurrences_without_subject": 6
               },
               "window": {
-                "from": "2026-10-15T15:38:21.314321Z",
-                "to": "2026-11-14T15:38:21.314321Z"
+                "from": "2026-10-15T16:07:11.101991Z",
+                "to": "2026-11-14T16:07:11.101991Z"
               }
             },
             "issue": {
@@ -5233,13 +5233,13 @@
                   "provisional": false
                 }
               ],
-              "first_occurred_at": "2026-11-14T15:28:21.462+00:00",
+              "first_occurred_at": "2026-11-14T15:57:11.255+00:00",
               "first_release": "api@3.4.0",
-              "first_seen_at": "2026-11-14T15:38:21.066689+00:00",
-              "id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-              "last_occurred_at": "2026-11-14T15:28:28.962+00:00",
+              "first_seen_at": "2026-11-14T16:07:10.860866+00:00",
+              "id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+              "last_occurred_at": "2026-11-14T15:57:18.755+00:00",
               "last_release": "api@3.4.0",
-              "last_seen_at": "2026-11-14T15:38:21.066689+00:00",
+              "last_seen_at": "2026-11-14T16:07:10.860866+00:00",
               "level": "error",
               "merged_into": null,
               "occurrence_count": 6,
@@ -5248,19 +5248,19 @@
               "releases": [
                 {
                   "count": 6,
-                  "first": "2026-11-14T15:28:21.462+00:00",
-                  "last": "2026-11-14T15:28:28.962+00:00",
+                  "first": "2026-11-14T15:57:11.255+00:00",
+                  "last": "2026-11-14T15:57:18.755+00:00",
                   "release": "api@3.4.0"
                 }
               ],
               "resolved_at": null,
               "resolved_in_release": null,
               "sample_event_ids": [
-                "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-                "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-                "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-                "01a1dab5-aa06-75f0-bc4e-c3d40d5bfeed",
-                "01a1dab5-aa06-75f0-bc4e-c3cef85c30ef"
+                "01a1dad0-0f07-707f-928f-3f8a66058e00",
+                "01a1dad0-0f07-707f-928f-3f843236111e",
+                "01a1dad0-0f07-707f-928f-3f7e6a00775e",
+                "01a1dad0-0f07-707f-928f-3f78e68f404d",
+                "01a1dad0-0f07-707f-928f-3f72dd255964"
               ],
               "sessions_affected": 0,
               "short_id": 1,
@@ -5317,7 +5317,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5325,10 +5325,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:28.962+00:00",
+                "occurred_at": "2026-11-14T15:57:18.755+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:21.066689+00:00",
+                "received_at": "2026-11-14T16:07:10.860866+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5375,7 +5375,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
+                "event_id": "01a1dad0-0f07-707f-928f-3f843236111e",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5383,10 +5383,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:27.462+00:00",
+                "occurred_at": "2026-11-14T15:57:17.255+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:21.066689+00:00",
+                "received_at": "2026-11-14T16:07:10.860866+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5433,7 +5433,7 @@
                 },
                 "device": null,
                 "environment": "production",
-                "event_id": "01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
+                "event_id": "01a1dad0-0f07-707f-928f-3f7e6a00775e",
                 "exception_meta": {
                   "fatal": null,
                   "handled": false,
@@ -5441,10 +5441,10 @@
                 },
                 "flags": null,
                 "kind": "error",
-                "occurred_at": "2026-11-14T15:28:25.962+00:00",
+                "occurred_at": "2026-11-14T15:57:15.755+00:00",
                 "operation_id": null,
                 "platform": "node",
-                "received_at": "2026-11-14T15:38:21.066689+00:00",
+                "received_at": "2026-11-14T16:07:10.860866+00:00",
                 "recorder": null,
                 "release": "api@3.4.0",
                 "request_id": null,
@@ -5499,17 +5499,17 @@
                           },
                           "children": [],
                           "duration_ms": 240,
-                          "event_id": "01a1dab5-aa06-75f0-bc4e-c3e3575f8355",
+                          "event_id": "01a1dad0-0f07-707f-928f-3f87d8952b96",
                           "events": [],
                           "kind": "span",
                           "name": "redis GET",
-                          "occurred_at": "2026-11-14T15:28:28.567+00:00",
+                          "occurred_at": "2026-11-14T15:57:18.36+00:00",
                           "outcome": "ok",
                           "parent_span_id": "0000510200000051",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:21.066689+00:00",
+                          "received_at": "2026-11-14T16:07:10.860866+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                          "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                           "sequence": 28,
                           "session_id": null,
                           "span": {
@@ -5532,18 +5532,18 @@
                           "children": [],
                           "duration_ms": 3003,
                           "error_code": "57014",
-                          "event_id": "01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
+                          "event_id": "01a1dad0-0f07-707f-928f-3f889462a988",
                           "events": [],
                           "kind": "span",
                           "level": "warning",
                           "name": "postgresql SELECT contacts",
-                          "occurred_at": "2026-11-14T15:28:28.568+00:00",
+                          "occurred_at": "2026-11-14T15:57:18.361+00:00",
                           "outcome": "timeout",
                           "parent_span_id": "0000510200000051",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:21.066689+00:00",
+                          "received_at": "2026-11-14T16:07:10.860866+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                          "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                           "sequence": 29,
                           "session_id": null,
                           "span": {
@@ -5555,10 +5555,10 @@
                         }
                       ],
                       "duration_ms": 90,
-                      "event_id": "01a1dab5-aa06-75f0-bc4e-c3e2ad3eef46",
+                      "event_id": "01a1dad0-0f07-707f-928f-3f8669ab446e",
                       "events": [
                         {
-                          "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+                          "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
                           "exception": {
                             "handled": false,
                             "mechanism": "trpc_error",
@@ -5566,12 +5566,12 @@
                             "type": "DatabaseError"
                           },
                           "kind": "error",
-                          "occurred_at": "2026-11-14T15:28:28.962+00:00",
+                          "occurred_at": "2026-11-14T15:57:18.755+00:00",
                           "parent_span_id": "0000510200000050",
                           "platform": "node",
-                          "received_at": "2026-11-14T15:38:21.066689+00:00",
+                          "received_at": "2026-11-14T16:07:10.860866+00:00",
                           "release": "api@3.4.0",
-                          "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                          "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                           "sequence": 30,
                           "session_id": null,
                           "span_id": "0000510200000051",
@@ -5580,13 +5580,13 @@
                       ],
                       "kind": "span",
                       "name": "trpc.db.timeout",
-                      "occurred_at": "2026-11-14T15:28:28.565+00:00",
+                      "occurred_at": "2026-11-14T15:57:18.358+00:00",
                       "outcome": "error",
                       "parent_span_id": "0000510200000050",
                       "platform": "node",
-                      "received_at": "2026-11-14T15:38:21.066689+00:00",
+                      "received_at": "2026-11-14T16:07:10.860866+00:00",
                       "release": "api@3.4.0",
-                      "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                      "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                       "sequence": 27,
                       "session_id": null,
                       "span": {
@@ -5598,16 +5598,16 @@
                     }
                   ],
                   "duration_ms": 90,
-                  "event_id": "01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
+                  "event_id": "01a1dad0-0f07-707f-928f-3f859b5c9cdd",
                   "events": [],
                   "kind": "span",
                   "name": "GET /trpc/db.timeout",
-                  "occurred_at": "2026-11-14T15:28:28.562+00:00",
+                  "occurred_at": "2026-11-14T15:57:18.355+00:00",
                   "outcome": "error",
                   "platform": "node",
-                  "received_at": "2026-11-14T15:38:21.066689+00:00",
+                  "received_at": "2026-11-14T16:07:10.860866+00:00",
                   "release": "api@3.4.0",
-                  "runtime_id": "01a1dab5-aa06-75f0-bc4e-c3c29f1007eb",
+                  "runtime_id": "01a1dad0-0f07-707f-928f-3f666c394257",
                   "sequence": 26,
                   "session_id": null,
                   "span": {
@@ -5624,12 +5624,12 @@
             "triage": null,
             "uncertainties": [
               "suspect commits: No commit data was uploaded for release api@3.4.0: its build did not run `argus-build commits` (or `withArgus` with upload credentials and a release). Nothing can be said about which commits it contains.",
-              "event 01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-aa06-75f0-bc4e-c3e0c05527e9: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-aa06-75f0-bc4e-c3e0c05527e9: event has no artifact_set_id; the SDK build integration is not configured",
-              "event 01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
-              "event 01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0f07-707f-928f-3f8a66058e00: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0f07-707f-928f-3f8a66058e00: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0f07-707f-928f-3f843236111e: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0f07-707f-928f-3f843236111e: event has no artifact_set_id; the SDK build integration is not configured",
+              "event 01a1dad0-0f07-707f-928f-3f7e6a00775e: Stack is NOT symbolicated: the exact build artifact is missing. Frames are raw generated/obfuscated locations, not source lines.",
+              "event 01a1dad0-0f07-707f-928f-3f7e6a00775e: event has no artifact_set_id; the SDK build integration is not configured",
               "The sample event has no session_id; user activity before the error is unknown.",
               "The sample event has no artifact_set_id: the exact build cannot be identified, so no commit can be cited.",
               "first_bad_release is the first release in which the issue was OBSERVED (within retention), not proof of where the defect was introduced.",
@@ -5640,14 +5640,14 @@
           "evidence_refs": [
             "dep:dp1dnbfhepkapodmigkpjhijllipkbbapdc",
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "edge:af0c4f77ef296f52",
-            "edge:d7810796b82298de",
-            "event:01a1dab5-aa06-75f0-bc4e-c3daa1c4e92c",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e0c05527e9",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e1952fb81a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e4cc50fc1a",
-            "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "edge:0811622026b0408d",
+            "edge:cb35fe0f6b682d91",
+            "event:01a1dad0-0f07-707f-928f-3f7e6a00775e",
+            "event:01a1dad0-0f07-707f-928f-3f843236111e",
+            "event:01a1dad0-0f07-707f-928f-3f859b5c9cdd",
+            "event:01a1dad0-0f07-707f-928f-3f889462a988",
+            "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "trace:000000007e5700020000000000000003",
             "trace:000000007e5700020000000000000004",
             "trace:000000007e5700020000000000000005"
@@ -5670,10 +5670,10 @@
             "flags_compared": 0,
             "flags_not_comparable": 0,
             "flags_with_unknown_exposure": 0,
-            "from": "2026-10-31T15:38:21.452817Z",
+            "from": "2026-10-31T16:07:11.226956Z",
             "occurrences_aggregated": 6,
             "time_basis": "occurrences: client occurred_at; exposure: UTC day of server receive time, from one day before `from`",
-            "to": "2026-11-14T15:38:21.452817Z",
+            "to": "2026-11-14T16:07:11.226956Z",
             "unit": "sessions that declared their flags in a session event (session.start / session.flags)"
           },
           "data": {
@@ -5691,7 +5691,7 @@
             "comparisons": 0,
             "findings": [],
             "flags": [],
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "release": null,
             "scopes": [
               {
@@ -5711,12 +5711,12 @@
               "test": "one-sided, stratified by UTC day: affected sessions with the variant against the variant's share of the exposed sessions of the same day (Poisson-binomial tail; Mantel–Haenszel rate ratio; docs/adr/0030)"
             },
             "window": {
-              "from": "2026-10-31T15:38:21.452817Z",
-              "to": "2026-11-14T15:38:21.452817Z"
+              "from": "2026-10-31T16:07:11.226956Z",
+              "to": "2026-11-14T16:07:11.226956Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5731,7 +5731,7 @@
           "coverage": {
             "counted_from": "occurrence ledger: one row per stored error event, exact under retries and reprocessing",
             "drop_counter_retention_days": 14,
-            "from": "2026-10-15T15:38:21.444075Z",
+            "from": "2026-10-15T16:07:11.221867Z",
             "occurrence_retention_days": 30,
             "occurrences": "exact",
             "occurrences_outside_any_operation": 6,
@@ -5744,23 +5744,23 @@
             "sessions": "lower_bound",
             "subjects": "lower_bound",
             "time_basis": "client occurred_at",
-            "to": "2026-11-14T15:38:21.444075Z"
+            "to": "2026-11-14T16:07:11.221867Z"
           },
           "data": {
             "by_issue": null,
             "by_release": [
               {
-                "first_seen_at": "2026-11-14T15:28:21.462+00:00",
-                "last_seen_at": "2026-11-14T15:28:28.962+00:00",
+                "first_seen_at": "2026-11-14T15:57:11.255+00:00",
+                "last_seen_at": "2026-11-14T15:57:18.755+00:00",
                 "occurrences": 6,
                 "release": "api@3.4.0",
                 "sessions": 0,
                 "subjects": 0
               }
             ],
-            "first_seen_at": "2026-11-14T15:28:21.462+00:00",
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
-            "last_seen_at": "2026-11-14T15:28:28.962+00:00",
+            "first_seen_at": "2026-11-14T15:57:11.255+00:00",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
+            "last_seen_at": "2026-11-14T15:57:18.755+00:00",
             "occurrences": 6,
             "operations": {
               "critical": [],
@@ -5779,12 +5779,12 @@
               "occurrences_without_subject": 6
             },
             "window": {
-              "from": "2026-10-15T15:38:21.444075Z",
-              "to": "2026-11-14T15:38:21.444075Z"
+              "from": "2026-10-15T16:07:11.221867Z",
+              "to": "2026-11-14T16:07:11.221867Z"
             }
           },
           "evidence_refs": [
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc"
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0"
           ],
           "next_cursor": null,
           "schema_version": 1,
@@ -5895,7 +5895,7 @@
             "verdicts": "computed by the worker from incremental rollups and stored; this call only reads them"
           },
           "data": {
-            "first_seen_at": "2026-11-14T15:38:21.066689+00:00",
+            "first_seen_at": "2026-11-14T16:07:10.860866+00:00",
             "impact": null,
             "release": "api@3.4.0",
             "scopes": [
@@ -5913,9 +5913,9 @@
                 "basis": null,
                 "environment": "production",
                 "escalated": [],
-                "evaluated_at": "2026-11-14T15:38:21.283728+00:00",
+                "evaluated_at": "2026-11-14T16:07:11.075884+00:00",
                 "evaluation_pending": false,
-                "first_seen_at": "2026-11-14T15:38:21.066689+00:00",
+                "first_seen_at": "2026-11-14T16:07:10.860866+00:00",
                 "first_seen_unconfirmed": [],
                 "health": {
                   "counts": {
@@ -5940,7 +5940,7 @@
                   }
                 },
                 "introduced": [],
-                "last_seen_at": "2026-11-14T15:38:21.066689+00:00",
+                "last_seen_at": "2026-11-14T16:07:10.860866+00:00",
                 "observation_open": true,
                 "platform": "node",
                 "regressed": [],
@@ -5951,7 +5951,7 @@
                       "insufficient_data": 1
                     }
                   },
-                  "evaluated_at": "2026-11-14T15:38:21.273155+00:00",
+                  "evaluated_at": "2026-11-14T16:07:11.062301+00:00",
                   "flow_abandonment": [],
                   "flow_error_code": [],
                   "flow_failure": [],
@@ -6028,11 +6028,11 @@
               "Whether a suspect caused the failure: overlap with the failing path is where to look first, not proof.",
               "Causes without a commit in the range: configuration, feature flags, data, infrastructure, a dependency resolved at build time.",
               "Commits older than the range: a defect written earlier and only now reached is outside it.",
-              "Function boundaries: source maps carry none, so `function_overlap` is proximity within 20 lines.",
+              "Function boundaries: read from the original source where the source map carries it (`function_basis: function_extent`); elsewhere `function_overlap` is proximity within 20 lines (`function_basis: line_proximity`), not a proven change to the same function.",
               "Who to ask beyond the CODEOWNERS strings: Argus resolves no user, team or address."
             ],
             "frames": {
-              "event_id": "01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
+              "event_id": "01a1dad0-0f07-707f-928f-3f8a66058e00",
               "event_release": "api@3.4.0",
               "in_app": 2,
               "line_numbers_comparable": false,
@@ -6042,7 +6042,7 @@
             },
             "in_range_no_overlap": [],
             "in_range_not_compared": [],
-            "issue_id": "01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "issue_id": "01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "range": {
               "commits": 0,
               "complete": false,
@@ -6069,8 +6069,8 @@
             "suspects": []
           },
           "evidence_refs": [
-            "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd",
-            "issue:01a1dab5-aa50-74c8-9a12-8b2de4e0a9cc",
+            "event:01a1dad0-0f07-707f-928f-3f8a66058e00",
+            "issue:01a1dad0-0f55-76e6-8e75-cc35118da3a0",
             "release:api@3.4.0"
           ],
           "next_cursor": null,
@@ -6108,7 +6108,7 @@
           ],
           "supporting_evidence": [
             "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-            "edge:0a422196e9321f25"
+            "edge:817365c5172c9c09"
           ]
         }
       ],
@@ -6134,8 +6134,8 @@
   "truth": {
     "evidence": {
       "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk": "pg_statement_timeout",
-      "edge:0a422196e9321f25": "pg_statement_timeout",
-      "event:01a1dab5-aa06-75f0-bc4e-c3e6fd5433cd": "context"
+      "edge:817365c5172c9c09": "pg_statement_timeout",
+      "event:01a1dad0-0f07-707f-928f-3f8a66058e00": "context"
     },
     "expect": "root_cause",
     "misleading": [
@@ -6184,7 +6184,7 @@
       ],
       "proving_refs": [
         "dep:dp1mgkfjhjcjkbdhchdbgjbkngkmdakfdfk",
-        "edge:0a422196e9321f25"
+        "edge:817365c5172c9c09"
       ],
       "statement": "The SELECT on contacts runs past the statement timeout and PostgreSQL cancels it (57014 query_canceled); the procedure fails with it."
     }
