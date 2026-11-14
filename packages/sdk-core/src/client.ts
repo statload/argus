@@ -305,6 +305,8 @@ export class ArgusClient {
   private readonly engine: DeliveryEngine | undefined;
   private readonly sessionStore: SessionStore | undefined;
   private readonly unsubscribe: Unsubscribe[] = [];
+  /** What platform packages and the delivery engine install while the client is active; see `whenActive`. */
+  private readonly installs: { install: () => Unsubscribe | void; undo?: Unsubscribe | void }[] = [];
   private readonly recorder: FlightRecorder;
   private readonly persister: RecorderPersister | undefined;
   /** Entries the application's `beforeSend` dropped: the hook is not asked twice. */
@@ -406,21 +408,28 @@ export class ArgusClient {
         health: this.health,
         config: { ...DEFAULT_DELIVERY_CONFIG, ...options.delivery },
       };
-      this.engine = new DeliveryEngine(options.flushLock ? { ...deps, flushLock: options.flushLock } : deps);
+      const engine = (this.engine = new DeliveryEngine(options.flushLock ? { ...deps, flushLock: options.flushLock } : deps));
       const lc = options.lifecycle;
-      if (lc) {
-        this.sub(lc.onBackground?.(() => void this.flush({ keepalive: true })));
-        this.sub(lc.onForeground?.(() => void this.flush()));
-        this.sub(lc.onOnline?.(() => this.engine?.notifyOnline()));
-      }
-      // Leftovers from a previous run (durable spool) should not wait for the first new event.
-      void this.spool.size().then(
-        (s) => {
-          if (s.count > 0) void this.flush();
-        },
-        () => this.health.drop('spool_error'),
-      );
-      this.scheduleHealth();
+      // Only while consent is granted: the lifecycle hooks, the spool (opened here, not before) and
+      // the health timer. Withheld, the queue is cleared — leftovers of a previous run included.
+      this.whenActive(() => {
+        const subs = [lc?.onBackground?.(() => void this.flush({ keepalive: true })), lc?.onForeground?.(() => void this.flush()), lc?.onOnline?.(() => engine.notifyOnline())];
+        // Leftovers from a previous run (durable spool) should not wait for the first new event.
+        void this.spool.size().then(
+          (s) => {
+            if (s.count > 0) void this.flush();
+          },
+          () => this.health.drop('spool_error'),
+        );
+        this.scheduleHealth();
+        return () => {
+          for (const u of subs) if (typeof u === 'function') u();
+          if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
+          this.healthTimer = undefined;
+          engine.stop();
+        };
+      });
+      if (this.consent === 'withheld') void this.purgeQueue();
     }
     const store = options.recorder?.store;
     if (this.enabled && store && this.recorder.enabled) {
@@ -436,12 +445,37 @@ export class ArgusClient {
       this.health.setCapability('recorder_store', this.persister.kind);
       this.health.setCapability('recorder_persist', true);
       // A backgrounded app is the one the OS kills without notice.
-      this.sub(options.lifecycle?.onBackground?.(() => void this.persister?.flush()));
+      this.whenActive(() => options.lifecycle?.onBackground?.(() => void this.persister?.flush()));
     }
   }
 
-  private sub(u: Unsubscribe | undefined): void {
-    if (typeof u === 'function') this.unsubscribe.push(u);
+  /** Enabled, not closed and consent granted: the only state in which the SDK installs anything or touches storage. */
+  get active(): boolean {
+    return this.enabled && !this.closed && this.consent === 'granted';
+  }
+
+  /**
+   * For platform packages: runs `install` (listeners, patches, timers, storage) while the client
+   * is active — now, or when consent is granted later — and the function it returns when consent
+   * is withheld or the client is closed. A disabled client never runs it.
+   */
+  whenActive(install: () => Unsubscribe | void): void {
+    const item: (typeof this.installs)[number] = { install };
+    this.installs.push(item);
+    if (this.active) this.toggle(item, true);
+  }
+
+  private toggle(item: (typeof this.installs)[number], on: boolean): void {
+    try {
+      if (on) item.undo = item.install();
+      else {
+        const undo = item.undo;
+        item.undo = undefined;
+        if (typeof undo === 'function') undo();
+      }
+    } catch {
+      this.health.sdkError();
+    }
   }
 
   /** Runs SDK code so that a failure is counted in health instead of reaching the host app. */
@@ -477,7 +511,7 @@ export class ArgusClient {
       const cleared = this.recorder.clear();
       this.persister?.remove(cleared);
       this.flagState.clear();
-      this.persister?.touchHead(true);
+      if (this.consent === 'granted') this.persister?.touchHead(true);
       if (this.sessionsEnabled && this.enabled) this.startSession(this.clock.now());
     }, undefined);
   }
@@ -493,10 +527,18 @@ export class ArgusClient {
   setConsent(state: ConsentState): void {
     this.guard(() => {
       if (state !== 'granted' && state !== 'withheld') return;
-      const before = this.consent;
+      const was = this.active;
       this.consent = state;
       this.health.setCapability('consent', state);
-      if (state === 'withheld' && before !== 'withheld') void this.purgeQueue();
+      if (was === this.active) return;
+      if (was) {
+        // Undone newest first: a collector goes before the delivery it reports to.
+        for (const item of [...this.installs].reverse()) this.toggle(item, false);
+        // Nothing recorded so far may travel with an error captured after consent is granted again.
+        this.persister?.remove(this.recorder.clear());
+        this.cancelFlagExposure();
+        void this.purgeQueue();
+      } else for (const item of this.installs) this.toggle(item, true);
     }, undefined);
   }
 
@@ -506,10 +548,14 @@ export class ArgusClient {
 
   private async purgeQueue(): Promise<void> {
     try {
-      // Pruning to zero bytes / zero events removes every record, whatever its priority.
-      const res = await this.spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });
-      let n = res.expired;
-      for (const p of Object.keys(res.evicted)) n += res.evicted[Number(p)] ?? 0;
+      let n: number;
+      if (this.spool.clear) n = await this.spool.clear();
+      else {
+        // Pruning to zero bytes / zero events removes every record, whatever its priority.
+        const res = await this.spool.prune({ now: this.clock.now(), maxBytes: 0, maxEvents: 0 });
+        n = res.expired;
+        for (const p of Object.keys(res.evicted)) n += res.evicted[Number(p)] ?? 0;
+      }
       if (n > 0) this.health.drop('consent', n);
     } catch {
       this.health.sdkError();
@@ -541,7 +587,7 @@ export class ArgusClient {
   }
 
   private persistSession(now: number, force: boolean): void {
-    if (!this.sessionStore || !this.session) return;
+    if (!this.sessionStore || !this.session || this.consent === 'withheld') return;
     if (!force && now - this.sessionSavedAt < 5_000) return;
     this.sessionSavedAt = now;
     try {
@@ -553,7 +599,7 @@ export class ArgusClient {
 
   /** Marks activity; rotates the session after the inactivity timeout. */
   private touchSession(now: number): void {
-    if (!this.session && this.sessionStore) {
+    if (!this.session && this.sessionStore && this.consent === 'granted') {
       let stored: PersistedSession | null | undefined;
       try {
         stored = this.sessionStore.load();
@@ -761,6 +807,8 @@ export class ArgusClient {
    * while it is still there. `telemetry` marks an event sampling held back, whose loss is a drop.
    */
   private hold(cls: RecorderClass, ev: ArgusEvent, telemetry: boolean, at: number): void {
+    // Withheld: kept nowhere, or an error captured after consent is granted again would carry it.
+    if (this.consent === 'withheld') return;
     const recorder = this.recorder;
     let attributeBytes = 0;
     if (ev.attributes !== undefined) {
@@ -993,8 +1041,8 @@ export class ArgusClient {
     if (change.dropped > 0) this.health.setCapability('flags_dropped', change.dropped);
     if (!change.changed) return;
     // A native crash must find the set that was in effect: written now, not with the next batch.
-    this.persister?.touchHead(true);
-    if (!this.flagExposure || !this.sessionsEnabled || !this.session) return;
+    if (this.consent === 'granted') this.persister?.touchHead(true);
+    if (!this.flagExposure || !this.sessionsEnabled || !this.session || !this.active) return;
     // Providers deliver flags one by one or in bursts: one event for the settled set.
     if (this.flagExposureTimer !== undefined || this.flagExposures >= MAX_FLAG_EXPOSURES_PER_SESSION) return;
     this.flagExposureTimer = this.timers.setTimeout(() => {
@@ -1271,7 +1319,8 @@ export class ArgusClient {
    * (serverless). Resolves `false` on timeout; never rejects.
    */
   flush(opts: FlushOptions | number = {}): Promise<boolean> {
-    if (!this.engine) return Promise.resolve(true);
+    // Not active: the spool is not opened for it (consent withheld, closed).
+    if (!this.engine || !this.active) return Promise.resolve(true);
     const o = typeof opts === 'number' ? { timeoutMs: opts } : opts;
     try {
       return this.engine.flush(o);
@@ -1296,7 +1345,8 @@ export class ArgusClient {
     let size = { count: 0, bytes: 0 };
     try {
       await this.settled();
-      size = await this.spool.size();
+      // Reading the size opens a durable spool: not for a client that must not touch storage.
+      if (this.enabled && this.consent === 'granted') size = await this.spool.size();
     } catch {
       /* reported as spool_error elsewhere */
     }
@@ -1340,7 +1390,7 @@ export class ArgusClient {
 
   private scheduleHealth(): void {
     const interval = this.options.healthIntervalMs ?? 5 * 60 * 1000;
-    if (interval <= 0 || this.closed) return;
+    if (interval <= 0 || !this.active) return;
     this.healthTimer = this.timers.setTimeout(() => {
       // Only when something changed: an idle app must not generate traffic forever.
       const tick = this.health.revision !== this.healthRevision ? this.emitHealth() : Promise.resolve();
@@ -1361,7 +1411,9 @@ export class ArgusClient {
 
   /** Stops timers and lifecycle hooks. Spooled events stay in the spool. */
   close(): void {
+    const was = this.active;
     this.closed = true;
+    if (was) for (const item of [...this.installs].reverse()) this.toggle(item, false);
     if (this.healthTimer !== undefined) this.timers.clearTimeout(this.healthTimer);
     this.cancelFlagExposure();
     this.persister?.close();

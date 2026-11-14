@@ -305,8 +305,14 @@ export class DeliveryEngine {
 
   close(): void {
     this.closed = true;
+    this.stop();
+  }
+
+  /** Cancels the scheduled cycle (consent withheld); the next write schedules one again. */
+  stop(): void {
     if (this.timer !== undefined) this.d.timers.clearTimeout(this.timer);
     this.timer = undefined;
+    this.timerDue = Infinity;
   }
 
   /**

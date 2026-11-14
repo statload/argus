@@ -118,6 +118,8 @@ export interface Spool {
   size(): Promise<SpoolSize>;
   /** Remove expired records, then evict lowest priority / oldest first until within bounds. */
   prune(opts: PruneOptions): Promise<PruneResult>;
+  /** Removes every record and, where it can, the storage itself (consent withheld). Resolves how many records it removed. */
+  clear?(): Promise<number>;
   close?(): Promise<void>;
 }
 
