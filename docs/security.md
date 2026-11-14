@@ -142,10 +142,10 @@ caddy and postgres containers keep default capabilities.
 | POST | `/api/v1/projects/{project}/subjects/delete` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/alert-rules` | read / admin / fix key, dashboard session | probe matrix |
 | POST | `/api/v1/projects/{project}/alert-rules` | admin key, dashboard writer + CSRF | probe matrix |
+| POST | `/api/v1/projects/{project}/alert-rules/{rule_id}/test` | admin key, dashboard writer + CSRF | probe matrix |
 | PATCH | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | DELETE | `/api/v1/projects/{project}/alert-rules/{rule_id}` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/alert-rules/{rule_id}/deliveries` | read / admin / fix key, dashboard session | probe matrix |
-| POST | `/api/v1/projects/{project}/alert-rules/{rule_id}/test` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/monitors` | read / admin / fix key, dashboard session | probe matrix |
 | POST | `/api/v1/projects/{project}/monitors` | admin key, dashboard writer + CSRF | probe matrix |
 | DELETE | `/api/v1/projects/{project}/monitors/{slug}` | admin key, dashboard writer + CSRF | probe matrix |

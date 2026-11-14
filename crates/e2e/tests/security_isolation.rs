@@ -116,10 +116,11 @@ static ROUTES: &[Route] = &[
     r("POST", "/api/v1/projects/{project}/subjects/delete", Gate::Write),
     r("GET", "/api/v1/projects/{project}/alert-rules", Gate::Read),
     r("POST", "/api/v1/projects/{project}/alert-rules", Gate::Write),
+    // Before PATCH (which disables the rule) and DELETE: the victim's own test message must be possible.
+    r("POST", "/api/v1/projects/{project}/alert-rules/{rule_id}/test", Gate::Write),
     r("PATCH", "/api/v1/projects/{project}/alert-rules/{rule_id}", Gate::Write),
     r("DELETE", "/api/v1/projects/{project}/alert-rules/{rule_id}", Gate::Write),
     r("GET", "/api/v1/projects/{project}/alert-rules/{rule_id}/deliveries", Gate::Read),
-    r("POST", "/api/v1/projects/{project}/alert-rules/{rule_id}/test", Gate::Write),
     r("GET", "/api/v1/projects/{project}/monitors", Gate::Read),
     r("POST", "/api/v1/projects/{project}/monitors", Gate::Write),
     r("DELETE", "/api/v1/projects/{project}/monitors/{slug}", Gate::Write),
