@@ -1,0 +1,261 @@
+{
+  "cases": 18,
+  "complete": 9,
+  "dimension_false_complete": 6,
+  "false_high": 6,
+  "false_low": 4,
+  "incomplete": 9,
+  "presented_complete": 6,
+  "rows": [
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": true,
+      "id": "node-0.6.0-as-recorded",
+      "known_complete": false,
+      "level": "low",
+      "lowered_by": [
+        "artifact_missing"
+      ],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": true,
+      "id": "node-0.3.0-as-recorded",
+      "known_complete": false,
+      "level": "low",
+      "lowered_by": [
+        "artifact_missing"
+      ],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-0.6.0-session",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": true,
+      "id": "rn-0.5.0-native-reports",
+      "known_complete": false,
+      "level": "low",
+      "lowered_by": [
+        "artifact_missing",
+        "no_events_before_error"
+      ],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-kill-during-send",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-offline-relaunch",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-full-disk-memory-fallback",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-corrupt-queue-recovered",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-corrupt-queue-lost",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "telemetry_loss",
+      "presented_complete": true,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-exit-info-over-quota",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "telemetry_loss",
+      "presented_complete": true,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-core-refused-report",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "telemetry_loss",
+      "presented_complete": true,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-ios-crash-report-destroyed",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "telemetry_loss",
+      "presented_complete": true,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-consent-withheld",
+      "known_complete": false,
+      "level": "medium",
+      "lowered_by": [
+        "sdk_other_drops"
+      ],
+      "missing_dimension_status": "partial",
+      "missing_in": "telemetry_loss",
+      "presented_complete": false,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-overflow",
+      "known_complete": false,
+      "level": "medium",
+      "lowered_by": [
+        "sdk_spool_eviction"
+      ],
+      "missing_dimension_status": "partial",
+      "missing_in": "telemetry_loss",
+      "presented_complete": false,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-server-sampled-then-raised",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "telemetry_loss",
+      "presented_complete": true,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": true,
+      "id": "rn-server-sampling-set-later",
+      "known_complete": false,
+      "level": "medium",
+      "lowered_by": [
+        "server_sampling_excludes_session"
+      ],
+      "missing_dimension_status": null,
+      "missing_in": null,
+      "presented_complete": false,
+      "truth": "complete"
+    },
+    {
+      "dimension_false_complete": false,
+      "false_high": false,
+      "false_low": false,
+      "id": "rn-server-quota",
+      "known_complete": false,
+      "level": "medium",
+      "lowered_by": [
+        "server_quota_drops_in_window"
+      ],
+      "missing_dimension_status": "partial",
+      "missing_in": "telemetry_loss",
+      "presented_complete": false,
+      "truth": "incomplete"
+    },
+    {
+      "dimension_false_complete": true,
+      "false_high": true,
+      "false_low": false,
+      "id": "rn-session-start-expired",
+      "known_complete": true,
+      "level": "high",
+      "lowered_by": [],
+      "missing_dimension_status": "complete",
+      "missing_in": "timeline_window",
+      "presented_complete": true,
+      "truth": "incomplete"
+    }
+  ],
+  "side": "before"
+}
