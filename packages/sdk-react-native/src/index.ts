@@ -113,7 +113,7 @@ export interface ReactNativeOptions extends ArgusOptions {
   /**
    * Mobile vitals: app start, screen transitions, JS-thread stalls and (with `@getargus/expo`)
    * main-thread hangs — one `app_start` event per start, one `screen_vitals` event per screen
-   * view. Off by default until its cost on a device is measured (since 0.6.0 change record
+   * view. Off by default until its cost on a device is measured (change record
    * `react-native-mobile-vitals-opt-in`): `true` turns it on, `{ sampleRate }` for a share of
    * sessions.
    */
