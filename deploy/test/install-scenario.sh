@@ -59,10 +59,13 @@ case "$PHASE" in
     step 03-second-run 0 "nothing changed|selftest ok|SAME" 'before="$(fingerprint)"; cd "$NEXT" && ./install.sh; s=$?
       if [ "$before" = "$(fingerprint)" ]; then echo "SAME secrets, keys and containers"; else echo "CHANGED:"; diff <(echo "$before") <(fingerprint); s=1; fi; exit $s'
     step 04-data 0 "kept  event=|subject deletion:" '/opt/argus/install.sh verify --keep && /opt/argus/install.sh verify'
-    step 05-backups-and-alarm 0 "restore drill ok|disk-check at 1% exit=1|Argus disk alarm|disk ok" '/opt/argus/install.sh enable-backups ${BACKUP_S3:+--s3 "$BACKUP_S3"} || exit 1
+    step 05-backups-and-alarm 0 "restore drill ok|disk-check at 1% exit=1|Argus disk alarm|disk ok|alarm-check exit=0|alarm-check at 1% exit=1" '/opt/argus/install.sh enable-backups ${BACKUP_S3:+--s3 "$BACKUP_S3"} || exit 1
       ARGUS_DISK_ALARM_PCT=1 /opt/argus/install.sh disk-check; echo "disk-check at 1% exit=$?"
       journalctl -t argus -n 1 --no-pager -o cat
       ARGUS_DISK_ALARM_PCT=99 /opt/argus/install.sh disk-check
+      /opt/argus/install.sh alarm-check; echo "alarm-check exit=$?"
+      ARGUS_DISK_ALARM_PCT=1 /opt/argus/install.sh alarm-check; echo "alarm-check at 1% exit=$?"
+      systemctl is-active argus-alarm-check.timer
       /opt/argus/install.sh status; ls -l /var/backups/argus/*/'
     {
       echo "A_EVENT=$(val 04-data event)"

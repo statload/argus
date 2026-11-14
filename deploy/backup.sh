@@ -14,6 +14,10 @@
 #
 # Output: <dir>/argus.pgdump, blobs.tar, config.tar, MANIFEST (version, start time, row counts of
 # the dumped snapshot), SHA256SUMS. Everything is mode 600: the dump holds all event data.
+#
+# Outcome markers for the alarm (`install.sh alarm-check`, docs/adr/0027): $BACKUP_DIR/.last-success
+# ("<epoch> <dir> <bytes>") when everything, the off-site copy included, succeeded;
+# $BACKUP_DIR/.last-failure ("<epoch> exit=<code>") when it exited with an error at any step.
 set -euo pipefail
 cd "$(dirname "$0")"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/argus}"
@@ -22,7 +26,14 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${BACKUP_OUT:-$BACKUP_DIR/$STAMP}"
 AWS_IMAGE="amazon/aws-cli:2.39.7"
 umask 077
-mkdir -p "$OUT"
+mkdir -p "$BACKUP_DIR" "$OUT"
+on_exit() {
+  local code=$?
+  if [ "$code" != 0 ]; then
+    printf '%s exit=%s\n' "$(date -u +%s)" "$code" >"$BACKUP_DIR/.last-failure.tmp" && mv -f "$BACKUP_DIR/.last-failure.tmp" "$BACKUP_DIR/.last-failure"
+  fi
+}
+trap on_exit EXIT
 
 # The row counts restore compares against. Keep identical to counts_sql in install.sh.
 COUNTS_SQL="SELECT * FROM (VALUES ('artifacts_uploaded', (SELECT count(*) FROM artifacts WHERE state = 'uploaded')), ('deletions_completed', (SELECT count(*) FROM deletion_requests WHERE state = 'completed')), ('events', (SELECT count(*) FROM events)), ('issues', (SELECT count(*) FROM issues)), ('projects', (SELECT count(*) FROM projects)), ('tombstones', (SELECT count(*) FROM subject_tombstones)), ('users', (SELECT count(*) FROM users))) c(name, n) ORDER BY name"
@@ -76,3 +87,5 @@ if [ -n "${BACKUP_S3_URI:-}" ]; then
   KEEP_DAYS="${KEEP_LOCAL_DAYS:-2}"
 fi
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} +
+printf '%s %s %s\n' "$(date -u +%s)" "$OUT" "$(($(du -sk "$OUT" | cut -f1) * 1024))" >"$BACKUP_DIR/.last-success.tmp"
+mv -f "$BACKUP_DIR/.last-success.tmp" "$BACKUP_DIR/.last-success"

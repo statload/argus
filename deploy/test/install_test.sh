@@ -119,5 +119,63 @@ check "install writes the MCP switch" true "$(env_get "$DIR/.env" ARGUS_MCP_REMO
 check "default MCP switch is off" false "$(env_get "$DIR/.env" ARGUS_MCP_REMOTE)"
 check "MCP off: no MCP check" yes "$(yes_no verify_mcp_remote example.com)"
 
+# --- operator alarms (docs/adr/0027) -------------------------------------------------------------
+NOW=1800000000
+check "backup fresh" "ok 3" "$(backup_verdict $NOW $((NOW - 3 * 3600)) "" 26)"
+case "$(backup_verdict $NOW $((NOW - 30 * 3600)) "" 26)" in "alarm the newest successful backup is 30 h old (limit 26 h)") check "backup stale" ok ok ;; *) check "backup stale" ok "$(backup_verdict $NOW $((NOW - 30 * 3600)) "" 26)" ;; esac
+case "$(backup_verdict $NOW $((NOW - 30 * 3600)) $((NOW - 3600)) 26)" in "alarm the last backup run failed (1 h ago)"*) check "backup failed after a success" ok ok ;; *) check "backup failed after a success" ok "$(backup_verdict $NOW $((NOW - 30 * 3600)) $((NOW - 3600)) 26)" ;; esac
+check "a success after a failure clears it" "ok 1" "$(backup_verdict $NOW $((NOW - 3600)) $((NOW - 7200)) 26)"
+check "never backed up" "alarm no backup has succeeded yet" "$(backup_verdict $NOW "" "" 26)"
+check "notify a new alarm" yes "$(yes_no alarm_should_notify "" "" "disk.host" $NOW 21600)"
+check "same alarm, quiet" no "$(yes_no alarm_should_notify "disk.host" $((NOW - 600)) "disk.host" $NOW 21600)"
+check "same alarm, repeated after 6 h" yes "$(yes_no alarm_should_notify "disk.host" $((NOW - 21600)) "disk.host" $NOW 21600)"
+check "another alarm joins" yes "$(yes_no alarm_should_notify "disk.host" $((NOW - 600)) "backup disk.host" $NOW 21600)"
+check "cleared: one all-clear" yes "$(yes_no alarm_should_notify "disk.host" $((NOW - 600)) "" $NOW 21600)"
+check "still clear: nothing" no "$(yes_no alarm_should_notify "" $((NOW - 99999)) "" $NOW 21600)"
+check "json string escaping" 'a \"b\" c\\d e' "$(json_str 'a "b" c\d
+e')"
+
+# cmd_alarm_check with the outside world stubbed: compose reports the worker running and its
+# `argus alarms` prints one alarm; the webhook is a file.
+STUB="$WORK/stub"; mkdir -p "$STUB"
+cat >"$STUB/docker" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"ps --status running --services"*) echo worker ;;
+  *"exec -T worker argus alarms"*) printf 'ok    worker_lag.event: fine\nALARM dead_letters: 2 job(s) dead-lettered\n      fix: argus jobs dead\nWARN  lease_loss.event: 1\n'; exit 1 ;;
+  "info -f"*) echo "$STUB_ROOT" ;;
+esac
+SH
+printf '#!/usr/bin/env bash\ncat >/dev/null\n' >"$STUB/logger"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$prev" in -d) printf "%%s\\n" "$a" >>"$WEBHOOK_LOG" ;; esac; prev="$a"; done\n' >"$STUB/curl"
+chmod +x "$STUB/docker" "$STUB/logger" "$STUB/curl"
+mkdir -p "$WORK/alarm/opt" "$WORK/alarm/backups"
+alarm_run() {
+  PATH="$STUB:$PATH" STUB_ROOT="$WORK/alarm/opt" WEBHOOK_LOG="$WORK/alarm/hook" ARGUS_ALERT_WEBHOOK=http://hook.invalid ARGUS_DISK_ALARM_PCT=100 \
+    ARGUS_DIR="$WORK/alarm/opt" ARGUS_BACKUP_DIR="$WORK/alarm/backups" bash -c 'ARGUS_INSTALL_LIB=1 source "$1"; cmd_alarm_check' _ "$DEPLOY/install.sh"
+}
+touch "$WORK/alarm/opt/backup.env"
+printf '%s /x 1\n' "$(($(date -u +%s) - 3600))" >"$WORK/alarm/backups/.last-success"
+OUT1="$(alarm_run)"; RC1=$?
+check "alarm-check fails the unit on an alarm" 1 "$RC1"
+case "$OUT1" in *"ALARM dead_letters"*"WARN  lease_loss.event"*) check "alarm-check prints the app's alarms" ok ok ;; *) check "alarm-check prints the app's alarms" ok "$OUT1" ;; esac
+check "webhook sent once" 1 "$(grep -c '"kind":"argus.alarm"' "$WORK/alarm/hook")"
+check "webhook names the firing checks" yes "$(yes_no grep -q '"firing":"dead_letters"' "$WORK/alarm/hook")"
+alarm_run >/dev/null
+check "same alarm again: no second webhook" 1 "$(grep -c '"kind":"argus.alarm"' "$WORK/alarm/hook")"
+printf '%s exit=1\n' "$(date -u +%s)" >"$WORK/alarm/backups/.last-failure"
+alarm_run >/dev/null
+check "a failed backup joins: webhook again" yes "$(yes_no grep -q '"firing":"backup dead_letters"' "$WORK/alarm/hook")"
+# backup.sh itself records a failed run (no Docker reachable: the snapshot session fails).
+# backup.sh uses `coproc` (bash ≥ 4, every Linux host); macOS's /bin/bash 3.2 cannot parse it.
+if bash -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]'; then
+  mkdir -p "$WORK/nodocker"; printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/nodocker/docker"; chmod +x "$WORK/nodocker/docker"
+  PATH="$WORK/nodocker:$PATH" BACKUP_DIR="$WORK/bk" "$DEPLOY/backup.sh" >/dev/null 2>&1
+  check "backup.sh failure marker" yes "$(yes_no test -s "$WORK/bk/.last-failure")"
+  check "no success marker for a failed run" no "$(yes_no test -e "$WORK/bk/.last-success")"
+else
+  printf 'not run: backup.sh failure marker (bash %s < 4 here)\n' "$(bash -c 'echo "$BASH_VERSION"')"
+fi
+
 printf '%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" = 0 ]

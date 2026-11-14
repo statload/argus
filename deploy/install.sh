@@ -17,8 +17,11 @@
 #   status           versions, schema, containers, disk, backups
 #   backup           one backup now (deploy/backup.sh)
 #   restore <dir>    restore a backup into THIS installation (a separate machine is the test)
-#   enable-backups   nightly backup (optionally to S3) + disk alarm, as systemd timers
-#   disk-check       the disk alarm itself (run by the timer)
+#   enable-backups   nightly backup (optionally to S3) + operator alarms, as systemd timers
+#   alarm-check      the alarms themselves (run by the timer every 10 min): host disks, backup
+#                    outcome and age, worker lag, failing / dead-lettered jobs, lost leases,
+#                    artifact and symbolication errors (`argus alarms`); journal + webhook
+#   disk-check       the disk part alone (kept for timers installed before alarm-check)
 #
 # The release is pinned as a whole: release.env names one version, the image (registry digest
 # and layer digest per architecture, git revision) and compose.yaml carries the same version.
@@ -673,6 +676,8 @@ KEEP_DAYS=${KEEP_DAYS:-14}
 BACKUP_S3_URI=$s3
 ARGUS_DISK_ALARM_PCT=$pct
 ARGUS_ALERT_WEBHOOK=$webhook
+ARGUS_BACKUP_MAX_AGE_HOURS=${ARGUS_BACKUP_MAX_AGE_HOURS:-26}
+ARGUS_ALARM_REPEAT_HOURS=${ARGUS_ALARM_REPEAT_HOURS:-6}
 ENV
   cat >/etc/systemd/system/argus-backup.service <<UNIT
 [Unit]
@@ -694,34 +699,40 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
-  cat >/etc/systemd/system/argus-disk-check.service <<UNIT
+  cat >/etc/systemd/system/argus-alarm-check.service <<UNIT
 [Unit]
-Description=Argus disk alarm
+Description=Argus operator alarms (disk, backup, worker lag, jobs, artifacts)
+After=docker.service
 [Service]
 Type=oneshot
 EnvironmentFile=$DIR/backup.env
-ExecStart=$DIR/install.sh disk-check
+ExecStart=$DIR/install.sh alarm-check
 UNIT
-  cat >/etc/systemd/system/argus-disk-check.timer <<UNIT
+  cat >/etc/systemd/system/argus-alarm-check.timer <<UNIT
 [Unit]
-Description=Argus disk alarm every 10 minutes
+Description=Argus operator alarms every 10 minutes
 [Timer]
 OnBootSec=2min
 OnUnitActiveSec=10min
 [Install]
 WantedBy=timers.target
 UNIT
+  # The disk-only timer of earlier versions: alarm-check includes it.
+  if [ -f /etc/systemd/system/argus-disk-check.timer ]; then
+    systemctl disable --now argus-disk-check.timer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/argus-disk-check.timer /etc/systemd/system/argus-disk-check.service
+  fi
   systemctl daemon-reload
-  systemctl enable --now argus-backup.timer argus-disk-check.timer >/dev/null 2>&1
+  systemctl enable --now argus-backup.timer argus-alarm-check.timer >/dev/null 2>&1
   say "== first backup now"
   systemctl start argus-backup.service || { journalctl -u argus-backup.service -n 20 --no-pager; die "the first backup failed"; }
   journalctl -u argus-backup.service -n 3 --no-pager -o cat
   local latest
   latest="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
   "$DIR/restore-drill.sh" "$latest" | tail -3
-  systemctl start argus-disk-check.service || true
-  systemctl list-timers argus-backup.timer argus-disk-check.timer --no-pager | sed -n '1,3p'
-  ok "nightly backup at $at UTC${s3:+ to $s3}; disk alarm at ${pct}% (journal${webhook:+ + webhook})"
+  systemctl start argus-alarm-check.service || journalctl -u argus-alarm-check.service -n 20 --no-pager -o cat
+  systemctl list-timers argus-backup.timer argus-alarm-check.timer --no-pager | sed -n '1,3p'
+  ok "nightly backup at $at UTC${s3:+ to $s3}; alarms every 10 min, disk at ${pct}% (journal${webhook:+ + webhook})"
 }
 
 cmd_disk_check() {
@@ -746,6 +757,98 @@ cmd_disk_check() {
   return 1 # a failed unit is visible in `systemctl --failed` and monitoring
 }
 
+# --- Operator alarms (docs/adr/0027) ---------------------------------------------------------
+# One check on a timer, no extra service: the host's disks, the backup's outcome and age, and
+# `argus alarms` inside the worker container (worker lag per lane, failing / dead-lettered jobs,
+# lost leases, artifact and symbolication errors). Delivered to the journal and, when set, a
+# webhook; a webhook is sent when the set of alarms changes, again every ARGUS_ALARM_REPEAT_HOURS
+# (6) while it persists, and once when everything is clear again.
+
+# Verdict on the newest backup: "ok <age h>", or "alarm <reason>". Pure: epochs and hours in.
+#   backup_verdict NOW LAST_SUCCESS_EPOCH LAST_FAILURE_EPOCH MAX_AGE_HOURS  (empty = none)
+backup_verdict() {
+  local now="$1" success="$2" failure="$3" max_h="$4"
+  if [ -n "$failure" ] && { [ -z "$success" ] || [ "$failure" -gt "$success" ]; }; then
+    echo "alarm the last backup run failed ($(((now - failure) / 3600)) h ago); see journalctl -u argus-backup.service"
+  elif [ -z "$success" ]; then
+    echo "alarm no backup has succeeded yet"
+  elif [ $(((now - success) / 3600)) -ge "$max_h" ]; then
+    echo "alarm the newest successful backup is $(((now - success) / 3600)) h old (limit ${max_h} h)"
+  else
+    echo "ok $(((now - success) / 3600))"
+  fi
+}
+
+# Whether to send the webhook: the set of alarms (KEY, empty = clear) differs from the one last
+# sent, or the same set is still firing REPEAT seconds after it was last sent. Pure.
+#   alarm_should_notify PREV_KEY PREV_EPOCH KEY NOW REPEAT_SECS
+alarm_should_notify() {
+  local prev="$1" prev_at="$2" key="$3" now="$4" repeat="$5"
+  if [ "$prev" != "$key" ]; then return 0; fi
+  [ -n "$key" ] && [ $((now - ${prev_at:-0})) -ge "$repeat" ]
+}
+
+# JSON string body (backslash, quote, control characters).
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\t\r' '   '; }
+
+# Lines "ALARM <check>: <summary>" for the host side; returns 0 always.
+host_alarms() {
+  local pct="${ARGUS_DISK_ALARM_PCT:-85}" path used root
+  root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+  for path in "$root" "$DIR" "$BACKUP_DIR"; do
+    [ -d "$path" ] || continue
+    used="$(disk_used_pct "$path")"
+    [ "$used" -ge "$pct" ] && echo "ALARM disk.host: $path is ${used}% used (threshold ${pct}%)"
+  done
+  if [ -f "$DIR/backup.env" ]; then
+    local success="" failure="" verdict
+    [ -f "$BACKUP_DIR/.last-success" ] && success="$(cut -d' ' -f1 "$BACKUP_DIR/.last-success")"
+    [ -f "$BACKUP_DIR/.last-failure" ] && failure="$(cut -d' ' -f1 "$BACKUP_DIR/.last-failure")"
+    verdict="$(backup_verdict "$(date -u +%s)" "$success" "$failure" "${ARGUS_BACKUP_MAX_AGE_HOURS:-26}")"
+    case "$verdict" in alarm*) echo "ALARM backup: ${verdict#alarm }" ;; esac
+  else
+    echo "WARN backup: nightly backups are not enabled (install.sh enable-backups)"
+  fi
+  return 0
+}
+
+cmd_alarm_check() {
+  local host app lines firing key state="$DIR/.alarm-state" prev="" prev_at="" now
+  host="$(host_alarms)"
+  if dc ps --status running --services 2>/dev/null | grep -qx worker; then
+    app="$(dc exec -T worker argus alarms --window-minutes "${ARGUS_ALARM_WINDOW_MINUTES:-15}" 2>&1 | grep -E '^(ALARM|WARN)' || true)"
+  else
+    app="ALARM worker: the worker container is not running (docker compose ps worker)"
+  fi
+  lines="$(printf '%s\n%s\n' "$host" "$app" | sed '/^$/d')"
+  firing="$(printf '%s\n' "$lines" | grep '^ALARM' || true)"
+  [ -n "$lines" ] && printf '%s\n' "$lines"
+  # The set of firing checks (names only: a growing number in a summary is the same alarm).
+  key="$(printf '%s\n' "$firing" | sed -n 's/^ALARM \([^:]*\):.*/\1/p' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  now="$(date -u +%s)"
+  if [ -f "$state" ]; then
+    prev_at="$(head -1 "$state" | cut -d' ' -f1)"
+    prev="$(head -1 "$state" | cut -d' ' -f2-)"
+    [ "$prev" = "$prev_at" ] && prev=""
+  fi
+  if [ -n "$firing" ]; then
+    logger -t argus -p user.warning "Argus alarm on $(hostname): $(printf '%s' "$firing" | tr '\n' ';')" 2>/dev/null || true
+  fi
+  if alarm_should_notify "$prev" "$prev_at" "$key" "$now" "$((${ARGUS_ALARM_REPEAT_HOURS:-6} * 3600))"; then
+    local text
+    if [ -n "$firing" ]; then text="Argus alarm on $(hostname): $(printf '%s' "$firing" | tr '\n' ';')"; else text="Argus on $(hostname): all alarms clear"; fi
+    if [ -n "${ARGUS_ALERT_WEBHOOK:-}" ]; then
+      curl -fsS --max-time 10 -H 'content-type: application/json' \
+        -d "{\"text\":\"$(json_str "$text")\",\"host\":\"$(json_str "$(hostname)")\",\"kind\":\"argus.alarm\",\"firing\":\"$(json_str "$key")\"}" "$ARGUS_ALERT_WEBHOOK" >/dev/null || say "webhook delivery failed"
+    fi
+    printf '%s %s\n' "$now" "$key" >"$state"
+  fi
+  if [ -n "$firing" ]; then
+    return 1 # a failed unit is visible in `systemctl --failed` and monitoring
+  fi
+  say "no alarm"
+}
+
 cmd_status() {
   [ -f "$DIR/.env" ] || die "nothing installed in $DIR"
   say "version   : $(env_get "$DIR/.env" ARGUS_VERSION) ($(env_get "$DIR/.env" ARGUS_IMAGE))"
@@ -753,8 +856,8 @@ cmd_status() {
   say "schema    : $(dc run --rm -T migrate migrate --plan 2>/dev/null | tail -1)"
   dc ps --format '            {{.Service}} {{.State}} {{.Health}}'
   say "backups   : $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ') in $BACKUP_DIR, newest $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1)"
-  say "timers    : $(systemctl is-active argus-backup.timer 2>/dev/null || true) backup, $(systemctl is-active argus-disk-check.timer 2>/dev/null || true) disk alarm"
-  cmd_disk_check || true
+  say "timers    : $(systemctl is-active argus-backup.timer 2>/dev/null || true) backup, $(systemctl is-active argus-alarm-check.timer 2>/dev/null || true) alarms"
+  cmd_alarm_check || true
 }
 
 main() {
@@ -783,6 +886,7 @@ main() {
     restore) cmd_restore "$@" ;;
     enable-backups) cmd_enable_backups "$@" ;;
     disk-check) cmd_disk_check ;;
+    alarm-check) cmd_alarm_check ;;
     *) die "unknown command $cmd (install.sh --help)" ;;
   esac
 }
