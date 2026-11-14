@@ -53,12 +53,27 @@
 // still grows by > PENDING_MAX/10 per minute. And a fit whose residual σ exceeds 16 × threshold
 // is inconclusive rather than a pass.
 //
-// Exit: 0 slope within threshold, 1 above threshold or growing backlog, 2 inconclusive or a run error.
+// RSS bound (what the host sees, which heapUsed alone does not): the same worker without the SDK
+// runs at the same time (BASELINE_PORT, default WORKER_PORT + 2) and the SDK worker fails when its
+// RSS, median over the analysis window, is more than RSS_OVERHEAD_MAX_MIB (default 30) above the
+// baseline's over the same seconds. Each sample records V8's committed size per heap space, so a
+// failure names where the RSS sits (in G16 it was the young generation: V8 grows `new_space` while
+// a process allocates more than ~1 MB/s and objects survive scavenges, and shrinks it only below
+// that rate or on a memory-reducing GC). BASELINE=0 skips the baseline.
+//
+// Diagnostics: SAMPLE_GC=0 samples without the two gc() calls (the process as it runs in
+// production; heapUsed is then too noisy for the slope, the RSS bound still holds);
+// WORKER_NODE_FLAGS passes node flags to both workers (`--trace-gc-nvp`, `--heap-prof`, a host
+// setting such as `--max-semi-space-size=…`); their non-JSON output lands in `<result>.worker.log`.
+//
+// Exit: 0 slope within threshold and RSS within its bound, 1 above either or a growing backlog,
+// 2 inconclusive or a run error.
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import v8 from 'node:v8';
 import { NODE_SDK_URL, linearFit, machine, nodeExampleCopy, outDir, portIsFree, summary } from './lib.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -163,9 +178,13 @@ async function worker(copy) {
   let cpu0 = process.cpuUsage();
   let lastSample = 0;
   const sample = async (phase) => {
-    globalThis.gc();
-    globalThis.gc();
+    if (process.env.SAMPLE_GC !== '0') {
+      globalThis.gc();
+      globalThis.gc();
+    }
     const m = process.memoryUsage();
+    // Where heapTotal sits: V8's committed size per space (new / old / large-object / code …).
+    const spaces = Object.fromEntries(v8.getHeapSpaceStatistics().map((s) => [s.space_name, s.space_size]));
     const h = await sdk.getHealth();
     const cpu = process.cpuUsage(cpu0);
     cpu0 = process.cpuUsage();
@@ -174,7 +193,7 @@ async function worker(copy) {
     // Accepted by the API but not yet in the spool (nor dropped, nor delivered): the delivery
     // engine's pending write chain.
     const pending = emitted - h.queue_depth - dropped - h.delivered;
-    emit({ type: 'sample', phase, t, emitted, pending, heapUsed: m.heapUsed, heapTotal: m.heapTotal, rss: m.rss, external: m.external, arrayBuffers: m.arrayBuffers, queue_depth: h.queue_depth, queue_bytes: h.queue_bytes, delivered: h.delivered, dropped, dropped_by_reason: h.dropped, units, inflight, skipped, cpu_ms: (cpu.user + cpu.system) / 1000, interval_s: t - lastSample, last_failure: h.last_failure ?? null });
+    emit({ type: 'sample', phase, t, emitted, pending, heapUsed: m.heapUsed, heapTotal: m.heapTotal, rss: m.rss, external: m.external, arrayBuffers: m.arrayBuffers, spaces, queue_depth: h.queue_depth, queue_bytes: h.queue_bytes, delivered: h.delivered, dropped, dropped_by_reason: h.dropped, units, inflight, skipped, cpu_ms: (cpu.user + cpu.system) / 1000, interval_s: t - lastSample, last_failure: h.last_failure ?? null });
     lastSample = t;
   };
   await sample('start');
@@ -242,6 +261,11 @@ const WORKER_PORT = Number(process.env.WORKER_PORT ?? 56443);
 const MAX_SPOOL_EVENTS = 10_000; // DEFAULT_DELIVERY_CONFIG.maxSpoolEvents
 const MAX_SPOOL_BYTES = 10 * 1024 * 1024; // LIMITS.SPOOL_MAX_BYTES
 const PENDING_MAX = Number(process.env.PENDING_MAX ?? 2000);
+// RSS bound: the SDK worker's RSS over the analysis window (median) minus that of the same worker
+// without the SDK, run at the same time. BASELINE=0 skips it (and NO_SDK=1 runs are the baseline).
+const BASELINE = process.env.NO_SDK !== '1' && process.env.BASELINE !== '0';
+const BASELINE_PORT = Number(process.env.BASELINE_PORT ?? WORKER_PORT + 2);
+const RSS_OVERHEAD_MAX_MIB = Number(process.env.RSS_OVERHEAD_MAX_MIB ?? 30);
 
 function startProcess(args, env) {
   const p = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -265,14 +289,24 @@ function startProcess(args, env) {
 }
 
 /** One run; every option defaults to its environment variable (see the header). */
-export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rate = RATE, sampleS, sinkPort = SINK_PORT, workerPort = WORKER_PORT } = {}) {
+export async function runMemoryGrowth({
+  mode = MODE,
+  durationS = DURATION_S,
+  rate = RATE,
+  sampleS,
+  sinkPort = SINK_PORT,
+  workerPort = WORKER_PORT,
+  baseline = BASELINE,
+  baselinePort = BASELINE_PORT,
+  rssOverheadMaxMib = RSS_OVERHEAD_MAX_MIB,
+} = {}) {
   const RATE = rate;
   const SAMPLE_S = sampleS ?? Number(process.env.SAMPLE_S ?? (durationS <= 120 ? 1 : 5));
   const SINK_PORT = sinkPort;
   const WORKER_PORT = workerPort;
   const OUT = outDir();
   const work = path.join(OUT, `memory-growth-${mode}-work`);
-  for (const port of [WORKER_PORT, SINK_PORT]) {
+  for (const port of baseline ? [WORKER_PORT, SINK_PORT, baselinePort] : [WORKER_PORT, SINK_PORT]) {
     if (!(await portIsFree(port))) throw new Error(`port ${port} is in use`);
   }
   let sink;
@@ -295,8 +329,20 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
   };
   delete env.NODE_OPTIONS;
   const started = new Date().toISOString();
-  const w = startProcess(['--expose-gc', SELF, '--worker', copy], env);
+  // WORKER_NODE_FLAGS: diagnostics for the worker only (e.g. `--trace-gc`, `--heap-prof
+  // --heap-prof-dir=…`); its non-JSON stdout lines are ignored.
+  const extra = (process.env.WORKER_NODE_FLAGS ?? '').split(/\s+/).filter(Boolean);
+  const w = startProcess([...extra, '--expose-gc', SELF, '--worker', copy], env);
   const killer = setTimeout(() => w.p.kill('SIGKILL'), (durationS + 120) * 1000);
+  // The same worker without the SDK, at the same time (same machine load), for the RSS bound.
+  let base;
+  if (baseline) {
+    const baseCopy = nodeExampleCopy(path.join(OUT, `memory-growth-${mode}-baseline-work`));
+    // Same node flags: a host setting (e.g. --max-semi-space-size) applies to both.
+    base = startProcess([...extra.filter((f) => !f.startsWith('--import')), '--expose-gc', SELF, '--worker', baseCopy], { ...env, NO_SDK: '1', WORKER_PORT: String(baselinePort) });
+    base.copy = baseCopy;
+    base.killer = setTimeout(() => base.p.kill('SIGKILL'), (durationS + 120) * 1000);
+  }
   let lastPrint = 0;
   w.onLine((l) => {
     try {
@@ -311,6 +357,20 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
   });
   const code = await w.exited;
   clearTimeout(killer);
+  let baseSamples = null;
+  if (base) {
+    const baseCode = await base.exited;
+    clearTimeout(base.killer);
+    rmSync(path.dirname(base.copy), { recursive: true, force: true });
+    const parsed = base.lines.flatMap((l) => {
+      try {
+        return [JSON.parse(l)];
+      } catch {
+        return [];
+      }
+    });
+    if (baseCode === 0) baseSamples = parsed.filter((r) => r.type === 'sample' && r.phase === 'run');
+  }
   let sinkStats = null;
   if (sink) {
     try {
@@ -323,11 +383,13 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
   }
   rmSync(work, { recursive: true, force: true });
 
-  const records = w.lines.flatMap((l) => {
+  // Parsed JSON records, and the raw text of any other line (diagnostic output).
+  const records = w.lines.map((l) => {
     try {
-      return [JSON.parse(l)];
+      const o = JSON.parse(l);
+      return o && typeof o === 'object' ? o : l;
     } catch {
-      return [];
+      return l;
     }
   });
   const samples = records.filter((r) => r.type === 'sample' && r.phase === 'run');
@@ -335,7 +397,7 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
   const result = {
     machine: machine(),
     started,
-    config: { mode, duration_s: durationS, rate_units_per_s: RATE, sample_s: SAMPLE_S, threshold_kib_per_min: THRESHOLD, sink_port: SINK_PORT, worker_port: WORKER_PORT },
+    config: { mode, duration_s: durationS, rate_units_per_s: RATE, sample_s: SAMPLE_S, threshold_kib_per_min: THRESHOLD, sink_port: SINK_PORT, worker_port: WORKER_PORT, baseline, rss_overhead_max_mib: baseline ? rssOverheadMaxMib : null, sample_gc: process.env.SAMPLE_GC !== '0', worker_node_flags: extra.join(' ') || undefined },
     worker_exit: code,
     worker_stderr: w.stderr().slice(-2000) || undefined,
   };
@@ -422,6 +484,34 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
     result.reason = `the SDK's pending spool writes keep growing: ${lastPending} events accepted but not yet spooled at the end, +${pendingFit.slope.toFixed(0)} events/min over the window (limit ${PENDING_MAX}); heapUsed slope ${fit.slope.toFixed(1)} KiB/min, residual σ ${result.analysis.heap_residual_stddev_kib.toFixed(0)} KiB`;
     return finish(result, records, 1);
   }
+  // RSS the SDK adds to the process: window median against the no-SDK worker's over the same
+  // seconds. This is what the host sees (V8's young generation, old space, external memory and
+  // the allocator), which heapUsed alone does not show.
+  if (baseline) {
+    const bwin = (baseSamples ?? []).filter((s) => s.t >= windowStart && s.t <= win.at(-1).t + SAMPLE_S);
+    if (bwin.length < 4) {
+      result.verdict = 'inconclusive';
+      result.reason = `no-SDK baseline worker ${baseSamples ? `has only ${bwin.length} samples in the window` : 'failed'}; RSS overhead not measured`;
+      return finish(result, records, 2);
+    }
+    const sdkRss = summary(win.map((s) => s.rss / 2 ** 20));
+    const baseRss = summary(bwin.map((s) => s.rss / 2 ** 20));
+    const overhead = sdkRss.median - baseRss.median;
+    result.analysis.rss_overhead = {
+      max_mib: rssOverheadMaxMib,
+      overhead_mib: overhead,
+      sdk_window_mib: sdkRss,
+      baseline_window_mib: baseRss,
+      sdk_heap_total_end_mib: last.heapTotal / 2 ** 20,
+      sdk_spaces_end_mib: last.spaces && Object.fromEntries(Object.entries(last.spaces).map(([k, v]) => [k, v / 2 ** 20])),
+      baseline_heap_total_end_mib: bwin.at(-1).heapTotal / 2 ** 20,
+    };
+    if (overhead > rssOverheadMaxMib) {
+      result.verdict = 'fail';
+      result.reason = `RSS overhead ${overhead.toFixed(1)} MiB over the no-SDK worker (window median ${sdkRss.median.toFixed(1)} vs ${baseRss.median.toFixed(1)} MiB; bound ${rssOverheadMaxMib} MiB); SDK worker's new space at the end ${((last.spaces?.new_space ?? 0) / 2 ** 20).toFixed(0)} MiB; heapUsed slope ${fit.slope.toFixed(1)} KiB/min`;
+      return finish(result, records, 1);
+    }
+  }
   const pass = fit.slope <= THRESHOLD;
   if (result.analysis.heap_residual_stddev_kib > 16 * THRESHOLD) {
     result.verdict = 'inconclusive';
@@ -429,6 +519,8 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
     return finish(result, records, 2);
   }
   result.reason = `heapUsed slope ${fit.slope.toFixed(1)} KiB/min over ${win.length} samples (${windowStart.toFixed(0)}–${win.at(-1).t.toFixed(0)} s), threshold ${THRESHOLD} KiB/min`;
+  const ro = result.analysis.rss_overhead;
+  if (ro) result.reason += `; RSS overhead ${ro.overhead_mib.toFixed(1)} MiB over the no-SDK worker (bound ${ro.max_mib} MiB)`;
   if (!pass && downNote) {
     // Growth while the bounded spool is still filling up to its byte cap is expected, not a leak;
     // it proves neither a plateau nor a leak.
@@ -443,6 +535,9 @@ export async function runMemoryGrowth({ mode = MODE, durationS = DURATION_S, rat
 
 function finish(result, records, exitCode) {
   const file = path.join(outDir(), `memory-growth-${result.config.mode}-${result.config.duration_s}s-r${result.config.rate_units_per_s}.json`);
+  // The worker's non-JSON stdout (WORKER_NODE_FLAGS diagnostics such as --trace-gc) goes next to it.
+  const log = records.filter((r) => typeof r === 'string');
+  if (log.length) writeFileSync(file.replace(/\.json$/, '.worker.log'), log.join('\n') + '\n');
   writeFileSync(file, JSON.stringify({ ...result, samples: records.filter((r) => r.type === 'sample') }, null, 2));
   result.file = file;
   result.exit_code = exitCode;
@@ -452,15 +547,17 @@ function finish(result, records, exitCode) {
 export function memoryGrowthMarkdown(results) {
   const rows = results.map((r) => {
     const a = r.analysis;
-    if (!a) return `| sink ${r.config.mode} | ${r.config.duration_s} s, RATE ${r.config.rate_units_per_s} | **${r.verdict}**: ${r.reason} | | | | | | |`;
+    if (!a) return `| sink ${r.config.mode} | ${r.config.duration_s} s, RATE ${r.config.rate_units_per_s} | **${r.verdict}**: ${r.reason} | | | | | | | |`;
     const f = (x, d = 0) => (x === null || x === undefined ? 'n/a' : Number(x).toFixed(d));
-    return `| sink ${r.config.mode} | ${r.config.duration_s} s, ${f(a.units_per_s, 1)} units/s (~${f(a.events_per_s, 0)} events/s) | **${r.verdict}** — ${f(a.heap_used_slope_kib_per_min, 1)} KiB/min over ${f(a.window_s[0])}–${f(a.window_s[1])} s (threshold ${r.config.threshold_kib_per_min}; residual σ ${f(a.heap_residual_stddev_kib, 0)} KiB) | ${f(a.heap_used_kib.start)} → ${f(a.heap_used_kib.window.median)} (max ${f(a.heap_used_kib.max_whole_run)}) KiB | ${f(a.rss_mib.start, 1)} → ${f(a.rss_mib.end, 1)} (max ${f(a.rss_mib.max_whole_run, 1)}) MiB | max ${a.queue_depth.max} / ${f(a.queue_mib.max, 2)} MiB, end ${a.queue_depth.end}${a.spool_full_at_s !== null ? `; event cap at ${f(a.spool_full_at_s)} s, byte cap ${a.spool_bytes_cap_reached_at_s === null ? 'not reached' : `at ${f(a.spool_bytes_cap_reached_at_s)} s`}` : ''} | ${a.delivered} / ${a.dropped} | max ${a.pending_writes.max}, end ${a.pending_writes.end} | ${f(a.cpu_ms_per_s.median, 1)} ms/s |`;
+    const ro = a.rss_overhead;
+    const rss = ro ? `+${f(ro.overhead_mib, 1)} MiB (${f(ro.sdk_window_mib.median, 1)} vs ${f(ro.baseline_window_mib.median, 1)}; bound ${ro.max_mib}); new space ${f(ro.sdk_spaces_end_mib?.new_space, 0)} MiB` : 'not measured';
+    return `| sink ${r.config.mode} | ${r.config.duration_s} s, ${f(a.units_per_s, 1)} units/s (~${f(a.events_per_s, 0)} events/s) | **${r.verdict}** — ${f(a.heap_used_slope_kib_per_min, 1)} KiB/min over ${f(a.window_s[0])}–${f(a.window_s[1])} s (threshold ${r.config.threshold_kib_per_min}; residual σ ${f(a.heap_residual_stddev_kib, 0)} KiB) | ${f(a.heap_used_kib.start)} → ${f(a.heap_used_kib.window.median)} (max ${f(a.heap_used_kib.max_whole_run)}) KiB | ${f(a.rss_mib.start, 1)} → ${f(a.rss_mib.end, 1)} (max ${f(a.rss_mib.max_whole_run, 1)}) MiB | ${rss} | max ${a.queue_depth.max} / ${f(a.queue_mib.max, 2)} MiB, end ${a.queue_depth.end}${a.spool_full_at_s !== null ? `; event cap at ${f(a.spool_full_at_s)} s, byte cap ${a.spool_bytes_cap_reached_at_s === null ? 'not reached' : `at ${f(a.spool_bytes_cap_reached_at_s)} s`}` : ''} | ${a.delivered} / ${a.dropped} | max ${a.pending_writes.max}, end ${a.pending_writes.end} | ${f(a.cpu_ms_per_s.median, 1)} ms/s |`;
   });
   return [
     '### Long-lived Node worker: heap after gc()',
     '',
-    '| Variant | Run | heapUsed slope (analysis window) | heapUsed start → window median | RSS start → end | Queue depth | Delivered / dropped | Pending spool writes | Worker CPU |',
-    '|---|---|---|---|---|---|---|---|---|',
+    '| Variant | Run | heapUsed slope (analysis window) | heapUsed start → window median | RSS start → end | RSS over the no-SDK worker (window median) | Queue depth | Delivered / dropped | Pending spool writes | Worker CPU |',
+    '|---|---|---|---|---|---|---|---|---|---|',
     ...rows,
   ].join('\n');
 }
