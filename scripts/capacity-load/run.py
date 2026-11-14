@@ -624,6 +624,7 @@ def main():
     ap.add_argument("--max-rate", type=float, default=20_000)
     ap.add_argument("--step-secs", type=int, default=120)
     ap.add_argument("--soak-minutes", type=float, default=30)
+    ap.add_argument("--ack-p95-limit", type=float, default=200, help="a step with a higher ACK p95 (ms) is not sustained (ADR 0027: 200)")
     ap.add_argument("--soak-fraction", type=float, default=0.5)
     ap.add_argument("--soak-rate", type=float, default=0, help="soak at this rate instead of --soak-fraction of the sustained step")
     ap.add_argument("--mem-every", type=float, default=30)
@@ -640,7 +641,7 @@ def main():
         p["long_sessions"] = []
     traffic = Traffic(mix)
     run_id = a.run_id or f"{platform.node().split('.')[0]}-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-    res = {"run_id": run_id, "label": a.label, "url": a.url, "started_at": now_iso(), "projects": len(projects), "mix": a.mix,
+    res = {"run_id": run_id, "label": a.label, "ack_p95_limit_ms": a.ack_p95_limit, "url": a.url, "started_at": now_iso(), "projects": len(projects), "mix": a.mix,
            "client": {"host": platform.node(), "python": platform.python_version(), "os": platform.platform()}, "phases": {}}
 
     def save():
@@ -667,16 +668,18 @@ def main():
     # 2. artifacts the traffic needs
     traffic.dsym_uuid = traffic.native["uuid"]
     # Every project's events name these sets, so every project gets them; a kind is ok when all its uploads were.
+    # Set ids carry the start time: a second run against the same installation uploads new sets instead of colliding.
+    tag = str(int(time.time()))
     per = {"dsym": [], "web": [], "hermes": []}
     for p in projects:
-        per["dsym"].append(dsym_set(a.url, p["upload_key"], "load-dsym-1", traffic.dsym_uuid))
-        per["web"].append(web_set(a.url, p["upload_key"], "load-web-0"))
-        per["hermes"].append(hermes_set(a.url, p["upload_key"], "load-hermes-0"))
+        per["dsym"].append(dsym_set(a.url, p["upload_key"], f"load-dsym-{tag}", traffic.dsym_uuid))
+        per["web"].append(web_set(a.url, p["upload_key"], f"load-web-{tag}"))
+        per["hermes"].append(hermes_set(a.url, p["upload_key"], f"load-hermes-{tag}"))
     arts = {k: {"ok": all(r["ok"] for r in v), "uploads": v} for k, v in per.items()}
     if arts["web"]["ok"]:
-        traffic.web_sets.append("load-web-0")
+        traffic.web_sets.append(f"load-web-{tag}")
     if arts["hermes"]["ok"]:
-        traffic.hermes_sets.append("load-hermes-0")
+        traffic.hermes_sets.append(f"load-hermes-{tag}")
     res["phases"]["artifacts"] = arts
     # Triage: automatic on new issues where the server has a provider configured.
     triage = {}
@@ -786,7 +789,7 @@ def main():
                   "dead_added": q1["dead"] - q0["dead"], "database_growth_bytes": s1["database_bytes"] - s0["database_bytes"]}
             five = sum(v for k, v in stats.status.items() if isinstance(k, int) and k >= 500) + stats.status.get(0, 0)
             st["sustained"] = (stats.accepted > 0 and processed >= 0.95 * stats.accepted and st["queue_growth"] < 0.05 * stats.accepted
-                               and q1["oldest_event_job_secs"] < 10 and (st["ack_p95_ms"] or 1e9) < 200 and five == 0
+                               and q1["oldest_event_job_secs"] < 10 and (st["ack_p95_ms"] or 1e9) < a.ack_p95_limit and five == 0
                                and stats.accepted >= 0.9 * rate * secs)
             steps.append(st)
             print(f"step {rate:.0f}/s: accepted {st['accepted_per_sec']}/s processed {st['processed_per_sec']}/s ack p95 {st['ack_p95_ms']} ms "
