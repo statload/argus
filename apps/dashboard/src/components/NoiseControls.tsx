@@ -524,7 +524,7 @@ export function BudgetMeter({ used, max, label }: { used: number; max: number; l
   );
 }
 
-export function EventBudgetPanel({ project }: { project: string }) {
+export function EventBudgetPanel({ project, onChanged }: { project: string; /** After a change or an undo (the view reloads). */ onChanged?: () => void }) {
   const { canWrite } = useAuth();
   const q = useQuery((signal) => noiseApi.getBudget(project, { signal }), [project]);
   const [period, setPeriod] = useState<BudgetPeriod | null>(null);
@@ -548,6 +548,7 @@ export function EventBudgetPanel({ project }: { project: string }) {
       setPeriod(null);
       setMax(null);
       q.reload();
+      onChanged?.();
     } catch (err) {
       setError(writeError(err, 'Saving'));
     } finally {
@@ -579,7 +580,7 @@ export function EventBudgetPanel({ project }: { project: string }) {
           <h3 style={{ fontSize: 13.5 }}>What is kept when the budget fills up</h3>
           <ul className="noise-classes">{d.classes.map((c) => <li key={c.class} data-class={c.class} data-kept={c.dropped_from === null ? 'always' : 'no'}>{classText(c)}</li>)}</ul>
         </div>
-        {done && <ChangeNote key={done.serial} project={project} done={done} onUndone={q.reload} />}
+        {done && <ChangeNote key={done.serial} project={project} done={done} onUndone={() => { q.reload(); onChanged?.(); }} />}
         {canWrite ? (
           <form noValidate className="inline-form" onSubmit={save} aria-label="Event budget">
             <FormField label="Period"><select value={p} onChange={(e) => setPeriod(e.target.value as BudgetPeriod)}><option value="day">Per day</option><option value="month">Per month</option></select></FormField>
@@ -604,7 +605,7 @@ function modelLabel(id: string, prices: Record<string, { input_per_mtok?: number
   return `${id} — ${usdAmount(pr.input_per_mtok)} in / ${usdAmount(pr.output_per_mtok)} out per million tokens`;
 }
 
-export function TriageSettingsPanel({ project }: { project: string }) {
+export function TriageSettingsPanel({ project, history, onChanged }: { project: string; /** Changes of this setting from the Noise and budget view, when the settings answer has none. */ history?: HistoryRow[]; onChanged?: () => void }) {
   const { canWrite } = useAuth();
   const q = useQuery((signal) => noiseApi.getTriageSettings(project, { signal }), [project]);
   const [draft, setDraft] = useState<{ enabled: boolean; model: string; cap: string } | null>(null);
@@ -635,6 +636,7 @@ export function TriageSettingsPanel({ project }: { project: string }) {
       setDone({ text: `Saved: ${valueText('triage', body as unknown as Json)}`, kind: 'triage', previous: res.data.previous as unknown as Json, undo: res.data.undo });
       setDraft(null);
       q.reload();
+      onChanged?.();
     } catch (err) {
       setError(writeError(err, 'Saving'));
     } finally {
@@ -654,7 +656,7 @@ export function TriageSettingsPanel({ project }: { project: string }) {
         </div>
         <p className="dim" style={{ fontSize: 13 }} data-testid="triage-once">{TRIAGE_ONCE}</p>
         {!d.available && <p className="dim" style={{ fontSize: 13 }}>Triage cannot be switched on here: the server has no model provider key.</p>}
-        {done && <ChangeNote key={done.serial} project={project} done={done} onUndone={q.reload} />}
+        {done && <ChangeNote key={done.serial} project={project} done={done} onUndone={() => { q.reload(); onChanged?.(); }} />}
         {canWrite ? (
           <form noValidate className="noise-form" onSubmit={(e) => void save(e)} aria-label="Triage settings">
             <label className="check"><input type="checkbox" checked={cur.enabled} disabled={!d.available && !cur.enabled} onChange={(e) => setDraft({ ...cur, enabled: e.target.checked })} /> Run triage on new issues</label>
@@ -672,7 +674,7 @@ export function TriageSettingsPanel({ project }: { project: string }) {
           </form>
         ) : <ReadOnly>Your role can see these settings but not change them.</ReadOnly>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        {d.history ? <History kind="triage" rows={d.history} /> : <p className="muted" style={{ fontSize: 12.5 }}>The server keeps every change of this setting; it does not list them here yet.</p>}
+        {(d.history ?? history) ? <History kind="triage" rows={d.history ?? history} /> : <p className="muted" style={{ fontSize: 12.5 }}>The server keeps every change of this setting; it does not list them here.</p>}
         <Notices warnings={q.data.warnings} title="About triage" />
       </div>
     </Panel>

@@ -199,12 +199,22 @@ type Opt = { signal?: AbortSignal };
  * server never sends (another project, another route) is refused instead of followed.
  */
 export function applyUndo(project: string, undo: Undo): Promise<Envelope<Record<string, Json>>> {
-  const path = undo.path.replace(/^\/+/, '').replace(/^api\/v1\//, '');
+  return serverAction(project, undo);
+}
+
+/**
+ * One call the server described (a suggestion's `action`, an `undo`, a `dismiss`). It must stay on this
+ * project; a POST is only the dismiss / restore of a suggestion. Anything else is refused, not followed.
+ */
+export function serverAction(project: string, call: Undo): Promise<Envelope<Record<string, Json>>> {
+  const path = call.path.replace(/^\/+/, '').replace(/^api\/v1\//, '');
   const own = path.startsWith(`projects/${project}/`) || path.startsWith(`projects/${encodeURIComponent(project)}/`);
-  if (!own || path.includes('..') || (undo.method !== 'PUT' && undo.method !== 'DELETE')) {
-    return Promise.reject(new ApiError(0, 'invalid_undo', 'The server answered an undo this screen does not make. Change the setting back by hand.'));
+  const method = String(call.method).toUpperCase();
+  const known = method === 'PUT' || method === 'PATCH' || method === 'DELETE' || (method === 'POST' && /\/noise\/suggestions\/[^/]+\/dismiss$/.test(path));
+  if (!own || path.includes('..') || !known) {
+    return Promise.reject(new ApiError(0, 'invalid_undo', 'The server answered a change this screen does not make. Change the setting by hand.'));
   }
-  return envelope<Record<string, Json>>(undo.method, `/${path}`, undo.method === 'PUT' ? { body: undo.body } : {});
+  return envelope<Record<string, Json>>(method, `/${path}`, method === 'PUT' || method === 'PATCH' ? { body: call.body } : {});
 }
 
 export const noiseApi = {
@@ -229,4 +239,110 @@ export const noiseApi = {
   issueTriageRuns: (project: string, issue: string, o: Opt = {}) => envelope<TriageRuns>('GET', `${p(project)}/issues/${seg(issue)}/triage`, o),
 
   applyUndo,
+  serverAction,
+
+  /** The "Noise and budget" view (docs/protocol/noise-view-v1.md). */
+  getView: (project: string, days: 7 | 30, o: Opt = {}) => envelope<NoiseView>('GET', `${p(project)}/noise`, { query: { days }, ...o }),
 };
+
+// ---- the "Noise and budget" view ------------------------------------------------------------
+
+export interface NoiseDay { day: string; events: number; by_kind: Record<string, number> }
+export interface NoiseEvents {
+  total: number;
+  counted_from: string;
+  per_day: NoiseDay[];
+  by_kind: Array<{ kind: string; events: number }>;
+  by_app: Array<{ platform: string | null; events: number }>;
+  by_release: Array<{ release: string | null; events: number }>;
+  other_releases: number;
+  limits: {
+    event_budget: EventBudget | null;
+    budget_usage: BudgetUsage | null;
+    max_events_per_minute: number | null;
+    max_errors_per_minute: number | null;
+    max_per_kind_per_minute: Record<string, number> | null;
+    sample_rates: Record<string, number> | null;
+  };
+}
+export interface NoiseDropped {
+  total: number;
+  sdk: { total: number; by_reason: Record<string, number>; runtimes_reporting: number };
+  ingest: {
+    total: number;
+    by_reason: { quota_exceeded: number; sampled: number };
+    by_kind: Array<{ kind: string; reason: string; count: number }>;
+    rejected: { total: number; by_reason: Array<{ class: string; reason: string; count: number }> };
+  };
+  flood: { events_held: number; alerts_held: number; hours_tripped: number };
+  server_sampling: { sampled_events: number; kept_events: number; issues: Array<{ issue_id: string; short_id: number; title: string; keep_per_hour: number | null; kept: number; sampled: number }> };
+  budget: { total: number; by_kind: Array<{ kind: string; count: number }> };
+}
+export interface NoiseStorage {
+  events: { stored_in_window: number; timeline_retention_days: number; error_retention_days: number };
+  errors_stored: number;
+  database: { bytes: number | null; reason: string | null };
+  artifacts: { used_bytes: number; files: number; quota_bytes: number; used_share: number; protect_active_days: number };
+}
+export interface NoiseTriage {
+  enabled: boolean;
+  model: string;
+  budget: TriageBudget;
+  month_elapsed_share: number;
+  projected_month_micro_usd: number | null;
+  runs_in_window: { automatic: number; manual: number };
+}
+export interface NoiseRule {
+  rule_id: string;
+  name: string;
+  trigger: string;
+  enabled: boolean;
+  min_priority: string | null;
+  delivery: Delivery | null;
+  alerts: number;
+  messages: number;
+  held_in_digest: number;
+  per_day: Array<{ day: string; alerts: number }>;
+  judged: number;
+  acted_on: number;
+  ignored: number;
+  pending: number;
+  acted_share: number | null;
+  acted_by: { acknowledged: number; resolved: number; fix_attempt: number };
+  busiest_hour: number;
+}
+export interface NoisyIssue {
+  issue_id: string; short_id: number; title: string; state: string; level: string | null; platform: string | null;
+  events: number; share: number; people: number; alerts: number; muted: boolean; sampling: { keep_per_hour: number } | null;
+}
+export interface Suggestion {
+  id: string;
+  kind: string;
+  target: { type: 'issue' | 'rule' | 'project' | (string & {}); id: string | null; label: string };
+  text: string;
+  evidence: Record<string, Json>;
+  threshold?: Record<string, Json>;
+  evidence_since?: string;
+  action: Undo;
+  undo: Undo;
+  reversible: string;
+  dismiss: Undo;
+}
+export interface NoiseHistoryRow extends HistoryRow { control: string; target: string }
+export interface NoiseView {
+  schema: string;
+  schema_version: number;
+  window: { from: string; to: string; days: number };
+  /** This login may apply suggestions (admin). */
+  can_apply?: boolean;
+  events: NoiseEvents;
+  dropped: NoiseDropped;
+  storage: NoiseStorage;
+  triage: NoiseTriage;
+  alerts: { acted_window_hours: number; totals: { alerts: number; acted_on: number; ignored: number; pending: number }; rules: NoiseRule[] };
+  noisiest_issues: NoisyIssue[];
+  noisiest_rules: Array<{ rule_id: string; name: string; alerts: number; ignored: number; acted_share: number | null }>;
+  suggestions: Suggestion[];
+  dismissed: Array<{ id: string; at: string; actor: string | null }>;
+  history: NoiseHistoryRow[];
+}

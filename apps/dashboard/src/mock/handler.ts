@@ -1020,10 +1020,10 @@ function handle(method: string, url: URL, init: RequestInit | undefined): Respon
   }
 
   // The noise and budget controls (docs/adr/0041): their own module.
-  const noiseHelpers = { env, fail, refuseWrite, findIssue: (ref: string) => findIssue(ref), slug: project.slug };
+  const noiseHelpers = { env, fail, refuseWrite, findIssue: (ref: string) => findIssue(ref), slug: project.slug, rules: () => mockState.alertRules };
   for (const [routeMethod, pattern, handler] of project.slug === 'atlas' ? noiseRoutes(noiseHelpers) : noiseEmptyRoutes(noiseHelpers)) {
     const m = routeMethod === method ? pattern.exec(rest) : null;
-    if (m) return handler({ body, m, hasCsrf });
+    if (m) return handler({ body, m, hasCsrf, q: url.searchParams });
   }
 
   // The second project is deliberately empty so empty states can be seen.

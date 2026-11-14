@@ -141,3 +141,28 @@ export function historyText(kind: ControlKind, row: HistoryRow): string {
   const who = row.cause === 'automatic' ? 'Argus' : actorLabel(row.actor);
   return `${who}: ${valueText(kind, row.value)}`;
 }
+
+/** The view's history rows name their control (`noise_settings_history.control`). */
+export const CONTROL_KIND: Record<string, ControlKind> = { issue_mute: 'mute', issue_sampling: 'sampling', rule_delivery: 'delivery', event_budget: 'budget', triage: 'triage' };
+export const CONTROL_LABEL: Record<string, string> = {
+  issue_mute: 'Issue alerts', issue_sampling: 'Issue sampling', rule_delivery: 'Alert rule timing', event_budget: 'Event budget', triage: 'Triage',
+};
+
+// ---- the view -------------------------------------------------------------------------------
+
+/** Why an event was left out, in words; an unknown code is shown with spaces. */
+export const DROP_WORDS: Record<string, string> = {
+  quota_exceeded: 'over a limit per minute', sampled: 'left out by sampling', queue_overflow: 'the app’s queue was full', rate_limited: 'sent too fast',
+  network: 'could not be sent', too_large: 'too large', consent: 'no consent', disabled: 'SDK switched off', budget: 'over the event budget',
+  invalid: 'not valid', expired: 'too old', beforeSend: 'removed by the app', before_send: 'removed by the app',
+};
+export const dropWords = (code: string): string => DROP_WORDS[code] ?? code.replace(/_/g, ' ');
+
+export const SUGGESTION_KIND: Record<string, string> = {
+  sample_noisy_issue: 'Store fewer copies', mute_ignored_issue: 'Pause alerts', lower_issue_sampling: 'Store fewer copies',
+  raise_rule_min_priority: 'Fewer alerts', digest_busy_rule: 'Collect alerts', raise_event_budget: 'Budget', raise_error_quota: 'Limit', raise_artifact_quota: 'Storage', raise_triage_budget: 'Triage cost',
+};
+
+/** "41 %" from a 0..1 share. */
+export const pct = (share: number | null | undefined): string => (share === null || share === undefined ? '–' : `${Math.round(share * 100)} %`);
+export const microUsd = (micro: number): string => usdAmount(micro / 1_000_000);
