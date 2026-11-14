@@ -146,6 +146,10 @@ the app throw a test error while `ARGUS_VERIFY=1` is set, so set it on a staging
 instance only for the probe. The app must run with `ARGUS_RELEASE=<r>`, the same value as `--release`. A route
 generated before the release proof keeps only 40 characters of the token; the probe names the one-line fix.
 
+The server takes an error as the canary only when it reports exactly the registered release; when the app reports
+another one, the error arrives as an ordinary issue and the probe says so ("arrived as an ordinary issue with release
+X"), with the fix (run the app with `ARGUS_RELEASE=<r>`, and do not name a release in the code that calls `init`).
+
 `verify` without `--release` works as before (its own test event takes its release from `ARGUS_RELEASE`).
 
 ### GitHub Actions: after the deploy
@@ -194,6 +198,11 @@ then fails the build when the release, the DSN or the symbols of this build are 
 `scripts/doctor-real-e2e.sh`: `doctor` against a real `next build` of `examples/next-trpc`, real Chrome and a real
 server and worker, with one fault at a time (CSP, CORS, DSN missing at runtime, upload key in the DSN, `traceparent`
 stripped, worker stopped); results in `docs/VERIFICATION.md` (key G5-DOCTOR).
+
+`scripts/release-proof-real-e2e.sh`: `verify --release` against a real `next build` / `next start` of a copy of
+`examples/next-trpc` with the generated check route and page, real Chrome and a real server and worker: proven (server
+and browser canary at their marker lines, trace joined, monitoring proven), the app reporting another release, the SDK
+off (no DSN at runtime) and a build without uploaded source maps, each with its exit code and the part named.
 
 `scripts/setup-real-e2e.sh` (clean `examples/setup-next-trpc`, real Argus) and
 `scripts/setup-expo-e2e.sh` (clean `examples/setup-expo-router`, up to `expo export` and the upload

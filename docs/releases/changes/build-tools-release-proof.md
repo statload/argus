@@ -10,7 +10,8 @@ release", docs/adr/0038). Web / Node: it registers a canary on the server (read 
 deployed app's real build throw an error carrying the canary token through the check route (`/api/argus-verify`) and,
 with `--browser`, the check page in headless Chrome (kept open until the server confirms arrival; opened again with
 `--no-sandbox` where Chrome's sandbox cannot start), then waits for the server to confirm that the error arrived,
-landed in the canary issue, carries the release and resolves to the marker line of the route / page source.
+landed in the canary issue, carries the release and resolves to the marker line of the route / page source (an
+error the server filed as an ordinary issue because the app reports another release is named as such).
 `--platform ios|android` (no device): the release and the DSN compiled into the build recorded in
 `.argus/builds/<platform>.json` (or `--set-id`, `--sourcemap`, `--bundle`), and one known frame of the build's own
 source map resolved by the server through the symbols uploaded for that build; native dSYM / ELF / R8 symbols are
