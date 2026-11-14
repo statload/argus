@@ -164,8 +164,9 @@ async fn worker_crash_after_claim_is_recovered_without_double_effects() {
     // Lease expires → recovery re-queues it → worker B completes it.
     sqlx::query("UPDATE jobs SET lease_expires_at = now() - interval '1 second'").execute(h.db.pool()).await.unwrap();
     assert_eq!(h.db.recover_stale_jobs().await.unwrap(), 1);
-    // Three jobs: the event, then the release evaluation and the causal examination it queued.
-    assert_eq!(h.drain().await.completed, 3);
+    // Four jobs: the event, then the release evaluation, the causal examination and the
+    // project's priority assessment (docs/adr/0037) it queued.
+    assert_eq!(h.drain().await.completed, 4);
 
     // Zombie worker A wakes up and tries to finish with its stale lease: refused, no effects.
     let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
