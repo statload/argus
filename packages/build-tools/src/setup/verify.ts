@@ -54,18 +54,48 @@ async function api<T>(ctx: VerifyContext, path: string): Promise<{ status: numbe
 
 /* ------------------------------------------------------------------------------ DSN and server */
 
+/**
+ * Whether a response is Cloudflare Access's login instead of Argus: a private dashboard
+ * (docs/operations.md "Production with a private dashboard") answers every API request from outside
+ * with a redirect to `<team>.cloudflareaccess.com`, which fetch follows to a 200 HTML page.
+ */
+export function isAccessLogin(res: { url?: string; status: number; headers?: { get(name: string): string | null } }): boolean {
+  const host = (u: string | null | undefined): string => {
+    try {
+      return u ? new URL(u).hostname.toLowerCase() : '';
+    } catch {
+      return '';
+    }
+  };
+  return host(res.url).endsWith('.cloudflareaccess.com') || (res.status >= 300 && res.status < 400 && host(res.headers?.get('location')).endsWith('.cloudflareaccess.com'));
+}
+
 export async function checkDsn(ctx: VerifyContext): Promise<CheckResult> {
   const title = 'DSN and server';
+  let base: string;
   try {
-    parseDsn(ctx.dsn);
+    base = parseDsn(ctx.dsn).base;
   } catch (e) {
     return fail('dsn', title, 'the DSN does not parse', e instanceof Error ? e.message : String(e), 'use the DSN `argus bootstrap` printed: https://<ingest key>@<host>');
   }
+  // The DSN host is where events go; the API URL may be another host (a split deployment: public
+  // ingest hostname, private dashboard), so each is asked for what it serves.
   try {
-    const res = await ctx.fetch(`${ctx.url}/health`);
-    if (!res.ok) return fail('dsn', title, `${ctx.url}/health answered ${res.status}`, 'the host answers but is not an Argus server (or a proxy rejects the request)', 'check the host part of the DSN / --url');
+    const res = await ctx.fetch(`${base}/health`);
+    if (!res.ok) return fail('dsn', title, `${base}/health answered ${res.status}`, 'the DSN host answers but is not an Argus server (or a proxy rejects the request)', 'check the host part of the DSN');
   } catch (e) {
-    return fail('dsn', title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'start the server, or fix the host and port in the DSN / --url');
+    return fail('dsn', title, `${base} is not reachable`, e instanceof Error ? e.message : String(e), 'start the server, or fix the host and port in the DSN');
+  }
+  if (ctx.url !== base) {
+    try {
+      const res = await ctx.fetch(`${ctx.url}/api/v1/projects`, { headers: ctx.readKey ? { authorization: `Bearer ${ctx.readKey}` } : {} });
+      if (isAccessLogin(res))
+        return fail('dsn', title, `${ctx.url} is behind Cloudflare Access`, 'the dashboard / API hostname is private: from here the read API answers with the Access login, so arrival cannot be checked', 'check arrival in the dashboard (Access login in the browser), or run `install.sh verify` on the server, which reaches the API without Access');
+      if (res.status === 404) return fail('dsn', title, `${ctx.url}/api/v1/projects answered 404`, 'the API URL is not the dashboard hostname (with two hostnames the DSN host serves ingest only)', 'pass --url / ARGUS_URL = the dashboard URL');
+    } catch (e) {
+      return fail('dsn', title, `${ctx.url} is not reachable`, e instanceof Error ? e.message : String(e), 'fix --url / ARGUS_URL');
+    }
+    return pass('dsn', title, `events go to ${base}, the API is ${ctx.url}; the DSN is well-formed`);
   }
   return pass('dsn', title, `${ctx.url} is an Argus server and the DSN is well-formed`);
 }

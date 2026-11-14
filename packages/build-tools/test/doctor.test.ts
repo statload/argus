@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { main } from '../src/cli';
 import { cspAllows, runDoctor, type DoctorReport } from '../src/setup/doctor';
+import { checkDsn, isAccessLogin } from '../src/setup/verify';
 import { cleanup, tree } from './util';
 
 const INGEST = 'argus_pk_goodgoodgoodgood';
@@ -164,5 +165,72 @@ describe('argus-build doctor', () => {
     const r = JSON.parse(json[0]!) as DoctorReport;
     expect(r.schema).toBe('argus.doctor');
     expect(r.verdict.unknown).toEqual(expect.arrayContaining(['app:sdk', 'server:diagnose']));
+  });
+});
+
+describe('two hostnames: public ingest, private dashboard behind Cloudflare Access', () => {
+  /** The ingest hostname of a split deployment: ingest and /health, 404 for everything else. */
+  async function ingestOnly(): Promise<string> {
+    return listen((req, res) => {
+      if (req.url === '/health') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end('{"status":"ok"}');
+      }
+      if (req.url === '/v1/events' && req.method === 'POST') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        return res.end('{"error":{"code":"invalid_batch","message":"missing field"}}');
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  }
+  const PRIVATE = 'https://argus.private.example';
+  /** Real fetch for the ingest host; the private host answers as Access does (redirect to the team login). */
+  const viaAccess: typeof fetch = async (input, init) => {
+    const u = String(input instanceof Request ? input.url : input);
+    if (u.startsWith(PRIVATE)) return new Response(null, { status: 302, headers: { location: 'https://argusteam.cloudflareaccess.com/cdn-cgi/access/login/argus.private.example?redirect_url=%2F' } });
+    return fetch(input, init);
+  };
+
+  it('doctor: network checks use the DSN host; without --url the ingest host is named as such', async () => {
+    const host = new URL(await ingestOnly()).host;
+    const r = await runDoctor({ dsn: `http://${INGEST}@${host}`, readKey: 'argus_rk_read', project: 'app' });
+    for (const id of ['network:dsn', 'network:server', 'network:key']) expect(byId(r, id).status, id).toBe('pass');
+    const s = byId(r, 'server:diagnose');
+    expect(s.status).toBe('unknown');
+    expect(s.detail).toContain('it is the ingest hostname');
+    expect(s.fix).toContain('--url');
+  });
+
+  it('doctor: the dashboard host behind Access is reported as such, not as a wrong key', async () => {
+    const host = new URL(await ingestOnly()).host;
+    for (const project of ['app', undefined]) {
+      const r = await runDoctor({ dsn: `http://${INGEST}@${host}`, url: PRIVATE, readKey: 'argus_rk_read', ...(project ? { project } : {}), fetch: viaAccess });
+      expect(byId(r, 'network:server').status).toBe('pass');
+      const s = byId(r, 'server:diagnose');
+      expect(s.status).toBe('unknown');
+      expect(s.detail).toBe(`${PRIVATE} is behind Cloudflare Access: the read API is not reachable from here`);
+    }
+  });
+
+  it('verify: health on the DSN host, the API host checked separately', async () => {
+    const ingest = await ingestOnly();
+    const dsn = `http://${INGEST}@${new URL(ingest).host}`;
+    const base = { dsn, readKey: 'argus_rk_read', project: 'app', timeoutMs: 1000 };
+    const behind = await checkDsn({ ...base, url: PRIVATE, fetch: viaAccess });
+    expect(behind.status).toBe('fail');
+    expect(behind.detail).toBe(`${PRIVATE} is behind Cloudflare Access`);
+    const wrong = await checkDsn({ ...base, url: ingest.replace('127.0.0.1', 'localhost'), fetch });
+    expect(wrong.status).toBe('fail');
+    expect(wrong.cause).toContain('DSN host serves ingest only');
+    const api = await listen((req, res) => {
+      res.writeHead(req.url === '/api/v1/projects' ? 200 : 404, { 'content-type': 'application/json' });
+      res.end('{"data":[{"slug":"app"}]}');
+    });
+    const ok = await checkDsn({ ...base, url: api, fetch });
+    expect(ok.status).toBe('pass');
+    expect(ok.detail).toBe(`events go to ${ingest}, the API is ${api}; the DSN is well-formed`);
+    expect(isAccessLogin({ status: 200, url: 'https://argusteam.cloudflareaccess.com/cdn-cgi/access/login/x' })).toBe(true);
+    expect(isAccessLogin({ status: 302, headers: new Headers({ location: 'https://cloudflareaccess.com.evil.example/' }) })).toBe(false);
   });
 });

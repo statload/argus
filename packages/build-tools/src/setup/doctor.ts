@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { diagnose, diagnosticInput, keyKind, maskDsn, networkErrorCode, parseDsn, type DiagnosticInput, type SdkDiagnostics } from '@getargus/core';
 import { discover } from './discover';
-import { checkSymbolication } from './verify';
+import { checkSymbolication, isAccessLogin } from './verify';
 
 export const DOCTOR_SCHEMA = 'argus.doctor';
 
@@ -330,10 +330,28 @@ export async function serverChecks(o: DoctorOptions, base: string | undefined): 
   if (!url) return [c('server', 'diagnose', 'server diagnosis', 'unknown', 'no server URL (--url or a DSN)')];
   if (!o.readKey) return [c('server', 'diagnose', 'server diagnosis', 'unknown', 'no read key (ARGUS_API_KEY): the server side was not asked (what arrived, what was refused, the worker)')];
   const f = o.fetch ?? globalThis.fetch;
+  // Two hostnames (docs/operations.md "Production with a private dashboard"): the DSN host serves
+  // ingest only, and the dashboard host may sit behind Cloudflare Access.
+  const unreachableApi = (res: Response): DoctorCheck | undefined => {
+    if (isAccessLogin(res))
+      return c('server', 'diagnose', 'server diagnosis', 'unknown', `${url} is behind Cloudflare Access: the read API is not reachable from here`, {
+        cause: 'the dashboard / API hostname is private (Cloudflare Access); a read key alone does not pass it',
+        fix: 'open the project\'s Diagnose page in the dashboard (same checks), or run the doctor where the API is reachable; the network checks above used the DSN host and are unaffected',
+      });
+    if (res.status === 404 && !o.url)
+      return c('server', 'diagnose', 'server diagnosis', 'unknown', `${url} has no read API (404): it is the ingest hostname`, {
+        cause: 'with two hostnames the DSN host serves ingest only; the API is on the dashboard hostname',
+        fix: 'pass --url <dashboard URL> (the ARGUS_URL of your uploads)',
+      });
+    return undefined;
+  };
   let project = o.project;
   if (!project) {
     try {
-      const list = ((await (await f(`${url}/api/v1/projects`, { headers: { authorization: `Bearer ${o.readKey}` } })).json()) as { data?: { slug: string }[] }).data ?? [];
+      const res = await f(`${url}/api/v1/projects`, { headers: { authorization: `Bearer ${o.readKey}` } });
+      const refused = unreachableApi(res);
+      if (refused) return [refused];
+      const list = ((await res.json()) as { data?: { slug: string }[] }).data ?? [];
       if (list.length === 1) project = list[0]!.slug;
       else return [c('server', 'diagnose', 'server diagnosis', 'unknown', `the read key sees ${list.length} projects: pass --project`)];
     } catch (e) {
@@ -348,6 +366,8 @@ export async function serverChecks(o: DoctorOptions, base: string | undefined): 
   let status = 0;
   try {
     const res = await f(`${url}/api/v1/projects/${encodeURIComponent(project)}/diagnose?${q}`, { headers: { authorization: `Bearer ${o.readKey}` } });
+    const refused = unreachableApi(res);
+    if (refused) return [refused];
     status = res.status;
     body = (await res.json()) as typeof body;
   } catch (e) {
