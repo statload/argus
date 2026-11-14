@@ -350,6 +350,22 @@
                 "notes": { "type": "array", "items": { "$ref": "#/$defs/coverage_gap" } }
               }
             },
+            "limits": {
+              "description": "argus.limits v1 (docs/adr/0029): the limit of any conclusion drawn from this evidence, the same block the coverage answers, MCP and the dashboard carry.",
+              "type": "object",
+              "required": ["schema", "schema_version", "level", "known_complete", "statement", "lowered_by", "not_assessed", "evidence_gone"],
+              "properties": {
+                "schema": { "const": "argus.limits" },
+                "schema_version": { "const": 1 },
+                "level": { "enum": ["high", "medium", "low"] },
+                "known_complete": { "type": "boolean" },
+                "statement": { "type": "string" },
+                "lowered_by": { "type": "array", "items": { "$ref": "#/$defs/coverage_gap" } },
+                "not_assessed": { "type": "array", "items": { "type": "object", "required": ["dimension", "summary"] } },
+                "evidence_gone": { "type": "array", "items": { "$ref": "#/$defs/coverage_gap" } },
+                "rule": { "type": "string" }
+              }
+            },
             "dimensions": { "type": "object" },
             "full": { "type": "string" }
           }

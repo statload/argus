@@ -340,9 +340,15 @@ const LIMIT_MEDIUM: &str =
 const LIMIT_UNKNOWN_PREFIX: &str = "No known gap limits conclusions, but ";
 const LIMIT_UNKNOWN_SUFFIX: &str = " could not be assessed: this evidence is not known to be complete.";
 const LIMIT_HIGH: &str = "No known gap limits conclusions. This is not proof of completeness: loss that nobody reported cannot be seen.";
-const LIMITS_RULE: &str = "`level` is the coverage score; `known_complete` is true only when no gap caps it and every dimension was assessed; \
-`statement` is fixed per case; `lowered_by` are the capping gaps, most limiting first; `not_assessed` are the dimensions whose status is unknown. \
-Every surface (API, MCP, bundle, handoff JSON and Markdown, dashboard) carries this block unchanged.";
+const LIMIT_GONE: &str =
+    "No known gap limits conclusions about what was kept, but some evidence is known to be gone (listed): this is not complete data.";
+/// Notes that say evidence existed and is no longer, or never was, stored: they do not lower the
+/// score (what is left is intact), and they forbid calling the evidence complete.
+const EVIDENCE_GONE: &[&str] =
+    &["session_partly_expired", "telemetry_expired", "recorder_evicted", "recorder_recovered", "subjects_deleted", "sdk_before_send", "bundle_truncated"];
+const LIMITS_RULE: &str = "`level` is the coverage score; `known_complete` is true only when no gap caps it, every dimension was assessed and no evidence is known to be gone; \
+`statement` is fixed per case; `lowered_by` are the capping gaps, most limiting first; `not_assessed` are the dimensions whose status is unknown; \
+`evidence_gone` are the notes that say evidence existed and is not stored. Every surface (API, MCP, bundle, handoff JSON and Markdown, dashboard) carries this block unchanged.";
 
 /// The limits block as Markdown lines, exactly as the handoff prints it. `plain` makes a value
 /// safe for Markdown (the handoff's own escaper).
@@ -358,6 +364,9 @@ pub fn limits_markdown(limits: &Value, plain: impl Fn(&Value) -> String) -> Stri
     }
     for d in limits["not_assessed"].as_array().into_iter().flatten() {
         out.push_str(&format!("\n- {} (not assessed): {}", plain(&d["dimension"]), plain(&d["summary"])));
+    }
+    for g in limits["evidence_gone"].as_array().into_iter().flatten() {
+        out.push_str(&format!("\n- {} (evidence gone): {}", plain(&g["dimension"]), plain(&g["message"])));
     }
     out.push('\n');
     out
@@ -454,12 +463,14 @@ impl Coverage {
     pub fn limits(&self) -> Value {
         let level = self.level();
         let unknown = self.unknown_dimensions();
-        let known_complete = level == Level::High && unknown.is_empty();
+        let gone: Vec<&Gap> = self.gaps().into_iter().filter(|g| g.rule.caps == Level::High && EVIDENCE_GONE.contains(&g.rule.code)).collect();
+        let known_complete = level == Level::High && unknown.is_empty() && gone.is_empty();
         let names: Vec<&str> = unknown.iter().map(|d| d.id).collect();
         let statement = match level {
             Level::Low => LIMIT_LOW.to_string(),
             Level::Medium => LIMIT_MEDIUM.to_string(),
-            Level::High if !known_complete => format!("{LIMIT_UNKNOWN_PREFIX}{}{LIMIT_UNKNOWN_SUFFIX}", names.join(", ")),
+            Level::High if !unknown.is_empty() => format!("{LIMIT_UNKNOWN_PREFIX}{}{LIMIT_UNKNOWN_SUFFIX}", names.join(", ")),
+            Level::High if !gone.is_empty() => LIMIT_GONE.to_string(),
             Level::High => LIMIT_HIGH.to_string(),
         };
         json!({
@@ -469,6 +480,7 @@ impl Coverage {
             "statement": statement,
             "lowered_by": self.lowered_by().iter().map(|g| g.to_json()).collect::<Vec<_>>(),
             "not_assessed": unknown.iter().map(|d| json!({ "dimension": d.id, "summary": d.summary })).collect::<Vec<_>>(),
+            "evidence_gone": gone.iter().map(|g| g.to_json()).collect::<Vec<_>>(),
             "rule": LIMITS_RULE,
         })
     }
@@ -1602,6 +1614,23 @@ mod tests {
         let l = lossy.limits();
         assert_eq!((l["level"].as_str(), l["known_complete"].as_bool(), l["lowered_by"][0]["code"].as_str()), (Some("medium"), Some(false), Some("sdk_spool_eviction")));
         assert_eq!(l["statement"], LIMIT_MEDIUM);
+        // Evidence known to be gone: what is left keeps the level, but it is not complete data.
+        for code in EVIDENCE_GONE {
+            assert_eq!(rule(code).caps, Level::High, "{code} is a note");
+        }
+        let mut aged = complete();
+        aged.dimensions[4] = timeline_window(&WindowFacts {
+            has_session: true,
+            events: 6,
+            activity_events: 4,
+            limit: 200,
+            retention_days: 14,
+            session_events_expired: Some(3),
+            ..Default::default()
+        });
+        let la = aged.limits();
+        assert_eq!((la["level"].as_str(), la["known_complete"].as_bool(), la["statement"].as_str()), (Some("high"), Some(false), Some(LIMIT_GONE)));
+        assert_eq!(la["evidence_gone"][0]["code"], "session_partly_expired");
         // The same block is what the compact model (bundle, handoff) carries.
         assert_eq!(lossy.compact("/x")["limits"], l);
         assert_eq!(lossy.to_json()["limits"], l);
