@@ -336,7 +336,20 @@ const POSITIONS: &[Input] = &[
     Input { tag: "depshape", rules: Rules::Dependency },
     Input { tag: "depkey", rules: Rules::Dependency },
     Input { tag: "depbind", rules: Rules::Dependency },
+    // Outcome signals (docs/adr/0039): a key the app asked to see is scrubbed like any string; the
+    // compared values are never stored, only their digests.
+    Input { tag: "outkey", rules: Rules::Full },
+    Input { tag: "outval", rules: Rules::Dropped },
 ];
+
+/// At most `max` bytes of `s`, cut at a character boundary.
+fn bounded(s: String, max: usize) -> String {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
 
 /// The value of `class` from position `tag`.
 fn value(tag: &str, class: Class) -> String {
@@ -436,6 +449,12 @@ fn events(session: Uuid, trace: &str, operation: Uuid) -> (Vec<Value>, Vec<Value
                         "exception": { "handled": false, "mechanism": "trpc", "values": [
                             { "type": "TRPCError", "message": joined("trpcmsg") },
                             { "type": "DrizzleQueryError", "message": joined("trpccause") }] } }));
+    // An expectation that will be unmet, with a key the app asked to see and a compared value.
+    server.push(
+        json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "health", "name": "argus.outcome", "subject_id": SUBJECT, "trace_id": trace,
+                        "attributes": { "outcome": "scrub.outcome", "outcome_event": "expect", "key": bounded(short("outkey"), 256), "show_key": true,
+                                        "within_ms": 1000, "values": { "note": bounded(short("outval"), 256) } } }),
+    );
     web.push(json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "kind": "error", "session_id": session, "subject_id": SUBJECT, "trace_id": trace,
                      "span_id": "00000000000a0001", "attributes": { "procedure_path": "offer.submit", "note": joined("trpcclient") },
                      "exception": { "handled": true, "values": [{ "type": "TRPCClientError", "message": joined("trpcclient") }] } }));
@@ -598,6 +617,16 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
     drain().await;
     sqlx::query("UPDATE jobs SET run_at = now() WHERE kind = 'evaluate_dependencies' AND state = 'queued'").execute(h.db.pool()).await.unwrap();
     drain().await;
+    // The expectation's deadline passes: it is unmet and opens its issue (an output of its own).
+    {
+        let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+        let n =
+            sqlx::query("UPDATE outcome_instances SET deadline_at = now() - interval '10 minutes' WHERE verdict = 'pending'").execute(&mut *tx).await.unwrap();
+        assert_eq!(n.rows_affected(), 1, "the outcome signal must have been accepted and tracked");
+        tx.commit().await.unwrap();
+    }
+    sqlx::query("UPDATE jobs SET run_at = now() WHERE kind = 'sweep_outcomes'").execute(h.db.pool()).await.unwrap();
+    drain().await;
     drain().await;
 
     // ---- read everything back -------------------------------------------------------------------
@@ -628,6 +657,8 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/stats/flood"),
         format!("{p}/flows"),
         format!("{p}/flows/checkout"),
+        format!("{p}/outcomes"),
+        format!("{p}/outcomes/scrub.outcome"),
         format!("{p}/fix-verifications"),
         format!("{p}/sessions/{session}/coverage"),
         format!("{p}/sessions/{session}/repro"),
@@ -665,6 +696,7 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
             "/suspect-commits",
             "/triage",
             "/flow-impact",
+            "/outcome",
         ] {
             paths.push(format!("{p}/issues/{id}{suffix}"));
         }
@@ -714,6 +746,8 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         ("get_issue_flags", json!({ "issue_id": iss })),
         ("list_flows", json!({})),
         ("get_flow_impact", json!({ "issue_id": iss })),
+        ("list_outcomes", json!({})),
+        ("get_outcome", json!({ "name": "scrub.outcome" })),
     ] {
         out.insert(format!("mcp:{tool}:{args}"), mcp_call(&h, &h.a.read_key, tool, args).await);
     }

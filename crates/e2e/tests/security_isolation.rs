@@ -172,6 +172,10 @@ static ROUTES: &[Route] = &[
     r("PUT", "/api/v1/projects/{project}/flows/{name}/settings", Gate::Write),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/flow-impact", Gate::Read),
     r("GET", "/api/v1/projects/{project}/releases/{release}/flow-impact", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/outcomes", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/outcomes/{name}", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/outcomes/{name}", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/outcome", Gate::Read),
     r("GET", "/api/v1/projects/{project}/mcp/connections", Gate::Read),
     r("DELETE", "/api/v1/projects/{project}/mcp/connections/{id}", Gate::Write),
     x("GET", "/.well-known/oauth-protected-resource", Gate::OAuth, "static metadata"),
@@ -348,6 +352,8 @@ fn tool_args(tool: &str, ids: &Ids) -> Vec<Value> {
         "list_flows" => vec![json!({}), json!({ "release": ids.release2 })],
         "diagnose_integration" => vec![json!({}), json!({ "event_id": ids.event }), json!({ "session_id": ids.session, "release": ids.release2 })],
         "get_flow_impact" => vec![json!({ "flow": ids.flow }), i(), json!({ "release": ids.release2 })],
+        "list_outcomes" => vec![json!({}), json!({ "environment": "production" })],
+        "get_outcome" => vec![json!({ "name": ids.flow }), i()],
         other => panic!("MCP tool {other} has no probe arguments: add it to tool_args"),
     }
 }
@@ -521,6 +527,7 @@ fn creates(route: &Route) -> bool {
             | ("POST", "/api/v1/projects/{project}/alert-rules")
             | ("POST", "/api/v1/projects/{project}/subjects/delete")
             | ("PUT", "/api/v1/projects/{project}/flows/{name}/settings")
+            | ("PUT", "/api/v1/projects/{project}/outcomes/{name}")
     )
 }
 
@@ -543,6 +550,8 @@ fn body_for(method: &str, template: &str, ids: &Ids) -> Option<Value> {
         ("PATCH", _) if t.ends_with("/fix-attempts/{attempt}") => json!({ "state": "abandoned" }),
         ("POST", _) if t.ends_with("/fix-attempts/report") => json!({ "pr_url": "https://github.com/acme/app/pull/9", "state": "abandoned" }),
         ("PUT", _) if t.ends_with("/settings") => json!({ "timeout_seconds": null }),
+        // The victim's expectation is declared by its SDK: a setting of it.
+        ("PUT", _) if t.ends_with("/outcomes/{name}") => json!({ "critical": true, "store_keys": false }),
         ("POST", "/v1/artifact-sets") => json!({ "schema_version": 1, "artifact_set_id": ids.set_id, "platform": "web",
                                                   "files": [{ "kind": "js_bundle", "name": "probe.js", "sha256": ids.sha, "size": 3 }] }),
         ("POST", "/v1/releases/{release}/commits") => commits_body("probe", "probe commit"),
@@ -720,6 +729,9 @@ fn checkout_events(ids: &Ids, event_id: &str, text: &str) -> Vec<Value> {
                     "stack": { "format": "js", "frames": [{ "function": "submitCart", "file": "app:///src/checkout.ts", "line": 11, "column": 3 }] } }] } }),
         json!({ "event_id": Uuid::now_v7(), "kind": "domain", "name": format!("{}.failed", ids.flow), "occurred_at": at, "operation_id": op, "session_id": s,
                 "subject_id": ids.subject, "duration_ms": 5200, "outcome": "error", "error_code": "CART_TIMEOUT", "attributes": { "critical": true } }),
+        // An outcome expectation of the checkout (docs/adr/0039): instances, buckets, its issue.
+        json!({ "event_id": Uuid::now_v7(), "kind": "health", "name": "argus.outcome", "occurred_at": at, "trace_id": t, "subject_id": ids.subject,
+                "attributes": { "outcome": ids.flow, "outcome_event": "expect", "key": ids.operation, "within_ms": 1000, "show_key": true } }),
     ]
 }
 
@@ -1388,6 +1400,7 @@ const UNPOPULATED: &[(&str, &str)] = &[
     ("dependency_alert_states", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),
     ("dependency_issues", "needs a dependency rule that fires (dependency_alerts.rs::an_error_rate_over_the_window_alerts_once_and_recovers_once)"),
     ("causal_links", "needs a cross-runtime chain (causal.rs)"),
+    ("outcome_issues", "the victim's expectation is still pending when the scenario reads (outcomes.rs and security_scrub.rs open one)"),
 ];
 
 async fn check_catalog(h: &Harness, victim: Uuid, other: Uuid) {

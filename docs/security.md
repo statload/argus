@@ -219,6 +219,10 @@ caddy and postgres containers keep default capabilities.
 | PUT | `/api/v1/projects/{project}/flows/{name}/settings` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/flow-impact` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/releases/{release}/flow-impact` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/outcomes` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/outcomes/{name}` | read / admin / fix key, dashboard session | probe matrix |
+| PUT | `/api/v1/projects/{project}/outcomes/{name}` | admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/issues/{issue}/outcome` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/mcp/connections` | read / admin / fix key, dashboard session | probe matrix |
 | DELETE | `/api/v1/projects/{project}/mcp/connections/{id}` | admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/.well-known/oauth-protected-resource` | OAuth (public client + PKCE, dashboard sign-in) | static metadata |
@@ -283,6 +287,11 @@ caddy and postgres containers keep default capabilities.
 | `monitors` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `oauth_clients` | off | — | no RLS: anonymous OAuth registrations, before any tenant is known; hold no secret |
 | `occurrence_flags` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `outcome_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `outcome_digest_keys` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `outcome_expectations` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `outcome_instances` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
+| `outcome_issues` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `perf_buckets` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `priority_assessments` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
 | `processing_ledger` | ENABLE + FORCE | tenant_id, project_id | tenant policy, FORCE |
