@@ -1,0 +1,18 @@
+{
+  "schema": "argus.limits",
+  "schema_version": 1,
+  "level": "medium",
+  "known_complete": false,
+  "statement": "Limited: part of what happened is known to be unobserved. Conclusions hold only for what was seen; an absence in this evidence proves nothing.",
+  "lowered_by": [
+    {
+      "caps_score_at": "medium",
+      "code": "failed_request_without_backend_handling",
+      "dimension": "backend_linkage",
+      "message": "1 failed client request(s) have no matching backend handling. The browser request POST /api/pay → 502 has no matching backend handling — the called service is not instrumented, or its telemetry was dropped or sampled out. Nothing is known about what happened behind this request."
+    }
+  ],
+  "not_assessed": [],
+  "evidence_gone": [],
+  "rule": "`level` is the coverage score; `known_complete` is true only when no gap caps it, every dimension was assessed and no evidence is known to be gone; `statement` is fixed per case; `lowered_by` are the capping gaps, most limiting first; `not_assessed` are the dimensions whose status is unknown; `evidence_gone` are the notes that say evidence existed and is not stored. Every surface (API, MCP, bundle, handoff JSON and Markdown, dashboard) carries this block unchanged."
+}

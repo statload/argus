@@ -1362,6 +1362,7 @@ const UNPOPULATED: &[(&str, &str)] = &[
     ("artifact_debug_ids", "a native artifact upload (symbolication tests)"),
     ("alert_deliveries", "the victim's rule never fires (its issue predates it)"),
     ("ingest_drops", "no quota is configured"),
+    ("ingest_settings_history", "no ingest settings are configured (coverage.rs::sdk_reported_drops_capabilities_and_server_drops_make_telemetry_loss_partial stores versions)"),
     ("release_owner_rules", "no CODEOWNERS uploaded"),
     ("signal_issues", "no performance signal crosses its threshold"),
     ("release_signals", "no performance signal crosses its threshold"),

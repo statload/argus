@@ -333,11 +333,31 @@ async fn sdk_reported_drops_capabilities_and_server_drops_make_telemetry_loss_pa
     assert!(doc["dimensions"]["telemetry_loss"]["gaps"][0]["message"].as_str().unwrap().contains("cannot be attributed to a session"));
     assert_eq!(doc["score"]["level"], "medium");
 
-    // Sampling at rate 0 drops every network event of every session: known exactly, per session.
+    // Sampling at rate 0 drops every network event of every session received from now on:
+    // known exactly, per session — and only for evidence received while it was in force
+    // (docs/adr/0029). The session above arrived before; today's setting does not rewrite it.
     assert_eq!(put(json!({ "sample_rates": { "network": 0.0 } })).await.unwrap().status(), 200);
     let doc = h.get(&format!("/sessions/{quota_session}/coverage")).await["data"].clone();
+    let server = &doc["dimensions"]["telemetry_loss"]["evidence"]["server"];
+    assert!(!dimension_codes(&doc, "telemetry_loss").contains(&"server_sampling_excludes_session"), "{}", doc["dimensions"]["telemetry_loss"]);
+    assert_eq!((server["session_sampled_out_kinds"].clone(), server["settings_changed_since"].as_bool()), (json!([]), Some(true)), "{server}");
+    let (sampled, sampled_runtime) = (Uuid::now_v7(), Uuid::now_v7());
+    let sampled_error = js_error(sampled, sampled_runtime, "SampledError", json!({}));
+    h.ingest(
+        vec![
+            ev(sampled, sampled_runtime, "network", "http.client", 3, json!({ "attributes": { "method": "GET", "route": "/api/feed" } })),
+            health(sampled, sampled_runtime, healthy()),
+            sampled_error,
+        ],
+        web(),
+    )
+    .await;
+    h.drain().await;
+    let doc = h.get(&format!("/sessions/{sampled}/coverage")).await["data"].clone();
     assert!(dimension_codes(&doc, "telemetry_loss").contains(&"server_sampling_excludes_session"), "{}", doc["dimensions"]["telemetry_loss"]);
-    assert_eq!(doc["dimensions"]["telemetry_loss"]["evidence"]["server"]["session_sampled_out_kinds"], json!(["network"]));
+    let server = &doc["dimensions"]["telemetry_loss"]["evidence"]["server"];
+    assert_eq!(server["session_sampled_out_kinds"], json!(["network"]));
+    assert_eq!(server["sampling_in_force"].as_array().unwrap().last().unwrap()["sample_rates"], json!({ "network": 0.0 }), "{server}");
 }
 
 #[tokio::test]
