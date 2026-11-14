@@ -16,10 +16,14 @@ export async function register() {
   }
 }
 
-// Errors of server components, route handlers and server actions.
+// Errors of server components, route handlers and server actions, in both runtimes.
 export const onRequestError = async (${args}) => {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { onRequestError } = await import('@getargus/node/next');
+    return ${call};
+  }
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    const { onRequestError } = await import('@getargus/node/next-edge');
     return ${call};
   }
 };

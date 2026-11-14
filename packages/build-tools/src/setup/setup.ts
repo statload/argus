@@ -191,6 +191,12 @@ export function planSetup(options: SetupOptions): SetupPlan {
         plan.notes.push('Runtime DSN: pages rendered per request carry ARGUS_BROWSER_DSN from the server; pages prerendered at build time carry what the build environment had, so keep NEXT_PUBLIC_ARGUS_DSN as the fallback for them (or render the layout dynamically).');
       }
     }
+    // A CSP the app sets itself: the browser refuses every send to an origin connect-src leaves out,
+    // with an error the page cannot tell from offline (the SDK reports it as csp_blocked).
+    const cspFile = [cfgFile, ...['middleware', 'src/middleware'].flatMap((m) => ['ts', 'js', 'mjs'].map((e) => `${m}.${e}`))]
+      .filter((f): f is string => !!f)
+      .find((f) => /content-security-policy/i.test(draft.read(f) ?? ''));
+    if (cspFile) plan.notes.push(`${cspFile} sets a Content-Security-Policy: add the Argus origin to connect-src, or every browser send is refused. \`argusConnectSrc()\` (@getargus/node/next-edge, usable in middleware) returns it from the runtime DSN; \`argus-build doctor --app-url <page>\` checks the policy a page really sends.`);
 
     for (const ad of app.trpc?.adapters ?? []) {
       const abs = fromRoot(ad.file);

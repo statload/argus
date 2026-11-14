@@ -152,6 +152,17 @@ export const isTestFile = (p: string): boolean => /(^|\/)(test|tests|__tests__|e
 /** Scripts that run tooling, not the app. */
 const TOOLING_SCRIPT = /^(pre|post)?(typecheck|lint|test|format|prettier|build|gen|generate|codegen|clean|prepare|postinstall|storybook|check)([:-].*)?$/;
 
+/**
+ * Does an instrumentation file hand Edge request errors to the Edge SDK? True when it has no
+ * `onRequestError` at all (nothing to check) or when `onRequestError` is taken from
+ * `@getargus/node/next-edge` somewhere (`{ onRequestError } = await import(…next-edge)`, an import
+ * or a re-export).
+ */
+export function forwardsEdgeRequestErrors(source: string | undefined): boolean {
+  if (!source || !/\bonRequestError\b/.test(source)) return true;
+  return /onRequestError[^;]*?['"]@getargus\/node\/next-edge['"]/.test(source);
+}
+
 function compiledToSource(appDir: string, file: string): string | undefined {
   const ts = readJson(join(appDir, 'tsconfig.json')) as { compilerOptions?: { outDir?: string; rootDir?: string } } | undefined;
   const outDir = ts?.compilerOptions?.outDir;
@@ -440,6 +451,17 @@ function analyzeApp(ws: Workspace, app: WorkspacePackage, kind: AppKind, graph: 
       if (server) connectEntry(ee, server, ['edge']);
       if (ee.connected === 'no') ee.reason = `${ee.reason || 'no instrumentation'}: Edge code (${ee.via.length} place(s)) is not captured`;
       report.entryPoints.push(ee);
+      // register() on Edge is not enough: Next hands an Edge page's render error to the Edge
+      // runtime's onRequestError, and one that only forwards on Node drops it without a trace.
+      if (ee.connected === 'yes' && server && !forwardsEdgeRequestErrors(readText(server))) {
+        report.entryPoints.push({
+          ...ee,
+          id: 'next:edge-errors',
+          connected: 'no',
+          init: null,
+          reason: `${r(server)}: onRequestError does not forward to @getargus/node/next-edge, so render errors of Edge pages are not captured`,
+        });
+      }
     }
   }
 

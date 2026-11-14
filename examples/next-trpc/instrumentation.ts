@@ -17,4 +17,8 @@ export const onRequestError = async (...args: unknown[]) => {
     const { onRequestError } = await import('@getargus/node/next');
     return (onRequestError as (...a: unknown[]) => Promise<void>)(...args);
   }
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    const { onRequestError } = await import('@getargus/node/next-edge');
+    return (onRequestError as (...a: unknown[]) => Promise<void>)(...args);
+  }
 };

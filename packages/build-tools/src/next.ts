@@ -164,12 +164,13 @@ function apply<T extends NextConfigLike>(config: T, options: NextArgusOptions, p
   }
 
   // register() from @getargus/node/next reads the server id from a literal that Next replaces
-  // when it compiles the SDK (the default). An external SDK is loaded by Node as it is: say so
-  // once, with the two ways out, instead of silently producing unsymbolicated server errors.
+  // when it compiles the SDK (the default). Next 15.5 still compiles the instrumentation's import
+  // of `@getargus/node/next` when the package is in serverExternalPackages (G8 matrix, build
+  // `external`), but a setup that loads it uncompiled would lose the id: say once what then.
   if (ids.node && building && serverSdkIsExternal(config) && !env[WARNED_EXTERNAL_ENV]) {
     env[WARNED_EXTERNAL_ENV] = '1';
     (options.log ?? console.warn)(
-      `[argus] ${NODE_SDK} is in serverExternalPackages, so the server artifact set id cannot be compiled into it. Pass it yourself in instrumentation.ts — register({ artifactSetId: process.env.${NEXT_SERVER_ENV} }) — or set ${NEXT_SERVER_ENV}=${ids.node} in the server's environment; otherwise server errors of this build are not symbolicated.`,
+      `[argus] note: ${NODE_SDK} is in serverExternalPackages. Next 15.5 still compiles instrumentation.ts's import of ${NODE_SDK}/next, which carries the server artifact set id; if your setup loads the SDK uncompiled, pass it in instrumentation.ts — register({ artifactSetId: process.env.${NEXT_SERVER_ENV} }) — or set ${NEXT_SERVER_ENV}=${ids.node} in the server's environment, or server errors of this build are not symbolicated.`,
     );
   }
 

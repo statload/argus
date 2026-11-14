@@ -6,7 +6,7 @@ import { main } from '../src/cli';
 import { clearParseCache } from '../src/setup/ast';
 import { expoConfigFacts, functionKeepsPlugins, metroConfigFacts, nextConfigFacts } from '../src/setup/configs';
 import { unifiedDiff } from '../src/setup/diff';
-import { TOOL_VERSION, discover } from '../src/setup/discover';
+import { TOOL_VERSION, discover, forwardsEdgeRequestErrors } from '../src/setup/discover';
 import { addExpoPlugin, addPackageScript, addTrpcOnError, prependSideEffectImport, wrapConfigExport } from '../src/setup/edit';
 import { suggestFlows } from '../src/setup/flows';
 import { applySetup, planSetup, undoSetup } from '../src/setup/setup';
@@ -329,6 +329,57 @@ describe('setup: apply, second run, undo', () => {
     expect(out.join('\n')).toContain('+export default withArgus(config);');
     expect(out.join('\n')).toContain('Dry run: nothing was written.');
     expect(snapshot(dir)).toEqual(before);
+  });
+});
+
+describe('Next: Edge runtime and CSP (G8)', () => {
+  const edgeApp = (instrumentation?: string, extra: Record<string, string> = {}) =>
+    tree({
+      'package.json': '{\n  "name": "edge-shop",\n  "type": "module",\n  "scripts": { "build": "next build" },\n  "dependencies": { "next": "15.5.29", "@getargus/node": "^0.5.0", "@getargus/browser": "^0.5.0", "@getargus/build-tools": "^0.5.0" }\n}\n',
+      'package-lock.json': '{}\n',
+      'tsconfig.json': '{}',
+      'next.config.mjs': "import { withArgus } from '@getargus/build-tools/next';\nexport default withArgus({});\n",
+      'app/layout.tsx': 'export default function L({ children }: { children: React.ReactNode }) {\n  return (\n    <html>\n      <body>{children}</body>\n    </html>\n  );\n}\n',
+      'app/geo/page.tsx': "export const runtime = 'edge';\nexport default function P() { return null; }\n",
+      'instrumentation-client.ts': "import { initClient } from '@getargus/browser/next';\ninitClient();\n",
+      ...(instrumentation ? { 'instrumentation.ts': instrumentation } : {}),
+      ...extra,
+    });
+  const gaps = (dir: string) => discover({ dir }).apps[0]!.gaps.map((g) => `${g.id}:${g.severity}`);
+
+  it('the instrumentation setup writes hands request errors of both runtimes to Argus', () => {
+    const dir = edgeApp();
+    applySetup(planSetup({ dir, install: false }), { install: false });
+    const written = readFileSync(join(dir, 'instrumentation.ts'), 'utf8');
+    expect(written).toMatch(/NEXT_RUNTIME === 'edge'[\s\S]*onRequestError[\s\S]*@getargus\/node\/next-edge/);
+    expect(forwardsEdgeRequestErrors(written)).toBe(true);
+    clearParseCache();
+    expect(gaps(dir).filter((g) => g.startsWith('entry:'))).toEqual([]);
+  });
+
+  it('an onRequestError that only forwards on Node is a gap when the app has Edge code', () => {
+    const nodeOnly = [
+      'export async function register() {',
+      "  if (process.env.NEXT_RUNTIME === 'nodejs') { const { register } = await import('@getargus/node/next'); register(); }",
+      "  else if (process.env.NEXT_RUNTIME === 'edge') { const { register } = await import('@getargus/node/next-edge'); register({ dsn: process.env.ARGUS_DSN }); }",
+      '}',
+      'export const onRequestError = async (...args: unknown[]) => {',
+      "  if (process.env.NEXT_RUNTIME === 'nodejs') { const { onRequestError } = await import('@getargus/node/next'); return (onRequestError as (...a: unknown[]) => Promise<void>)(...args); }",
+      '};',
+      '',
+    ].join('\n');
+    expect(forwardsEdgeRequestErrors(nodeOnly)).toBe(false);
+    expect(gaps(edgeApp(nodeOnly))).toContain('entry:next:edge-errors:high');
+  });
+
+  it('a CSP the app sets is named in the setup notes', () => {
+    const dir = edgeApp(undefined, {
+      'middleware.ts': "export function middleware() { const h = new Headers(); h.set('Content-Security-Policy', \"connect-src 'self'\"); return new Response(null, { headers: h }); }\n",
+    });
+    const plan = planSetup({ dir, install: false });
+    expect(plan.notes.join('\n')).toMatch(/middleware\.ts sets a Content-Security-Policy: add the Argus origin to connect-src/);
+    clearParseCache();
+    expect(planSetup({ dir: edgeApp(), install: false }).notes.join('\n')).not.toMatch(/Content-Security-Policy/);
   });
 });
 

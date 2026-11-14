@@ -74,8 +74,9 @@ describe('Next withArgus', () => {
     expect(config.webpack).toBeUndefined(); // no bundler hook unless asked for
   });
 
-  // Seen in a real `next build`: with the SDK in serverExternalPackages the id is not inlined into it.
-  it('warns once when @getargus/node is external (its register() cannot get the id compiled in)', () => {
+  // An SDK Node loads uncompiled cannot get the id inlined. Next 15.5.29 still compiles the
+  // instrumentation's `@getargus/node/next` (scripts/next-matrix, build `external`): a note, once.
+  it('notes once when @getargus/node is external (if loaded uncompiled, register() cannot get the id)', () => {
     const log: string[] = [];
     const env: Record<string, string | undefined> = { NODE_ENV: 'production' };
     const options = { artifactSetId: 'web-set', env, log: (l: string) => log.push(l) };
