@@ -5,7 +5,7 @@
     "A build is one real `next build` (webpack or Turbopack; default output or `standalone`; @getargus/node compiled or in serverExternalPackages) whose source maps withArgus uploads, then one real server (`next start` or the standalone server.js).",
     "A site is a failure line in the app's sources, found by the text of its message (file + needle), so edits to the app follow automatically. The expected frame is the top in-app frame after symbolication: file, line, function.",
     "Server cells run once per build; browser cells once per build and engine. Every issue of a build must be explained by a site (the duplicate check), and every occurrence must carry the build's own artifact set id and release.",
-    "'ci': whether the CI job (ci.yml next-matrix) runs the cell; 'local_only' says why not. 'support': a capability the SDK does not have in that setting; the cell then asserts that it is reported (build warning, diagnostics), not silently missing."
+    "'ci': whether the CI job (.github/workflows/next-matrix.yml) runs the cell; 'local_only' says why not. 'support': a capability the SDK does not have in that setting; the cell then asserts that it is reported (build warning, diagnostics), not silently missing."
   ],
   "version": 1,
   "sites": {

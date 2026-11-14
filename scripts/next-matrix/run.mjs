@@ -360,13 +360,14 @@ const DRIVES = {
   },
   async leave_close(cell, ctx) {
     return repeatDelivery(cell, ctx, async (page) => {
-      // The error and the close in one go: no timer of the page runs in between.
+      // The error and the close in one go: no timer of the page runs in between. The button does
+      // not navigate: closing a Chromium page while its own navigation starts could hang the close.
       await page.evaluate(() => {
-        setTimeout(() => document.getElementById('leave')?.click(), 0);
+        setTimeout(() => document.getElementById('leave-stay')?.click(), 0);
       });
       await sleep(30);
       if (!cell.quit) {
-        await page.close({ runBeforeUnload: false });
+        await closePage(page);
         await sleep(3000);
       } else {
         // The whole browser process goes away with the tab (its own browser, see repeatDelivery):
@@ -381,10 +382,10 @@ const DRIVES = {
       const context = page.context();
       await context.setOffline(true);
       await page.evaluate(() => {
-        setTimeout(() => document.getElementById('leave')?.click(), 0);
+        setTimeout(() => document.getElementById('leave-stay')?.click(), 0);
       });
       await sleep(30);
-      await page.close({ runBeforeUnload: false });
+      await closePage(page);
       await context.setOffline(false);
       const again = await context.newPage();
       await again.goto(`http://127.0.0.1:${APP_PORT}/work?e=${ctx.engineName}`);
@@ -485,6 +486,17 @@ const DRIVES = {
   },
 };
 
+/**
+ * Closes a tab the way a user does; bounded, because Playwright's close of a Chromium page has been
+ * seen to hang on the Linux runner. A close that does not answer is counted (`closeTimeouts`),
+ * not waited for: the browser goes on, as it would for a user.
+ */
+let closeTimeouts = 0;
+async function closePage(page) {
+  const closed = await Promise.race([page.close({ runBeforeUnload: false }).then(() => true, () => true), sleep(15_000).then(() => false)]);
+  if (!closed) closeTimeouts++;
+}
+
 async function closeBrowser(browser) {
   await Promise.race([browser.close().catch(() => undefined), sleep(10_000)]);
 }
@@ -507,7 +519,9 @@ async function repeatDelivery(cell, ctx, act) {
   }
   await sleep(1500);
   const copies = labels.map((l) => ctx.proxy.entries.filter((e) => e.text.includes(`(${l})`)).map((e) => `${e.transport}${e.status && e.status !== 200 ? `:${e.status}` : ''}`));
-  return { problems: [], labels, copies, transports: [...new Set(copies.flat())] };
+  const timeouts = closeTimeouts;
+  closeTimeouts = 0;
+  return { problems: [], labels, copies, transports: [...new Set(copies.flat())], closeTimeouts: timeouts };
 }
 
 function median(xs) {
@@ -871,6 +885,7 @@ async function main() {
             const early = o.copies.filter((c) => c.length > 0).length;
             where = `${per.length} repetition(s), each stored once: ${per.length - early} sent by the next visit from storage, ${early} by the closed tab's own request once back online`;
           } else where = `${per.length} repetition(s), each stored once; ${resent} reached the server more than once (${o.transports.join(', ')})`;
+          if (o.closeTimeouts) where += `; ${o.closeTimeouts} tab close(s) did not answer within 15 s (Playwright; the browser went on)`;
         }
         if (exp.transport) {
           const gap = exp.open?.[engineName];
@@ -994,7 +1009,7 @@ async function withContext(browser, engineName, shared, fn) {
   try {
     return await fn(ctx);
   } finally {
-    for (const c of contexts) await c.close().catch(() => undefined);
+    for (const c of contexts) await Promise.race([c.close().catch(() => undefined), sleep(15_000)]);
   }
 }
 

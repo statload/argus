@@ -15,7 +15,8 @@
 #   ARGUS_DEV_PG_PORT=54481 scripts/dev-pg.sh start
 #   PG_PORT=54481 scripts/next-matrix.sh                       # everything
 #   PG_PORT=54481 MATRIX_BUILDS=webpack MATRIX_ENGINES=chromium scripts/next-matrix.sh
-# CI (ci.yml job next-matrix) sets PG_URL to its service and MATRIX_CI=1.
+# CI (.github/workflows/next-matrix.yml, called by ci.yml or run by hand with filters) sets PG_URL to its
+# service and MATRIX_CI=1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${PG_PORT:=54481}" "${ARGUS_PORT:=56100}" "${APP_PORT:=56110}" "${PROXY_PORT:=56111}"

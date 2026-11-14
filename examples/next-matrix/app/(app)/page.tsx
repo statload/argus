@@ -43,6 +43,10 @@ export default function Home() {
       >
         error, then leave
       </button>
+      {/* The same error without a navigation of its own: the tab is closed from outside (close cells). */}
+      <button id="leave-stay" onClick={() => failBeforeLeaving(new URLSearchParams(window.location.search).get('cell') ?? 'leave')}>
+        error, the tab is closed
+      </button>
       <button id="storage" onClick={() => failWithStorageBlocked()}>error with storage blocked</button>
       <button id="offline" onClick={() => failWhileOffline()}>error while offline</button>
       <Link id="to-nav-target" href="/nav-target">navigate (client render fails)</Link>{' '}
