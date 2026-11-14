@@ -189,7 +189,7 @@ export type FlagVariant = string | number | boolean;
 export type Flags = { [key: string]: FlagVariant };
 
 /** The recorder classes of wire-v1 §9.1. */
-export type RecorderClassName = 'navigation' | 'network' | 'operation' | 'dependency' | 'breadcrumb' | 'state' | 'console';
+export type RecorderClassName = 'navigation' | 'network' | 'operation' | 'dependency' | 'breadcrumb' | 'state' | 'console' | 'interaction';
 
 export interface RecorderClassSummary {
   /** Entries flushed with this event. */

@@ -832,15 +832,7 @@ export class ArgusClient {
    * or crash is captured. Use `track` for events that matter on their own.
    */
   breadcrumb(name: string, attrs?: Record<string, unknown>, opts: Pick<TrackOptions, 'level' | 'operationId'> = {}): void {
-    if (!this.enabled || this.closed) return;
-    this.guard(() => {
-      if (!this.recorder.accepts('breadcrumb', 0)) return;
-      const input: EventInput = { kind: 'domain', name: String(name), level: opts.level ?? 'info' };
-      if (attrs) input.attributes = attrs;
-      if (opts.operationId) input.operation_id = opts.operationId;
-      const now = this.clock.now();
-      this.hold('breadcrumb', this.stamp(input, now, true), false, now);
-    }, undefined);
+    this.keep('breadcrumb', 'domain', name, attrs, opts.level, opts.operationId);
   }
 
   /**
@@ -849,13 +841,23 @@ export class ArgusClient {
    * it has its own small budget that request and navigation noise cannot use up.
    */
   mark(name: string, attrs?: Record<string, unknown>, opts: Pick<TrackOptions, 'level'> = {}): void {
+    this.keep('state', 'lifecycle', name, attrs, opts.level);
+  }
+
+  /** A user interaction (`ui.*`, value-free; wire-v1 §9.1): held like a breadcrumb. Collectors call it. */
+  interaction(name: string, attrs: Record<string, unknown>): void {
+    this.keep('interaction', 'domain', name, attrs);
+  }
+
+  private keep(cls: RecorderClass, kind: EventInput['kind'], name: string, attrs?: Record<string, unknown>, level?: EventInput['level'], operationId?: string): void {
     if (!this.enabled || this.closed) return;
     this.guard(() => {
-      if (!this.recorder.accepts('state', 0)) return;
-      const input: EventInput = { kind: 'lifecycle', name: String(name), level: opts.level ?? 'info' };
+      if (!this.recorder.accepts(cls, 0)) return;
+      const input: EventInput = { kind, name: String(name), level: level ?? 'info' };
       if (attrs) input.attributes = attrs;
+      if (operationId) input.operation_id = operationId;
       const now = this.clock.now();
-      this.hold('state', this.stamp(input, now, true), false, now);
+      this.hold(cls, this.stamp(input, now, true), false, now);
     }, undefined);
   }
 

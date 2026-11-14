@@ -114,6 +114,7 @@ is when it ended. Domain result events (`offer.submit.failed`) are stamped when 
 | `session` | `session.start` \| `session.heartbeat` \| `session.end` | `flags` on `session.start` (§3.2) |
 | `session` | `session.flags` | `flags`: the set after it changed within the session (§3.2) |
 | `domain` | `console.error` \| `console.warn` | `attributes.message`; only when the app opted in, only with an error (§9.1) |
+| `domain` | `ui.click` \| `ui.submit` \| `ui.input` \| `ui.key` | user interactions, value-free: `attributes.target`, `attributes.input` / `key`; only with an error (§9.1, "User interactions") |
 | `span` | span name, e.g. `trpc.offer.submit` | `span` required, `trace_id` + `span_id` required |
 | `health` | `sdk.health` | `attributes.queue_depth`, `attributes.dropped` (`{reason: count}`; reasons: `sampled_out`, `consent`, `before_send`, `overflow_<priority>`, `ttl_expired`, `spool_error`, `spool_corrupt`, `emergency_corrupt`, `too_large`, `bad_request`, `throttled`, `native_report_invalid`, `native_report_dropped:<reason>`, `rejected:<reason>`; coverage classes in ADR 0029 §2 — an unknown reason is counted as loss), `attributes.last_success_at`, `attributes.capabilities`; since 0.6.0-rc.2 (final: 0.7.0) also `last_failure_detail` (a code: `http_401`, `dns:ENOTFOUND`, `fetch_failed`, `csp` …), `last_failure_at`, `sdk` (`name@version`) and the capabilities `init_count` / `sdk_copies` (only above 1) and `csp_blocked`. Sent periodically when a counter changed and with the first error of a session (at most once a minute); see docs/protocol/diagnosis-v1.md |
 | `health` | `argus.monitor.checkin` (reserved) | scheduled-job check-in, see §11: `attributes.monitor`, `attributes.status`, `attributes.check_in_id`, `attributes.schedule`; `duration_ms` |
@@ -670,6 +671,7 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
 | `breadcrumb` | `breadcrumb()` | 100 / 64 KiB | 200 / 128 KiB |
 | `state` | `mark()`: connectivity, memory warnings, app and auth state — never the identity | 20 / 8 KiB | 20 / 8 KiB |
 | `console` | `console.error` / `console.warn`, off unless `recorder.console` is set | 20 / 16 KiB | 50 / 32 KiB |
+| `interaction` | user interactions (`ui.*`, below), recorded by the browser SDK since 0.7.x (change record `browser-interaction-capture`) | 30 / 16 KiB | 30 / 16 KiB |
 
 * A class is over budget when it exceeds its entries **or** its bytes; its own oldest entry is evicted. No class can
   evict another's entries, so a polling request cannot push out the last navigation or a state mark. An optional total
@@ -699,6 +701,43 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
 * `logout` (`reset()`) empties the recorder, its store and the flag set.
 * Flushed entries are events of their own kind (`domain`, `network`, `lifecycle`, …): §12 sampling and quotas apply
   to them as to any event. `recorder` on the error is what the SDK sent, not what the server kept.
+
+### 9.2 User interactions (class `interaction`)
+
+What a reproduction has to press, never what the user typed or saw (ADR 0040). `kind: "domain"`, held in the flight
+recorder and sent only with an error, `attributes.argus_recorder = "interaction"`:
+
+```jsonc
+{ "kind": "domain", "name": "ui.click", "level": "info",
+  "attributes": {
+    "target": { "tag": "button", "role": "button", "name": "Send offer", "test_id": "offer-send",
+                "selector": "[data-testid=\"offer-form\"] > button[type=\"submit\"]" },
+    "argus_recorder": "interaction" } }
+// ui.input: "input": { "kind": "email", "length": "9-32" }   (password / file: { "kind" } only)
+// ui.key:   "key": "Enter"        (Enter | Escape | Tab | ArrowUp | ArrowDown | ArrowLeft | ArrowRight)
+// ui.submit: target is the form;  a same-origin link adds "href": "/listings/:id" (route shape)
+```
+
+| Field | Rule (browser SDK) |
+|---|---|
+| `target.tag` | lowercase tag name |
+| `target.role` | `role` attribute (first token), else the implicit role of `button` / `a` / `input` / `select` / `textarea` |
+| `target.name` | wording the app's code wrote: `data-argus-name`, else `aria-label`, else the field's first `<label>`, else the value of an `<input type=submit\|button\|reset>`, else the text of an element whose role is `button`, `tab`, `menuitem`, `checkbox`, `radio` or `switch`. Whitespace collapsed, at most 48 characters, no run of three digits and no `"` / `\`; otherwise absent. Link, cell and any other page text never |
+| `target.test_id` | the app's test id attribute (`testIdAttribute`, default `data-testid`), at most 64 characters, no run of three digits |
+| `target.href` | links on the page's origin: the path, URL-normalized (§10) |
+| `target.selector` | the nearest of: `[<test id attribute>="…"]`, `#id` (an id of `[A-Za-z][\w-]{0,63}` without three digits), else `tag[name="…"]` / `tag[type="…"]`, at most three levels joined by ` > ` |
+| `input.kind` | the input `type`, `textarea` or `select` |
+| `input.length` | `empty`, `1-8`, `9-32`, `33-256`, `257+`: the committed value's length in UTF-16 units, never its content |
+
+* Recorded: `click` on the nearest interactive ancestor (not a click into a text field: its committed value is the
+  `ui.input`), `submit`, `change` of a text-like field, select or file input (checkbox / radio: the click is the
+  step), `keydown` of a named key without Ctrl / Meta / Alt and not repeated (arrows inside a text field are caret
+  moves, not recorded). Only events the browser marks `isTrusted`.
+* Not recorded: anything inside `[data-argus-ignore]`; `contenteditable` content; route changes (the navigation
+  collector's events).
+* Off with `init({ collect: { interactions: false } })` or `recorder.classes.interaction.maxEntries: 0`; installed
+  only while the client is active (never when disabled or consent is withheld).
+* The server scrubs `attributes` as always (§10) and the recipe reads only these fields (crates/server/src/repro).
 
 ## 10. Scrubbing (applies in SDK before spool, and again in server before durable write)
 

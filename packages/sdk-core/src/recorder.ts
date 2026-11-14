@@ -17,7 +17,7 @@ import type { ArgusEvent } from './wire';
 import { TRUNCATED } from './scrub';
 import { LIMITS } from './wire';
 
-export const RECORDER_CLASSES = ['navigation', 'network', 'operation', 'dependency', 'breadcrumb', 'state', 'console'] as const;
+export const RECORDER_CLASSES = ['navigation', 'network', 'operation', 'dependency', 'breadcrumb', 'state', 'console', 'interaction'] as const;
 /**
  * - `navigation`: route changes, vitals and lifecycle events held back by sampling;
  * - `network`: request summaries held back by sampling (failures included);
@@ -27,7 +27,8 @@ export const RECORDER_CLASSES = ['navigation', 'network', 'operation', 'dependen
  *   their own and can evict neither breadcrumbs nor operations;
  * - `breadcrumb`: `breadcrumb()`;
  * - `state`: `mark()` — connectivity, memory warnings, auth state (never the identity);
- * - `console`: console errors / warnings, when the app opted in.
+ * - `console`: console errors / warnings, when the app opted in;
+ * - `interaction`: user interactions (`ui.*`).
  */
 export type RecorderClass = (typeof RECORDER_CLASSES)[number];
 
@@ -52,6 +53,7 @@ export const DEFAULT_RECORDER_BUDGETS: RecorderBudgets = {
   breadcrumb: { maxEntries: LIMITS.BREADCRUMB_RING, maxBytes: 64 * KIB },
   state: { maxEntries: 20, maxBytes: 8 * KIB },
   console: { maxEntries: 20, maxBytes: 16 * KIB },
+  interaction: { maxEntries: 30, maxBytes: 16 * KIB },
 };
 
 /**
@@ -67,6 +69,7 @@ export const SERVER_RECORDER_BUDGETS: RecorderBudgets = {
   breadcrumb: { maxEntries: 200, maxBytes: 128 * KIB },
   state: { maxEntries: 20, maxBytes: 8 * KIB },
   console: { maxEntries: 50, maxBytes: 32 * KIB },
+  interaction: { maxEntries: 30, maxBytes: 16 * KIB },
 };
 
 /** An entry larger than this is scrubbed (which bounds its strings) before it is held. */
@@ -324,7 +327,7 @@ export function resolveBudgets(base: RecorderBudgets, options: RecorderOptions |
 }
 
 /** Over the total cap, the class that gives way first: the chattiest, then the least telling. */
-const EVICTION_ORDER: readonly RecorderClass[] = ['console', 'dependency', 'network', 'breadcrumb', 'operation', 'navigation', 'state'];
+const EVICTION_ORDER: readonly RecorderClass[] = ['console', 'dependency', 'network', 'interaction', 'breadcrumb', 'operation', 'navigation', 'state'];
 
 /**
  * A key step is a failure: an `outcome` of `error` / `timeout`, a span with status `error`, a

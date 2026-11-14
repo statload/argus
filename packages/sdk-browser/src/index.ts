@@ -21,6 +21,7 @@ import {
 } from '@getargus/core';
 import { installErrorCollectors } from './collectors/errors';
 import { deviceContext } from './device';
+import { installInteractionCollector } from './collectors/interactions';
 import { installNavigationCollector } from './collectors/navigation';
 import { installNetworkCollectors, type NetworkCollectorOptions } from './collectors/network';
 import { installWebVitalsCollector, webVitalsSupported, type WebVitalsOptions } from './collectors/web-vitals';
@@ -51,7 +52,11 @@ export interface BrowserOptions extends ArgusOptions {
      * what the app passes in `device` wins.
      */
     deviceContext?: boolean;
+    /** Clicks, submits, field changes (kind and length only), named keys, in the flight recorder. Default true; `data-argus-ignore` excludes an element. */
+    interactions?: boolean;
   };
+  /** The app's test id attribute. Default `data-testid`. */
+  testIdAttribute?: string;
   /**
    * Carry the newest flight recorder entries over a full page load of the same tab and session
    * (one bounded `sessionStorage` write on `pagehide`). Default true.
@@ -268,6 +273,7 @@ function activate(client: ArgusClient, options: BrowserOptions, opts: ArgusOptio
     return installNetworkCollectors(client, net, win);
   });
   safely('navigation', collect.navigation !== false, () => installNavigationCollector(client, win));
+  safely('interactions', collect.interactions !== false, () => installInteractionCollector(client, win, options.testIdAttribute));
   safely('lifecycle', collect.lifecycle !== false, () => {
     // Once per page: consent granted later in the page is not a second start.
     if (first) client.emit({ kind: 'lifecycle', name: 'app.cold_start', level: 'info' });
@@ -323,6 +329,7 @@ export { installErrorCollectors } from './collectors/errors';
 export { installNetworkCollectors } from './collectors/network';
 export type { NetworkCollectorOptions } from './collectors/network';
 export { installNavigationCollector, currentRoute } from './collectors/navigation';
+export { installInteractionCollector, describeTarget } from './collectors/interactions';
 export { installWebVitalsCollector, rateVital, webVitalsSupported, VITAL_THRESHOLDS, WEB_VITALS_EVENT } from './collectors/web-vitals';
 export type { WebVitalsOptions, VitalName, VitalRating } from './collectors/web-vitals';
 export {
