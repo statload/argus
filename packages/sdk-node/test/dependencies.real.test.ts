@@ -18,7 +18,7 @@ import { installDriverMessageRewriter } from '../src/driver-errors';
 import { instrumentPostgres } from '../src/postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { captureException } from '@getargus/core';
-import { resetDependencyStats } from '../src/dependency';
+import { flushDependencyStats, resetDependencyStats } from '../src/dependency';
 import { instrumentHttp } from '../src/http-client';
 import { runWithContext, withSpan } from '../src/index';
 import { instrumentPg } from '../src/pg';
@@ -263,8 +263,8 @@ describe.skipIf(!PG_URL)('PostgreSQL through the real postgres.js driver and Dri
     expect(select.attributes['db.statement_shape']).toBe('SELECT "id" FROM "offers" WHERE "offers"."status" = ?');
     expect(insert).toMatchObject({ trace_id: request.trace, parent_span_id: request.span, span: { kind: 'client', status: 'error' }, attributes: { 'db.constraint': 'offers_email_key', 'db.operation': 'INSERT' } });
     const error = ev.find((e) => e.kind === 'error')!;
-    expect(error.exception.values[0].message).toBe('Failed query: INSERT INTO "offers" ("id", "email", "status") VALUES (?)\nparams: [3 withheld]');
-    expect(error.exception.values[1]).toMatchObject({ message: 'duplicate key value violates unique constraint "offers_email_key"' });
+    expect(error.exception!.values[0]!.message).toBe('Failed query: INSERT INTO "offers" ("id", "email", "status") VALUES (?)\nparams: [3 withheld]');
+    expect(error.exception!.values[1]!).toMatchObject({ message: 'duplicate key value violates unique constraint "offers_email_key"' });
     expect(JSON.stringify(ev)).not.toMatch(/needle-status|first@example|'open'/);
   });
 
@@ -298,7 +298,7 @@ describe.skipIf(!PG_URL)('PostgreSQL through the real postgres.js driver and Dri
       ['SELECT', '22P02', 'error'],
     ]);
     expect(sent[0]!.attributes['db.statement_shape']).toBe('SELECT pg_sleep(?), ?::text');
-    expect(ev.find((e) => e.kind === 'error')!.exception.values[0].message).toBe('invalid input syntax for type uuid: "?"');
+    expect(ev.find((e) => e.kind === 'error')!.exception!.values[0]!.message).toBe('invalid input syntax for type uuid: "?"');
     expect(JSON.stringify(ev)).not.toMatch(/needle-value|needle-uuid/);
   });
 
@@ -424,6 +424,20 @@ describe.skipIf(!hasRedisServer())('Redis through the real ioredis, against a re
     const sent = deps(await events()).filter((e) => e.attributes['db.operation'] === 'GET');
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ outcome: 'error', attributes: { 'error.type': 'connection', 'db.key_pattern': 'session:*' } });
+  });
+
+  it('closing a connection is not a dependency call: a QUIT on an already closed connection is no failure (BullMQ 6 closes this way)', async () => {
+    const { events } = fresh();
+    const redis = connect();
+    await redis.ping();
+    await redis.quit();
+    // what a second close of the same connection does: rejects with "Connection is closed"
+    expect(await redis.quit().catch((e) => e)).toBeInstanceOf(Error);
+    flushDependencyStats();
+    const ev = await events();
+    expect(deps(ev).filter((e) => e.attributes['db.operation'] === 'QUIT')).toHaveLength(0);
+    const stats = ev.find((e) => e.name === 'argus.dependency.stats');
+    expect(JSON.stringify(stats ?? {})).not.toContain('"errors":1');
   });
 });
 

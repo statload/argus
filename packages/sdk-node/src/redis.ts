@@ -149,7 +149,10 @@ function wrapSendCommand(original: AnyFn, options: RedisOptions): AnyFn {
     try {
       const command = args[0] as CommandLike | undefined;
       // The offline queue and a cluster redirect send the same command object again: one span.
-      if (command && typeof command === 'object' && !seen.has(command) && typeof command.name === 'string' && RE_COMMAND.test(command.name)) {
+      // QUIT is the connection's own teardown, not a call of the application: a QUIT on a
+      // connection that is already gone rejects ("Connection is closed") without anything having
+      // failed — counted, it would put a Redis "error" into every graceful shutdown.
+      if (command && typeof command === 'object' && !seen.has(command) && typeof command.name === 'string' && RE_COMMAND.test(command.name) && command.name.toLowerCase() !== 'quit') {
         const start = beginCall();
         if (start && typeof command.resolve === 'function' && typeof command.reject === 'function') {
           seen.add(command);
