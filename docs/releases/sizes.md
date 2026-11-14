@@ -36,6 +36,18 @@ and in `@getargus/node` the file spool that keeps its segment open plus the READ
 337 920). New budgets: core 146 / 502 KiB (149 504 / 514 048 bytes), node tarball 96 KiB (98 304 bytes), each about 4 %
 over the measurement; the node unpacked budget is unchanged. Browser bundle in the same run: 27.9 KiB gzip (budget 30).
 
+### Budget change after the 0.6.0 cut, 2026-11-14: `@getargus/core` and `@getargus/node` (SNK integration findings)
+
+The fixes of the first real integration (SNK) and the real-phone run add code to both packages, and main after G16
+had already brought core to its budget (`npm pack --dry-run` of main `b0b38b1` plus these changes: core 149 585 bytes
+tarball / 516 317 unpacked against 149 504 / 514 048). Added: in core, the message rewrite along the whole cause chain
+(a wrapper that copies a rewritten message), the request link's parent span and the value-free tRPC client error
+(`trpc-client.ts`, a privacy fix shared by browser and React Native); in node, the validation error summary
+(`validation-errors.ts`), the Drizzle / class-22 text shapes, the tRPC `attributes(error)` / `expectedPerMinute`
+options, the opaque-token route rule and `route` option, the BullMQ producer-side trace patch, the G16 cost fixes and
+their README sections (node 102 704 / 362 342 against 98 304 / 337 920). New budgets, about 4 % over the measurement:
+core 152 / 525 KiB (155 648 / 537 600 bytes), node 105 / 370 KiB (107 520 / 378 880 bytes).
+
 ## 0.5.0 (cut 2026-11-13, never published; measured 2026-11-14 on macOS, Node 24.22)
 
 | Package | Files | Tarball | Unpacked | Published predecessor, unpacked (`npm view … dist.unpackedSize`) |
