@@ -347,15 +347,18 @@ export function installNetworkCollector(
       // A cancellation is the caller's signal firing. Expo's native fetch rejects an aborted call
       // with an IOException-shaped error ("fetch failed: … unexpected end of stream"), not an
       // AbortError: the signal itself is the reliable answer.
-      const signalOf = (v: unknown): { aborted?: unknown } | undefined => {
+      const signalOf = (v: unknown): { aborted?: unknown; reason?: { name?: unknown } } | undefined => {
         try {
-          return (v as { signal?: { aborted?: unknown } } | null | undefined)?.signal ?? undefined;
+          return (v as { signal?: { aborted?: unknown; reason?: { name?: unknown } } } | null | undefined)?.signal ?? undefined;
         } catch {
           return undefined;
         }
       };
-      const cancelled = (err: unknown): boolean =>
-        (err as { name?: string } | null)?.name === 'AbortError' || signalOf(init)?.aborted === true || signalOf(input)?.aborted === true;
+      const fired = (): { aborted?: unknown; reason?: { name?: unknown } } | undefined =>
+        [signalOf(init), signalOf(input)].find((sig) => sig?.aborted === true);
+      // `AbortSignal.timeout()` fires with a TimeoutError: the request timed out, nobody cancelled it.
+      const timedOut = (err: unknown): boolean => (err as { name?: string } | null)?.name === 'TimeoutError' || fired()?.reason?.name === 'TimeoutError';
+      const cancelled = (err: unknown): boolean => !timedOut(err) && ((err as { name?: string } | null)?.name === 'AbortError' || fired() !== undefined);
       // In both branches below the caller gets a promise that settles exactly as the original
       // (same response object, same rejection reason) after the observation ran. Passing through
       // — not branching off with a handler of our own — matters for a fetch nobody awaits: a
@@ -406,7 +409,7 @@ export function installNetworkCollector(
           (err) => {
             try {
               if (!cancelled(err)) linkToRequest(err, s.ctx);
-              record(m, 'fetch', start, 0, s, undefined, cancelled(err) ? 'cancelled' : 'error');
+              record(m, 'fetch', start, 0, s, undefined, cancelled(err) ? 'cancelled' : timedOut(err) ? 'timeout' : 'error');
             } catch {
               client.health.sdkError();
             }

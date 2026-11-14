@@ -199,6 +199,18 @@ describe('network collector: XHR is the single owner', () => {
     expect(records.map((r) => r.outcome)).toEqual(['cancelled']);
   });
 
+  it('a native fetch ended by AbortSignal.timeout() is a timeout, not a cancellation', async () => {
+    const n = fakeNetworkHost();
+    const signal = AbortSignal.timeout(1);
+    n.host.fetch = async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      throw new TypeError('fetch failed: java.io.IOException: unexpected end of stream');
+    };
+    const { events } = start({ runtime: { networkHost: n.host }, tracePropagationTargets: ['api.example.com'] });
+    await expect((n.host.fetch as Fetch)('https://api.example.com/slow', { signal })).rejects.toThrow('unexpected end of stream');
+    expect(net(await events()).map((r) => r.outcome)).toEqual(['timeout']);
+  });
+
   it('close() restores XHR and fetch; re-init does not double wrap', async () => {
     const n = fakeNetworkHost();
     const proto = n.FakeXHR.prototype;
