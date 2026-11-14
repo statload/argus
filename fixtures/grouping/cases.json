@@ -3551,6 +3551,1275 @@
      }
     }
    ]
+  },
+  {
+   "set": "node: tRPC unknown procedure, SDK 0.7.0-rc.1 and before (the message quotes the requested path; with library frames, and stackless)",
+   "defaults": {
+    "platform": "node",
+    "release": "api@1.4.0"
+   },
+   "events": [
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.yok.boyle.bir.sey",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "yok.boyle.bir.sey"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"yok.boyle.bir.sey\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.admin.users.deleteAll",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "admin.users.deleteAll"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"admin.users.deleteAll\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.wp-login.php",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "wp-login.php"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"wp-login.php\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"reset.:token.confirm\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"jane.:id.com\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"../../etc/passwd\"",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.yok.boyle.bir.sey",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "yok.boyle.bir.sey"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"yok.boyle.bir.sey\""
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.admin.users.deleteAll",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "admin.users.deleteAll"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"admin.users.deleteAll\""
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.wp-login.php",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "trpc_code": "NOT_FOUND",
+       "expected": true,
+       "procedure_path": "wp-login.php"
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "No procedure found on path \"wp-login.php\""
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "set": "node: tRPC unknown procedure, current SDK (`unknown procedure`, fingerprint ['trpc', 'unknown_procedure']) library, bundled and no frames, next to an app's own NOT_FOUND",
+   "defaults": {
+    "platform": "node",
+    "release": "api@1.4.0"
+   },
+   "events": [
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "yok.boyle.bir.sey",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "admin.users.deleteAll",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "wp-login.php",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "reset.:token.confirm",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "jane.:id.com",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "../../etc/passwd",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1802,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/resolveResponse-CWLbNRmT.mjs",
+            "function": "resolveResponse",
+            "line": 1797,
+            "in_app": false
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/adapters/fetch/index.mjs",
+            "function": "fetchRequestHandler",
+            "line": 37,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "yok.boyle.bir.sey",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "admin.users.deleteAll",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "wp-login.php",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "reset.:token.confirm",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "jane.:id.com",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "../../etc/passwd",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse.rpcCalls.info.calls.map",
+            "line": 1,
+            "column": 48211,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/chunks/8841.js",
+            "function": "resolveResponse",
+            "line": 1,
+            "column": 47120,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/.next/server/app/api/trpc/[trpc]/route.js",
+            "function": "handler",
+            "line": 1,
+            "column": 2210,
+            "in_app": true
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "yok.boyle.bir.sey",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "admin.users.deleteAll",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "wp-login.php",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "reset.:token.confirm",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "jane.:id.com",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "unknown procedure",
+     "event": {
+      "name": "trpc.unknown",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_type": "unknown",
+       "requested_path": "../../etc/passwd",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "unknown procedure"
+        }
+       ]
+      },
+      "fingerprint": [
+       "trpc",
+       "unknown_procedure"
+      ]
+     }
+    },
+    {
+     "truth": "listing not found",
+     "event": {
+      "name": "trpc.listing.byId",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_path": "listing.byId",
+       "procedure_type": "query",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "Listing 8812 not found",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/src/server/listing.ts",
+            "function": "byId",
+            "line": 41,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/initTRPC-xyz.mjs",
+            "function": "callRecursive",
+            "line": 120,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "truth": "listing not found",
+     "event": {
+      "name": "trpc.listing.byId",
+      "level": "warning",
+      "error_code": "NOT_FOUND",
+      "attributes": {
+       "procedure_path": "listing.byId",
+       "procedure_type": "query",
+       "trpc_code": "NOT_FOUND",
+       "expected": true
+      },
+      "exception": {
+       "handled": true,
+       "mechanism": "trpc",
+       "values": [
+        {
+         "type": "TRPCError",
+         "message": "Listing 9001 not found",
+         "stack": {
+          "format": "js",
+          "premapped": true,
+          "frames": [
+           {
+            "file": "/srv/app/src/server/listing.ts",
+            "function": "byId",
+            "line": 41,
+            "in_app": true
+           },
+           {
+            "file": "/srv/app/node_modules/@trpc/server/dist/initTRPC-xyz.mjs",
+            "function": "callRecursive",
+            "line": 120,
+            "in_app": false
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
   }
  ]
 }

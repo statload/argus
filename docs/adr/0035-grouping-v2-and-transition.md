@@ -74,8 +74,10 @@ the first for one failure. The numbers are pinned in the test.
 | node: `captureMessage` with a stack, two messages from one function | reconstructed | 3 | 2 | 1 → 2 | 1 → 0 | 0 → 0 |
 | android Hermes: one bug in two OTA updates, not yet symbolicated | recorded (`fixtures/hermes`) | 2 | 1 | 2 → 1 | 0 → 0 | 1 → 0 |
 | android Hermes: the same two, symbolicated (App.tsx:95 / :100) | reconstructed | 2 | 1 | 1 → 1 | 0 → 0 | 0 → 0 |
+| node: tRPC unknown procedure, SDK 0.7.0-rc.1 and before (message quotes the path; library frames, and stackless) | reconstructed | 9 | 1 | 4 → 4 | 0 → 0 | 3 → 3 |
+| node: tRPC unknown procedure, current SDK (`['trpc', 'unknown_procedure']`; library, bundled, no frames) next to an app's own `NOT_FOUND` | reconstructed | 20 | 2 | 2 → 2 | 0 → 0 | 0 → 0 |
 | every error / crash of the wire-compat SDK batches (node / RN 0.3–0.6) | recorded | 17 | 8 | 8 → 8 | 0 → 0 | 0 → 0 |
-| **all** | | **158** | **67** | **46 → 69** | **22 → 1** | **1 → 3** |
+| **all** | | **187** | **70** | **52 → 75** | **22 → 1** | **4 → 6** |
 
 Sources. *Recorded*: `fixtures/grouping/backend-capture.json` — what `@getargus/node` really sent for the failures of the
 full-stack backend and its BullMQ worker against real Postgres 18, redis-server, a partner HTTP stub and BullMQ
@@ -101,6 +103,12 @@ Where v2 is wrong, measured, kept:
   error code: `code:` joins) is the way out.
 * **Over-split, 1 — an unquoted value without digits** (`User ali not found` / `User veli not found`). Quoted values,
   ids, numbers and scrubbed data are values; a bare word is text.
+* **Over-split, 3 — a tRPC path no procedure has, from an SDK up to 0.7.0-rc.1, without a stack.** tRPC's
+  `No procedure found on path "<path>"` is one issue with a stack (the quoted path is a value), but a stackless event
+  is grouped by its name, `trpc.<path>`: one issue per path a client asked for. Measured, kept on the server; the SDK
+  after 0.7.0-rc.1 sends `fingerprint: ['trpc', 'unknown_procedure']`, message `unknown procedure` and the path only as
+  `requested_path` (the second tRPC set: one issue whatever was asked, with library, bundled or no frames, and the
+  app's own `NOT_FOUND` from a real procedure stays apart).
 * **Over-merged, 1 — status codes from one call site** (`answered 503` / `answered 404`). "Every token with a digit is a
   value" is what keeps ids, counters, ports and attempts from splitting; v1 merged these too. An HTTP client that wants
   them apart sends the status as `error_code`.
