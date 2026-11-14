@@ -91,14 +91,22 @@ pub struct KeyStatus {
     pub project_id: Option<Uuid>,
     pub kind: String,
     pub revoked_at: Option<DateTime<Utc>>,
+    /// Set for a key issued with an expiry or rotated (docs/adr/0021).
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 pub async fn key_status(pool: &PgPool, token: &str) -> Result<Option<KeyStatus>> {
-    let row = sqlx::query("SELECT tenant_id, project_id, kind, revoked_at FROM argus_api_key_status($1)")
+    let row = sqlx::query("SELECT tenant_id, project_id, kind, revoked_at, expires_at FROM argus_api_key_status($1)")
         .bind(crate::auth::hash_token(token))
         .fetch_optional(pool)
         .await?;
-    Ok(row.map(|r| KeyStatus { tenant_id: r.get("tenant_id"), project_id: r.get("project_id"), kind: r.get("kind"), revoked_at: r.get("revoked_at") }))
+    Ok(row.map(|r| KeyStatus {
+        tenant_id: r.get("tenant_id"),
+        project_id: r.get("project_id"),
+        kind: r.get("kind"),
+        revoked_at: r.get("revoked_at"),
+        expires_at: r.get("expires_at"),
+    }))
 }
 
 /// Narrowing of the arrival questions; every field is optional.

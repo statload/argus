@@ -109,11 +109,14 @@ async fn record_refusal(state: &SharedState, token: Option<&str>, project: Optio
         return;
     };
     let Some(project_id) = status.project_id else { return };
-    let (reason, detail) = match status.revoked_at {
-        Some(at) => {
-            (format!("revoked_key:{}", status.kind), format!("{} key revoked at {}", status.kind, at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)))
+    let secs = |at: chrono::DateTime<Utc>| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let (reason, detail) = match (status.revoked_at, status.expires_at.filter(|at| *at <= now)) {
+        (Some(at), _) => (format!("revoked_key:{}", status.kind), format!("{} key revoked at {}", status.kind, secs(at))),
+        // Expired (docs/adr/0021): after a rotation's grace period, or issued with an expiry.
+        (None, Some(at)) => (format!("expired_key:{}", status.kind), format!("{} key expired at {}", status.kind, secs(at))),
+        (None, None) => {
+            (format!("wrong_key_kind:{}", status.kind), format!("a {} key was sent to the ingest endpoint, which accepts ingest keys only", status.kind))
         }
-        None => (format!("wrong_key_kind:{}", status.kind), format!("a {} key was sent to the ingest endpoint, which accepts ingest keys only", status.kind)),
     };
     state.ledger.record(status.tenant_id, project_id, now, Class::Auth, &reason, Some(&detail), None, 1);
 }

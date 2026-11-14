@@ -43,6 +43,10 @@ async fn revocation_expiry_and_rotation_take_effect_on_the_next_request() {
     assert_eq!(get(&h, &expired, issues).await, 401);
     let expired_ingest = h.db.issue_api_key(a.tenant_id, a.project_id, KeyKind::Ingest, "t", Some(past), "operator:cli").await.unwrap();
     assert_eq!(h.ingest_as(&expired_ingest, event(), json!({})).await.0, 401);
+    // The project's ingest diagnosis says why: expired, not "a key of the wrong kind".
+    h.server.ledger.flush(&h.db).await.unwrap();
+    assert!(h.count("SELECT count(*) FROM ingest_rejections WHERE reason = 'expired_key:ingest'").await > 0);
+    assert_eq!(h.count("SELECT count(*) FROM ingest_rejections WHERE reason = 'wrong_key_kind:ingest'").await, 0);
 
     // Rotation with a grace period: both keys work, the old one only until it expires.
     let old = h.db.issue_api_key(a.tenant_id, a.project_id, KeyKind::Read, "ci", None, "operator:cli").await.unwrap();
