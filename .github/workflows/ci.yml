@@ -65,7 +65,8 @@ jobs:
   # argus server + worker on the Postgres service; every cell checked down to the source line.
   next-matrix:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Local full run: about 25 min on an M-series Mac shared with other work; not yet measured here.
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:18
@@ -90,11 +91,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "./packages/*" build
+      # The browser builds are the ones of the Playwright version in pnpm-lock.yaml (1.64.1): a
+      # browser update reaches this job only through a lockfile change.
       - run: pnpm --filter @argus-examples/next-matrix exec playwright install --with-deps chromium firefox webkit
       - name: Matrix
         env:
           PG_URL: postgres://postgres:postgres@127.0.0.1:5432
           MATRIX_CI: "1"
+          # Deadlines (not sleeps) stretched for a 4-vCPU runner; the timing cells compare medians.
+          ARGUS_WAIT_FACTOR: "2"
           NEXT_MATRIX_OUT: ${{ runner.temp }}/next-matrix
         run: scripts/next-matrix.sh
       - if: always()
