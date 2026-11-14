@@ -75,7 +75,17 @@ pub async fn assess_project(db: &Db, project: &Project, begun: &store::Begun) ->
             let refresh = expensive_ids.contains(&f.id) || (expensive_stale_after_change(f, now) && counts.expensive < 2 * store::EXPENSIVE_BATCH as usize);
             let expensive = if refresh && f.grouping_version > 0 && f.state != "resolved" {
                 counts.expensive += 1;
-                read_expensive(&mut tx, project, f.id).await?
+                match read_expensive(&mut tx, project, f.id).await {
+                    Ok(v) => v,
+                    // A database error fails the run (retried); an answer the investigation could
+                    // not build for this issue is recorded and not retried before it is due again,
+                    // so one issue cannot hold every other one's priority back.
+                    Err(StorageError::Other(message)) => {
+                        tracing::warn!(issue = %f.id, %message, "evidence limit of an issue could not be read for its priority");
+                        json!({ "at": now, "unavailable": message })
+                    }
+                    Err(e) => return Err(e),
+                }
             } else {
                 f.previous_facts.get("expensive").cloned().unwrap_or(Value::Null)
             };
