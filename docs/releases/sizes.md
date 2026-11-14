@@ -42,6 +42,20 @@ official Node 22 build on macOS arm64; CI is Node 24 on Linux x64, whose Chromiu
 650 bytes left under the larger measurement — seven times the difference between the two zlibs — the bundle
 cannot flip on it. Importing only `SDK_VERSION`: 63 bytes.
 
+### Budget change after the 0.7.0 cut, 2026-11-15: `@getargus/node` (outcome expectations, ADR 0039)
+
+`defineOutcome` / `expectOutcome` / `fulfilOutcome` (`packages/sdk-node/src/outcome.ts`, change record
+`node-outcome-expectations`) and their README recipe took the `--no-native-core` pack of `@getargus/node` (pnpm
+12.18.0, macOS, Node 24.22) to **111 041 bytes tarball / 383 760 unpacked**, over the 107 520 / 378 880 budget that
+the cut had left 1 331 / 9 976 bytes under: the module is in both builds (ESM and CJS chunk) and its declarations in
+both `.d.ts` flavours, about 4.9 KiB of tarball with the README section. New budget 110 KiB tarball (112 640) and
+385 KiB unpacked (394 240), about 1.5 % / 2.7 % over the measurement. Why the budget moves instead of the feature:
+the helpers are server-side (they belong in `@getargus/node`, not in `@getargus/core`, whose 219 bytes of tarball
+headroom they do not touch) and the declarations carry the doc comments an editor shows at the call site. The
+same change costs `@getargus/core` 105 bytes of tarball (the scrubber's identifier entry for an outcome's key:
+162 597 of 162 816) and the browser bundle 25 bytes gzip (`init` + `captureException`, esbuild 0.27.7, macOS zlib
+1.2.12: 96 790 minified, 33 070 gzip; was 33 045), both within their budgets.
+
 ## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.6.0-rc.0` (`test-packages.mjs --no-native-core`): `@getargus/expo` without the Rust
