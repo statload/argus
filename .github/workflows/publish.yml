@@ -76,8 +76,9 @@ jobs:
         id: tag
         run: node scripts/sdk-release/release.mjs verify-tag "$GITHUB_REF_NAME"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "./packages/*" typecheck
+      # Build first: build-tools type-checks against the built declarations of @getargus/core.
       - run: pnpm --filter "./packages/*" build
+      - run: pnpm --filter "./packages/*" typecheck
       - run: pnpm --filter "./packages/*" test
       - name: Pack (version ${{ steps.tag.outputs.version }})
         run: node scripts/sdk-release/pack.mjs --out "$RUNNER_TEMP/packs" --version "${{ steps.tag.outputs.version }}"
