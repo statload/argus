@@ -112,6 +112,8 @@ class IngestProxy {
     this.port = port;
     this.upstream = new URL(upstream);
     this.entries = [];
+    /** CORS preflights: the header names the browser asked for and Argus's answer. */
+    this.preflights = [];
   }
   start() {
     this.server = http.createServer((req, res) => {
@@ -122,12 +124,14 @@ class IngestProxy {
         const url = new URL(req.url, 'http://x');
         if (req.method === 'POST') {
           // The body stays in memory only (labels of the delivery cells are looked up in it).
-          this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length, text: body.toString('utf8') });
+          this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length, text: body.toString('utf8'), pageHeader: req.headers[PAGE_HEADER] !== undefined });
         }
-        const entry = req.method === 'POST' ? this.entries[this.entries.length - 1] : undefined;
+        if (req.method === 'OPTIONS') this.preflights.push({ at: Date.now(), asked: String(req.headers['access-control-request-headers'] ?? '') });
+        const entry = req.method === 'POST' ? this.entries[this.entries.length - 1] : req.method === 'OPTIONS' ? this.preflights[this.preflights.length - 1] : undefined;
         const headers = { ...req.headers, host: this.upstream.host };
         const up = http.request({ host: this.upstream.hostname, port: this.upstream.port, path: req.url, method: req.method, headers }, (r) => {
           if (entry) entry.status = r.statusCode;
+          if (entry && req.method === 'OPTIONS') entry.allowed = String(r.headers['access-control-allow-headers'] ?? '');
           res.writeHead(r.statusCode ?? 502, r.headers);
           r.pipe(res);
         });
@@ -295,6 +299,21 @@ const BLOCK_STORAGE = () => {
   }
 };
 
+/**
+ * What a test harness, a browser extension, a corporate proxy's injected script or a service
+ * worker does: every `fetch` of the page carries one more header. Installed before the page's
+ * scripts, so the SDK's own (captured) fetch is the wrapped one too.
+ */
+const PAGE_HEADER = 'x-matrix-smoke';
+const ADD_PAGE_HEADER = (name) => {
+  const original = window.fetch;
+  window.fetch = function (input, init) {
+    const headers = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+    headers.set(name, '1');
+    return original.call(this, input, { ...init, headers });
+  };
+};
+
 async function pageDiagnosis(page) {
   const input = await page.evaluate(`(${diagnosticInput.toString()})()`);
   return diagnose(input);
@@ -399,6 +418,32 @@ const DRIVES = {
     const d = await pageDiagnosis(page);
     await ctx.settle(page);
     return { problems: [], diagnose: d };
+  },
+  /** Every fetch of the page carries an extra header: the error is delivered and the console stays clean. */
+  async page_header(cell, ctx) {
+    const label = `${cell.label}-${letters()}`;
+    const since = Date.now();
+    const page = await ctx.newPage({ ...cell, path: cell.path.replace('{label}', label) }, { initScript: [ADD_PAGE_HEADER, PAGE_HEADER] });
+    const consoleErrors = [];
+    const failed = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !m.text().includes('matrix delivery')) consoleErrors.push(m.text().slice(0, 200));
+    });
+    page.on('requestfailed', (r) => {
+      if (r.url().includes(`:${PROXY_PORT}/`)) failed.push(`${r.method()} ${r.failure()?.errorText ?? 'failed'}`);
+    });
+    await page.waitForLoadState('networkidle');
+    await page.click(cell.click);
+    await ctx.settle(page);
+    const problems = [];
+    const asked = ctx.proxy.preflights.filter((p) => p.at >= since && p.asked.toLowerCase().includes(PAGE_HEADER));
+    const sent = ctx.proxy.entries.filter((e) => e.at >= since && e.transport === 'fetch' && e.pageHeader);
+    if (!asked.length) problems.push(`no preflight asked for ${PAGE_HEADER}: the wrapper did not reach the SDK's fetch`);
+    for (const p of asked) if (p.status >= 400 || !p.allowed.toLowerCase().includes(PAGE_HEADER)) problems.push(`the preflight answered ${p.status}, allow-headers ${p.allowed || 'missing'}`);
+    if (!sent.some((e) => e.status === 200)) problems.push(`no fetch with ${PAGE_HEADER} was answered 200 (${sent.map((e) => e.status).join(', ') || 'none sent'})`);
+    if (failed.length) problems.push(`ingest requests failed in the page: ${failed.join(', ')}`);
+    if (consoleErrors.length) problems.push(`console errors: ${consoleErrors.join(' | ')}`);
+    return { problems, labels: [label], copies: [[]], transports: [...new Set(sent.map((e) => e.transport))] };
   },
   async offline(cell, ctx) {
     const page = await ctx.newPage(cell);
@@ -986,7 +1031,8 @@ async function withContext(browser, engineName, shared, fn) {
     async newPage(cell, opts = {}) {
       const context = await browser.newContext();
       contexts.push(context);
-      if (opts.initScript) await context.addInitScript(opts.initScript);
+      if (Array.isArray(opts.initScript)) await context.addInitScript(opts.initScript[0], opts.initScript[1]);
+      else if (opts.initScript) await context.addInitScript(opts.initScript);
       const page = await context.newPage();
       const sep = cell.path.includes('?') ? '&' : '?';
       await page.goto(`http://127.0.0.1:${APP_PORT}${cell.path}${/[?&]e=/.test(cell.path) ? '' : `${sep}e=${engineName}`}`);
