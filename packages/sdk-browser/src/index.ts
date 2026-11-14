@@ -28,7 +28,7 @@ import { installRecorderTail, restoreRecorderTail } from './recorder-tail';
 import { createBrowserTransport } from './transport';
 
 export const SDK_NAME = 'argus-browser';
-export const SDK_VERSION = '0.6.0-rc.0';
+export const SDK_VERSION = '0.6.0';
 
 export interface BrowserOptions extends ArgusOptions {
   /** Persist the queue in IndexedDB. Default true; failures fall back to memory (see health). */

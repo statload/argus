@@ -1,6 +1,6 @@
 {
   "name": "@getargus/browser",
-  "version": "0.6.0-rc.0",
+  "version": "0.6.0",
   "description": "Argus browser SDK: error/rejection capture, fetch/XHR/navigation collectors, IndexedDB offline queue, React and Next.js client helpers.",
   "license": "MIT",
   "type": "module",

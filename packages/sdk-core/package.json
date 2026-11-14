@@ -1,6 +1,6 @@
 {
   "name": "@getargus/core",
-  "version": "0.6.0-rc.0",
+  "version": "0.6.0",
   "description": "Platform-neutral core of the Argus SDKs: wire protocol v1, delivery engine, scrubber, exception normalisation.",
   "license": "MIT",
   "type": "module",
