@@ -1,0 +1,11 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        29G  6.0G   23G  22% /
+/dev/root        29G  6.0G   23G  22% /
+/dev/root        29G  6.0G   23G  22% /
+328K	/var/backups/argus/20261114T115623Z
+NAME                 IMAGE                                                                                            COMMAND                  SERVICE      CREATED          STATUS                    PORTS
+argus-caddy-1        caddy:2.11.8@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf             "caddy run --config …"   caddy        59 minutes ago   Up 59 minutes             0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+argus-fake-model-1   python:3.13-alpine                                                                               "python3 -I /cap/fak…"   fake-model   59 minutes ago   Up 59 minutes             
+argus-postgres-1     postgres:18.7-bookworm@sha256:ece55f7868da684e400f82f1030a050718adbdd65c23aa500c486f6e2950dc0f   "docker-entrypoint.s…"   postgres     59 minutes ago   Up 59 minutes (healthy)   5432/tcp
+argus-server-1       ghcr.io/saati-ne-kadar/argus:0.0.0-dev.1354eba                                                   "/usr/bin/tini -- ar…"   server       59 minutes ago   Up 59 minutes (healthy)   8787/tcp
+argus-worker-1       ghcr.io/saati-ne-kadar/argus:0.0.0-dev.1354eba                                                   "/usr/bin/tini -- ar…"   worker       59 minutes ago   Up 59 minutes             8787/tcp

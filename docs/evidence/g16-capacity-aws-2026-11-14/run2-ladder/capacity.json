@@ -1,0 +1,1328 @@
+{
+  "report": {
+    "at": "2026-11-14T12:55:32.603887461Z",
+    "findings": [
+      {
+        "basis": [
+          {
+            "name": "events_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 637600.0
+          },
+          {
+            "name": "busiest_day_7d",
+            "source": "instance",
+            "unit": "events",
+            "value": 0.0
+          },
+          {
+            "name": "events_24h.span",
+            "source": "instance",
+            "unit": "events",
+            "value": 186088.0
+          },
+          {
+            "name": "events_24h.network",
+            "source": "instance",
+            "unit": "events",
+            "value": 123807.0
+          },
+          {
+            "name": "events_24h.domain",
+            "source": "instance",
+            "unit": "events",
+            "value": 110466.0
+          },
+          {
+            "name": "events_24h.session",
+            "source": "instance",
+            "unit": "events",
+            "value": 62082.0
+          },
+          {
+            "name": "events_24h.navigation",
+            "source": "instance",
+            "unit": "events",
+            "value": 61689.0
+          },
+          {
+            "name": "events_24h.lifecycle",
+            "source": "instance",
+            "unit": "events",
+            "value": 49705.0
+          },
+          {
+            "name": "events_24h.error",
+            "source": "instance",
+            "unit": "events",
+            "value": 37531.0
+          },
+          {
+            "name": "events_24h.crash",
+            "source": "instance",
+            "unit": "events",
+            "value": 6232.0
+          }
+        ],
+        "statement": "637600 events in the last 24 h (7.38/s on average); busiest full day of the last 7: 0. By kind: span 186088 (29 %), network 123807 (19 %), domain 110466 (17 %), session 62082 (10 %), navigation 61689 (10 %), lifecycle 49705 (8 %), error 37531 (6 %), crash 6232 (1 %).",
+        "topic": "traffic",
+        "verdict": "info"
+      },
+      {
+        "basis": [
+          {
+            "name": "database_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 1412519615.0
+          },
+          {
+            "name": "events_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 579129.0
+          },
+          {
+            "name": "bytes_per_event_all_in",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2439.041413916416
+          },
+          {
+            "name": "events_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 637600.0
+          },
+          {
+            "name": "timeline_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 14.0
+          },
+          {
+            "name": "error_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 30.0
+          },
+          {
+            "name": "error_event_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2957.2338778207913
+          },
+          {
+            "name": "errors_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 42364.0
+          },
+          {
+            "name": "errors_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 43763.0
+          }
+        ],
+        "statement": "2439 bytes per retained event (database, indexes included); at the last 24 h's traffic the database grows 1.45 GiB/day until retention removes as much as arrives. Steady state with timeline 14 d / errors 30 d: 22.2 GiB.",
+        "topic": "storage",
+        "verdict": "info"
+      },
+      {
+        "basis": [
+          {
+            "name": "database_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 1412519615.0
+          },
+          {
+            "name": "events_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 579129.0
+          },
+          {
+            "name": "bytes_per_event_all_in",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2439.041413916416
+          },
+          {
+            "name": "events_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 637600.0
+          },
+          {
+            "name": "timeline_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 14.0
+          },
+          {
+            "name": "error_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 30.0
+          },
+          {
+            "name": "error_event_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2957.2338778207913
+          },
+          {
+            "name": "errors_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 42364.0
+          },
+          {
+            "name": "errors_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 43763.0
+          }
+        ],
+        "statement": "Each day of timeline retention (ARGUS_RETENTION_TIMELINE_DAYS) costs 1.45 GiB at this traffic; each day of error retention beyond it (ARGUS_RETENTION_ERROR_DAYS) 0.121 GiB.",
+        "topic": "retention",
+        "verdict": "info"
+      },
+      {
+        "basis": [
+          {
+            "name": "database_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 1412519615.0
+          },
+          {
+            "name": "events_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 579129.0
+          },
+          {
+            "name": "bytes_per_event_all_in",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2439.041413916416
+          },
+          {
+            "name": "events_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 637600.0
+          },
+          {
+            "name": "timeline_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 14.0
+          },
+          {
+            "name": "error_days",
+            "source": "instance",
+            "unit": "days",
+            "value": 30.0
+          },
+          {
+            "name": "error_event_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 2957.2338778207913
+          },
+          {
+            "name": "errors_retained",
+            "source": "instance",
+            "unit": "events",
+            "value": 42364.0
+          },
+          {
+            "name": "errors_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 43763.0
+          },
+          {
+            "name": "disk_total_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 30083776512.0
+          },
+          {
+            "name": "disk_free_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 23723343872.0
+          },
+          {
+            "name": "artifact_bytes",
+            "source": "instance",
+            "unit": "bytes",
+            "value": 36729752.0
+          },
+          {
+            "name": "disk_alarm_pct",
+            "source": "instance",
+            "unit": "%",
+            "value": 85.0
+          }
+        ],
+        "statement": "At this traffic the disk reaches the 85 % alarm in 12 days (2026-11-26), before retention balances: grow the volume by at least 3.5 GiB, or lower timeline retention to 11 days.",
+        "topic": "disk",
+        "verdict": "act"
+      },
+      {
+        "basis": [],
+        "statement": "What sampling a kind saves needs bytes per event by kind: give a load profile (--profile) that measured them.",
+        "topic": "sampling",
+        "verdict": "not_measured"
+      },
+      {
+        "basis": [
+          {
+            "name": "bytes_per_event.wal",
+            "source": "profile:argus-g16-11141152",
+            "unit": "bytes",
+            "value": 6849.4
+          },
+          {
+            "name": "events_24h",
+            "source": "instance",
+            "unit": "events",
+            "value": 637600.0
+          }
+        ],
+        "statement": "WAL: 6849 bytes per event measured → 4.07 GiB/day of WAL at this traffic (recycled after checkpoints; what an off-site WAL archive would ship).",
+        "topic": "wal",
+        "verdict": "info"
+      },
+      {
+        "basis": [
+          {
+            "name": "peak_minute_busy_slots.event",
+            "source": "instance",
+            "unit": "slots",
+            "value": 1.2787260385166666
+          },
+          {
+            "name": "slots.event",
+            "source": "instance",
+            "unit": "slots",
+            "value": 2.0
+          },
+          {
+            "name": "peak_minute_completed.event",
+            "source": "instance",
+            "unit": "jobs/min",
+            "value": 16753.0
+          }
+        ],
+        "statement": "event lane: in its busiest minute of the last 7 days (2026-11-14 12:29) it kept 1.28 of 2 slots busy (64 %), 16753 jobs. Room for about 1.1× that peak before 70 %.",
+        "topic": "worker.event",
+        "verdict": "watch"
+      },
+      {
+        "basis": [
+          {
+            "name": "peak_minute_busy_slots.symbolication",
+            "source": "instance",
+            "unit": "slots",
+            "value": 1.705106981816667
+          },
+          {
+            "name": "slots.symbolication",
+            "source": "instance",
+            "unit": "slots",
+            "value": 2.0
+          },
+          {
+            "name": "peak_minute_completed.symbolication",
+            "source": "instance",
+            "unit": "jobs/min",
+            "value": 3281.0
+          }
+        ],
+        "statement": "symbolication lane: in its busiest minute of the last 7 days (2026-11-14 12:04) it kept 1.71 of 2 slots busy (85 %), 3281 jobs. Above 70 %: queueing delay rises steeply from here; add slots (if CPU is idle) or CPU.",
+        "topic": "worker.symbolication",
+        "verdict": "act"
+      },
+      {
+        "basis": [
+          {
+            "name": "peak_minute_busy_slots.triage",
+            "source": "instance",
+            "unit": "slots",
+            "value": 1.0569085762
+          },
+          {
+            "name": "slots.triage",
+            "source": "instance",
+            "unit": "slots",
+            "value": 1.0
+          },
+          {
+            "name": "peak_minute_completed.triage",
+            "source": "instance",
+            "unit": "jobs/min",
+            "value": 10.0
+          }
+        ],
+        "statement": "triage lane: in its busiest minute of the last 7 days (2026-11-14 12:53) it kept 1.06 of 1 slots busy (106 %), 10 jobs. Above 70 %: queueing delay rises steeply from here; add slots (if CPU is idle) or CPU.",
+        "topic": "worker.triage",
+        "verdict": "act"
+      },
+      {
+        "basis": [
+          {
+            "name": "peak_minute_busy_slots.background",
+            "source": "instance",
+            "unit": "slots",
+            "value": 1.3894607731000002
+          },
+          {
+            "name": "slots.background",
+            "source": "instance",
+            "unit": "slots",
+            "value": 2.0
+          },
+          {
+            "name": "peak_minute_completed.background",
+            "source": "instance",
+            "unit": "jobs/min",
+            "value": 3614.0
+          }
+        ],
+        "statement": "background lane: in its busiest minute of the last 7 days (2026-11-14 12:05) it kept 1.39 of 2 slots busy (69 %), 3614 jobs. Room for about 1.0× that peak before 70 %.",
+        "topic": "worker.background",
+        "verdict": "watch"
+      },
+      {
+        "basis": [
+          {
+            "name": "peak_minute_events_per_sec",
+            "source": "instance",
+            "unit": "events/s",
+            "value": 333.9
+          },
+          {
+            "name": "sustained_events_per_sec",
+            "source": "profile:argus-g16-11141152",
+            "unit": "events/s",
+            "value": 167.0
+          }
+        ],
+        "statement": "Busiest minute of the last 7 days: about 333.9 events/s processed (upper bound: the lanes' busiest minutes may differ); measured sustained on this machine shape: 167 events/s with the profile's traffic mix (200 %). Grow (CPU, then a separate worker) before peaks reach 117 events/s.",
+        "topic": "throughput",
+        "verdict": "act"
+      }
+    ],
+    "profile": "profile:argus-g16-11141152",
+    "settings": {
+      "disk_alarm_pct": 85.0,
+      "error_days": 30,
+      "slots": [
+        [
+          "event",
+          2
+        ],
+        [
+          "symbolication",
+          2
+        ],
+        [
+          "alert",
+          2
+        ],
+        [
+          "triage",
+          1
+        ],
+        [
+          "background",
+          2
+        ]
+      ],
+      "timeline_days": 14
+    }
+  },
+  "snapshot": {
+    "artifact_bytes": 36729752,
+    "artifact_files": 34,
+    "at": "2026-11-14T12:55:32.603887461Z",
+    "database_bytes": 1412519615,
+    "events_24h": [
+      {
+        "count": 6232,
+        "kind": "crash"
+      },
+      {
+        "count": 110466,
+        "kind": "domain"
+      },
+      {
+        "count": 37531,
+        "kind": "error"
+      },
+      {
+        "count": 49705,
+        "kind": "lifecycle"
+      },
+      {
+        "count": 61689,
+        "kind": "navigation"
+      },
+      {
+        "count": 123807,
+        "kind": "network"
+      },
+      {
+        "count": 62082,
+        "kind": "session"
+      },
+      {
+        "count": 186088,
+        "kind": "span"
+      }
+    ],
+    "events_per_day": [
+      {
+        "count": 637600,
+        "day": "2026-11-14"
+      }
+    ],
+    "ingest_settings": [],
+    "job_metrics_24h": {
+      "from": "2026-11-13T12:55:00Z",
+      "kinds": [
+        {
+          "busy_slots": 2.2453949951863844e-7,
+          "completed": 1,
+          "dead": 0,
+          "failed": 0,
+          "kind": "delete_subject",
+          "lane": "background",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 1,
+            "max_ms": 19.408311,
+            "mean_ms": 19.408311,
+            "p50_ms": 19.408311,
+            "p95_ms": 19.408311,
+            "p99_ms": 19.408311
+          },
+          "started": 1,
+          "throughput_per_sec": 0.000011569244717824154,
+          "timed_out": 0,
+          "wait": {
+            "count": 1,
+            "max_ms": 24.464,
+            "mean_ms": 24.464,
+            "p50_ms": 24.464,
+            "p95_ms": 24.464,
+            "p99_ms": 24.464
+          }
+        },
+        {
+          "busy_slots": 0.0033892574433917397,
+          "completed": 15196,
+          "dead": 0,
+          "failed": 2,
+          "kind": "evaluate_release",
+          "lane": "background",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 15198,
+            "max_ms": 1016.221094,
+            "mean_ms": 19.27583103487299,
+            "p50_ms": 25.0,
+            "p95_ms": 50.0,
+            "p99_ms": 100.0
+          },
+          "started": 15198,
+          "throughput_per_sec": 0.17580624273205583,
+          "timed_out": 0,
+          "wait": {
+            "count": 15198,
+            "max_ms": 3325.096,
+            "mean_ms": 245.55782306882472,
+            "p50_ms": 250.0,
+            "p95_ms": 500.0,
+            "p99_ms": 2500.0
+          }
+        },
+        {
+          "busy_slots": 0.012055460847350452,
+          "completed": 43764,
+          "dead": 0,
+          "failed": 0,
+          "kind": "link_causal",
+          "lane": "background",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 43764,
+            "max_ms": 818.024712,
+            "mean_ms": 23.81013183123114,
+            "p50_ms": 25.0,
+            "p95_ms": 50.0,
+            "p99_ms": 100.0
+          },
+          "started": 43764,
+          "throughput_per_sec": 0.5063164258308562,
+          "timed_out": 0,
+          "wait": {
+            "count": 43764,
+            "max_ms": 3358.265,
+            "mean_ms": 235.06536687688524,
+            "p50_ms": 100.0,
+            "p95_ms": 1000.0,
+            "p99_ms": 3358.265
+          }
+        },
+        {
+          "busy_slots": 0.01014455779079534,
+          "completed": 110466,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:domain",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 110466,
+            "max_ms": 347.918766,
+            "mean_ms": 7.937787796661418,
+            "p50_ms": 10.0,
+            "p95_ms": 25.0,
+            "p99_ms": 50.0
+          },
+          "started": 110466,
+          "throughput_per_sec": 1.278008186999163,
+          "timed_out": 0,
+          "wait": {
+            "count": 110466,
+            "max_ms": 1918059.925,
+            "mean_ms": 832079.1675025075,
+            "p50_ms": 900000.0,
+            "p95_ms": 1918059.925,
+            "p99_ms": 1918059.925
+          }
+        },
+        {
+          "busy_slots": 0.0030018163539048625,
+          "completed": 49705,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:lifecycle",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 49705,
+            "max_ms": 102.598433,
+            "mean_ms": 5.220102534674581,
+            "p50_ms": 5.0,
+            "p95_ms": 25.0,
+            "p99_ms": 25.0
+          },
+          "started": 49705,
+          "throughput_per_sec": 0.5750493086994496,
+          "timed_out": 0,
+          "wait": {
+            "count": 49705,
+            "max_ms": 1918036.121,
+            "mean_ms": 967405.4607134294,
+            "p50_ms": 1918036.121,
+            "p95_ms": 1918036.121,
+            "p99_ms": 1918036.121
+          }
+        },
+        {
+          "busy_slots": 0.003992946040290635,
+          "completed": 61689,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:navigation",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 61689,
+            "max_ms": 87.507368,
+            "mean_ms": 5.594750238664917,
+            "p50_ms": 5.0,
+            "p95_ms": 25.0,
+            "p99_ms": 25.0
+          },
+          "started": 61689,
+          "throughput_per_sec": 0.7136951373978542,
+          "timed_out": 0,
+          "wait": {
+            "count": 61689,
+            "max_ms": 1918052.965,
+            "mean_ms": 966935.6072182725,
+            "p50_ms": 1918052.965,
+            "p95_ms": 1918052.965,
+            "p99_ms": 1918052.965
+          }
+        },
+        {
+          "busy_slots": 0.007451846826265783,
+          "completed": 123807,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:network",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 123807,
+            "max_ms": 96.222679,
+            "mean_ms": 5.202519438295087,
+            "p50_ms": 5.0,
+            "p95_ms": 25.0,
+            "p99_ms": 25.0
+          },
+          "started": 123807,
+          "throughput_per_sec": 1.432353480779655,
+          "timed_out": 0,
+          "wait": {
+            "count": 123807,
+            "max_ms": 1918063.649,
+            "mean_ms": 970660.4694310913,
+            "p50_ms": 1918063.649,
+            "p95_ms": 1918063.649,
+            "p99_ms": 1918063.649
+          }
+        },
+        {
+          "busy_slots": 0.004226572207289023,
+          "completed": 62082,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:session",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 62082,
+            "max_ms": 94.606626,
+            "mean_ms": 5.8846086508649815,
+            "p50_ms": 5.0,
+            "p95_ms": 25.0,
+            "p99_ms": 25.0
+          },
+          "started": 62082,
+          "throughput_per_sec": 0.7182418505719591,
+          "timed_out": 0,
+          "wait": {
+            "count": 62082,
+            "max_ms": 1918019.583,
+            "mean_ms": 966731.3885799897,
+            "p50_ms": 1918019.583,
+            "p95_ms": 1918019.583,
+            "p99_ms": 1918019.583
+          }
+        },
+        {
+          "busy_slots": 0.012229204918638943,
+          "completed": 186088,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:span",
+          "lane": "event",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 186088,
+            "max_ms": 111.518654,
+            "mean_ms": 5.68034673635592,
+            "p50_ms": 5.0,
+            "p95_ms": 25.0,
+            "p99_ms": 25.0
+          },
+          "started": 186088,
+          "throughput_per_sec": 2.152897611050461,
+          "timed_out": 0,
+          "wait": {
+            "count": 186088,
+            "max_ms": 1918045.834,
+            "mean_ms": 968650.9519717395,
+            "p50_ms": 1918045.834,
+            "p95_ms": 1918045.834,
+            "p99_ms": 1918045.834
+          }
+        },
+        {
+          "busy_slots": 0.0022205341612030307,
+          "completed": 6232,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:crash",
+          "lane": "symbolication",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 6232,
+            "max_ms": 412.670528,
+            "mean_ms": 30.798176719030778,
+            "p50_ms": 50.0,
+            "p95_ms": 100.0,
+            "p99_ms": 100.0
+          },
+          "started": 6232,
+          "throughput_per_sec": 0.07209953308148012,
+          "timed_out": 0,
+          "wait": {
+            "count": 6232,
+            "max_ms": 425969.775,
+            "mean_ms": 192147.33509547505,
+            "p50_ms": 300000.0,
+            "p95_ms": 425969.775,
+            "p99_ms": 425969.775
+          }
+        },
+        {
+          "busy_slots": 0.015484996694157732,
+          "completed": 37532,
+          "dead": 0,
+          "failed": 0,
+          "kind": "process_event:error",
+          "lane": "symbolication",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 37532,
+            "max_ms": 527.284667,
+            "mean_ms": 35.66189375109239,
+            "p50_ms": 50.0,
+            "p95_ms": 100.0,
+            "p99_ms": 250.0
+          },
+          "started": 37532,
+          "throughput_per_sec": 0.43421689274937614,
+          "timed_out": 0,
+          "wait": {
+            "count": 37532,
+            "max_ms": 426134.026,
+            "mean_ms": 194375.42082039325,
+            "p50_ms": 300000.0,
+            "p95_ms": 426134.026,
+            "p99_ms": 426134.026
+          }
+        },
+        {
+          "busy_slots": 0.03966912752234696,
+          "completed": 531,
+          "dead": 0,
+          "failed": 0,
+          "kind": "triage_issue",
+          "lane": "triage",
+          "lease_expired": 0,
+          "lease_lost": 0,
+          "panicked": 0,
+          "run": {
+            "count": 531,
+            "max_ms": 7403.243518,
+            "mean_ms": 6457.332061551787,
+            "p50_ms": 7403.243518,
+            "p95_ms": 7403.243518,
+            "p99_ms": 7403.243518
+          },
+          "started": 531,
+          "throughput_per_sec": 0.006143268945164626,
+          "timed_out": 0,
+          "wait": {
+            "count": 531,
+            "max_ms": 3400138.479,
+            "mean_ms": 1716941.933483993,
+            "p50_ms": 3400138.479,
+            "p95_ms": 3400138.479,
+            "p99_ms": 3400138.479
+          }
+        }
+      ],
+      "to": "2026-11-14T12:55:36.066775560Z",
+      "window_secs": 86436.066
+    },
+    "lane_peaks_7d": [
+      {
+        "busy_slots": 1.3894607731000002,
+        "completed": 3614,
+        "lane": "background",
+        "minute": "2026-11-14T12:05:00Z"
+      },
+      {
+        "busy_slots": 1.2787260385166666,
+        "completed": 16753,
+        "lane": "event",
+        "minute": "2026-11-14T12:29:00Z"
+      },
+      {
+        "busy_slots": 1.705106981816667,
+        "completed": 3281,
+        "lane": "symbolication",
+        "minute": "2026-11-14T12:04:00Z"
+      },
+      {
+        "busy_slots": 1.0569085762,
+        "completed": 10,
+        "lane": "triage",
+        "minute": "2026-11-14T12:53:00Z"
+      }
+    ],
+    "lanes": [
+      {
+        "dead": 0,
+        "due": 0,
+        "lane": "event",
+        "oldest_due_age_secs": null,
+        "queued": 0,
+        "running": 0
+      },
+      {
+        "dead": 0,
+        "due": 0,
+        "lane": "symbolication",
+        "oldest_due_age_secs": null,
+        "queued": 0,
+        "running": 0
+      },
+      {
+        "dead": 0,
+        "due": 0,
+        "lane": "alert",
+        "oldest_due_age_secs": null,
+        "queued": 0,
+        "running": 0
+      },
+      {
+        "dead": 0,
+        "due": 356,
+        "lane": "triage",
+        "oldest_due_age_secs": 3412.678481,
+        "queued": 356,
+        "running": 1
+      },
+      {
+        "dead": 0,
+        "due": 0,
+        "lane": "background",
+        "oldest_due_age_secs": null,
+        "queued": 0,
+        "running": 0
+      }
+    ],
+    "tables": [
+      {
+        "index_bytes": 197263360,
+        "name": "events",
+        "rows_estimate": 579129,
+        "total_bytes": 677117952
+      },
+      {
+        "index_bytes": 72581120,
+        "name": "jobs",
+        "rows_estimate": 386,
+        "total_bytes": 203948032
+      },
+      {
+        "index_bytes": 87965696,
+        "name": "processing_ledger",
+        "rows_estimate": 629545,
+        "total_bytes": 152600576
+      },
+      {
+        "index_bytes": 77242368,
+        "name": "event_dedup",
+        "rows_estimate": 580001,
+        "total_bytes": 136708096
+      },
+      {
+        "index_bytes": 13041664,
+        "name": "error_events",
+        "rows_estimate": 42364,
+        "total_bytes": 125280256
+      },
+      {
+        "index_bytes": 17653760,
+        "name": "flow_runs",
+        "rows_estimate": 107278,
+        "total_bytes": 39215104
+      },
+      {
+        "index_bytes": 12484608,
+        "name": "issue_occurrences",
+        "rows_estimate": 43763,
+        "total_bytes": 19955712
+      },
+      {
+        "index_bytes": 4825088,
+        "name": "dependency_examinations",
+        "rows_estimate": 42908,
+        "total_bytes": 10149888
+      },
+      {
+        "index_bytes": 4825088,
+        "name": "causal_occurrences",
+        "rows_estimate": 43763,
+        "total_bytes": 9691136
+      },
+      {
+        "index_bytes": 4964352,
+        "name": "flow_actors",
+        "rows_estimate": 13580,
+        "total_bytes": 7503872
+      },
+      {
+        "index_bytes": 2990080,
+        "name": "sessions",
+        "rows_estimate": 16000,
+        "total_bytes": 6021120
+      },
+      {
+        "index_bytes": 3096576,
+        "name": "issues",
+        "rows_estimate": 889,
+        "total_bytes": 3506176
+      },
+      {
+        "index_bytes": 729088,
+        "name": "job_metrics",
+        "rows_estimate": 3879,
+        "total_bytes": 3194880
+      },
+      {
+        "index_bytes": 270336,
+        "name": "triage_runs",
+        "rows_estimate": 888,
+        "total_bytes": 1507328
+      },
+      {
+        "index_bytes": 565248,
+        "name": "release_issues",
+        "rows_estimate": 889,
+        "total_bytes": 802816
+      },
+      {
+        "index_bytes": 32768,
+        "name": "perf_buckets",
+        "rows_estimate": 48,
+        "total_bytes": 589824
+      },
+      {
+        "index_bytes": 155648,
+        "name": "issue_fingerprints",
+        "rows_estimate": 861,
+        "total_bytes": 524288
+      },
+      {
+        "index_bytes": 188416,
+        "name": "release_scopes",
+        "rows_estimate": 33,
+        "total_bytes": 491520
+      },
+      {
+        "index_bytes": 57344,
+        "name": "audit_log",
+        "rows_estimate": 316,
+        "total_bytes": 466944
+      },
+      {
+        "index_bytes": 90112,
+        "name": "artifacts",
+        "rows_estimate": 262,
+        "total_bytes": 409600
+      },
+      {
+        "index_bytes": 49152,
+        "name": "flow_buckets",
+        "rows_estimate": 16,
+        "total_bytes": 262144
+      },
+      {
+        "index_bytes": 32768,
+        "name": "artifact_sets",
+        "rows_estimate": 125,
+        "total_bytes": 147456
+      },
+      {
+        "index_bytes": 32768,
+        "name": "release_signal_scopes",
+        "rows_estimate": 33,
+        "total_bytes": 139264
+      },
+      {
+        "index_bytes": 32768,
+        "name": "release_traffic",
+        "rows_estimate": 65,
+        "total_bytes": 122880
+      },
+      {
+        "index_bytes": 32768,
+        "name": "ingest_rejections",
+        "rows_estimate": 57,
+        "total_bytes": 90112
+      },
+      {
+        "index_bytes": 32768,
+        "name": "triage_reservations",
+        "rows_estimate": 1,
+        "total_bytes": 73728
+      },
+      {
+        "index_bytes": 49152,
+        "name": "projects",
+        "rows_estimate": 10,
+        "total_bytes": 65536
+      },
+      {
+        "index_bytes": 16384,
+        "name": "triage_budget",
+        "rows_estimate": 8,
+        "total_bytes": 57344
+      },
+      {
+        "index_bytes": 40960,
+        "name": "causal_links",
+        "rows_estimate": 0,
+        "total_bytes": 49152
+      },
+      {
+        "index_bytes": 32768,
+        "name": "artifact_debug_ids",
+        "rows_estimate": 0,
+        "total_bytes": 49152
+      },
+      {
+        "index_bytes": 32768,
+        "name": "api_keys",
+        "rows_estimate": 0,
+        "total_bytes": 49152
+      },
+      {
+        "index_bytes": 32768,
+        "name": "memberships",
+        "rows_estimate": 0,
+        "total_bytes": 49152
+      },
+      {
+        "index_bytes": 32768,
+        "name": "users",
+        "rows_estimate": 0,
+        "total_bytes": 49152
+      },
+      {
+        "index_bytes": 32768,
+        "name": "fix_attempts",
+        "rows_estimate": 0,
+        "total_bytes": 40960
+      },
+      {
+        "index_bytes": 32768,
+        "name": "release_commit_sets",
+        "rows_estimate": 0,
+        "total_bytes": 40960
+      },
+      {
+        "index_bytes": 32768,
+        "name": "mcp_grants",
+        "rows_estimate": 0,
+        "total_bytes": 40960
+      },
+      {
+        "index_bytes": 32768,
+        "name": "release_signals",
+        "rows_estimate": 0,
+        "total_bytes": 40960
+      },
+      {
+        "index_bytes": 16384,
+        "name": "releases",
+        "rows_estimate": 33,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "flows",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 24576,
+        "name": "dependency_occurrences",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 24576,
+        "name": "dependency_windows",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "deletion_requests",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "tenants",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 24576,
+        "name": "monitors",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "_argus_migrations",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "blobs",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 24576,
+        "name": "mcp_access_tokens",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 24576,
+        "name": "alert_deliveries",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "subject_tombstones",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "user_sessions",
+        "rows_estimate": 0,
+        "total_bytes": 32768
+      },
+      {
+        "index_bytes": 16384,
+        "name": "dependency_alert_states",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "oauth_clients",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "alert_rules",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "ingest_drops",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "flag_exposure",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "release_commits",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "error_event_waits",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "dependency_calls",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "dependency_rollups",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 16384,
+        "name": "signal_issues",
+        "rows_estimate": 0,
+        "total_bytes": 24576
+      },
+      {
+        "index_bytes": 8192,
+        "name": "session_flags",
+        "rows_estimate": 0,
+        "total_bytes": 16384
+      },
+      {
+        "index_bytes": 8192,
+        "name": "repo_commits",
+        "rows_estimate": 0,
+        "total_bytes": 16384
+      },
+      {
+        "index_bytes": 8192,
+        "name": "occurrence_flags",
+        "rows_estimate": 0,
+        "total_bytes": 16384
+      },
+      {
+        "index_bytes": 8192,
+        "name": "dependency_issues",
+        "rows_estimate": 0,
+        "total_bytes": 16384
+      },
+      {
+        "index_bytes": 8192,
+        "name": "release_owner_rules",
+        "rows_estimate": 0,
+        "total_bytes": 16384
+      }
+    ],
+    "wal_position_bytes": 4412735488.0
+  }
+}

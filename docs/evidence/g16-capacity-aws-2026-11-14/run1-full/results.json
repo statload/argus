@@ -1,0 +1,3702 @@
+{
+  "run_id": "argus-g16-11140850",
+  "label": "AWS t4g.small (unlimited CPU credits), Lite compose stack (install.sh, release bundle), fsync on, 30 GB gp3; load from a t4g.medium in the same subnet",
+  "url": "https://172-31-20-199.sslip.io",
+  "started_at": "2026-11-14T08:58:33.718Z",
+  "projects": 8,
+  "mix": "/root/g16/scripts/capacity-load/mix.json",
+  "client": {
+    "host": "ip-172-31-20-50",
+    "python": "3.12.3",
+    "os": "Linux-7.0.0-1014-aws-aarch64-with-glibc2.39"
+  },
+  "phases": {
+    "start": {
+      "sizes": {
+        "database_bytes": 13334207,
+        "wal_bytes": 51059648,
+        "index_bytes": 2351104,
+        "artifact_bytes": 2240,
+        "artifact_files": 2,
+        "events": 0,
+        "error_events": 0
+      },
+      "memory": {
+        "argus-g16-pgfwd": 4087349,
+        "argus-fake-model-1": 16882073,
+        "argus-postgres-1": 89642762,
+        "argus-worker-1": 11481907,
+        "argus-server-1": 6001000,
+        "argus-caddy-1": 12278824
+      },
+      "disk": {
+        "total_bytes": 30083776512,
+        "free_bytes": 25976086528
+      }
+    },
+    "artifacts": {
+      "dsym": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          }
+        ]
+      },
+      "web": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.05
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.05
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.05
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.05
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.05
+          }
+        ]
+      },
+      "hermes": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          }
+        ]
+      }
+    },
+    "triage_settings": {
+      "load1": 200,
+      "load2": 200,
+      "load3": 200,
+      "load4": 200,
+      "load5": 200,
+      "load6": 200,
+      "load7": 200,
+      "load8": 200
+    },
+    "seed": {
+      "sent": 2011350,
+      "accepted": 535600,
+      "rejected": {},
+      "status": {
+        "200": 10712,
+        "429": 23697,
+        "503": 5818
+      },
+      "ingest_secs": 391.4,
+      "accepted_per_sec": 1368.6,
+      "drain_after_ingest_secs": 2005.8,
+      "ack_p50_ms": 42.81,
+      "ack_p95_ms": 91.91,
+      "sizes_before": {
+        "database_bytes": 13407935,
+        "wal_bytes": 51179944,
+        "index_bytes": 2367488,
+        "artifact_bytes": 36729752,
+        "artifact_files": 34,
+        "events": 0,
+        "error_events": 0
+      },
+      "sizes_after": {
+        "database_bytes": 1269855935,
+        "wal_bytes": 3592699656,
+        "index_bytes": 450674688,
+        "artifact_bytes": 36729752,
+        "artifact_files": 34,
+        "events": 552400,
+        "error_events": 37712
+      },
+      "tables_after": [
+        {
+          "table": "events",
+          "total_bytes": 584032256,
+          "index_bytes": 168960000
+        },
+        {
+          "table": "jobs",
+          "total_bytes": 216817664,
+          "index_bytes": 77185024
+        },
+        {
+          "table": "processing_ledger",
+          "total_bytes": 132644864,
+          "index_bytes": 76685312
+        },
+        {
+          "table": "event_dedup",
+          "total_bytes": 118857728,
+          "index_bytes": 67289088
+        },
+        {
+          "table": "error_events",
+          "total_bytes": 113188864,
+          "index_bytes": 12263424
+        },
+        {
+          "table": "flow_runs",
+          "total_bytes": 34357248,
+          "index_bytes": 15499264
+        },
+        {
+          "table": "issue_occurrences",
+          "total_bytes": 17342464,
+          "index_bytes": 10862592
+        },
+        {
+          "table": "dependency_examinations",
+          "total_bytes": 8699904,
+          "index_bytes": 4153344
+        },
+        {
+          "table": "causal_occurrences",
+          "total_bytes": 8323072,
+          "index_bytes": 4153344
+        },
+        {
+          "table": "flow_actors",
+          "total_bytes": 7045120,
+          "index_bytes": 4628480
+        },
+        {
+          "table": "sessions",
+          "total_bytes": 5890048,
+          "index_bytes": 2818048
+        },
+        {
+          "table": "issues",
+          "total_bytes": 3702784,
+          "index_bytes": 3325952
+        },
+        {
+          "table": "job_metrics",
+          "total_bytes": 2260992,
+          "index_bytes": 499712
+        },
+        {
+          "table": "triage_runs",
+          "total_bytes": 1146880,
+          "index_bytes": 245760
+        },
+        {
+          "table": "release_issues",
+          "total_bytes": 819200,
+          "index_bytes": 565248
+        },
+        {
+          "table": "issue_fingerprints",
+          "total_bytes": 557056,
+          "index_bytes": 147456
+        },
+        {
+          "table": "release_scopes",
+          "total_bytes": 516096,
+          "index_bytes": 212992
+        },
+        {
+          "table": "perf_buckets",
+          "total_bytes": 516096,
+          "index_bytes": 32768
+        },
+        {
+          "table": "flow_buckets",
+          "total_bytes": 376832,
+          "index_bytes": 49152
+        },
+        {
+          "table": "release_signal_scopes",
+          "total_bytes": 139264,
+          "index_bytes": 32768
+        }
+      ]
+    },
+    "sizing": {
+      "span": {
+        "events": 5000,
+        "database_bytes_per_event": 1620.4,
+        "index_bytes_per_event": 594.7,
+        "wal_bytes_per_event": 12664.5
+      },
+      "network": {
+        "events": 5000,
+        "database_bytes_per_event": -4667.8,
+        "index_bytes_per_event": 639.0,
+        "wal_bytes_per_event": 14668.8
+      },
+      "navigation": {
+        "events": 5000,
+        "database_bytes_per_event": 1243.5,
+        "index_bytes_per_event": 473.5,
+        "wal_bytes_per_event": 5529.8
+      },
+      "domain": {
+        "events": 5000,
+        "database_bytes_per_event": 1908.7,
+        "index_bytes_per_event": 789.7,
+        "wal_bytes_per_event": 7026.5
+      },
+      "lifecycle": {
+        "events": 5000,
+        "database_bytes_per_event": 1117.4,
+        "index_bytes_per_event": 485.0,
+        "wal_bytes_per_event": 4913.2
+      },
+      "session": {
+        "events": 5000,
+        "database_bytes_per_event": 1146.9,
+        "index_bytes_per_event": 462.0,
+        "wal_bytes_per_event": 4016.0
+      },
+      "error_node": {
+        "events": 5000,
+        "database_bytes_per_event": 4830.0,
+        "index_bytes_per_event": 1120.7,
+        "wal_bytes_per_event": 20550.8
+      }
+    },
+    "steps": [
+      {
+        "target_per_sec": 50.0,
+        "secs": 194.2,
+        "accepted": 9600,
+        "accepted_per_sec": 49.4,
+        "processed_per_sec": 49.4,
+        "queue_growth": 0,
+        "oldest_event_job_secs_at_end": 0.0,
+        "ack_p50_ms": 114.46,
+        "ack_p95_ms": 227.79,
+        "ack_p99_ms": 306.52,
+        "status": {
+          "200": 192
+        },
+        "rejected": {},
+        "request_bytes_per_event": 486.1,
+        "queries": {
+          "event_detail": {
+            "n": 101,
+            "p50_ms": 13.32,
+            "p95_ms": 27.07,
+            "p99_ms": 40.51
+          },
+          "issue_bundle": {
+            "n": 45,
+            "p50_ms": 129.49,
+            "p95_ms": 220.42,
+            "p99_ms": 290.94
+          },
+          "issue_detail": {
+            "n": 153,
+            "p50_ms": 17.47,
+            "p95_ms": 55.07,
+            "p99_ms": 102.53
+          },
+          "issue_events": {
+            "n": 66,
+            "p50_ms": 16.88,
+            "p95_ms": 39.51,
+            "p99_ms": 103.86
+          },
+          "issue_list": {
+            "n": 157,
+            "p50_ms": 14.28,
+            "p95_ms": 25.77,
+            "p99_ms": 30.59
+          },
+          "session_timeline": {
+            "n": 126,
+            "p50_ms": 24.55,
+            "p95_ms": 57.27,
+            "p99_ms": 95.33
+          },
+          "stats_errors": {
+            "n": 44,
+            "p50_ms": 14.17,
+            "p95_ms": 27.43,
+            "p99_ms": 67.61
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.09,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 5905,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 84939.42281700004,
+            "run_ms_max": 470.590583,
+            "wait_ms_max": 5973.889
+          },
+          "event": {
+            "completed": 8938,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 52322.98779700001,
+            "run_ms_max": 64.72860299999999,
+            "wait_ms_max": 4683.657
+          },
+          "symbolication": {
+            "completed": 3115,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 57200.92501200001,
+            "run_ms_max": 175.13458500000002,
+            "wait_ms_max": 38553.029
+          },
+          "triage": {
+            "completed": 34,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 214302.571615,
+            "run_ms_max": 6595.068292,
+            "wait_ms_max": 2690944.862
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1658847,
+          "argus-fake-model-1": 14942208,
+          "argus-postgres-1": 537500057,
+          "argus-worker-1": 66479718,
+          "argus-server-1": 20164116,
+          "argus-caddy-1": 32002539
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 18415616,
+        "sustained": false
+      }
+    ],
+    "soak": {
+      "rate_per_sec": 25.0,
+      "minutes": 120.0,
+      "accepted": 180000,
+      "ack_p95_ms": 154.65,
+      "status": {
+        "200": 3600
+      },
+      "queries": {
+        "event_detail": {
+          "n": 3283,
+          "p50_ms": 12.73,
+          "p95_ms": 18.93,
+          "p99_ms": 28.28
+        },
+        "issue_bundle": {
+          "n": 1594,
+          "p50_ms": 95.92,
+          "p95_ms": 146.27,
+          "p99_ms": 205.16
+        },
+        "issue_detail": {
+          "n": 4844,
+          "p50_ms": 12.92,
+          "p95_ms": 23.76,
+          "p99_ms": 37.13
+        },
+        "issue_events": {
+          "n": 3411,
+          "p50_ms": 11.48,
+          "p95_ms": 25.3,
+          "p99_ms": 34.4
+        },
+        "issue_list": {
+          "n": 6715,
+          "p50_ms": 14.2,
+          "p95_ms": 20.67,
+          "p99_ms": 35.41
+        },
+        "session_timeline": {
+          "n": 4940,
+          "p50_ms": 17.07,
+          "p95_ms": 26.94,
+          "p99_ms": 42.0
+        },
+        "stats_errors": {
+          "n": 1706,
+          "p50_ms": 13.25,
+          "p95_ms": 20.94,
+          "p99_ms": 33.57
+        }
+      },
+      "query_errors": {},
+      "uploads": {
+        "uploads": 1014,
+        "ok": 1014,
+        "bytes": 783635953,
+        "secs_p95": 0.12,
+        "failed": []
+      },
+      "memory": {
+        "argus-caddy-1": {
+          "first_bytes": 33103544,
+          "last_bytes": 38325452,
+          "max_bytes": 43201331,
+          "slope_bytes_per_hour_second_half": 210231.92577459887
+        },
+        "argus-fake-model-1": {
+          "first_bytes": 14942208,
+          "last_bytes": 14879293,
+          "max_bytes": 15518924,
+          "slope_bytes_per_hour_second_half": -35070.657913065916
+        },
+        "argus-g16-pgfwd": {
+          "first_bytes": 1658847,
+          "last_bytes": 1634729,
+          "max_bytes": 2097152,
+          "slope_bytes_per_hour_second_half": 261.72304147229056
+        },
+        "argus-postgres-1": {
+          "first_bytes": 538548633,
+          "last_bytes": 466092032,
+          "max_bytes": 626314444,
+          "slope_bytes_per_hour_second_half": -44906808.17085856
+        },
+        "argus-server-1": {
+          "first_bytes": 20384317,
+          "last_bytes": 27609006,
+          "max_bytes": 80247521,
+          "slope_bytes_per_hour_second_half": -675452.5898311016
+        },
+        "argus-worker-1": {
+          "first_bytes": 66469232,
+          "last_bytes": 67633152,
+          "max_bytes": 68985815,
+          "slope_bytes_per_hour_second_half": 1386855.8609863396
+        }
+      },
+      "series": [
+        {
+          "t": 2.3,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 538548633,
+            "argus-worker-1": 66469232,
+            "argus-server-1": 20384317,
+            "argus-caddy-1": 33103544
+          },
+          "event_jobs": 285,
+          "oldest_event_job_secs": 2.1
+        },
+        {
+          "t": 34.6,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 15225323,
+            "argus-postgres-1": 544315801,
+            "argus-worker-1": 66867691,
+            "argus-server-1": 20258488,
+            "argus-caddy-1": 32107397
+          },
+          "event_jobs": 185,
+          "oldest_event_job_secs": 2.5
+        },
+        {
+          "t": 66.9,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 14784921,
+            "argus-postgres-1": 549034393,
+            "argus-worker-1": 66867691,
+            "argus-server-1": 20248002,
+            "argus-caddy-1": 31992053
+          },
+          "event_jobs": 102,
+          "oldest_event_job_secs": 2.7
+        },
+        {
+          "t": 99.2,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 14784921,
+            "argus-postgres-1": 553018982,
+            "argus-worker-1": 66616033,
+            "argus-server-1": 20373831,
+            "argus-caddy-1": 32275169
+          },
+          "event_jobs": 45,
+          "oldest_event_job_secs": 2.9
+        },
+        {
+          "t": 131.4,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 15172894,
+            "argus-postgres-1": 555954995,
+            "argus-worker-1": 66616033,
+            "argus-server-1": 20426260,
+            "argus-caddy-1": 32275169
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 163.6,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 14805893,
+            "argus-postgres-1": 555325849,
+            "argus-worker-1": 67758981,
+            "argus-server-1": 18108907,
+            "argus-caddy-1": 39206256
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 195.9,
+          "memory": {
+            "argus-g16-pgfwd": 1658847,
+            "argus-fake-model-1": 14795407,
+            "argus-postgres-1": 557318144,
+            "argus-worker-1": 67685580,
+            "argus-server-1": 19304284,
+            "argus-caddy-1": 41701867
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 228.2,
+          "memory": {
+            "argus-g16-pgfwd": 1663041,
+            "argus-fake-model-1": 15078522,
+            "argus-postgres-1": 558995865,
+            "argus-worker-1": 67758981,
+            "argus-server-1": 19063111,
+            "argus-caddy-1": 43201331
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 260.4,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15057551,
+            "argus-postgres-1": 564343603,
+            "argus-worker-1": 66458746,
+            "argus-server-1": 19063111,
+            "argus-caddy-1": 38105251
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 292.6,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14795407,
+            "argus-postgres-1": 568328192,
+            "argus-worker-1": 66710405,
+            "argus-server-1": 19084083,
+            "argus-caddy-1": 38325452
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 324.9,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 14774435,
+            "argus-postgres-1": 566860185,
+            "argus-worker-1": 66626519,
+            "argus-server-1": 22429040,
+            "argus-caddy-1": 33124515
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 357.1,
+          "memory": {
+            "argus-g16-pgfwd": 1691353,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 570320486,
+            "argus-worker-1": 66605547,
+            "argus-server-1": 23823646,
+            "argus-caddy-1": 34959523
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 389.4,
+          "memory": {
+            "argus-g16-pgfwd": 1679818,
+            "argus-fake-model-1": 14816378,
+            "argus-postgres-1": 572627353,
+            "argus-worker-1": 66668462,
+            "argus-server-1": 26214400,
+            "argus-caddy-1": 36050042
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 421.6,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 14805893,
+            "argus-postgres-1": 572207923,
+            "argus-worker-1": 66993520,
+            "argus-server-1": 23792189,
+            "argus-caddy-1": 36616273
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 453.8,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 14701035,
+            "argus-postgres-1": 571264204,
+            "argus-worker-1": 66972549,
+            "argus-server-1": 23865589,
+            "argus-caddy-1": 36511416
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 486.1,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 15162408,
+            "argus-postgres-1": 572732211,
+            "argus-worker-1": 66815262,
+            "argus-server-1": 23834132,
+            "argus-caddy-1": 36972789
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 518.3,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 14805893,
+            "argus-postgres-1": 571054489,
+            "argus-worker-1": 67297607,
+            "argus-server-1": 23876075,
+            "argus-caddy-1": 37067161
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 550.5,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 14816378,
+            "argus-postgres-1": 573675929,
+            "argus-worker-1": 67297607,
+            "argus-server-1": 24358420,
+            "argus-caddy-1": 37140561
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 582.7,
+          "memory": {
+            "argus-g16-pgfwd": 2097152,
+            "argus-fake-model-1": 14774435,
+            "argus-postgres-1": 572312780,
+            "argus-worker-1": 67287121,
+            "argus-server-1": 23844618,
+            "argus-caddy-1": 36888903
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 615.0,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15267266,
+            "argus-postgres-1": 570215628,
+            "argus-worker-1": 68063068,
+            "argus-server-1": 27818721,
+            "argus-caddy-1": 40768634
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 647.2,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 14795407,
+            "argus-postgres-1": 570110771,
+            "argus-worker-1": 68084039,
+            "argus-server-1": 27409776,
+            "argus-caddy-1": 41303408
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 679.5,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 14795407,
+            "argus-postgres-1": 571998208,
+            "argus-worker-1": 67832381,
+            "argus-server-1": 27734835,
+            "argus-caddy-1": 40988835
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 711.7,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15298723,
+            "argus-postgres-1": 572522496,
+            "argus-worker-1": 67790438,
+            "argus-server-1": 27325890,
+            "argus-caddy-1": 41817210
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 743.9,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15078522,
+            "argus-postgres-1": 564448460,
+            "argus-worker-1": 68000153,
+            "argus-server-1": 27200061,
+            "argus-caddy-1": 36102471
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 776.1,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15162408,
+            "argus-postgres-1": 562246451,
+            "argus-worker-1": 67748495,
+            "argus-server-1": 27000832,
+            "argus-caddy-1": 36396072
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 808.4,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15183380,
+            "argus-postgres-1": 626314444,
+            "argus-worker-1": 67507322,
+            "argus-server-1": 20111687,
+            "argus-caddy-1": 35987128
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 840.6,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 15372124,
+            "argus-postgres-1": 559100723,
+            "argus-worker-1": 67234693,
+            "argus-server-1": 20552089,
+            "argus-caddy-1": 35714498
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 872.8,
+          "memory": {
+            "argus-g16-pgfwd": 1646264,
+            "argus-fake-model-1": 14973665,
+            "argus-postgres-1": 521666560,
+            "argus-worker-1": 68251811,
+            "argus-server-1": 20740833,
+            "argus-caddy-1": 37465620
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 905.0,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 524707430,
+            "argus-worker-1": 68325212,
+            "argus-server-1": 23519559,
+            "argus-caddy-1": 33669775
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 937.2,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15267266,
+            "argus-postgres-1": 530474598,
+            "argus-worker-1": 67895296,
+            "argus-server-1": 23446159,
+            "argus-caddy-1": 33963376
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 969.5,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15183380,
+            "argus-postgres-1": 538338918,
+            "argus-worker-1": 68042096,
+            "argus-server-1": 23530045,
+            "argus-caddy-1": 34267463
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1001.7,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15026094,
+            "argus-postgres-1": 540645785,
+            "argus-worker-1": 68157440,
+            "argus-server-1": 23666360,
+            "argus-caddy-1": 34508636
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1033.9,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15026094,
+            "argus-postgres-1": 542742937,
+            "argus-worker-1": 68419584,
+            "argus-server-1": 23236444,
+            "argus-caddy-1": 33711718
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1066.1,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15204352,
+            "argus-postgres-1": 551760691,
+            "argus-worker-1": 68073553,
+            "argus-server-1": 23278387,
+            "argus-caddy-1": 34519121
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1098.3,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 538443776,
+            "argus-worker-1": 68346183,
+            "argus-server-1": 23330816,
+            "argus-caddy-1": 34561064
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1130.5,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14984151,
+            "argus-postgres-1": 540855500,
+            "argus-worker-1": 68157440,
+            "argus-server-1": 23362273,
+            "argus-caddy-1": 34424750
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1162.7,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15393095,
+            "argus-postgres-1": 550187827,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 23236444,
+            "argus-caddy-1": 34823208
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1194.9,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15309209,
+            "argus-postgres-1": 532676608,
+            "argus-worker-1": 68314726,
+            "argus-server-1": 23477616,
+            "argus-caddy-1": 35074867
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1227.1,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 544630374,
+            "argus-worker-1": 66867691,
+            "argus-server-1": 23551016,
+            "argus-caddy-1": 34865152
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1259.4,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15466496,
+            "argus-postgres-1": 546622668,
+            "argus-worker-1": 66846720,
+            "argus-server-1": 23467130,
+            "argus-caddy-1": 34770780
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1291.6,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 550921830,
+            "argus-worker-1": 66584576,
+            "argus-server-1": 23267901,
+            "argus-caddy-1": 34938552
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1323.8,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14984151,
+            "argus-postgres-1": 550292684,
+            "argus-worker-1": 66867691,
+            "argus-server-1": 23729274,
+            "argus-caddy-1": 34613493
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1356.0,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15497953,
+            "argus-postgres-1": 551131545,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 23362273,
+            "argus-caddy-1": 34204549
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1388.2,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15068037,
+            "argus-postgres-1": 553018982,
+            "argus-worker-1": 66857205,
+            "argus-server-1": 23456645,
+            "argus-caddy-1": 34288435
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1420.4,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 552809267,
+            "argus-worker-1": 66825748,
+            "argus-server-1": 23299358,
+            "argus-caddy-1": 34173091
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1452.6,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15382609,
+            "argus-postgres-1": 540121497,
+            "argus-worker-1": 66825748,
+            "argus-server-1": 23414702,
+            "argus-caddy-1": 34582036
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1484.8,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15162408,
+            "argus-postgres-1": 543581798,
+            "argus-worker-1": 66563604,
+            "argus-server-1": 23592960,
+            "argus-caddy-1": 35620126
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1517.0,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 535717478,
+            "argus-worker-1": 66825748,
+            "argus-server-1": 23823646,
+            "argus-caddy-1": 34959523
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1549.2,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15246295,
+            "argus-postgres-1": 538443776,
+            "argus-worker-1": 66804776,
+            "argus-server-1": 23792189,
+            "argus-caddy-1": 34204549
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1581.5,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 543686656,
+            "argus-worker-1": 67087892,
+            "argus-server-1": 24148705,
+            "argus-caddy-1": 35179724
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1613.7,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15026094,
+            "argus-postgres-1": 341835776,
+            "argus-worker-1": 67350036,
+            "argus-server-1": 24641536,
+            "argus-caddy-1": 39258685
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1645.9,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15518924,
+            "argus-postgres-1": 436522188,
+            "argus-worker-1": 66836234,
+            "argus-server-1": 24924651,
+            "argus-caddy-1": 39321600
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1678.1,
+          "memory": {
+            "argus-g16-pgfwd": 1642070,
+            "argus-fake-model-1": 15172894,
+            "argus-postgres-1": 471230054,
+            "argus-worker-1": 66374860,
+            "argus-server-1": 25616711,
+            "argus-caddy-1": 40307261
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1710.4,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14963179,
+            "argus-postgres-1": 489894707,
+            "argus-worker-1": 66427289,
+            "argus-server-1": 25857884,
+            "argus-caddy-1": 40129003
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1742.6,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15172894,
+            "argus-postgres-1": 504784486,
+            "argus-worker-1": 66374860,
+            "argus-server-1": 25679626,
+            "argus-caddy-1": 40821063
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1774.8,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15204352,
+            "argus-postgres-1": 519464550,
+            "argus-worker-1": 66626519,
+            "argus-server-1": 25690112,
+            "argus-caddy-1": 41366323
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1807.0,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15267266,
+            "argus-postgres-1": 523449139,
+            "argus-worker-1": 67496837,
+            "argus-server-1": 27000832,
+            "argus-caddy-1": 41009807
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1839.2,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15183380,
+            "argus-postgres-1": 529216307,
+            "argus-worker-1": 67748495,
+            "argus-server-1": 26549944,
+            "argus-caddy-1": 40569405
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1871.5,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15267266,
+            "argus-postgres-1": 531732889,
+            "argus-worker-1": 67234693,
+            "argus-server-1": 26791116,
+            "argus-caddy-1": 40863006
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1903.7,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15005122,
+            "argus-postgres-1": 540540928,
+            "argus-worker-1": 67496837,
+            "argus-server-1": 27063746,
+            "argus-caddy-1": 40663777
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1935.9,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 545364377,
+            "argus-worker-1": 67748495,
+            "argus-server-1": 26780631,
+            "argus-caddy-1": 40527462
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 1968.1,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15508439,
+            "argus-postgres-1": 549663539,
+            "argus-worker-1": 67664609,
+            "argus-server-1": 27252490,
+            "argus-caddy-1": 41387294
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2000.3,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15047065,
+            "argus-postgres-1": 552599552,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27409776,
+            "argus-caddy-1": 35420897
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2032.5,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15193866,
+            "argus-postgres-1": 558471577,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27074232,
+            "argus-caddy-1": 34959523
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2064.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15026094,
+            "argus-postgres-1": 560254156,
+            "argus-worker-1": 67937239,
+            "argus-server-1": 27546091,
+            "argus-caddy-1": 35441868
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2096.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15005122,
+            "argus-postgres-1": 560463872,
+            "argus-worker-1": 67779952,
+            "argus-server-1": 27231518,
+            "argus-caddy-1": 35672555
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2129.2,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15099494,
+            "argus-postgres-1": 557947289,
+            "argus-worker-1": 68105011,
+            "argus-server-1": 27640463,
+            "argus-caddy-1": 34246492
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2161.4,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15393095,
+            "argus-postgres-1": 559729868,
+            "argus-worker-1": 68157440,
+            "argus-server-1": 27315404,
+            "argus-caddy-1": 34655436
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2193.6,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 560988160,
+            "argus-worker-1": 68157440,
+            "argus-server-1": 27525120,
+            "argus-caddy-1": 33313259
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2225.8,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15120465,
+            "argus-postgres-1": 560988160,
+            "argus-worker-1": 68125982,
+            "argus-server-1": 27546091,
+            "argus-caddy-1": 34131148
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2258.0,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15099494,
+            "argus-postgres-1": 562561024,
+            "argus-worker-1": 67895296,
+            "argus-server-1": 27525120,
+            "argus-caddy-1": 34204549
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2290.3,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 563504742,
+            "argus-worker-1": 68293754,
+            "argus-server-1": 27734835,
+            "argus-caddy-1": 35085352
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2322.5,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15214837,
+            "argus-postgres-1": 565916467,
+            "argus-worker-1": 68304240,
+            "argus-server-1": 27262976,
+            "argus-caddy-1": 34655436
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2354.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 564658176,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 27535605,
+            "argus-caddy-1": 34896609
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2386.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 563924172,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 27713863,
+            "argus-caddy-1": 34980495
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2419.1,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15078522,
+            "argus-postgres-1": 565077606,
+            "argus-worker-1": 66678947,
+            "argus-server-1": 28080865,
+            "argus-caddy-1": 34676408
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2451.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 566021324,
+            "argus-worker-1": 66678947,
+            "argus-server-1": 28290580,
+            "argus-caddy-1": 35179724
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2483.5,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 567279616,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 28164751,
+            "argus-caddy-1": 34529607
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2515.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 568433049,
+            "argus-worker-1": 66962063,
+            "argus-server-1": 28059893,
+            "argus-caddy-1": 34833694
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2547.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15151923,
+            "argus-postgres-1": 568642764,
+            "argus-worker-1": 66647490,
+            "argus-server-1": 28091351,
+            "argus-caddy-1": 34854666
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2580.1,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14931722,
+            "argus-postgres-1": 567174758,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 27965521,
+            "argus-caddy-1": 35452354
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2612.3,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15078522,
+            "argus-postgres-1": 570739916,
+            "argus-worker-1": 66437775,
+            "argus-server-1": 27787264,
+            "argus-caddy-1": 35787898
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2644.5,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 568328192,
+            "argus-worker-1": 66962063,
+            "argus-server-1": 28049408,
+            "argus-caddy-1": 35263610
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2676.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 525022003,
+            "argus-worker-1": 66689433,
+            "argus-server-1": 27818721,
+            "argus-caddy-1": 35095838
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2708.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15099494,
+            "argus-postgres-1": 519254835,
+            "argus-worker-1": 66762833,
+            "argus-server-1": 28059893,
+            "argus-caddy-1": 35011952
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2741.1,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15193866,
+            "argus-postgres-1": 493564723,
+            "argus-worker-1": 66689433,
+            "argus-server-1": 28290580,
+            "argus-caddy-1": 35232153
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2773.4,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15057551,
+            "argus-postgres-1": 527328870,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 27797749,
+            "argus-caddy-1": 35347496
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2805.6,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14805893,
+            "argus-postgres-1": 538863206,
+            "argus-worker-1": 66699919,
+            "argus-server-1": 22282240,
+            "argus-caddy-1": 38398853
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2837.8,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15372124,
+            "argus-postgres-1": 540855500,
+            "argus-worker-1": 67066920,
+            "argus-server-1": 22900899,
+            "argus-caddy-1": 39552286
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2870.0,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14900264,
+            "argus-postgres-1": 544840089,
+            "argus-worker-1": 67077406,
+            "argus-server-1": 21202206,
+            "argus-caddy-1": 41523609
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2902.2,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15403581,
+            "argus-postgres-1": 547461529,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 21244149,
+            "argus-caddy-1": 41576038
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2934.5,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 549768396,
+            "argus-worker-1": 67203235,
+            "argus-server-1": 21254635,
+            "argus-caddy-1": 40800092
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2966.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 535298048,
+            "argus-worker-1": 67192750,
+            "argus-server-1": 21212692,
+            "argus-caddy-1": 40873492
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 2998.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15372124,
+            "argus-postgres-1": 530998886,
+            "argus-worker-1": 67182264,
+            "argus-server-1": 21286092,
+            "argus-caddy-1": 40485519
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3031.1,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15078522,
+            "argus-postgres-1": 531628032,
+            "argus-worker-1": 66584576,
+            "argus-server-1": 22806528,
+            "argus-caddy-1": 41104179
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3063.2,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 516947968,
+            "argus-worker-1": 66322432,
+            "argus-server-1": 22775070,
+            "argus-caddy-1": 41628467
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3095.4,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 526804582,
+            "argus-worker-1": 66332917,
+            "argus-server-1": 22858956,
+            "argus-caddy-1": 41376808
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3127.6,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 532047462,
+            "argus-worker-1": 66301460,
+            "argus-server-1": 22879928,
+            "argus-caddy-1": 40181432
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3159.7,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15099494,
+            "argus-postgres-1": 535822336,
+            "argus-worker-1": 66112716,
+            "argus-server-1": 22806528,
+            "argus-caddy-1": 41020293
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3191.9,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15151923,
+            "argus-postgres-1": 536451481,
+            "argus-worker-1": 66343403,
+            "argus-server-1": 22764584,
+            "argus-caddy-1": 41271951
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3224.0,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 537290342,
+            "argus-worker-1": 66343403,
+            "argus-server-1": 22995271,
+            "argus-caddy-1": 40999321
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3256.2,
+          "memory": {
+            "argus-g16-pgfwd": 1630535,
+            "argus-fake-model-1": 15351152,
+            "argus-postgres-1": 508978790,
+            "argus-worker-1": 66301460,
+            "argus-server-1": 22848471,
+            "argus-caddy-1": 41775267
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3288.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15162408,
+            "argus-postgres-1": 534564044,
+            "argus-worker-1": 66322432,
+            "argus-server-1": 24714936,
+            "argus-caddy-1": 41009807
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3320.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15005122,
+            "argus-postgres-1": 520617984,
+            "argus-worker-1": 66657976,
+            "argus-server-1": 25344081,
+            "argus-caddy-1": 37119590
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3352.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15435038,
+            "argus-postgres-1": 535193190,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 26130513,
+            "argus-caddy-1": 36637245
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3385.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15435038,
+            "argus-postgres-1": 540436070,
+            "argus-worker-1": 66825748,
+            "argus-server-1": 26140999,
+            "argus-caddy-1": 36647731
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3417.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14963179,
+            "argus-postgres-1": 539911782,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 27902607,
+            "argus-caddy-1": 37224448
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3449.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15277752,
+            "argus-postgres-1": 344247500,
+            "argus-worker-1": 66773319,
+            "argus-server-1": 28290580,
+            "argus-caddy-1": 36542873
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3481.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15487467,
+            "argus-postgres-1": 452250828,
+            "argus-worker-1": 66563604,
+            "argus-server-1": 28374466,
+            "argus-caddy-1": 36846960
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3513.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 463890022,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 28888268,
+            "argus-caddy-1": 36836474
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3545.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15151923,
+            "argus-postgres-1": 485805260,
+            "argus-worker-1": 66532147,
+            "argus-server-1": 28636610,
+            "argus-caddy-1": 37958451
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3578.0,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14963179,
+            "argus-postgres-1": 497759027,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 28416409,
+            "argus-caddy-1": 37297848
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3610.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 504155340,
+            "argus-worker-1": 67045949,
+            "argus-server-1": 28930211,
+            "argus-caddy-1": 36595302
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3642.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 518730547,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 28814868,
+            "argus-caddy-1": 36574330
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3674.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 529006592,
+            "argus-worker-1": 67045949,
+            "argus-server-1": 28751953,
+            "argus-caddy-1": 37172019
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3706.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 532466892,
+            "argus-worker-1": 66762833,
+            "argus-server-1": 28835840,
+            "argus-caddy-1": 37276876
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3738.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 534878617,
+            "argus-worker-1": 66783805,
+            "argus-server-1": 28741468,
+            "argus-caddy-1": 37801164
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3770.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 540331212,
+            "argus-worker-1": 66762833,
+            "argus-server-1": 29003612,
+            "argus-caddy-1": 37601935
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3803.1,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 540436070,
+            "argus-worker-1": 67045949,
+            "argus-server-1": 28710010,
+            "argus-caddy-1": 37088133
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3834.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 542428364,
+            "argus-worker-1": 66804776,
+            "argus-server-1": 28762439,
+            "argus-caddy-1": 37067161
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3866.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 550397542,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 28720496,
+            "argus-caddy-1": 37685821
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3898.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15487467,
+            "argus-postgres-1": 557423001,
+            "argus-worker-1": 66836234,
+            "argus-server-1": 28710010,
+            "argus-caddy-1": 37172019
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3930.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15246295,
+            "argus-postgres-1": 555954995,
+            "argus-worker-1": 67056435,
+            "argus-server-1": 29821501,
+            "argus-caddy-1": 36867932
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3962.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15005122,
+            "argus-postgres-1": 559625011,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 29590814,
+            "argus-caddy-1": 37161533
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 3995.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14868807,
+            "argus-postgres-1": 564972748,
+            "argus-worker-1": 66804776,
+            "argus-server-1": 29601300,
+            "argus-caddy-1": 37780193
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4027.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14868807,
+            "argus-postgres-1": 568118476,
+            "argus-worker-1": 67045949,
+            "argus-server-1": 29559357,
+            "argus-caddy-1": 37203476
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4059.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 571054489,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 26036142,
+            "argus-caddy-1": 37706792
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4091.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 571054489,
+            "argus-worker-1": 67087892,
+            "argus-server-1": 27493662,
+            "argus-caddy-1": 37664849
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4123.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 571998208,
+            "argus-worker-1": 67675095,
+            "argus-server-1": 23613931,
+            "argus-caddy-1": 38346424
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4155.9,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 573466214,
+            "argus-worker-1": 68021125,
+            "argus-server-1": 23624417,
+            "argus-caddy-1": 38367395
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4188.1,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 575563366,
+            "argus-worker-1": 68272783,
+            "argus-server-1": 23949475,
+            "argus-caddy-1": 37591449
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4220.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 577345945,
+            "argus-worker-1": 67255664,
+            "argus-server-1": 24557649,
+            "argus-caddy-1": 37203476
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4252.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 583532544,
+            "argus-worker-1": 67528294,
+            "argus-server-1": 24253562,
+            "argus-caddy-1": 37371248
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4284.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 585105408,
+            "argus-worker-1": 67528294,
+            "argus-server-1": 24253562,
+            "argus-caddy-1": 37339791
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4316.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 583847116,
+            "argus-worker-1": 67276636,
+            "argus-server-1": 24326963,
+            "argus-caddy-1": 37769707
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4348.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 585419980,
+            "argus-worker-1": 67287121,
+            "argus-server-1": 24274534,
+            "argus-caddy-1": 37287362
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4381.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15047065,
+            "argus-postgres-1": 590872576,
+            "argus-worker-1": 67276636,
+            "argus-server-1": 24526192,
+            "argus-caddy-1": 37549506
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4413.2,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 15204352,
+            "argus-postgres-1": 594018304,
+            "argus-worker-1": 67245178,
+            "argus-server-1": 24526192,
+            "argus-caddy-1": 37685821
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4445.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15256780,
+            "argus-postgres-1": 592550297,
+            "argus-worker-1": 67255664,
+            "argus-server-1": 24536678,
+            "argus-caddy-1": 37706792
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4477.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 592655155,
+            "argus-worker-1": 67538780,
+            "argus-server-1": 24274534,
+            "argus-caddy-1": 37297848
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4509.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 577136230,
+            "argus-worker-1": 67276636,
+            "argus-server-1": 80247521,
+            "argus-caddy-1": 37916508
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4541.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 576926515,
+            "argus-worker-1": 66458746,
+            "argus-server-1": 27336376,
+            "argus-caddy-1": 39898316
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4574.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 521351987,
+            "argus-worker-1": 66427289,
+            "argus-server-1": 27304919,
+            "argus-caddy-1": 39887831
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4606.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 533620326,
+            "argus-worker-1": 66228060,
+            "argus-server-1": 27388805,
+            "argus-caddy-1": 40433090
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4638.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 539282636,
+            "argus-worker-1": 66490204,
+            "argus-server-1": 26833059,
+            "argus-caddy-1": 40118517
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4670.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 551341260,
+            "argus-worker-1": 66479718,
+            "argus-server-1": 27095203,
+            "argus-caddy-1": 40496005
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4702.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 553857843,
+            "argus-worker-1": 66490204,
+            "argus-server-1": 27137146,
+            "argus-caddy-1": 40391147
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4734.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 554696704,
+            "argus-worker-1": 65976401,
+            "argus-server-1": 27042775,
+            "argus-caddy-1": 40307261
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4767.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 554801561,
+            "argus-worker-1": 66458746,
+            "argus-server-1": 27021803,
+            "argus-caddy-1": 39866859
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4799.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 540436070,
+            "argus-worker-1": 66479718,
+            "argus-server-1": 27011317,
+            "argus-caddy-1": 40527462
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4831.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14921236,
+            "argus-postgres-1": 554067558,
+            "argus-worker-1": 66249031,
+            "argus-server-1": 27147632,
+            "argus-caddy-1": 40202403
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4863.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 555220992,
+            "argus-worker-1": 66479718,
+            "argus-server-1": 26906460,
+            "argus-caddy-1": 40443576
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4895.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 542428364,
+            "argus-worker-1": 66479718,
+            "argus-server-1": 27378319,
+            "argus-caddy-1": 40810577
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4927.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15340666,
+            "argus-postgres-1": 548614963,
+            "argus-worker-1": 66406318,
+            "argus-server-1": 27116175,
+            "argus-caddy-1": 41030778
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4960.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 549978112,
+            "argus-worker-1": 66448261,
+            "argus-server-1": 27105689,
+            "argus-caddy-1": 40401633
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 4992.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 550397542,
+            "argus-worker-1": 66249031,
+            "argus-server-1": 27105689,
+            "argus-caddy-1": 40600862
+          },
+          "event_jobs": 789,
+          "oldest_event_job_secs": 0.2
+        },
+        {
+          "t": 5024.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 557842432,
+            "argus-worker-1": 66458746,
+            "argus-server-1": 27252490,
+            "argus-caddy-1": 40338718
+          },
+          "event_jobs": 759,
+          "oldest_event_job_secs": 0.4
+        },
+        {
+          "t": 5056.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 561093017,
+            "argus-worker-1": 66542632,
+            "argus-server-1": 27262976,
+            "argus-caddy-1": 40579891
+          },
+          "event_jobs": 702,
+          "oldest_event_job_secs": 0.6
+        },
+        {
+          "t": 5088.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 523553996,
+            "argus-worker-1": 66500689,
+            "argus-server-1": 27105689,
+            "argus-caddy-1": 40569405
+          },
+          "event_jobs": 659,
+          "oldest_event_job_secs": 0.7
+        },
+        {
+          "t": 5121.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 527224012,
+            "argus-worker-1": 66521661,
+            "argus-server-1": 27525120,
+            "argus-caddy-1": 40422604
+          },
+          "event_jobs": 623,
+          "oldest_event_job_secs": 0.9
+        },
+        {
+          "t": 5153.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 525231718,
+            "argus-worker-1": 66437775,
+            "argus-server-1": 27315404,
+            "argus-caddy-1": 41240494
+          },
+          "event_jobs": 579,
+          "oldest_event_job_secs": 1.1
+        },
+        {
+          "t": 5185.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 538758348,
+            "argus-worker-1": 66395832,
+            "argus-server-1": 27179089,
+            "argus-caddy-1": 40716206
+          },
+          "event_jobs": 517,
+          "oldest_event_job_secs": 1.3
+        },
+        {
+          "t": 5217.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 548929536,
+            "argus-worker-1": 66437775,
+            "argus-server-1": 27671920,
+            "argus-caddy-1": 40737177
+          },
+          "event_jobs": 483,
+          "oldest_event_job_secs": 1.5
+        },
+        {
+          "t": 5249.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 555220992,
+            "argus-worker-1": 67266150,
+            "argus-server-1": 27137146,
+            "argus-caddy-1": 37738250
+          },
+          "event_jobs": 504,
+          "oldest_event_job_secs": 1.6
+        },
+        {
+          "t": 5281.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14910750,
+            "argus-postgres-1": 422995558,
+            "argus-worker-1": 66783805,
+            "argus-server-1": 27378319,
+            "argus-caddy-1": 38105251
+          },
+          "event_jobs": 398,
+          "oldest_event_job_secs": 1.8
+        },
+        {
+          "t": 5314.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14994636,
+            "argus-postgres-1": 486434406,
+            "argus-worker-1": 67004006,
+            "argus-server-1": 27063746,
+            "argus-caddy-1": 37801164
+          },
+          "event_jobs": 341,
+          "oldest_event_job_secs": 2.0
+        },
+        {
+          "t": 5346.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15057551,
+            "argus-postgres-1": 491572428,
+            "argus-worker-1": 66825748,
+            "argus-server-1": 27273461,
+            "argus-caddy-1": 38147194
+          },
+          "event_jobs": 279,
+          "oldest_event_job_secs": 2.1
+        },
+        {
+          "t": 5378.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15068037,
+            "argus-postgres-1": 510971084,
+            "argus-worker-1": 67056435,
+            "argus-server-1": 27242004,
+            "argus-caddy-1": 38168166
+          },
+          "event_jobs": 206,
+          "oldest_event_job_secs": 2.4
+        },
+        {
+          "t": 5410.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14963179,
+            "argus-postgres-1": 523553996,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 27179089,
+            "argus-caddy-1": 38503710
+          },
+          "event_jobs": 180,
+          "oldest_event_job_secs": 2.6
+        },
+        {
+          "t": 5442.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 514326528,
+            "argus-worker-1": 66962063,
+            "argus-server-1": 27839692,
+            "argus-caddy-1": 37906022
+          },
+          "event_jobs": 74,
+          "oldest_event_job_secs": 2.8
+        },
+        {
+          "t": 5475.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 524288000,
+            "argus-worker-1": 67035463,
+            "argus-server-1": 27577548,
+            "argus-caddy-1": 38377881
+          },
+          "event_jobs": 27,
+          "oldest_event_job_secs": 3.0
+        },
+        {
+          "t": 5507.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 526699724,
+            "argus-worker-1": 66752348,
+            "argus-server-1": 27829207,
+            "argus-caddy-1": 38199623
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5539.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 530579456,
+            "argus-worker-1": 67004006,
+            "argus-server-1": 27986493,
+            "argus-caddy-1": 38545653
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5571.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 532047462,
+            "argus-worker-1": 66930606,
+            "argus-server-1": 28164751,
+            "argus-caddy-1": 38545653
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5603.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 536241766,
+            "argus-worker-1": 66794291,
+            "argus-server-1": 27996979,
+            "argus-caddy-1": 38293995
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5636.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 538863206,
+            "argus-worker-1": 67056435,
+            "argus-server-1": 27871150,
+            "argus-caddy-1": 38797312
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5668.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 526280294,
+            "argus-worker-1": 66962063,
+            "argus-server-1": 27839692,
+            "argus-caddy-1": 37790679
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5700.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 535088332,
+            "argus-worker-1": 67056435,
+            "argus-server-1": 27766292,
+            "argus-caddy-1": 38419824
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5732.6,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 536451481,
+            "argus-worker-1": 67717038,
+            "argus-server-1": 28657582,
+            "argus-caddy-1": 39038484
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5764.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14942208,
+            "argus-postgres-1": 539387494,
+            "argus-worker-1": 67706552,
+            "argus-server-1": 28584181,
+            "argus-caddy-1": 38681968
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5797.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15235809,
+            "argus-postgres-1": 539072921,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 28395438,
+            "argus-caddy-1": 38755368
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5829.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15277752,
+            "argus-postgres-1": 545469235,
+            "argus-worker-1": 67507322,
+            "argus-server-1": 28479324,
+            "argus-caddy-1": 39017512
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5861.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14973665,
+            "argus-postgres-1": 547146956,
+            "argus-worker-1": 68985815,
+            "argus-server-1": 27483176,
+            "argus-caddy-1": 38325452
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5893.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 549978112,
+            "argus-worker-1": 68461527,
+            "argus-server-1": 27965521,
+            "argus-caddy-1": 38451281
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5925.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 551970406,
+            "argus-worker-1": 68713185,
+            "argus-server-1": 27514634,
+            "argus-caddy-1": 37906022
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5957.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 552180121,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27734835,
+            "argus-caddy-1": 37717278
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 5990.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 550397542,
+            "argus-worker-1": 68084039,
+            "argus-server-1": 27535605,
+            "argus-caddy-1": 37486592
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6022.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 535402905,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27829207,
+            "argus-caddy-1": 37759221
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6054.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 537500057,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27829207,
+            "argus-caddy-1": 38147194
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6086.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 540016640,
+            "argus-worker-1": 67863838,
+            "argus-server-1": 27787264,
+            "argus-caddy-1": 38461767
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6118.6,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 544630374,
+            "argus-worker-1": 67853352,
+            "argus-server-1": 27839692,
+            "argus-caddy-1": 38849740
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6150.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 553438412,
+            "argus-worker-1": 67863838,
+            "argus-server-1": 27640463,
+            "argus-caddy-1": 37937479
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6182.9,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 554277273,
+            "argus-worker-1": 68105011,
+            "argus-server-1": 27986493,
+            "argus-caddy-1": 38293995
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6215.1,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 555116134,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27430748,
+            "argus-caddy-1": 38126223
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6247.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 555850137,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 27860664,
+            "argus-caddy-1": 38524682
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6279.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14973665,
+            "argus-postgres-1": 558471577,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27535605,
+            "argus-caddy-1": 37801164
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6311.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15424552,
+            "argus-postgres-1": 563190169,
+            "argus-worker-1": 67947724,
+            "argus-server-1": 27441233,
+            "argus-caddy-1": 37790679
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6343.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15435038,
+            "argus-postgres-1": 562456166,
+            "argus-worker-1": 67895296,
+            "argus-server-1": 27304919,
+            "argus-caddy-1": 38293995
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6375.9,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 565392179,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27776778,
+            "argus-caddy-1": 38084280
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6408.1,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 542638080,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 27493662,
+            "argus-caddy-1": 38084280
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6440.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 552704409,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27776778,
+            "argus-caddy-1": 38052823
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6472.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 540331212,
+            "argus-worker-1": 68125982,
+            "argus-server-1": 27409776,
+            "argus-caddy-1": 38094766
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6504.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 540436070,
+            "argus-worker-1": 67633152,
+            "argus-server-1": 27797749,
+            "argus-caddy-1": 37958451
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6536.7,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 543057510,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27441233,
+            "argus-caddy-1": 37811650
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6568.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 544315801,
+            "argus-worker-1": 68125982,
+            "argus-server-1": 27745320,
+            "argus-caddy-1": 38189137
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6601.0,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 546727526,
+            "argus-worker-1": 67612180,
+            "argus-server-1": 27588034,
+            "argus-caddy-1": 37906022
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6633.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 537395200,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27892121,
+            "argus-caddy-1": 38178652
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6665.4,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 545154662,
+            "argus-worker-1": 68094525,
+            "argus-server-1": 27525120,
+            "argus-caddy-1": 38031851
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6697.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 550397542,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 27336376,
+            "argus-caddy-1": 38419824
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6729.7,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14889779,
+            "argus-postgres-1": 551970406,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27378319,
+            "argus-caddy-1": 38042337
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6761.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 553018982,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27567063,
+            "argus-caddy-1": 38115737
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6794.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15015608,
+            "argus-postgres-1": 545049804,
+            "argus-worker-1": 67633152,
+            "argus-server-1": 27776778,
+            "argus-caddy-1": 38147194
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6826.2,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 15225323,
+            "argus-postgres-1": 546517811,
+            "argus-worker-1": 68084039,
+            "argus-server-1": 27808235,
+            "argus-caddy-1": 38377881
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6858.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 548510105,
+            "argus-worker-1": 68136468,
+            "argus-server-1": 27577548,
+            "argus-caddy-1": 38293995
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6890.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 521666560,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27535605,
+            "argus-caddy-1": 38157680
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6922.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 539387494,
+            "argus-worker-1": 67895296,
+            "argus-server-1": 27713863,
+            "argus-caddy-1": 38220595
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6954.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 521561702,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 27504148,
+            "argus-caddy-1": 38220595
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 6987.0,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 517367398,
+            "argus-worker-1": 67874324,
+            "argus-server-1": 27472691,
+            "argus-caddy-1": 38902169
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7019.1,
+          "memory": {
+            "argus-g16-pgfwd": 1637875,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 529006592,
+            "argus-worker-1": 67884810,
+            "argus-server-1": 27682406,
+            "argus-caddy-1": 38052823
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7051.3,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 536451481,
+            "argus-worker-1": 67633152,
+            "argus-server-1": 27609006,
+            "argus-caddy-1": 38556139
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7083.5,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 324114841,
+            "argus-worker-1": 67863838,
+            "argus-server-1": 27567063,
+            "argus-caddy-1": 38273024
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7115.6,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 409364070,
+            "argus-worker-1": 67905781,
+            "argus-server-1": 27766292,
+            "argus-caddy-1": 38126223
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7147.8,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 450363392,
+            "argus-worker-1": 67643637,
+            "argus-server-1": 27745320,
+            "argus-caddy-1": 38283509
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        },
+        {
+          "t": 7179.9,
+          "memory": {
+            "argus-g16-pgfwd": 1634729,
+            "argus-fake-model-1": 14879293,
+            "argus-postgres-1": 466092032,
+            "argus-worker-1": 67633152,
+            "argus-server-1": 27609006,
+            "argus-caddy-1": 38325452
+          },
+          "event_jobs": 0,
+          "oldest_event_job_secs": 0.0
+        }
+      ],
+      "max_oldest_event_job_secs": 3.0
+    },
+    "end": {
+      "sizes": {
+        "database_bytes": 1551783615,
+        "wal_bytes": 6982753168,
+        "index_bytes": 599080960,
+        "artifact_bytes": 639663652,
+        "artifact_files": 57,
+        "events": 777000,
+        "error_events": 56005
+      },
+      "tables": [
+        {
+          "table": "events",
+          "total_bytes": 822968320,
+          "index_bytes": 240410624
+        },
+        {
+          "table": "processing_ledger",
+          "total_bytes": 185712640,
+          "index_bytes": 106815488
+        },
+        {
+          "table": "event_dedup",
+          "total_bytes": 166510592,
+          "index_bytes": 93962240
+        },
+        {
+          "table": "error_events",
+          "total_bytes": 152690688,
+          "index_bytes": 15106048
+        },
+        {
+          "table": "jobs",
+          "total_bytes": 77611008,
+          "index_bytes": 77185024
+        },
+        {
+          "table": "flow_runs",
+          "total_bytes": 46153728,
+          "index_bytes": 20897792
+        },
+        {
+          "table": "issue_occurrences",
+          "total_bytes": 25255936,
+          "index_bytes": 15769600
+        },
+        {
+          "table": "dependency_examinations",
+          "total_bytes": 12886016,
+          "index_bytes": 6086656
+        },
+        {
+          "table": "causal_occurrences",
+          "total_bytes": 12484608,
+          "index_bytes": 6086656
+        },
+        {
+          "table": "job_metrics",
+          "total_bytes": 9601024,
+          "index_bytes": 2064384
+        },
+        {
+          "table": "flow_actors",
+          "total_bytes": 8011776,
+          "index_bytes": 5365760
+        },
+        {
+          "table": "sessions",
+          "total_bytes": 5898240,
+          "index_bytes": 2826240
+        },
+        {
+          "table": "issues",
+          "total_bytes": 3727360,
+          "index_bytes": 3334144
+        },
+        {
+          "table": "triage_runs",
+          "total_bytes": 2719744,
+          "index_bytes": 311296
+        },
+        {
+          "table": "audit_log",
+          "total_bytes": 1687552,
+          "index_bytes": 245760
+        },
+        {
+          "table": "artifacts",
+          "total_bytes": 1499136,
+          "index_bytes": 368640
+        },
+        {
+          "table": "release_issues",
+          "total_bytes": 876544,
+          "index_bytes": 622592
+        },
+        {
+          "table": "artifact_sets",
+          "total_bytes": 835584,
+          "index_bytes": 147456
+        },
+        {
+          "table": "issue_fingerprints",
+          "total_bytes": 786432,
+          "index_bytes": 196608
+        },
+        {
+          "table": "perf_buckets",
+          "total_bytes": 540672,
+          "index_bytes": 57344
+        }
+      ],
+      "memory": {
+        "argus-g16-pgfwd": 1912602,
+        "argus-fake-model-1": 14889779,
+        "argus-postgres-1": 476577792,
+        "argus-worker-1": 66616033,
+        "argus-server-1": 25165824,
+        "argus-caddy-1": 39887831
+      },
+      "disk": {
+        "total_bytes": 30083776512,
+        "free_bytes": 23432642560
+      },
+      "queue": {
+        "event_jobs": 0,
+        "jobs": 16,
+        "oldest_event_job_secs": 0.0,
+        "dead": 0
+      }
+    },
+    "backup": {
+      "ok": true,
+      "bytes": 789544960,
+      "secs": 47.0,
+      "error": ""
+    }
+  },
+  "server": {
+    "ready": true,
+    "ready_body": "{\"status\":\"ok\"}",
+    "postgres": "18.7 (Debian 18.7-1.pgdg12+2)",
+    "fsync": "on",
+    "synchronous_commit": "on",
+    "shared_buffers": "128MB",
+    "full_page_writes": "on"
+  },
+  "finished_at": "2026-11-14T11:45:41.704Z",
+  "capacity_profile": {
+    "run_id": "argus-g16-11140850",
+    "label": "AWS t4g.small (unlimited CPU credits), Lite compose stack (install.sh, release bundle), fsync on, 30 GB gp3; load from a t4g.medium in the same subnet",
+    "fsync": "on",
+    "postgres": "18.7 (Debian 18.7-1.pgdg12+2)",
+    "sustained_events_per_sec": null,
+    "sustained_step": null,
+    "first_unsustained_step": {
+      "target_per_sec": 50.0,
+      "accepted_per_sec": 49.4,
+      "processed_per_sec": 49.4,
+      "ack_p95_ms": 227.79,
+      "queue_growth": 0
+    },
+    "bytes_per_event": {
+      "database_all_in": 1997.1,
+      "database_growth": 1980.0,
+      "indexes_growth": 768.0,
+      "wal": 8921.1,
+      "backup": 1016.1,
+      "by_kind": {
+        "span": 1620.4,
+        "network": -4667.8,
+        "navigation": 1243.5,
+        "domain": 1908.7,
+        "lifecycle": 1117.4,
+        "session": 1146.9,
+        "error_node": 4830.0
+      }
+    },
+    "artifact_bytes": 639661412,
+    "events_stored": 777000
+  }
+}

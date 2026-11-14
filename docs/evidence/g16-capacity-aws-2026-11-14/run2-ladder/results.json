@@ -1,0 +1,1107 @@
+{
+  "run_id": "argus-g16-11141152",
+  "label": "AWS t4g.small (unlimited CPU credits), Lite compose stack (install.sh, release bundle), fsync on, 30 GB gp3; load from a t4g.medium in the same subnet",
+  "ack_p95_limit_ms": 1000.0,
+  "url": "https://172-31-30-150.sslip.io",
+  "started_at": "2026-11-14T11:57:35.391Z",
+  "projects": 8,
+  "mix": "/root/g16/scripts/capacity-load/mix.json",
+  "client": {
+    "host": "ip-172-31-19-74",
+    "python": "3.12.3",
+    "os": "Linux-7.0.0-1014-aws-aarch64-with-glibc2.39"
+  },
+  "phases": {
+    "start": {
+      "sizes": {
+        "database_bytes": 13334207,
+        "wal_bytes": 43020384,
+        "index_bytes": 2351104,
+        "artifact_bytes": 2240,
+        "artifact_files": 2,
+        "events": 0,
+        "error_events": 0
+      },
+      "memory": {
+        "argus-g16-pgfwd": 3190816,
+        "argus-fake-model-1": 13170114,
+        "argus-worker-1": 6435110,
+        "argus-server-1": 6607077,
+        "argus-caddy-1": 20478689,
+        "argus-postgres-1": 97601454
+      },
+      "disk": {
+        "total_bytes": 30083776512,
+        "free_bytes": 25977036800
+      }
+    },
+    "artifacts": {
+      "dsym": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.08
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 9992,
+            "secs": 0.04
+          }
+        ]
+      },
+      "web": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.08
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 2240,
+            "secs": 0.06
+          }
+        ]
+      },
+      "hermes": {
+        "ok": true,
+        "uploads": [
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.11
+          },
+          {
+            "ok": true,
+            "status": 200,
+            "bytes": 4578707,
+            "secs": 0.1
+          }
+        ]
+      }
+    },
+    "triage_settings": {
+      "load1": 200,
+      "load2": 200,
+      "load3": 200,
+      "load4": 200,
+      "load5": 200,
+      "load6": 200,
+      "load7": 200,
+      "load8": 200
+    },
+    "seed": {
+      "sent": 1606500,
+      "accepted": 500800,
+      "rejected": {},
+      "status": {
+        "429": 22114,
+        "200": 10016
+      },
+      "ingest_secs": 338.7,
+      "accepted_per_sec": 1478.6,
+      "drain_after_ingest_secs": 1918.1,
+      "ack_p50_ms": 41.57,
+      "ack_p95_ms": 90.14,
+      "sizes_before": {
+        "database_bytes": 13416127,
+        "wal_bytes": 43126544,
+        "index_bytes": 2367488,
+        "artifact_bytes": 36729752,
+        "artifact_files": 34,
+        "events": 0,
+        "error_events": 0
+      },
+      "sizes_after": {
+        "database_bytes": 1193866943,
+        "wal_bytes": 3321011880,
+        "index_bytes": 423665664,
+        "artifact_bytes": 36729752,
+        "artifact_files": 34,
+        "events": 517600,
+        "error_events": 35245
+      },
+      "tables_after": [
+        {
+          "table": "events",
+          "total_bytes": 547831808,
+          "index_bytes": 158449664
+        },
+        {
+          "table": "jobs",
+          "total_bytes": 203898880,
+          "index_bytes": 72531968
+        },
+        {
+          "table": "processing_ledger",
+          "total_bytes": 124223488,
+          "index_bytes": 71753728
+        },
+        {
+          "table": "event_dedup",
+          "total_bytes": 111452160,
+          "index_bytes": 63119360
+        },
+        {
+          "table": "error_events",
+          "total_bytes": 106831872,
+          "index_bytes": 11780096
+        },
+        {
+          "table": "flow_runs",
+          "total_bytes": 32636928,
+          "index_bytes": 14737408
+        },
+        {
+          "table": "issue_occurrences",
+          "total_bytes": 16195584,
+          "index_bytes": 10190848
+        },
+        {
+          "table": "dependency_examinations",
+          "total_bytes": 8151040,
+          "index_bytes": 3932160
+        },
+        {
+          "table": "causal_occurrences",
+          "total_bytes": 7839744,
+          "index_bytes": 3923968
+        },
+        {
+          "table": "flow_actors",
+          "total_bytes": 6881280,
+          "index_bytes": 4513792
+        },
+        {
+          "table": "sessions",
+          "total_bytes": 5840896,
+          "index_bytes": 2809856
+        },
+        {
+          "table": "issues",
+          "total_bytes": 3506176,
+          "index_bytes": 3096576
+        },
+        {
+          "table": "job_metrics",
+          "total_bytes": 2023424,
+          "index_bytes": 466944
+        },
+        {
+          "table": "triage_runs",
+          "total_bytes": 1171456,
+          "index_bytes": 270336
+        },
+        {
+          "table": "release_issues",
+          "total_bytes": 802816,
+          "index_bytes": 565248
+        },
+        {
+          "table": "perf_buckets",
+          "total_bytes": 589824,
+          "index_bytes": 32768
+        },
+        {
+          "table": "issue_fingerprints",
+          "total_bytes": 524288,
+          "index_bytes": 155648
+        },
+        {
+          "table": "release_scopes",
+          "total_bytes": 491520,
+          "index_bytes": 188416
+        },
+        {
+          "table": "flow_buckets",
+          "total_bytes": 262144,
+          "index_bytes": 49152
+        },
+        {
+          "table": "release_signal_scopes",
+          "total_bytes": 139264,
+          "index_bytes": 32768
+        }
+      ]
+    },
+    "steps": [
+      {
+        "target_per_sec": 50.0,
+        "secs": 193.9,
+        "accepted": 9600,
+        "accepted_per_sec": 49.5,
+        "processed_per_sec": 49.5,
+        "queue_growth": 0,
+        "oldest_event_job_secs_at_end": 0.0,
+        "ack_p50_ms": 121.01,
+        "ack_p95_ms": 384.31,
+        "ack_p99_ms": 423.33,
+        "status": {
+          "200": 192
+        },
+        "rejected": {},
+        "request_bytes_per_event": 487.1,
+        "queries": {
+          "event_detail": {
+            "n": 92,
+            "p50_ms": 14.12,
+            "p95_ms": 26.44,
+            "p99_ms": 31.33
+          },
+          "issue_bundle": {
+            "n": 38,
+            "p50_ms": 127.54,
+            "p95_ms": 328.97,
+            "p99_ms": 378.86
+          },
+          "issue_detail": {
+            "n": 127,
+            "p50_ms": 16.83,
+            "p95_ms": 32.51,
+            "p99_ms": 44.03
+          },
+          "issue_events": {
+            "n": 88,
+            "p50_ms": 24.05,
+            "p95_ms": 33.74,
+            "p99_ms": 66.84
+          },
+          "issue_list": {
+            "n": 175,
+            "p50_ms": 13.86,
+            "p95_ms": 29.73,
+            "p99_ms": 50.51
+          },
+          "session_timeline": {
+            "n": 135,
+            "p50_ms": 23.27,
+            "p95_ms": 53.98,
+            "p99_ms": 86.28
+          },
+          "stats_errors": {
+            "n": 43,
+            "p50_ms": 12.76,
+            "p95_ms": 26.18,
+            "p99_ms": 33.56
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.09,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 1286,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 22603.794269999995,
+            "run_ms_max": 615.8002280000001,
+            "wait_ms_max": 2372.617
+          },
+          "event": {
+            "completed": 13405,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 69237.59228599997,
+            "run_ms_max": 68.187045,
+            "wait_ms_max": 1918063.649
+          },
+          "symbolication": {
+            "completed": 675,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 19745.153275000008,
+            "run_ms_max": 126.093698,
+            "wait_ms_max": 1178.331
+          },
+          "triage": {
+            "completed": 34,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 215260.09797699997,
+            "run_ms_max": 7214.991327,
+            "wait_ms_max": 2389446.859
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1765801,
+          "argus-fake-model-1": 13631488,
+          "argus-worker-1": 62673387,
+          "argus-server-1": 20090716,
+          "argus-caddy-1": 22617784,
+          "argus-postgres-1": 534459187
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 17104896,
+        "sustained": true
+      },
+      {
+        "target_per_sec": 75.0,
+        "secs": 182.0,
+        "accepted": 13600,
+        "accepted_per_sec": 74.7,
+        "processed_per_sec": 74.7,
+        "queue_growth": 0,
+        "oldest_event_job_secs_at_end": 0.0,
+        "ack_p50_ms": 99.21,
+        "ack_p95_ms": 172.86,
+        "ack_p99_ms": 239.13,
+        "status": {
+          "200": 272
+        },
+        "rejected": {},
+        "request_bytes_per_event": 484.9,
+        "queries": {
+          "event_detail": {
+            "n": 85,
+            "p50_ms": 12.89,
+            "p95_ms": 21.76,
+            "p99_ms": 202.55
+          },
+          "issue_bundle": {
+            "n": 35,
+            "p50_ms": 113.15,
+            "p95_ms": 193.22,
+            "p99_ms": 201.32
+          },
+          "issue_detail": {
+            "n": 111,
+            "p50_ms": 15.37,
+            "p95_ms": 24.58,
+            "p99_ms": 32.07
+          },
+          "issue_events": {
+            "n": 72,
+            "p50_ms": 22.88,
+            "p95_ms": 42.9,
+            "p99_ms": 129.92
+          },
+          "issue_list": {
+            "n": 175,
+            "p50_ms": 13.76,
+            "p95_ms": 25.58,
+            "p99_ms": 97.66
+          },
+          "session_timeline": {
+            "n": 145,
+            "p50_ms": 21.81,
+            "p95_ms": 53.56,
+            "p99_ms": 118.61
+          },
+          "stats_errors": {
+            "n": 37,
+            "p50_ms": 13.1,
+            "p95_ms": 19.82,
+            "p99_ms": 19.85
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.08,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 1413,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 24348.184936999998,
+            "run_ms_max": 649.596831,
+            "wait_ms_max": 3201.417
+          },
+          "event": {
+            "completed": 13837,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 73729.780105,
+            "run_ms_max": 80.73445799999999,
+            "wait_ms_max": 3428.906
+          },
+          "symbolication": {
+            "completed": 1022,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 28373.37396299999,
+            "run_ms_max": 139.960736,
+            "wait_ms_max": 1170.146
+          },
+          "triage": {
+            "completed": 34,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 213779.39575499998,
+            "run_ms_max": 6885.11392,
+            "wait_ms_max": 2570058.83
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1650458,
+          "argus-fake-model-1": 13914603,
+          "argus-worker-1": 60272148,
+          "argus-server-1": 19870515,
+          "argus-caddy-1": 27629977,
+          "argus-postgres-1": 557842432
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 24166400,
+        "sustained": true
+      },
+      {
+        "target_per_sec": 112.5,
+        "secs": 193.9,
+        "accepted": 20800,
+        "accepted_per_sec": 107.2,
+        "processed_per_sec": 107.2,
+        "queue_growth": 0,
+        "oldest_event_job_secs_at_end": 0.0,
+        "ack_p50_ms": 98.7,
+        "ack_p95_ms": 158.19,
+        "ack_p99_ms": 271.91,
+        "status": {
+          "200": 416
+        },
+        "rejected": {},
+        "request_bytes_per_event": 487.2,
+        "queries": {
+          "event_detail": {
+            "n": 87,
+            "p50_ms": 14.01,
+            "p95_ms": 23.27,
+            "p99_ms": 104.54
+          },
+          "issue_bundle": {
+            "n": 34,
+            "p50_ms": 120.15,
+            "p95_ms": 206.72,
+            "p99_ms": 262.81
+          },
+          "issue_detail": {
+            "n": 149,
+            "p50_ms": 15.4,
+            "p95_ms": 31.49,
+            "p99_ms": 92.24
+          },
+          "issue_events": {
+            "n": 91,
+            "p50_ms": 15.71,
+            "p95_ms": 41.51,
+            "p99_ms": 99.33
+          },
+          "issue_list": {
+            "n": 178,
+            "p50_ms": 14.35,
+            "p95_ms": 28.15,
+            "p99_ms": 112.7
+          },
+          "session_timeline": {
+            "n": 122,
+            "p50_ms": 23.41,
+            "p95_ms": 59.51,
+            "p99_ms": 71.5
+          },
+          "stats_errors": {
+            "n": 40,
+            "p50_ms": 12.64,
+            "p95_ms": 25.86,
+            "p99_ms": 32.02
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.17,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 2269,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 34750.60850100001,
+            "run_ms_max": 405.488132,
+            "wait_ms_max": 769.774
+          },
+          "event": {
+            "completed": 21561,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 121276.91774799996,
+            "run_ms_max": 62.469665,
+            "wait_ms_max": 4045.136
+          },
+          "symbolication": {
+            "completed": 1639,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 44057.57035900002,
+            "run_ms_max": 123.952991,
+            "wait_ms_max": 1037.433
+          },
+          "triage": {
+            "completed": 37,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 232688.714302,
+            "run_ms_max": 6658.619037,
+            "wait_ms_max": 2763820.186
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1650458,
+          "argus-fake-model-1": 13851688,
+          "argus-worker-1": 60869836,
+          "argus-server-1": 22429040,
+          "argus-caddy-1": 37014732,
+          "argus-postgres-1": 567908761
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 37380096,
+        "sustained": true
+      },
+      {
+        "target_per_sec": 168.75,
+        "secs": 182.1,
+        "accepted": 30400,
+        "accepted_per_sec": 167.0,
+        "processed_per_sec": 167.0,
+        "queue_growth": 0,
+        "oldest_event_job_secs_at_end": 0.0,
+        "ack_p50_ms": 103.26,
+        "ack_p95_ms": 151.22,
+        "ack_p99_ms": 182.5,
+        "status": {
+          "200": 608
+        },
+        "rejected": {},
+        "request_bytes_per_event": 487.5,
+        "queries": {
+          "event_detail": {
+            "n": 84,
+            "p50_ms": 15.75,
+            "p95_ms": 27.19,
+            "p99_ms": 43.71
+          },
+          "issue_bundle": {
+            "n": 35,
+            "p50_ms": 152.75,
+            "p95_ms": 293.36,
+            "p99_ms": 381.03
+          },
+          "issue_detail": {
+            "n": 104,
+            "p50_ms": 18.44,
+            "p95_ms": 52.97,
+            "p99_ms": 82.87
+          },
+          "issue_events": {
+            "n": 88,
+            "p50_ms": 28.13,
+            "p95_ms": 56.77,
+            "p99_ms": 125.47
+          },
+          "issue_list": {
+            "n": 176,
+            "p50_ms": 16.49,
+            "p95_ms": 33.68,
+            "p99_ms": 66.78
+          },
+          "session_timeline": {
+            "n": 124,
+            "p50_ms": 22.1,
+            "p95_ms": 55.8,
+            "p99_ms": 77.98
+          },
+          "stats_errors": {
+            "n": 36,
+            "p50_ms": 16.13,
+            "p95_ms": 34.72,
+            "p99_ms": 37.0
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.11,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 3159,
+            "failed": 1,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 57518.010675,
+            "run_ms_max": 1016.221094,
+            "wait_ms_max": 1272.505
+          },
+          "event": {
+            "completed": 32672,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 189962.90585200003,
+            "run_ms_max": 73.922845,
+            "wait_ms_max": 4045.136
+          },
+          "symbolication": {
+            "completed": 2528,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 69394.53633699998,
+            "run_ms_max": 137.559583,
+            "wait_ms_max": 1103.092
+          },
+          "triage": {
+            "completed": 37,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 234706.634533,
+            "run_ms_max": 6704.916231,
+            "wait_ms_max": 2946494.781
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1667235,
+          "argus-fake-model-1": 13935575,
+          "argus-worker-1": 60943237,
+          "argus-server-1": 22355640,
+          "argus-caddy-1": 43274731,
+          "argus-postgres-1": 574200217
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 57958400,
+        "sustained": true
+      },
+      {
+        "target_per_sec": 253.125,
+        "secs": 182.3,
+        "accepted": 45600,
+        "accepted_per_sec": 250.1,
+        "processed_per_sec": 235.9,
+        "queue_growth": 2584,
+        "oldest_event_job_secs_at_end": 14.9,
+        "ack_p50_ms": 94.25,
+        "ack_p95_ms": 145.08,
+        "ack_p99_ms": 193.12,
+        "status": {
+          "200": 912
+        },
+        "rejected": {},
+        "request_bytes_per_event": 486.8,
+        "queries": {
+          "event_detail": {
+            "n": 83,
+            "p50_ms": 18.72,
+            "p95_ms": 42.85,
+            "p99_ms": 122.39
+          },
+          "issue_bundle": {
+            "n": 39,
+            "p50_ms": 201.85,
+            "p95_ms": 350.7,
+            "p99_ms": 369.73
+          },
+          "issue_detail": {
+            "n": 97,
+            "p50_ms": 20.29,
+            "p95_ms": 48.55,
+            "p99_ms": 114.49
+          },
+          "issue_events": {
+            "n": 83,
+            "p50_ms": 29.74,
+            "p95_ms": 45.53,
+            "p99_ms": 127.45
+          },
+          "issue_list": {
+            "n": 147,
+            "p50_ms": 18.59,
+            "p95_ms": 42.96,
+            "p99_ms": 94.83
+          },
+          "session_timeline": {
+            "n": 137,
+            "p50_ms": 26.62,
+            "p95_ms": 61.11,
+            "p99_ms": 133.68
+          },
+          "stats_errors": {
+            "n": 50,
+            "p50_ms": 16.35,
+            "p95_ms": 80.09,
+            "p99_ms": 82.16
+          }
+        },
+        "query_errors": {},
+        "uploads": {
+          "uploads": 25,
+          "ok": 25,
+          "bytes": 4632467,
+          "secs_p95": 0.23,
+          "failed": []
+        },
+        "lanes": {
+          "background": {
+            "completed": 4549,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 83802.36785200002,
+            "run_ms_max": 818.024712,
+            "wait_ms_max": 1368.009
+          },
+          "event": {
+            "completed": 46459,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 275255.427393,
+            "run_ms_max": 64.804173,
+            "wait_ms_max": 16082.375
+          },
+          "symbolication": {
+            "completed": 3815,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 101313.853138,
+            "run_ms_max": 150.720788,
+            "wait_ms_max": 1481.474
+          },
+          "triage": {
+            "completed": 37,
+            "failed": 0,
+            "dead": 0,
+            "lease_expired": 0,
+            "run_ms_sum": 234840.14436800007,
+            "run_ms_max": 6961.110232,
+            "wait_ms_max": 3123005.502
+          }
+        },
+        "memory_last": {
+          "argus-g16-pgfwd": 1646264,
+          "argus-fake-model-1": 13725859,
+          "argus-worker-1": 63480791,
+          "argus-server-1": 23498588,
+          "argus-caddy-1": 31310479,
+          "argus-postgres-1": 591396864
+        },
+        "dead_added": 0,
+        "database_growth_bytes": 80994304,
+        "sustained": false
+      }
+    ],
+    "end": {
+      "sizes": {
+        "database_bytes": 1412372159,
+        "wal_bytes": 4410186304,
+        "index_bytes": 502005760,
+        "artifact_bytes": 36729752,
+        "artifact_files": 34,
+        "events": 637600,
+        "error_events": 43763
+      },
+      "tables": [
+        {
+          "table": "events",
+          "total_bytes": 677117952,
+          "index_bytes": 197263360
+        },
+        {
+          "table": "jobs",
+          "total_bytes": 203948032,
+          "index_bytes": 72581120
+        },
+        {
+          "table": "processing_ledger",
+          "total_bytes": 152600576,
+          "index_bytes": 87965696
+        },
+        {
+          "table": "event_dedup",
+          "total_bytes": 136708096,
+          "index_bytes": 77242368
+        },
+        {
+          "table": "error_events",
+          "total_bytes": 125280256,
+          "index_bytes": 13041664
+        },
+        {
+          "table": "flow_runs",
+          "total_bytes": 39215104,
+          "index_bytes": 17653760
+        },
+        {
+          "table": "issue_occurrences",
+          "total_bytes": 19955712,
+          "index_bytes": 12484608
+        },
+        {
+          "table": "dependency_examinations",
+          "total_bytes": 10108928,
+          "index_bytes": 4800512
+        },
+        {
+          "table": "causal_occurrences",
+          "total_bytes": 9625600,
+          "index_bytes": 4800512
+        },
+        {
+          "table": "flow_actors",
+          "total_bytes": 7503872,
+          "index_bytes": 4964352
+        },
+        {
+          "table": "sessions",
+          "total_bytes": 6021120,
+          "index_bytes": 2990080
+        },
+        {
+          "table": "issues",
+          "total_bytes": 3506176,
+          "index_bytes": 3096576
+        },
+        {
+          "table": "job_metrics",
+          "total_bytes": 3186688,
+          "index_bytes": 720896
+        },
+        {
+          "table": "triage_runs",
+          "total_bytes": 1400832,
+          "index_bytes": 270336
+        },
+        {
+          "table": "release_issues",
+          "total_bytes": 802816,
+          "index_bytes": 565248
+        },
+        {
+          "table": "perf_buckets",
+          "total_bytes": 589824,
+          "index_bytes": 32768
+        },
+        {
+          "table": "issue_fingerprints",
+          "total_bytes": 524288,
+          "index_bytes": 155648
+        },
+        {
+          "table": "release_scopes",
+          "total_bytes": 491520,
+          "index_bytes": 188416
+        },
+        {
+          "table": "audit_log",
+          "total_bytes": 466944,
+          "index_bytes": 57344
+        },
+        {
+          "table": "artifacts",
+          "total_bytes": 409600,
+          "index_bytes": 90112
+        }
+      ],
+      "memory": {
+        "argus-g16-pgfwd": 1650458,
+        "argus-fake-model-1": 13956546,
+        "argus-worker-1": 63428362,
+        "argus-server-1": 20950548,
+        "argus-caddy-1": 30377246,
+        "argus-postgres-1": 593074585
+      },
+      "disk": {
+        "total_bytes": 30083776512,
+        "free_bytes": 23750479872
+      },
+      "queue": {
+        "event_jobs": 0,
+        "jobs": 725,
+        "oldest_event_job_secs": 0.0,
+        "dead": 0
+      }
+    }
+  },
+  "server": {
+    "ready": true,
+    "ready_body": "{\"status\":\"ok\"}",
+    "postgres": "18.7 (Debian 18.7-1.pgdg12+2)",
+    "fsync": "on",
+    "synchronous_commit": "on",
+    "shared_buffers": "128MB",
+    "full_page_writes": "on"
+  },
+  "finished_at": "2026-11-14T12:51:15.541Z",
+  "capacity_profile": {
+    "run_id": "argus-g16-11141152",
+    "label": "AWS t4g.small (unlimited CPU credits), Lite compose stack (install.sh, release bundle), fsync on, 30 GB gp3; load from a t4g.medium in the same subnet",
+    "fsync": "on",
+    "postgres": "18.7 (Debian 18.7-1.pgdg12+2)",
+    "sustained_events_per_sec": 167.0,
+    "sustained_step": {
+      "target_per_sec": 168.75,
+      "accepted_per_sec": 167.0,
+      "processed_per_sec": 167.0,
+      "ack_p95_ms": 151.22,
+      "ack_p99_ms": 182.5
+    },
+    "first_unsustained_step": {
+      "target_per_sec": 253.125,
+      "accepted_per_sec": 250.1,
+      "processed_per_sec": 235.9,
+      "ack_p95_ms": 145.08,
+      "queue_growth": 2584
+    },
+    "bytes_per_event": {
+      "database_all_in": 2215.1,
+      "database_growth": 2194.2,
+      "indexes_growth": 783.6,
+      "wal": 6849.4,
+      "by_kind": {}
+    },
+    "artifact_bytes": 36727512,
+    "events_stored": 637600
+  }
+}
