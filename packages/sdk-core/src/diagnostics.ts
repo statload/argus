@@ -213,6 +213,11 @@ const FAILURE: Record<string, [string, string]> = {
   csp: ['the page\'s Content-Security-Policy blocks requests to Argus', 'add the Argus origin to the connect-src directive of the page\'s CSP'],
 };
 
+const FETCH_FAILED_MOBILE: [string, string] = [
+  'the delivery request failed before any response: no network, the DSN host does not resolve or is unreachable from the device, TLS (a certificate the device does not trust), or a cleartext http:// DSN that iOS ATS / Android blocks',
+  'open the DSN host from the device\'s browser; use an https DSN with a trusted certificate (or allow cleartext for a development host); `argus-build doctor` checks the server side',
+];
+
 function failureText(detail: string): [string, string] {
   const exact = FAILURE[detail];
   if (exact) return exact;
@@ -260,12 +265,13 @@ export function diagnose(input: DiagnosticInput): SdkDiagnostics {
   if (typeof caps.csp_blocked === 'string') add('csp_blocked', 'error', `the page's Content-Security-Policy blocked the request to Argus (${caps.csp_blocked})`, `add ${input.endpoint ?? 'the Argus origin'} to the connect-src directive of the CSP`);
   if (h && h.consecutive_failures > 0 && h.last_failure_detail) {
     if (!((h.last_failure_detail === 'fetch_failed' || h.last_failure_detail === 'csp') && typeof caps.csp_blocked === 'string')) {
-      const [message, fix] = failureText(h.last_failure_detail);
+      // A phone has no CORS, CSP or ad blocker: the fetch failure is the network or the server.
+      const [message, fix] = mobile && h.last_failure_detail === 'fetch_failed' ? FETCH_FAILED_MOBILE : failureText(h.last_failure_detail);
       const offline = input.page?.online === false && h.last_failure_detail === 'fetch_failed';
       add(
         offline ? 'offline' : `delivery_${h.last_failure_detail.replace(/[^a-z0-9_]/gi, '_').toLowerCase()}`,
         offline ? 'info' : 'error',
-        offline ? 'the browser is offline; events wait in the queue' : `${message} — ${h.consecutive_failures} failure(s) in a row, ${h.queue_depth} event(s) waiting`,
+        offline ? `the ${mobile ? 'device' : 'browser'} is offline; events wait in the queue` : `${message} — ${h.consecutive_failures} failure(s) in a row, ${h.queue_depth} event(s) waiting`,
         offline ? 'nothing to fix: they are sent when the browser is online again' : fix,
       );
     }

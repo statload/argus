@@ -171,6 +171,22 @@ describe('getDiagnostics', () => {
     expect(d.problems.find((p) => p.code === 'queue_not_durable')!.fix).toContain('expo-sqlite');
   });
 
+  it('a fetch failure on a phone names the network, TLS or cleartext, not CORS / CSP / ad blockers', async () => {
+    for (const platform of ['android', 'ios', 'web'] as const) {
+      const { client, transport } = make({ platform, artifactSetId: 'a' });
+      transport.fallback = () => ({ type: 'network_error', message: 'fetch_failed' });
+      client.captureException(new Error('x'));
+      await client.flush();
+      const p = (await getDiagnostics(client)).problems.find((x) => x.code === 'delivery_fetch_failed')!;
+      if (platform === 'web') expect(p.message).toContain('CORS');
+      else {
+        expect(`${p.message} ${p.fix}`).not.toMatch(/CORS|Content-Security-Policy|CSP|ad blocker|browser does not/);
+        expect(p.message).toContain('cleartext');
+      }
+      client.close();
+    }
+  });
+
   it('CSP block outranks the generic fetch failure', async () => {
     const { client, transport } = make({ platform: 'web', artifactSetId: 'a' });
     transport.fallback = () => ({ type: 'network_error', message: 'fetch_failed' });
