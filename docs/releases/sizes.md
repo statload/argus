@@ -43,3 +43,11 @@ capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnos
 138 KiB; the unpacked budget (470 KiB) is unchanged. In the same run `@getargus/expo` measured 102.1 KiB tarball, over
 its 100 KiB budget; G10 does not change that package.
 
+
+### Budget change 2026-11-14: `@getargus/expo` tarball without the Rust core (G6)
+
+G6 added consent (the decision saved per run, crash reports deleted unsent while it is withheld), the OS exit
+records and the handling of unreadable reports to the native sources of `@getargus/expo`. The `--no-native-core`
+pack of `0.5.0-rc.0` measures 102.1 KiB tarball, over the 100 KiB budget. CI packs with the Rust core, where the
+tarball budget is not applied, so the overrun was not seen when G6 was merged. New tarball budget 106 KiB; the
+unpacked budget (340 KiB) is unchanged.

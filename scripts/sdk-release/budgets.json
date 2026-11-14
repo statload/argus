@@ -5,7 +5,7 @@
     "@getargus/browser": { "tarball": 53248, "unpacked": 179200 },
     "@getargus/node": { "tarball": 94208, "unpacked": 337920 },
     "@getargus/react-native": { "tarball": 107520, "unpacked": 378880 },
-    "@getargus/expo": { "tarball": 102400, "unpacked": 348160 },
+    "@getargus/expo": { "tarball": 108544, "unpacked": 348160 },
     "@getargus/build-tools": { "tarball": 491520, "unpacked": 1802240 }
   },
   "bundles": {
