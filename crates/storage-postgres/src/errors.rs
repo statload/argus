@@ -88,7 +88,7 @@ pub async fn load_timeline_row(tx: &mut Tx, project_id: Uuid, event_id: Uuid, re
         r#"SELECT occurred_at, kind, session_id, subject_id, release, environment, platform, sequence,
                   CASE WHEN kind = 'health' AND jsonb_typeof(payload #> '{attributes,dropped}') = 'object'
                        THEN (SELECT COALESCE(sum((v)::numeric), 0)::bigint
-                             FROM jsonb_each_text(payload #> '{attributes,dropped}') AS d(k, v) WHERE v ~ '^[0-9]{1,12}$')
+                             FROM jsonb_each_text(payload #> '{attributes,dropped}') AS d(k, v) WHERE v ~ '^[0-9]{1,12}$' AND k <> 'sampled_out')
                        ELSE 0 END AS sdk_dropped,
                   (kind = 'crash' OR COALESCE((payload #>> '{exception,fatal}')::boolean, false)) AS fatal
            FROM events WHERE received_at = $3 AND project_id = $1 AND event_id = $2"#,

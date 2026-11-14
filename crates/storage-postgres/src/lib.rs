@@ -7,6 +7,7 @@
 pub mod alerts;
 pub mod artifacts;
 pub mod auth;
+pub mod candidates;
 pub mod capacity;
 pub mod causal;
 pub mod commits;

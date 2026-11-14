@@ -11,6 +11,7 @@
 //! show every flow of a release, not only the regressed ones.
 
 use argus_domain::flow::Histogram;
+use argus_domain::health::{self, Attribution};
 use argus_domain::regression::{self as rules, Volume};
 use argus_domain::signal::{self, Adoption, BaselineKind, BaselineOption, Finding, Proportion, Signal, TargetWindow};
 use chrono::{DateTime, Duration, Utc};
@@ -30,6 +31,8 @@ pub const MAX_EVALUATED_KEYS: usize = 200;
 pub const SIGNAL_GROUPING_VERSION: i32 = -1;
 /// Error codes shown per side in the evidence of a failure-rate verdict.
 const MAX_EVIDENCE_CODES: usize = 8;
+/// Error codes of one flow judged on their own (a bucket keeps at most 20).
+const MAX_CODES_PER_FLOW: usize = 20;
 
 /// Counters of one flow over some set of hour buckets.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -292,6 +295,126 @@ pub struct Comparison {
     pub critical: bool,
     pub title: String,
     pub evidence: Value,
+    /// p-value of the test that made the finding (the decisive side's).
+    pub p_value: Option<f64>,
+    /// Whose doing a `worse` finding is (docs/adr/0030); `None` without one.
+    pub attribution: Option<Attribution>,
+    /// No worse than an earlier release that runs in the same hours and is itself regressed,
+    /// with no healthy yardstick: the release shares that incident.
+    pub shared_incident: bool,
+    /// What a confirmation of repeated looks compares (docs/adr/0030); `None` without a finding.
+    pub confirm: Option<Confirm>,
+}
+
+/// Cumulative counts at a look: the target since it appeared, and the earlier release that
+/// runs in the same hours when the decisive yardstick is that release. What is counted after a
+/// candidate look is the current count minus these.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Confirm {
+    Rate { basis: RateBasis, target: Proportion, concurrent: Option<(String, Proportion)>, baseline: Proportion },
+    Duration { target: Histogram, concurrent: Option<(String, Histogram)>, baseline: Histogram, floor: f64 },
+}
+
+fn proportion_json(p: Proportion) -> Value {
+    json!({ "affected": p.affected, "units": p.units })
+}
+
+fn proportion_from(v: &Value) -> Option<Proportion> {
+    Some(Proportion { affected: v.get("affected")?.as_i64()?, units: v.get("units")?.as_i64()? })
+}
+
+fn histogram_json(h: &Histogram) -> Value {
+    Value::Object(h.buckets().map(|(b, c)| (b.to_string(), json!(c))).collect())
+}
+
+fn histogram_of(v: &Value) -> Option<Histogram> {
+    let o = v.as_object()?;
+    Some(histogram_from(o.iter().filter_map(|(k, c)| Some((k.as_str(), c.as_i64()?)))))
+}
+
+impl Confirm {
+    /// The snapshot stored with a candidate.
+    pub fn snapshot(&self) -> Value {
+        match self {
+            Confirm::Rate { basis, target, concurrent, .. } => json!({
+                "kind": "rate", "basis": basis.as_str(), "target": proportion_json(*target),
+                "concurrent": concurrent.as_ref().map(|(r, p)| json!({ "release": r, "counts": proportion_json(*p) })),
+            }),
+            Confirm::Duration { target, concurrent, .. } => json!({
+                "kind": "duration", "target": histogram_json(target),
+                "concurrent": concurrent.as_ref().map(|(r, h)| json!({ "release": r, "counts": histogram_json(h) })),
+            }),
+        }
+    }
+
+    /// Target and baseline counted after the candidate look whose `snapshot` this was: the
+    /// target's new counts, and the concurrent release's new counts when it is still the
+    /// yardstick (otherwise the current baseline). `None` when the two do not belong together
+    /// (another basis or kind, or counts that went down: retention moved the window).
+    fn fresh(&self, snapshot: &Value) -> Option<Fresh> {
+        match self {
+            Confirm::Rate { basis, target, concurrent, baseline } => {
+                if snapshot["kind"] != "rate" || snapshot["basis"] != basis.as_str() {
+                    return None;
+                }
+                let minus = |now: Proportion, then: Proportion| {
+                    (now.units >= then.units && now.affected >= then.affected)
+                        .then(|| Proportion { affected: now.affected - then.affected, units: now.units - then.units })
+                };
+                let t = minus(*target, proportion_from(&snapshot["target"])?)?;
+                let b = match (concurrent, snapshot["concurrent"].as_object()) {
+                    (Some((release, now)), Some(then)) if then.get("release").and_then(Value::as_str) == Some(release.as_str()) => {
+                        minus(*now, proportion_from(then.get("counts")?)?)?
+                    }
+                    _ => *baseline,
+                };
+                Some(Fresh::Rate(t, b))
+            }
+            Confirm::Duration { target, concurrent, baseline, floor } => {
+                if snapshot["kind"] != "duration" {
+                    return None;
+                }
+                let t = target.minus(&histogram_of(&snapshot["target"])?)?;
+                let b = match (concurrent, snapshot["concurrent"].as_object()) {
+                    (Some((release, now)), Some(then)) if then.get("release").and_then(Value::as_str) == Some(release.as_str()) => {
+                        now.minus(&histogram_of(then.get("counts")?)?)?
+                    }
+                    _ => baseline.clone(),
+                };
+                Some(Fresh::Duration(t, b, *floor))
+            }
+        }
+    }
+}
+
+enum Fresh {
+    Rate(Proportion, Proportion),
+    Duration(Histogram, Histogram, f64),
+}
+
+impl Fresh {
+    /// Enough data on both sides to decide the confirmation (once).
+    fn ready(&self) -> bool {
+        match self {
+            Fresh::Rate(t, b) => t.units >= signal::MIN_RATE_UNITS && b.units >= signal::MIN_RATE_UNITS,
+            Fresh::Duration(t, b, _) => t.total() >= signal::MIN_DURATION_SAMPLES && b.total() >= signal::MIN_DURATION_SAMPLES,
+        }
+    }
+
+    fn confirms(&self, sig: Signal) -> bool {
+        match self {
+            Fresh::Rate(t, b) if sig == Signal::FlowErrorCode => signal::confirms_code(*t, *b),
+            Fresh::Rate(t, b) => signal::confirms_rate(*t, *b),
+            Fresh::Duration(t, b, floor) => signal::confirms_duration(t, b, *floor),
+        }
+    }
+
+    fn json(&self) -> Value {
+        match self {
+            Fresh::Rate(t, b) => json!({ "target": proportion_json(*t), "baseline": proportion_json(*b), "rate_target": t.rate(), "rate_baseline": b.rate() }),
+            Fresh::Duration(t, b, _) => json!({ "target": signal::percentiles(t), "baseline": signal::percentiles(b) }),
+        }
+    }
 }
 
 /// A flow of the release next to its baseline, whatever the findings.
@@ -318,6 +441,11 @@ pub struct ScopeView {
     pub flows: Vec<FlowView>,
     /// `domain` events a quota rejected in the recent window / the observation window.
     pub quota_dropped: (i64, i64),
+    /// Telemetry lost in the recent window (docs/adr/0030): what the release's SDKs reported
+    /// dropping, what ingest refused for the project (every kind), what was stored for the release.
+    pub sdk_dropped: (i64, i64),
+    pub ingest_refused_recent: i64,
+    pub stored_recent: i64,
     /// More keys than [`MAX_EVALUATED_KEYS`] for some signal; the smallest were not compared.
     pub truncated: bool,
 }
@@ -368,6 +496,8 @@ struct Context<'a> {
     windows: Windows,
     adoption: Adoption,
     quota_dropped: (i64, i64),
+    /// Events the release's SDKs reported dropping (sampling excluded), recent / observation window.
+    sdk_dropped: (i64, i64),
 }
 
 impl Context<'_> {
@@ -406,6 +536,10 @@ fn new_comparison(sig: Signal, key: &str, critical: bool, was: bool) -> Comparis
         critical,
         title: String::new(),
         evidence: Value::Null,
+        p_value: None,
+        attribution: None,
+        shared_incident: false,
+        confirm: None,
     }
 }
 
@@ -461,7 +595,34 @@ fn comparison_result(json: &Value, finding: Finding) -> Value {
     out
 }
 
-/// A failure or abandonment rate of one flow.
+/// Whose doing a `worse` finding is (docs/adr/0030), from the yardstick that decided it and two
+/// cross-checks: the release's own traffic before the recent window against the same baseline,
+/// and a release running in the same hours that is itself regressed.
+fn attribution_of(
+    decisive: Option<signal::Decisive>,
+    kind: Option<BaselineKind>,
+    own_earlier: Option<Finding>,
+    degraded: Option<Finding>,
+) -> (Attribution, Option<&'static str>) {
+    let kind = match decisive {
+        Some(signal::Decisive::DegradedConcurrent) => "degraded_concurrent",
+        _ => kind.map_or("none", BaselineKind::as_str),
+    };
+    let own_earlier_not_worse = own_earlier.filter(|f| *f != Finding::InsufficientData).map(|f| f == Finding::NotWorse);
+    let concurrent_not_worse = degraded.filter(|f| *f != Finding::InsufficientData).map(|f| f == Finding::NotWorse);
+    health::attribute(kind, own_earlier_not_worse, concurrent_not_worse)
+}
+
+/// The earlier release whose concurrent traffic decided a comparison, if one did.
+fn concurrent_yardstick<M>(decisive: Option<signal::Decisive>, picked: &Picked<M>) -> Option<String> {
+    match (decisive, &picked.baseline) {
+        (Some(signal::Decisive::DegradedConcurrent), _) => picked.degraded.as_ref().map(|(r, _)| r.clone()),
+        (_, Some((BaselineKind::Concurrent, release, _))) => release.clone(),
+        _ => None,
+    }
+}
+
+/// A failure or abandonment rate of one flow, or the share of one error code of its failures.
 fn judge_rate(
     ctx: &Context<'_>,
     sig: Signal,
@@ -473,22 +634,24 @@ fn judge_rate(
 ) -> Comparison {
     let mut c = new_comparison(sig, flow, critical, was);
     let base = json!({ "signal": sig.as_str(), "key": flow, "kind": "rate", "test": "fisher_exact_one_sided", "adoption": adoption_json(&ctx.adoption) });
-    // Sessions when both sides have them, runs otherwise.
+    let decide = if sig == Signal::FlowErrorCode { signal::decide_code } else { signal::decide_rate };
+    // Sessions when both sides have them, runs otherwise. Error codes are counted per run only.
+    let bases: &[RateBasis] = if sig == Signal::FlowErrorCode { &[RateBasis::Runs] } else { &[RateBasis::Sessions, RateBasis::Runs] };
     let mut fallback: Option<(RateBasis, Picked<FlowStats>)> = None;
     let mut chosen: Option<(RateBasis, Picked<FlowStats>)> = None;
-    for basis in [RateBasis::Sessions, RateBasis::Runs] {
+    for &basis in bases {
         let units = |s: &FlowStats| s.proportion(sig, basis).units;
         let picked = pick(target, earlier, units, signal::MIN_RATE_UNITS);
         if units(&picked.target) >= signal::MIN_RATE_UNITS && (picked.baseline.is_some() || picked.degraded.is_some()) {
             chosen = Some((basis, picked));
             break;
         }
-        // For the "no verdict" answer: the basis with enough target data, else sessions if any.
+        // For the "no verdict" answer: the basis with enough target data, else the first if any.
         let better = match &fallback {
             None => true,
             Some((b, p)) => p.target.proportion(sig, *b).units < signal::MIN_RATE_UNITS && units(&picked.target) >= signal::MIN_RATE_UNITS,
         };
-        if better && (basis == RateBasis::Sessions || units(&picked.target) > 0) {
+        if better && (basis == bases[0] || units(&picked.target) > 0) {
             fallback = Some((basis, picked));
         }
     }
@@ -514,16 +677,19 @@ fn judge_rate(
     } else if picked.baseline.is_none() && picked.degraded.is_none() {
         c.status = "no_baseline";
     } else if sig == Signal::FlowAbandonment {
-        let dropped = if picked.window == TargetWindow::Recent { ctx.quota_dropped.0 } else { ctx.quota_dropped.1 };
-        if !signal::abandonment_is_judgeable(dropped, picked.target.settled()) {
+        let (quota, sdk) =
+            if picked.window == TargetWindow::Recent { (ctx.quota_dropped.0, ctx.sdk_dropped.0) } else { (ctx.quota_dropped.1, ctx.sdk_dropped.1) };
+        // A result the server refused, or one the release's SDKs dropped, looks like an abandoned run.
+        if !signal::abandonment_is_judgeable(quota + sdk, picked.target.settled()) {
             c.status = "unreliable_coverage";
-            evidence["quota_dropped_domain_events"] = json!(dropped);
+            evidence["quota_dropped_domain_events"] = json!(quota);
+            evidence["sdk_dropped_events"] = json!(sdk);
         }
     }
     // One side: the baseline with its numbers, and the test of the target against it.
     let side = |kind: BaselineKind, release: &Option<String>, stats: &FlowStats| {
         let b = stats.proportion(sig, basis);
-        let d = signal::decide_rate(t, b);
+        let d = decide(t, b);
         let mut baseline = merge(ctx.baseline_json(kind, release, picked.window), json!({ "affected": b.affected, "units": b.units, "rate": b.rate() }));
         if sig == Signal::FlowFailure {
             baseline["error_codes"] = top_codes(&stats.failed_codes);
@@ -545,13 +711,41 @@ fn judge_rate(
             _ => good.as_ref().map(|((d, _), _)| *d),
         };
         if let Some(d) = decided {
+            c.p_value = d.p_value;
             let mostly = (sig == Signal::FlowFailure)
                 .then(|| picked.target.failed_codes.iter().filter(|(code, n)| !code.is_empty() && **n > 0).max_by_key(|(_, n)| **n))
                 .flatten()
                 .filter(|(_, n)| **n * 2 > picked.target.failed)
                 .map(|(code, _)| format!(", mostly {code}"))
                 .unwrap_or_default();
-            c.title = format!("{}: {} {} (baseline {}){mostly}", subject_of(sig, flow), sig.metric(), percent(d.target_rate), percent(d.baseline_rate));
+            c.title = if sig == Signal::FlowErrorCode {
+                let (name, code) = flow.rsplit_once('#').unwrap_or((flow, ""));
+                format!("Flow {name}: error code {code} in {} of runs (baseline {})", percent(d.target_rate), percent(d.baseline_rate))
+            } else {
+                format!("{}: {} {} (baseline {}){mostly}", subject_of(sig, flow), sig.metric(), percent(d.target_rate), percent(d.baseline_rate))
+            };
+            let kind = picked.baseline.as_ref().map(|(k, _, _)| *k);
+            // Was the release worse from its start, or only lately?
+            let own_earlier = (picked.window == TargetWindow::Recent && kind == Some(BaselineKind::PreviousRelease))
+                .then(|| picked.baseline.as_ref().map(|(_, _, stats)| decide(target[EARLIER].proportion(sig, basis), stats.proportion(sig, basis)).finding))
+                .flatten();
+            let (attribution, reason) = attribution_of(decisive, kind, own_earlier, degraded.as_ref().map(|((d, _), _)| d.finding));
+            if c.finding == Some(Finding::Worse) {
+                c.attribution = Some(attribution);
+                evidence["attribution"] = json!({ "verdict": attribution.as_str(), "reason": reason });
+            }
+            c.shared_incident = decisive == Some(signal::Decisive::DegradedConcurrent) && c.finding == Some(Finding::NotWorse) && good.is_none();
+            // What a confirmation of this look would compare (docs/adr/0030).
+            let concurrent = concurrent_yardstick(decisive, &picked).and_then(|r| {
+                let slices = earlier.iter().find(|e| e.release == r)?.slices?;
+                Some((r, slices[C_RECENT].plus(&slices[C_REST]).proportion(sig, basis)))
+            });
+            let baseline = match decisive {
+                Some(signal::Decisive::DegradedConcurrent) => picked.degraded.as_ref().map(|(_, s)| s.proportion(sig, basis)),
+                _ => picked.baseline.as_ref().map(|(_, _, s)| s.proportion(sig, basis)),
+            };
+            let all = target[RECENT].plus(&target[EARLIER]).proportion(sig, basis);
+            c.confirm = baseline.map(|baseline| Confirm::Rate { basis, target: all, concurrent, baseline });
         }
     } else if let Some(json) = good.as_ref().map(|(side, _)| &side.1).or(degraded.as_ref().map(|(side, _)| &side.1)) {
         // No finding, but what there was to compare with is still shown.
@@ -613,6 +807,27 @@ fn judge_duration(
             c.affected = d.target_above_baseline_p95.map_or(0, |share| (share * picked.target.total() as f64).round() as i64);
             let (name, t, b) = if d.reason == Some("slower_tail") { ("p95", d.target.p95, d.baseline.p95) } else { ("p50", d.target.p50, d.baseline.p50) };
             c.title = format!("{}: {} {name} {} (baseline {})", subject_of(sig, key), sig.metric(), quantity(sig, t), quantity(sig, b));
+            c.p_value = d.p_value();
+            let kind = picked.baseline.as_ref().map(|(k, _, _)| *k);
+            let own_earlier = (picked.window == TargetWindow::Recent && kind == Some(BaselineKind::PreviousRelease))
+                .then(|| picked.baseline.as_ref().map(|(_, _, hist)| signal::decide_duration(&target[EARLIER], hist, sig.absolute_floor()).finding))
+                .flatten();
+            let (attribution, reason) = attribution_of(decisive, kind, own_earlier, degraded.as_ref().map(|((d, _), _)| d.finding));
+            if c.finding == Some(Finding::Worse) {
+                c.attribution = Some(attribution);
+                evidence["attribution"] = json!({ "verdict": attribution.as_str(), "reason": reason });
+            }
+            c.shared_incident = decisive == Some(signal::Decisive::DegradedConcurrent) && c.finding == Some(Finding::NotWorse) && good.is_none();
+            let concurrent = concurrent_yardstick(decisive, &picked).and_then(|r| {
+                let slices = earlier.iter().find(|e| e.release == r)?.slices?;
+                Some((r, slices[C_RECENT].plus(&slices[C_REST])))
+            });
+            let baseline = match decisive {
+                Some(signal::Decisive::DegradedConcurrent) => picked.degraded.as_ref().map(|(_, h)| h.clone()),
+                _ => picked.baseline.as_ref().map(|(_, _, h)| h.clone()),
+            };
+            let all = target[RECENT].plus(&target[EARLIER]);
+            c.confirm = baseline.map(|baseline| Confirm::Duration { target: all, concurrent, baseline, floor: sig.absolute_floor() });
         }
     } else if let Some(json) = good.as_ref().map(|(side, _)| &side.1).or(degraded.as_ref().map(|(side, _)| &side.1)) {
         evidence["baseline"] = json["baseline"].clone();
@@ -693,6 +908,27 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
     .fetch_one(&mut **tx)
     .await?;
     let quota_dropped: (i64, i64) = (drops.get("recent"), drops.get("observation"));
+    let refused: i64 =
+        sqlx::query_scalar("SELECT COALESCE(sum(count), 0)::bigint FROM ingest_drops WHERE project_id = $1 AND reason = 'quota_exceeded' AND bucket >= $2")
+            .bind(project_id)
+            .bind(w.concurrent_recent_start())
+            .fetch_one(&mut **tx)
+            .await?;
+    // Drops the release's SDKs reported in its sessions (`sdk.health`; sampling is not a loss).
+    // Backends report no sessions: their SDK drops are not known here.
+    let sdk = sqlx::query(
+        "SELECT COALESCE(sum(sdk_dropped) FILTER (WHERE last_seen_at >= $5), 0)::bigint AS recent, COALESCE(sum(sdk_dropped), 0)::bigint AS observation
+         FROM sessions WHERE project_id = $1 AND COALESCE(environment, '') = $2 AND COALESCE(platform, '') = $3 AND release = $4 AND last_seen_at >= $6",
+    )
+    .bind(project_id)
+    .bind(scope.environment)
+    .bind(scope.platform)
+    .bind(scope.release)
+    .bind(w.concurrent_recent_start())
+    .bind(w.horizon.max(w.release_first))
+    .fetch_one(&mut **tx)
+    .await?;
+    let sdk_dropped: (i64, i64) = (sdk.get("recent"), sdk.get("observation"));
 
     // Flow counters per release, flow and slice.
     let mut flows: Sliced<FlowStats> = HashMap::new();
@@ -805,7 +1041,8 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
         .map(|r| r.get("name"))
         .collect();
 
-    let ctx = Context { release: scope.release, windows: w, adoption, quota_dropped };
+    let stored_recent: i64 = traffic.get("e_release");
+    let ctx = Context { release: scope.release, windows: w, adoption, quota_dropped, sdk_dropped };
     let mut comparisons = Vec::new();
     let mut views = Vec::new();
     let mut truncated = false;
@@ -828,6 +1065,34 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
         };
         for sig in [Signal::FlowFailure, Signal::FlowAbandonment] {
             comparisons.push(judge_rate(&ctx, sig, name, is_critical, slices, &earlier_for(sig), is_regressed(scope.release, sig, name)));
+        }
+        // A flow whose failure rate is itself worse is one incident, with its codes as evidence.
+        let failure_open = comparisons.iter().rev().find(|c| c.signal == Signal::FlowFailure).is_some_and(|c| c.regressed || c.finding == Some(Finding::Worse));
+        // Every error code of the flow's failures in this release, on its own (docs/adr/0030).
+        let mut codes: Vec<&String> = slices.iter().flat_map(|s| s.failed_codes.iter().filter(|(c, n)| !c.is_empty() && **n > 0).map(|(c, _)| c)).collect();
+        codes.sort();
+        codes.dedup();
+        for code in codes.into_iter().take(MAX_CODES_PER_FLOW) {
+            let key = format!("{name}#{code}");
+            let of_code = |s: &FlowStats| FlowStats { failed: s.failed_codes.get(code).copied().unwrap_or(0), failed_codes: BTreeMap::new(), ..s.clone() };
+            let code_slices: [FlowStats; SLICES] = std::array::from_fn(|i| of_code(&slices[i]));
+            let code_earlier: Vec<Option<[FlowStats; SLICES]>> =
+                row.earlier.iter().map(|rel| flows.get(rel).and_then(|m| m.get(name)).map(|s| std::array::from_fn(|i| of_code(&s[i])))).collect();
+            let earlier: Vec<Earlier<'_, FlowStats>> = row
+                .earlier
+                .iter()
+                .zip(&code_earlier)
+                .map(|(rel, slices)| Earlier { release: rel, slices: slices.as_ref(), regressed: is_regressed(rel, Signal::FlowErrorCode, &key) })
+                .collect();
+            let was = is_regressed(scope.release, Signal::FlowErrorCode, &key);
+            let mut c = judge_rate(&ctx, Signal::FlowErrorCode, &key, is_critical, &code_slices, &earlier, was);
+            if failure_open && !was {
+                // Not a second verdict next to the flow's own: the state stays as it is.
+                c.status = "covered_by_flow_failure";
+                (c.finding, c.regressed, c.attribution, c.confirm) = (None, false, None, None);
+                c.evidence["status"] = json!(c.status);
+            }
+            comparisons.push(c);
         }
         let hist_slices: [Histogram; SLICES] = std::array::from_fn(|i| slices[i].duration.clone());
         let earlier_hists: Vec<Option<[Histogram; SLICES]>> =
@@ -887,6 +1152,9 @@ pub async fn compute(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, now: Date
         comparisons,
         flows: views,
         quota_dropped,
+        sdk_dropped,
+        ingest_refused_recent: refused,
+        stored_recent,
         truncated,
     }))
 }
@@ -968,6 +1236,7 @@ fn alert_reason(sig: Signal) -> &'static str {
     match sig {
         Signal::FlowFailure => "flow_failure_rate",
         Signal::FlowAbandonment => "flow_abandonment_rate",
+        Signal::FlowErrorCode => "flow_error_code",
         _ => "latency_regressed",
     }
 }
@@ -1135,6 +1404,60 @@ async fn resolve(tx: &mut Tx, project_id: Uuid, scope: &Scope<'_>, c: &Compariso
     Ok(true)
 }
 
+/// The confirmation of repeated looks for a key that is not regressed (docs/adr/0030). Returns
+/// whether the verdict opens now, whether the key waits for its confirmation, and the
+/// confirmation's result when it was decided on this look.
+async fn gate(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    scope: &Scope<'_>,
+    c: &Comparison,
+    candidate: Option<&crate::candidates::Candidate>,
+    now: DateTime<Utc>,
+) -> Result<(bool, bool, Option<Value>)> {
+    use crate::candidates;
+    let kind = c.signal.as_str();
+    let immediate = if c.signal.is_rate() { signal::RATE_IMMEDIATE_ALPHA } else { signal::DURATION_IMMEDIATE_ALPHA };
+    if c.regressed && c.p_value.is_some_and(|p| p < immediate) {
+        if candidate.is_some() {
+            candidates::clear(tx, project_id, scope, kind, &c.key).await?;
+        }
+        return Ok((true, false, Some(json!({ "decided": "immediately", "p_value": c.p_value, "level": immediate }))));
+    }
+    if let Some(cand) = candidate.filter(|k| k.waiting()) {
+        match c.confirm.as_ref().and_then(|f| f.fresh(&cand.snapshot)) {
+            Some(fresh) if fresh.ready() => {
+                let confirmed = fresh.confirms(c.signal);
+                let result = merge(
+                    json!({ "decided": if confirmed { "confirmed" } else { "not_confirmed" }, "since": cand.since,
+                                           "level": signal::CONFIRM_ALPHA }),
+                    json!({ "after_candidate": fresh.json() }),
+                );
+                if confirmed {
+                    candidates::clear(tx, project_id, scope, kind, &c.key).await?;
+                    return Ok((true, false, Some(result)));
+                }
+                candidates::reject(tx, project_id, scope, kind, &c.key, cand.since, now, &result).await?;
+                return Ok((false, false, None));
+            }
+            Some(_) => return Ok((false, true, None)),
+            // The counts no longer belong to the snapshot (another basis, retention): start over.
+            None => {
+                candidates::clear(tx, project_id, scope, kind, &c.key).await?;
+            }
+        }
+    }
+    if c.regressed && !candidate.is_some_and(|k| k.quiet_at(now) || k.waiting()) {
+        if let Some(confirm) = &c.confirm {
+            let evidence = json!({ "p_value": c.p_value, "finding": c.finding.map(Finding::as_str), "title": c.title });
+            candidates::start(tx, tenant_id, project_id, scope, kind, &c.key, now, &confirm.snapshot(), &evidence).await?;
+            return Ok((false, true, None));
+        }
+    }
+    Ok((false, false, None))
+}
+
 /// Recomputes the signal verdicts of one release scope and persists what changed. Idempotent:
 /// a second run on the same data writes the same rows and alerts nobody.
 pub async fn evaluate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope: &Scope<'_>, now: DateTime<Utc>) -> Result<Option<Evaluation>> {
@@ -1167,14 +1490,32 @@ pub async fn evaluate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope: &Sc
     let mut out = Evaluation::default();
     let mut counts: BTreeMap<&'static str, BTreeMap<&'static str, i64>> = BTreeMap::new();
     let environment = Some(scope.environment).filter(|e| !e.is_empty());
+    let candidates = crate::candidates::of_scope(tx, project_id, scope).await?;
+    let (mut waiting, mut shared) = (0i64, 0i64);
     for c in &view.comparisons {
         let label = match (c.status, c.finding) {
             ("judged", Some(f)) => f.as_str(),
             (status, _) => status,
         };
         *counts.entry(c.signal.as_str()).or_default().entry(label).or_insert(0) += 1;
+        // Repeated looks (docs/adr/0030): a verdict opens on overwhelming evidence, or when the
+        // data counted after a candidate look confirms it.
+        let mut gated = c.clone();
+        let candidate = candidates.get(&(c.signal.as_str().to_string(), c.key.clone()));
+        if !c.was_regressed {
+            let (open, waits, confirmation) = gate(tx, tenant_id, project_id, scope, c, candidate, now).await?;
+            gated.regressed = open;
+            waiting += i64::from(waits);
+            if let Some(result) = confirmation {
+                gated.evidence["confirmation"] = result;
+            }
+        } else if candidate.is_some() {
+            crate::candidates::clear(tx, project_id, scope, c.signal.as_str(), &c.key).await?;
+        }
+        let c = &gated;
         out.judged += usize::from(c.finding.is_some());
         out.regressed += usize::from(c.regressed);
+        shared += i64::from(c.shared_incident && !c.regressed);
         let open = incidents.get(&(c.signal.as_str().to_string(), c.key.clone()));
         let key = |q: sqlx::query::Query<'static, sqlx::Postgres, sqlx::postgres::PgArguments>| {
             q.bind(project_id)
@@ -1222,7 +1563,9 @@ pub async fn evaluate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope: &Sc
                 if key(sqlx::query(sqlx::AssertSqlSafe(sql))).bind(now).execute(&mut **tx).await?.rows_affected() == 1 {
                     let detail = json!({ "reason": alert_reason(c.signal), "release": scope.release, "baseline_release": c.baseline_release,
                                          "platform": Some(scope.platform).filter(|p| !p.is_empty()), "signal": c.signal.as_str(), "key": c.key,
-                                         "continues_from": evidence["continues_from"] });
+                                         "continues_from": evidence["continues_from"],
+                                         // An outage is announced as what it is, not as this release's regression.
+                                         "attribution": evidence["attribution"]["verdict"].as_str().unwrap_or("release") });
                     out.alerts += alerts::fan_out_with(tx, tenant_id, project_id, issue_id, "regression", environment, Some(&detail)).await?;
                 }
             }
@@ -1285,10 +1628,31 @@ pub async fn evaluate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope: &Sc
     .fetch_one(&mut **tx)
     .await?
     .get(0);
+    // Attribution of what is regressed now, also rows opened by earlier evaluations.
+    let by_attribution = sqlx::query(
+        "SELECT COALESCE(evidence #>> '{attribution,verdict}', 'release') AS a, count(*) AS n FROM release_signals
+         WHERE project_id = $1 AND environment = $2 AND platform = $3 AND release = $4 AND verdict = 'regressed' GROUP BY 1",
+    )
+    .bind(project_id)
+    .bind(scope.environment)
+    .bind(scope.platform)
+    .bind(scope.release)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut attribution = json!({ "release": 0, "not_release_specific": 0 });
+    for r in &by_attribution {
+        attribution[r.get::<String, _>("a")] = json!(r.get::<i64, _>("n"));
+    }
+    let lost = view.sdk_dropped.0 + view.ingest_refused_recent;
     let summary = json!({
         "adoption": view.adoption_json(),
         "counts": counts,
         "regressed": regressed_now,
+        "attribution": attribution,
+        "shared_incident": shared,
+        "awaiting_confirmation": waiting,
+        "telemetry": { "sdk_dropped": view.sdk_dropped.0, "ingest_refused": view.ingest_refused_recent, "stored": view.stored_recent,
+                       "lost_share": (lost + view.stored_recent > 0).then(|| lost as f64 / (lost + view.stored_recent) as f64) },
         "flows": view.flows.len(),
         "keys_not_compared_over_limit": view.truncated,
         "quota_dropped_domain_events": { "recent": view.quota_dropped.0, "observation": view.quota_dropped.1 },

@@ -145,7 +145,7 @@ async fn a_release_is_judged_as_its_events_arrive() {
     assert_eq!(titles(scope, "first_seen_unconfirmed"), ["AppError: RARE failed"]);
     assert_eq!(
         scope["summary"]["counts"],
-        json!({ "introduced": 1, "regressed": 1, "escalated": 0, "first_seen_unconfirmed": 1, "present_before": 1, "not_evaluated": 0 })
+        json!({ "introduced": 1, "regressed": 1, "escalated": 0, "first_seen_unconfirmed": 1, "present_before": 1, "not_release_specific": 0, "not_evaluated": 0 })
     );
 
     // The evidence behind "introduced": 4 of 40 sessions, never in the 60 before → p = 0.4⁴.
@@ -288,11 +288,29 @@ async fn sessionless_scopes_are_measured_per_stored_event() {
     let res = regressions_of(&h, "api@2").await;
     let scope = &res["data"]["scopes"][0];
     assert_eq!((scope["status"].as_str(), scope["basis"].as_str()), (Some("evaluated"), Some("events")));
-    // 4 per 400 events → 16 per 300: more than five times the rate.
+    // 4 per 400 events → 16 per 300: more than five times the rate, p ≈ 1e-4 — significant, not
+    // overwhelming: a candidate that the release's next traffic must confirm (docs/adr/0030).
+    assert_eq!(titles(scope, "escalated"), Vec::<String>::new());
+    assert_eq!(h.count("SELECT count(*) FROM verdict_candidates WHERE kind = 'error' AND state = 'candidate'").await, 1);
+    // The next 300 events of api@2 carry 12 more: the raised rate holds on data the first look never saw.
+    h.ingest(spans(150), node("api@2")).await;
+    h.ingest(spans(150), node("api@2")).await;
+    h.ingest(failures("TIMEOUT", 12), node("api@2")).await;
+    h.drain().await;
+    let res = regressions_of(&h, "api@2").await;
+    let scope = &res["data"]["scopes"][0];
     assert_eq!(titles(scope, "escalated"), ["AppError: TIMEOUT failed"]);
     let e = &scope["escalated"][0]["evidence"];
-    assert_eq!((e["target"]["affected"].as_i64(), e["target"]["exposure"].as_i64(), e["baseline"]["exposure"].as_i64()), (Some(16), Some(300), Some(400)));
-    assert!((e["rate_ratio"].as_f64().unwrap() - 16.0 / 3.0).abs() < 1e-9);
+    assert_eq!((e["target"]["affected"].as_i64(), e["target"]["exposure"].as_i64(), e["baseline"]["exposure"].as_i64()), (Some(28), Some(600), Some(400)));
+    assert!((e["rate_ratio"].as_f64().unwrap() - 28.0 / 6.0).abs() < 1e-9);
+    assert_eq!(
+        (
+            e["confirmation"]["decided"].as_str(),
+            e["confirmation"]["after_candidate"]["affected"].as_i64(),
+            e["confirmation"]["after_candidate"]["exposure"].as_i64()
+        ),
+        (Some("confirmed"), Some(12), Some(300))
+    );
     assert!(warned(&res, "rates are per stored telemetry event"));
     // The errors have no session: the impact says sessions cannot be complete.
     assert_eq!(res["coverage"]["impact"]["sessions"], "lower_bound");
@@ -329,9 +347,17 @@ async fn regression_alerts_are_delivered_exactly_once() {
         errors_in(&h, R2, "SLOW", &s2[10 + round * 3..13 + round * 3]).await;
         h.drain().await;
     }
+    // SLOW at 12 of 50 against 5 of 100 is significant but not overwhelming: a candidate.
+    let scope = regressions_of(&h, R2).await["data"]["scopes"][0].clone();
+    assert_eq!(titles(&scope, "escalated"), Vec::<String>::new());
+    // 30 more sessions of 1.1.0, SLOW in 8: confirmed on data the candidate look never saw.
+    let s3 = sessions(&h, &h.a.ingest_key, R2, 30).await;
+    errors_in(&h, R2, "SLOW", &s3[0..8]).await;
+    h.drain().await;
     let scope = regressions_of(&h, R2).await["data"]["scopes"][0].clone();
     assert_eq!(titles(&scope, "regressed"), ["AppError: BROKEN failed"]);
     assert_eq!(titles(&scope, "escalated"), ["AppError: SLOW failed"]);
+    assert_eq!(scope["escalated"][0]["evidence"]["confirmation"]["decided"], "confirmed");
     assert!(scope["escalated"][0]["alerted_at"].is_string() && scope["regressed"][0]["alerted_at"].is_string());
 
     // One message per regression: the reopened issue (announced when it happened, never again by

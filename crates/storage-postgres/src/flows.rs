@@ -1691,6 +1691,7 @@ pub async fn delete_expired(tx: &mut Tx, runs_before: DateTime<Utc>, aggregates_
         ("release_traffic", "bucket_at"),
         ("release_signals", "updated_at"),
         ("release_signal_scopes", "evaluated_at"),
+        ("verdict_candidates", "updated_at"),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE {column} < $1"))).bind(aggregates_before).execute(&mut **tx).await?;
     }
