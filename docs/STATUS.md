@@ -76,6 +76,79 @@ Fiziksel Android koşusunda SDK hatası çıkmadı; yalnız test betiğine kurul
 
 Simülatörün kanıtlamadıkları: gerçek cihazda sinyal teslimi, dosya koruması (kilitli cihaz), arm64e PAC adresleri, App Store/TestFlight build'i, bellek baskısı altında davranış.
 
+## Sürüm izleme kanıtı: her release Argus'un hatalarını gerçekten aldığını kanıtlıyor (2026-11-15)
+
+ADR 0038, migration 0031, `docs/protocol/release-monitoring-v1.md`, VERIFICATION RELEASE-MONITORING, RELEASE-PROOF, PIPELINE-SPLIT,
+DASH-MONITORING-NOISE, kanıt `docs/evidence/release-monitoring-2026-11-14/`. Sahibin isteği: "kurduk ama hataları alamıyormuşuz"
+bir daha olmasın.
+
+**Yapıldı.** Worker her canlı release × uygulama için sürekli bir kontrol yürütüyor ve durumu, geçiş zamanlarıyla saklıyor:
+`proven` / `partly` / `not_proven` / `no_traffic` — varsayılan hiçbir zaman "tamam" değil, bilinmeyen parça kanıt sayılmıyor. Yedi
+parça: o release'in olayları geliyor; SDK kendini sağlıklı bildiriyor; tam o build'in sembolleri yüklü ve gerçek bir frame'i çözdü;
+tarayıcı / mobil → backend trace bağı görüldü (yalnız iki taraf da varsa); beklenen olay türleri (aynı uygulamanın önceki
+release'inin gönderdiklerinden, sabit liste yok; ADR 0030'un iki aşamalı kapısıyla); izin / ayar her şeyi susturmuyor (SDK kapalı,
+izin yok, örnekleme 0); son kanarya sonucu. Kanıtlanmayan her parça için ne eksik, ne zamandan beri, ne yapılmalı — düz cümleyle.
+Kanarya: CI `POST …/canaries` ile kısa ömürlü bir token kaydediyor; uygulamanın gerçek build'i token'ı taşıyan bir hata atıyor;
+sunucu hatayı yalnız o projenin, o release'in kayıtlı ve süresi dolmamış token'ıyla kanarya sayıyor (rastgele / kopyalanmış token
+gerçek hatayı asla gizlemiyor; kanarya başına en çok 10 olay) ve platformun kanarya issue'suna koyuyor; uyarı, triage, öncelik,
+release sağlığı / trafik, akışlar, taşkın sınırları, kota, örnekleme ve bütçe dışında (her biri testli). Alarm: release N dakikadır
+trafik alıyor ama kanıtlanmadıysa yeni tetik `monitoring_unproven` (release × uygulama başına bir kez, taşkın sınırıyla),
+`GET …/alarms` ve `argus alarms`. Etkin yoklama: `argus-build verify --release <r>` kanaryayı kaydedip uygulamanın gerçek build'inden
+(sunucu bundle'ındaki kontrol rotası, web bundle'ı headless Chrome'da) attırıyor, varışı, kanarya issue'sunu, release'i ve
+sembolize edilmiş üst frame'i (işaret satırı) kontrol ediyor, sonunda sunucunun izleme durumunu okuyor; iOS / Android'de kayıtlı
+build'in release'i, build'e gömülü DSN ve sunucunun bu build'in sembolleriyle çözdüğü bilinen bir frame (`resolve-check`; native
+dSYM / ELF / R8 "kapsamda değil" diyor); eksik parça adıyla exit 1. GitHub Actions ve EAS örnekleri `docs/setup.md`'de. Bölünmüş
+kurulumda (özel dashboard) CI Access girişini geçemediği için bu yollar `ARGUS_INGEST_PIPELINE=on` ile (eski adı
+`ARGUS_INGEST_UPLOADS`) ingest adında açılıyor; tek sır upload anahtarı (sembol yüklemesi, kanarya, izleme okuması, resolve-check,
+fix-attempt raporu; başka hiçbir şeye erişmiyor). MCP `get_release_monitoring`. Panel: release sayfası, Veri girişi, yöneticiler
+için Today satırı, Alerts'te yeni tetik.
+
+Ölçüm: `e2e release_monitoring.rs` 10/10 (her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
+trace bağı yok, kanarya hiç gelmiyor; kanıtlanmış durum; kanaryanın dışarıda kaldığı her yer); `alert_triggers.rs` (rebase'den
+sonra 0032 `monitoring_unproven`'ı tetik listesinden düşürüyordu — 0034 düzeltti); gerçek koşu `scripts/release-proof-real-e2e.sh`
+PASS (gerçek Next build, Chrome, sunucu + worker; bölünmüş kurulum gerçek Caddy ile); `split_caddy_test.sh` 544/544; panel 29 test,
+gerçek tarayıcı 258/258. Gerçek koşu dört hata buldu, hepsi düzeltildi (yanlış release'le gelen kanarya "hiç gelmedi" deniyordu, web
+kanaryasının sunucu tarafı sıradan issue oluyordu, web varışı gruplanmadan okunuyordu, betik hataları).
+
+**Kapanmadı, kalan:** gerçek GitHub Actions / EAS koşusu ve gerçek mobil build yok; native semboller resolve-check'te yok; hiçbir
+şey göndermeyen ve hiçbir şey yüklemeyen release sunucuya görünmez (yalnız CI yoklaması yakalar); `/` içeren release adı ingest
+adındaki tek parçalı eşleşmeden geçmiyor. Sahibin kararları: bölünmüş kurulumda `ARGUS_INGEST_PIPELINE` varsayılan kapalı (bir kez
+açılmalı); read anahtarı da kanarya kaydedebiliyor (sınırlı: ≤ 1 saat, ≤ 50 canlı, ≤ 10 olay); kanarya issue'su varsayılan
+listede işaretli görünüyor; `ARGUS_VERIFY=1` açıkken herkes test hatası attırabilir (belge: staging ya da tek örnek);
+build-tools boyut bütçesi 500 / 1800 → 560 / 2000 KiB (index CLI'yi yeniden dışa aktarıyor; kaldırılırsa küçülür).
+
+## Gürültü ve bütçe: maliyet ve uyarı yorgunluğu (2026-11-15)
+
+ADR 0041, migration 0034, `docs/protocol/noise-controls-v1.md`, `docs/protocol/noise-view-v1.md`, VERIFICATION NOISE-CONTROLS,
+NOISE-VIEW, DASH-MONITORING-NOISE, kanıt `docs/evidence/noise-budget-2026-11-15/`.
+
+**Yapıldı.** Kontroller (her yazma önceki değeri ve tek çağrılık geri almayı döndürüyor, ayar geçmişinde ve audit'te): issue'yu
+sessize alma (bir tarihe, tekrar gelene kadar, N kişi daha etkilenene kadar; her zaman bir sonu var) — sessizdeki issue her olayı
+saklıyor ve release sağlığında, kişilerde, öncelikte sayılıyor, yalnız uyarı göndermiyor ve varsayılan listeden çıkıyor; issue
+başına sunucu örneklemesi (saatte ilk N tam, gerisi sayılıyor; occurrence, kişi ve release sayıları tam kalıyor, kanıt sınırında
+`server_issue_sampled`; yeni / geri dönen hata asla örneklenmiyor); kural başına özet ve sessiz saatler (kuralın saat diliminde,
+gece yarısı ve yaz saati testli); proje olay bütçesi (gün / ay): %80'den SDK'nın düşük sınıfı, %100'de tüm zaman çizelgesi düşüyor,
+hata, çökme, oturum, check-in, SDK sağlığı ve sonuç sinyalleri hiç düşmüyor, düşenler `budget` diye sayılıyor. Triage: otomatik
+koşu issue grubu (v2 ardılları dahil) başına bir kez, benzersiz indeksle garantili; elle tekrar koşu `manual` etiketli; model proje
+ayarı, fiyatı olmayan model reddediliyor; `claude-opus-5-5` + 150 USD tavan kabul ediliyor ve uygulanıyor. Fiyat tablosu
+2026-11-14'te platform.claude.com fiyat listesiyle karşılaştırıldı: dört model doğruydu (claude-haiku-5-5 gerçekten 0,10 / 0,50 USD
+— "şüpheli düşük" fiyat doğru); eklendi: claude-opus-5, claude-fable-5-2 / 5-1 / 5, 1 saatlik cache yazımı, hızlı mod, ABD içi
+çıkarım 1,1×. "Gürültü ve bütçe" sayfası (API + MCP `get_noise_budget` + panel): gün başına tür / uygulama / release olayları ve
+sınırlar, nerede ne düştü / örneklendi (SDK, ingest, taşkın, sunucu örneklemesi, bütçe), depolama, triage harcaması, kural başına
+günlük uyarılar ve 24 saat içinde ilgilenilen / görmezden gelinen, en gürültülü issue'lar ve kurallar; dokuz veriye dayalı öneri
+("issue #12 olayların %41'ini 2 kişiden üretti: örnekle"), her biri tek tıkla uygulanıyor ve geri alınıyor, aynı kanıtla tekrar
+çıkmıyor.
+
+Ölçüm: `e2e noise_controls.rs` 8/8, `noise_view.rs` 3/3; panel 51 test, gerçek tarayıcı 90/90. Bulunup düzeltilen: Veri girişi'nde
+"Save limits" olay bütçesini sessizce kapatıyordu.
+
+**Kapanmadı, kalan:** bütçe sunucu süreci başına (çok süreçte ≈ 10 sn aşabilir); örnekleme sembolizasyondan sonra (depolamayı
+kurtarıyor, sembolizasyonu değil); örneklenen issue'nun flag / nedensellik analizi yalnız tutulan olayları görüyor; sessizdeki
+monitor / bağımlılık issue'sunun kurtarma mesajı yine gidiyor; acil önceliğin sessiz saatleri delmesi uçtan uca testli değil; altı
+öneri gerçek sunucuda tarayıcıda denenmedi (eşiğe ulaşılmadı). Sahibin kararları: eşikler sabit; "ilgilenildi" = 24 saat içinde
+onay / çözüm / düzeltme denemesi (sessize alma sayılmıyor); bütçe oturumları koruyor; `regression` tetiği yalnız hiç triage
+edilmemiş grupta koşu başlatıyor.
+
 ## Sonuç beklentileri: istisnasız bozulan iş — ödeme → sipariş → worker (2026-11-15)
 
 ADR 0039, migration 0032 / 0033, wire-v1 "Outcomes", VERIFICATION OUTCOME-MATRIX, kanıt `docs/evidence/outcome-matrix-2026-11-15/`.
