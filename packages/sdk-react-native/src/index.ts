@@ -11,6 +11,7 @@ import {
   diagnosticInput,
   getClient,
   init as coreInit,
+  runInOperation,
   type SdkDiagnostics,
   type ArgusClient,
   type ArgusEvent,
@@ -21,6 +22,7 @@ import {
   type Platform,
   type Spool,
   type Unsubscribe,
+  type WithOperationOptions,
 } from '@getargus/core';
 import {
   installGlobalErrorHandler,
@@ -553,6 +555,17 @@ export function startOperation(name: string, attrs?: Record<string, unknown>, op
 }
 
 /**
+ * Like core's `withOperation`, on this package's `startOperation`: the run is mirrored into the
+ * native pre-crash context while `fn` runs, so a native crash during it is attributed to it. `fn`
+ * gets the handle; with `critical: true` it may `await op.persisted` before work that must not be
+ * lost (`withOperation` itself never waits). Value, error and timing reach the caller unchanged.
+ */
+export function withOperation<T>(name: string, fn: (op: RnOperationHandle) => T, options?: WithOperationOptions): T {
+  const op = startOperation(name, options?.attributes, options?.critical === true ? { critical: true } : {});
+  return runInOperation(op, fn, options);
+}
+
+/**
  * The user's telemetry consent. `withheld`: new events are dropped and the queue is cleared
  * (JavaScript), and native crash reports are deleted on the device instead of being sent — now and
  * on later launches, also before JavaScript starts (the decision is persisted natively). A crash
@@ -671,6 +684,8 @@ export type {
   CaptureOptions,
   TrackOptions,
   OperationHandle,
+  OperationOptions,
+  WithOperationOptions,
   HealthSnapshot,
   SdkDiagnostics,
   DiagnosticProblem,

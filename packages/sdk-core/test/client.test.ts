@@ -123,10 +123,11 @@ describe('client', () => {
     client.startOperation('search').succeed();
     await client.flush();
     const by = (name: string) => transport.events.find((e) => e.name === name)!;
-    expect(by('checkout.pay.started').attributes).toEqual({ cart: 'C1', critical: true, operation_event: 'start' });
-    expect(by('checkout.pay.failed').attributes).toEqual({ cart: 'C1', step: 'charge', critical: true, operation_event: 'result' });
-    expect(by('search.started').attributes).toEqual({ operation_event: 'start' });
-    expect(by('search.completed').attributes).toEqual({ operation_event: 'result' });
+    const started = '2026-11-12T10:00:00.000Z';
+    expect(by('checkout.pay.started').attributes).toEqual({ cart: 'C1', critical: true, operation_event: 'start', operation_started_at: started });
+    expect(by('checkout.pay.failed').attributes).toEqual({ cart: 'C1', step: 'charge', critical: true, operation_event: 'result', operation_started_at: started });
+    expect(by('search.started').attributes).toEqual({ operation_event: 'start', operation_started_at: started });
+    expect(by('search.completed').attributes).toEqual({ operation_event: 'result', operation_started_at: started });
   });
 
   it("an operation's start and result are marked; its steps are not, whatever they are named", async () => {

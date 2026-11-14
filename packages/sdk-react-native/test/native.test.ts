@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemorySpool, type ArgusEvent } from '@getargus/core';
-import { close, getHealth, identify, ready, reset, startOperation, toCrashEvent, SqliteSpool } from '../src/index';
+import { close, getHealth, identify, ready, reset, startOperation, toCrashEvent, withOperation, SqliteSpool } from '../src/index';
 import { nativeLossReason } from '../src/native';
 import { FakeNative, FakeTransport, crashReport, networkError, nodeSqliteDriver, respond, start, tick } from './util';
 
@@ -312,9 +312,42 @@ describe('context mirror and identity', () => {
     startOperation('browse').succeed();
     const all = await events();
     const by = (name: string) => all.find((e) => e.name === name)!;
-    expect(by('payment.charge.started').attributes).toEqual({ amount: 5, critical: true, operation_event: 'start' });
-    expect(by('payment.charge.completed').attributes).toEqual({ amount: 5, critical: true, operation_event: 'result' });
-    expect(by('browse.started').attributes).toEqual({ operation_event: 'start' });
+    const at = { operation_started_at: by('payment.charge.started').occurred_at };
+    expect(by('payment.charge.started').attributes).toEqual({ amount: 5, critical: true, operation_event: 'start', ...at });
+    expect(by('payment.charge.completed').attributes).toEqual({ amount: 5, critical: true, operation_event: 'result', ...at });
+    expect(by('browse.started').attributes).toEqual({ operation_event: 'start', operation_started_at: by('browse.started').occurred_at });
+  });
+});
+
+describe('withOperation (React Native)', () => {
+  it('mirrors the run into the native context while fn runs; value and error pass through unchanged', async () => {
+    const native = new FakeNative();
+    const { events } = start({ native });
+    await ready();
+    native.contexts.length = 0;
+    const value = { sent: true };
+    let id = '';
+    const out = await withOperation('offer.submit', async (op) => {
+      id = op.operation_id;
+      expect(await op.persisted).toBe(true);
+      return value;
+    }, { critical: true });
+    expect(out).toBe(value);
+    const err = new Error('declined');
+    expect(() =>
+      withOperation('offer.withdraw', () => {
+        throw err;
+      }),
+    ).toThrow(err);
+    await tick();
+    expect(native.contexts.slice(0, 2)).toEqual([
+      { patch: { operation_id: id }, critical: true },
+      { patch: { operation_id: null }, critical: false },
+    ]);
+    expect(native.contexts[native.contexts.length - 1]).toEqual({ patch: { operation_id: null }, critical: false });
+    const all = await events();
+    expect(all.find((e) => e.name === 'offer.submit.completed')).toMatchObject({ operation_id: id, attributes: { critical: true, operation_event: 'result' } });
+    expect(all.find((e) => e.name === 'offer.withdraw.failed')).toMatchObject({ outcome: 'error' });
   });
 });
 

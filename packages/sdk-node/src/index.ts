@@ -136,7 +136,7 @@ export function close(): void {
   getClient()?.close();
 }
 
-export { runWithContext, getContext, setContext, getErrorContext } from './context';
+export { runWithContext, getContext, setContext, getErrorContext, withOperation } from './context';
 export type { ArgusContext } from './context';
 export { FileSpool } from './file-spool';
 export { installProcessCapture, drainEmergencyRecords, unhandledRejectionsMode, sourceMapsEnabled, EMERGENCY_STDERR_PREFIX } from './process';
@@ -175,6 +175,8 @@ export type {
   CaptureOptions,
   TrackOptions,
   OperationHandle,
+  OperationOptions,
+  WithOperationOptions,
   HealthSnapshot,
   SdkDiagnostics,
   DiagnosticProblem,

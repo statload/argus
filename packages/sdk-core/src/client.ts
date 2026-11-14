@@ -1201,18 +1201,23 @@ export class ArgusClient {
     return this.guard((): OperationHandle => {
       const operationId = this.ids.uuid();
       const startedMono = this.clock.monotonic();
+      const startedAt = this.clock.now();
+      // The run's own start time on its start and result (wire-v1 "Operations"): a run whose start
+      // event was dropped or sampled out still has an exact window. The start event's own time.
+      const startedAtIso = new Date(startedAt).toISOString();
       const epoch = this.identityEpoch;
       let done = false;
       // `operation_event` marks the run's own start and result (wire-v1 "Operations"), so the
       // server never takes a step named like a result (`op.track('payment.completed')`) for one.
-      // Set last: an app attribute of that name cannot change it. Steps carry no marker.
-      const start: EventInput = { kind: 'domain', name: `${name}.started`, level: 'info', operation_id: operationId };
-      start.attributes = { ...attrs, ...marked, operation_event: 'start' };
+      // Set last: an app attribute of that name cannot change it (nor `operation_started_at`).
+      // Steps carry no marker.
+      const start: EventInput = { kind: 'domain', name: `${name}.started`, level: 'info', operation_id: operationId, occurredAtMs: startedAt };
+      start.attributes = { ...attrs, ...marked, operation_event: 'start', operation_started_at: startedAtIso };
       this.emit(start);
       const finish = (suffix: string, outcome: Outcome, level: Level, extra?: Record<string, unknown>, errorCode?: string): void => {
         if (done) return;
         done = true;
-        const attributes: Record<string, unknown> = { ...attrs, ...extra, ...marked, operation_event: 'result' };
+        const attributes: Record<string, unknown> = { ...attrs, ...extra, ...marked, operation_event: 'result', operation_started_at: startedAtIso };
         // The user changed mid-operation: the result must not be attributed to the new subject.
 
         const input: EventInput = {

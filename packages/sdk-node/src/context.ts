@@ -1,5 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { globalSingleton, type AmbientContext } from '@getargus/core';
+import {
+  globalSingleton,
+  runInOperation,
+  startOperation,
+  type AmbientContext,
+  type OperationHandle,
+  type WithOperationOptions,
+} from '@getargus/core';
 
 /** Per-request / per-job context. There is deliberately no process-global user or session. */
 export type ArgusContext = AmbientContext;
@@ -69,4 +76,11 @@ export function setContext(patch: ArgusContext): boolean {
   Object.assign(store, rest);
   if (attributes) store.attributes = { ...store.attributes, ...attributes };
   return true;
+}
+
+/** Core's `withOperation`, with `fn` run in `runWithContext({ operation_id })`: errors and spans inside carry the id. */
+export function withOperation<T>(name: string, fn: (op: OperationHandle) => T, options?: WithOperationOptions): T {
+  const op = startOperation(name, options?.attributes, options?.critical === true ? { critical: true } : undefined);
+  if (!op.operation_id) return fn(op);
+  return runWithContext({ operation_id: op.operation_id }, () => runInOperation(op, fn, options));
 }

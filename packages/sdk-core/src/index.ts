@@ -13,6 +13,7 @@ import {
   type TrackOptions,
 } from './client';
 import type { FlushOptions } from './delivery';
+import { runInOperation, startOptions, type WithOperationOptions } from './operation';
 import type { FlagSource } from './flags';
 import type { HealthSnapshot } from './health';
 import type { RecorderSnapshot } from './recorder';
@@ -149,6 +150,18 @@ export function startOperation(name: string, attrs?: Record<string, unknown>, op
   };
 }
 
+/**
+ * Runs `fn` as one run of the operation `name` and records how it ended: returns / resolves →
+ * `<name>.completed`; throws / rejects → `<name>.failed` with `error_code` and the error captured
+ * once (`expected` errors are not captured); an `AbortError` → `<name>.cancelled`. `fn` may be sync
+ * or async and gets the handle (`op.track` for steps). Its value or error reaches the caller
+ * unchanged — same value, same error object, a synchronous throw stays synchronous. Without a
+ * client, or with a disabled one, `fn` just runs.
+ */
+export function withOperation<T>(name: string, fn: (op: OperationHandle) => T, options?: WithOperationOptions): T {
+  return runInOperation(startOperation(name, options?.attributes, startOptions(options)), fn, options);
+}
+
 export function emit(input: EventInput): string | undefined {
   return slot().client?.emit(input);
 }
@@ -195,6 +208,8 @@ export type { FlagSource, FlagChange, OpenFeatureHookLike } from './flags';
 export { createCompat } from './compat';
 export type { CompatApi, CompatScope, CompatContext, CompatBreadcrumb, CompatLevel, CompatInitOptions, CompatUser } from './compat';
 export type { ArgusOptions, ConsentState, CaptureOptions, EventInput, OperationHandle, OperationOptions, TrackOptions } from './client';
+export { runInOperation, defaultErrorCode } from './operation';
+export type { WithOperationOptions } from './operation';
 export * from './wire';
 export * from './adapters';
 export { createIdGenerator, uuidv7, isUuid } from './ids';

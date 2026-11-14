@@ -262,6 +262,18 @@ A business operation (`startOperation(name, attrs, { critical })`) is a set of `
     be told from a result before the run's own `.started` is processed (the server corrects itself when the start
     arrives; a run whose start never arrives stays counted under the step's name). Do not name steps like that there.
   * An operation name is a flow name: keep ids out of it. A project tracks at most 200 flows.
+  * `attributes.operation_started_at` (RFC 3339 string in UTC with milliseconds, `2026-11-14T10:00:00.000Z`) is the
+    run's own start time: the `occurred_at` of its `<name>.started` event, on that event and on its result (since the
+    release after 0.6.0). A run whose start was dropped, sampled out or never arrived therefore still has an exact
+    window from the result alone (`operation_started_at` … `occurred_at`; `duration_ms` is the monotonic measure of
+    the same interval). Set by the SDK after the app's attributes, like `operation_event`: an app attribute of that
+    name is overwritten. Absent from steps and from older SDKs; a value that is not such a string means "unknown".
+  * `withOperation(name, fn, { critical, attributes, errorCode, expected })` (core, browser, node, react-native) is
+    `startOperation` around a function: `fn` returning / resolving is `completed`, throwing / rejecting is `failed`
+    with `error_code` (default: the error's own string `code` when it reads as a code) and the error captured once —
+    except an `expected` rejection, which is `failed` without an error event — and an `AbortError` is `cancelled`.
+    The events are the same as those of `startOperation`; on Node, `fn` runs in the operation's context, so errors
+    and spans inside carry its `operation_id`.
 
 ### 3.1 `recorder` (kinds `error`, `crash`)
 
