@@ -236,7 +236,7 @@
       "component": "tRPC",
       "version": "11.28.0",
       "status": "Supported",
-      "evidence": "P1 (HTTP batch included); CI-js",
+      "evidence": "P1 (HTTP batch included); G9-LOAD (real server and clients, 256 concurrent HTTP batches, every stored event and causal link checked); CI-js (`trpc.real.test.ts`: retry, abort, timeout, connection loss, non-JSON body, SSE subscription)",
       "match": {
         "package": "@trpc/server",
         "range": "11.28.0"
@@ -254,6 +254,14 @@
         "range": "*"
       },
       "class": "expected-unverified"
+    },
+    {
+      "group": "Node / web SDKs",
+      "component": "tRPC subscriptions (SSE, WebSocket)",
+      "version": "11",
+      "status": "Unsupported",
+      "evidence": "no span or lifecycle; an error tRPC reports through `onError` is still captured (SSE tested, WebSocket not) — ADR 0024",
+      "class": "unsupported"
     },
     {
       "group": "Node / web SDKs",

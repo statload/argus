@@ -32,7 +32,7 @@ tarihli kayıtlar o günkü commit için doğrudur. 2026-11-13'te düzeltilen es
 | Nested PII, URL path/query, exception message | Geçiyor (DB'de) | `product::hostile_and_malformed_input_…`, `domain::scrub::tests` |
 | Parser bomb / büyük map / aşırı JSON | Kısmen: gzip bomb, derin JSON, batch/istek limitleri geçiyor. Upload doğrulaması ayrı, süre limitli child process'te (canlı sunucuda elle doğrulandı); **bellek rlimit'i ve otomatik bomb testi yok** | aynı test |
 | Subject delete + geç offline upload | Geçiyor | `product::subject_deletion_removes_data_and_blocks_late_uploads` |
-| tRPC/BullMQ/Next/Node fatal semantiği | **Gerçek kütüphanelerle geçiyor**: Next SSR/RSC/route/action, tRPC (HTTP batch dahil, beklenen 4xx = warning), BullMQ attempt'leri, Node uncaught (exit 1 korunuyor, sonraki açılışta drain) | `scripts/p1-real-e2e.sh`, `examples/next-trpc` |
+| tRPC/BullMQ/Next/Node fatal semantiği | **Gerçek kütüphanelerle geçiyor**: Next SSR/RSC/route/action, tRPC (HTTP batch dahil; G9: 256 eşzamanlı batch'te her hata kendi çağrısına ve kullanıcısına, backend nedenine bağlı — aynı prosedür aynı batch'te birden çok kez başarısızsa o çağrıların kümesine, çıkarım olarak; `classify` ile sınıflandırma), BullMQ attempt'leri, Node uncaught (exit 1 korunuyor, sonraki açılışta drain) | `scripts/p1-real-e2e.sh`, `examples/next-trpc`, `scripts/trpc-load-e2e.sh` |
 | Browser uncaught / rejection / React boundary | **Gerçek Chrome'da geçiyor** (deploy edilen build'in kendi map'iyle doğru TS satırı). Reload/storage-denied/beacon yalnız SDK testlerinde (happy-dom) | `scripts/p1-real-e2e.sh`, `packages/sdk-browser/test` |
 | Offline crash → relaunch ×2 → online | **Simülatörde elle geçti**: sunucu kapalıyken crash + iki açılış, sunucu gelince tek occurrence, sonraki açılışta tekrar gönderim yok. ACK kaybı iOS'ta denenmedi; Android emülatörde geçiyor (yukarıdaki satır) | elle koşu, 2026-11-12 |
 | P0-B cihaz crash → restart → upload → symbolication | **iOS simülatörde geçiyor**: native crash → yeniden açılış → ACK → worker → `CrashLabModule.swift:14` (dSYM), inline frame'ler dahil. **Android**: emülatör (API 34, 29) ve fiziksel G510'da aynı zincir (`scripts/android-crash-matrix.sh`). Fiziksel iPhone yok | `scripts/ios-crash-matrix.sh`, `scripts/android-crash-matrix.sh` |
@@ -171,6 +171,49 @@ adım MetricKit (`MXCrashDiagnostic` watchdog'u içerir) — cihaz ister.
 Kalan: fiziksel iPhone ve farklı üreticiden Android'ler (hücreler "koşulmadı"); iOS OOM / watchdog / SIGKILL kanıtı
 cihaz ister; Rust core kuyruk dosyası için disk dolu enjeksiyonu yok; native kayıt deposunun (KSCrash / uncaught)
 disk dolu davranışı koşulmadı; Swift / Kotlin birim testleri hâlâ CI'da değil.
+
+## G9: tRPC — eşzamanlı çok batch, çağrı başına neden, sınıflandırma (2026-11-14)
+
+Kanıt: `scripts/trpc-load-e2e.sh` + `scripts/trpc-load-check.py` (VERIFICATION G9-LOAD), `packages/sdk-node/test/trpc.real.test.ts`,
+`crates/analysis/src/causal/graph/tests.rs`, `e2e causal.rs` (`each_call_of_a_trpc_batch_takes_only_its_own_backend_failure_as_cause`),
+ADR 0024. Gerçek tRPC 11.28.0 sunucu (fetch adaptörü) ve gerçek tRPC istemcileri (`httpBatchLink`) iki ayrı süreçte, gerçek
+`argus server` + `argus worker` + Postgres 18'e karşı. Denetleyici **saklananı** okuyor (olaylar, worker'ın `causal_links`
+satırları, causal-graph API) ve her olayı çağrısının gerçekte ne olduğuyla karşılaştırıyor; zamana göre hiçbir eşleştirme yok.
+
+| Koşu | Yük | Sonuç |
+|---|---|---|
+| 24 kullanıcı × 6 batch | 144 eşzamanlı HTTP batch, 561 çağrı (447 başarısız) | 2.013 olay saklandı; her olay çağrısıyla eşleşti |
+| 32 kullanıcı × 8 batch | 256 eşzamanlı HTTP batch, 1.012 çağrı (783 başarısız: 172 `error`, 455 `expected`, 156 `ignore`) | 3.622 olay; 957 nedensellik bağı (358 `procedure_call` kanıtlı, 599 `procedure_call_ambiguous`); her olay eşleşti, girdi / bağlam sırrı hiçbir yerde yok |
+
+| Kapsam maddesi | Sonuç |
+|---|---|
+| Batch içinde ayrı span ve hata bağlamı | **Doğrulandı**: her çağrı `trpc.<path>` span'i, `batch_index`, kendi bağlamı; hata kendi span'inde. Gerçek yükte istek başına çağrı kümesi batch'le birebir |
+| Eşzamanlı isteklerde kullanıcı / operasyon / trace karışmaması | **Doğrulandı**: kullanıcı yalnız tRPC bağlamından (`subject: (ctx) => ctx.userId`); istemcinin kendi `subject_id`'si sunucu olaylarına hiç geçmedi; her handling yalnız kendi isteğini sürdürüyor |
+| Uygulamanın ayarlayabileceği sınıflandırma | **Güçlendirildi**: tek `classify(error, { path, type, code })` → `error` / `expected` / `ignore` / varsayılan; eski dört seçenek kaldırıldı (değişiklik kaydı çeviriyi veriyor). `expected` span'i hatalı işaretlemiyor |
+| `TRPCError.cause` zinciri ve asıl kaynak | **Doğrulandı**: `TRPCError ← LedgerError ← DbError` zinciri ve asıl hatanın stack'i saklanıyor; zod doğrulama hatası `ZodError` nedeniyle |
+| İstemci hatası → doğru backend çağrısı (batch üyesi) | **Düzeltildi**: istemci hatası çağrısını adlandırıyor (`attributes.procedure_path`, hata şeklindeki `data.path`'ten); grafik isteği çağrı başına ayırıyor. Aynı prosedür aynı istekte birden çok kez başarısız olduysa bağ o çağrıların kümesine, **çıkarım** olarak (`procedure_call_ambiguous`) |
+| Retry, abort, timeout, bağlantı kesilmesi, gövde ayrıştırma | **Doğrulandı** (gerçek tRPC): retry'da her deneme ayrı sunucu hatası, son istemci hatası son denemeye bağlı, retry sayısı değişmedi; abort → `cancelled`, istemci hatası damgasız; tRPC sinyaliyle timeout da `cancelled` görünüyor (tRPC nedeni düşürüyor), `fetch` üzerindeki süre sınırı `timeout`; bağlantı kesilmesi tek olay; JSON olmayan gövde (proxy 502) isteğe **bağlanamıyor** (nesne bağı yok), 502 kaydediliyor |
+| Subscription / WebSocket | **Desteklenmiyor** (ADR 0024): span yok, yaşam döngüsü iddiası yok; `onError`'a gelen akış hatası yakalanıyor (SSE test edildi, WebSocket test edilmedi) |
+| Input / context temizliği | **Doğrulandı**: girdi, çıktı ve bağlam hiç okunmuyor; şifre, e-posta, girdi sırrı ve oturum token'ı ne SDK olaylarında ne veritabanında; istemcinin yazdığı prosedür olmayan yol olay adı olmuyor (`trpc.unknown`); scrub korpusu tRPC hata zinciriyle genişletildi |
+| HTTP, middleware ve uygulama capture'ı arasında çift kayıt | **Doğrulandı**: middleware, `onError`, uygulamanın kendi `onError`'ı ve `captureException`'ı aynı hatayı görse de tek olay; `ignore` hiçbir kayıt üretmiyor |
+
+**Bulunan ve düzeltilen hatalar.**
+
+| Bulgu | Düzeltme |
+|---|---|
+| Bir istekteki tüm istemci hataları tek "başarısızlık birimi"ydi: batch'te iki çağrı başarısız olunca her sunucu hatası **iki** istemci hatasının da nedeni görünüyordu | İstemci hatası çağrısını adlandırıyor; grafik birimi çağrı başına ayırıyor (`procedure_call`) |
+| Tüm çağrıları INTERNAL olan batch 500 dönüyor; handling span'i kendi başına birim olup her çağrının hatasını her istemci hatasına ikinci yoldan bağlıyordu | Yalnız çağrıları yüzünden başarısız olan handling birim değil, geçit |
+| `expected` sınıfı (ör. iş kuralı) aynı istekte 500'e yol açınca bağ hiç kanıtlanamıyordu (span hatalı değil) | Entegrasyonun çağrı sonucu raporu (`mechanism: trpc`) kanıt sayılıyor |
+| Subscription span'i akış daha çalışmadan `ok` bitiyordu | Subscription'a span yok |
+| İstemcinin URL'ye yazdığı herhangi bir metin (`/api/trpc/jane@…`) olay adı ve öznitelik oluyordu | Yalnız prosedür adı biçimindeki yol kullanılıyor |
+| Örnek ve `argus-build setup` `as never` ile tip susturuyordu | Tipler tRPC 11'e cast'siz uyuyor |
+
+Kalan: aynı prosedürün aynı batch'te birden çok başarısız çağrısı yalnız küme olarak bağlanıyor (yükte 783 istemci
+hatasının 269'u); kesin bağ için istemcinin çağrı sırasını bilmesi gerekir ve tRPC bunu güvenilir vermiyor (karar sahibin:
+uygulamanın `errorFormatter`'ına çağrı kimliği ekleyen isteğe bağlı bir yardımcı). JSON olmayan yanıt gövdesi isteğe
+bağlanmıyor. `httpBatchStreamLink` ve WebSocket adaptörü test edilmedi. Gerçek tarayıcı SDK'sıyla yük koşusu yok
+(istemci süreci aynı çekirdeği kullanan Node SDK'sı; tarayıcı yolu `sdk-browser` testinde gerçek tRPC istemcisiyle).
+`scripts/p1-real-e2e.sh` bu dalda yeniden koşulmadı.
 
 ## G7: mobil semboller build'in kendisinden, artifact teşhis raporu, doğruluk fixture'ları (2026-11-14)
 
