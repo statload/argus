@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use chrono::Utc;
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use uuid::Uuid;
 
@@ -137,6 +137,34 @@ pub async fn post_events(State(state): State<SharedState>, Query(q): Query<Inges
 
 /// Counts a refused request for the project it belongs to (docs/adr/0022). A credential that was
 /// refused still names its project when it exists: revoked, or of another kind than `ingest`.
+/// The events of the batch that are canaries: (event id → canary id).
+async fn recognize_canaries(state: &SharedState, tenant_id: Uuid, project_id: Uuid, prepared: &[(usize, Prepared)]) -> ApiResult<HashMap<Uuid, Uuid>> {
+    use argus_domain::canary::token_in;
+    use argus_domain::wire::EventKind;
+    let candidates: Vec<argus_storage_postgres::monitoring::Candidate> = prepared
+        .iter()
+        .filter(|(_, p)| matches!(p.event.kind, EventKind::Error | EventKind::Crash))
+        .filter_map(|(_, p)| {
+            let e = &p.event;
+            let token = e.exception.as_ref()?.values.iter().find_map(|v| v.message.as_deref().and_then(token_in))?;
+            Some(argus_storage_postgres::monitoring::Candidate {
+                event_id: e.event_id,
+                token_sha256: crate::monitoring::token_sha256(token),
+                release: e.release.clone(),
+                platform: e.platform.clone(),
+                environment: e.environment.clone(),
+            })
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut tx = state.db.tenant_tx(tenant_id).await?;
+    let found = argus_storage_postgres::monitoring::recognize(&mut tx, project_id, &candidates).await?;
+    tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
+    Ok(found.into_iter().collect())
+}
+
 async fn record_refusal(state: &SharedState, token: Option<&str>, project: Option<(Uuid, Uuid)>, e: &ApiError) {
     let now = Utc::now();
     if let Some((tenant_id, project_id)) = project {
@@ -248,6 +276,11 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
         }
     }
 
+    // 4b. canaries (docs/adr/0038): an error whose message carries a registered, unexpired token of
+    //     this project and release is a test error. Only a message that contains the token prefix
+    //     costs a lookup; everything else pays a substring search.
+    let canaries = recognize_canaries(state, key.tenant_id, project_id, &prepared).await?;
+
     // 5. per-project sampling and quota (see `quota.rs`): in memory, no database work per event.
     //    A dropped event is answered `rejected` — terminal for the SDK. `retryable` would make
     //    every client resend exactly the load the limit exists to shed.
@@ -275,6 +308,9 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
             }
             let minute = received_at.timestamp().div_euclid(60);
             charged = Some((settings.clone(), minute));
+            // A canary is neither charged nor dropped: it is the check that ingest works.
+            let (canary_events, rest): (Vec<_>, Vec<_>) = prepared.into_iter().partition(|(_, p)| canaries.contains_key(&p.event.event_id));
+            prepared = rest;
             let verdicts = state.quota.admit(project_id, &settings, prepared.iter().map(|(_, p)| &p.event), minute);
             let mut kept = Vec::with_capacity(prepared.len());
             for ((index, p), verdict) in prepared.into_iter().zip(verdicts) {
@@ -290,6 +326,7 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
                     }
                 }
             }
+            kept.extend(canary_events);
             prepared = kept;
         }
     }
@@ -317,8 +354,12 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
             // Release traffic: at most one write per scope and interval rides in this transaction;
             // the rest is counted in memory (see `traffic`). Dropping the claim on an error below
             // undoes its bookkeeping.
-            let traffic = state.traffic.claim(key.tenant_id, project_id, store::scope_traffic(&to_store, &accepted, received_at), std::time::Instant::now());
+            // Canaries are no release traffic: they neither create nor order a release scope.
+            let traffic_ids: HashSet<Uuid> = accepted.iter().filter(|id| !canaries.contains_key(id)).copied().collect();
+            let traffic = state.traffic.claim(key.tenant_id, project_id, store::scope_traffic(&to_store, &traffic_ids, received_at), std::time::Instant::now());
             store::add_scope_traffic(&mut tx, key.tenant_id, project_id, traffic.to_write()).await?;
+            let arrived: Vec<(Uuid, Uuid)> = canaries.iter().filter(|(e, _)| accepted.contains(*e)).map(|(e, c)| (*e, *c)).collect();
+            argus_storage_postgres::monitoring::record_arrivals(&mut tx, key.tenant_id, project_id, received_at, &arrived).await?;
             tx.commit().await.map_err(argus_storage_postgres::StorageError::from)?;
             traffic.settle();
             Ok::<_, argus_storage_postgres::StorageError>(accepted)
@@ -328,7 +369,7 @@ async fn handle(state: &SharedState, token: Option<&str>, headers: &HeaderMap, b
         // when the transaction failed (the client retries), the duplicates a concurrent request
         // stored first otherwise.
         if let Some((settings, minute)) = &charged {
-            let unstored = to_store.iter().filter(|p| match &durable {
+            let unstored = to_store.iter().filter(|p| !canaries.contains_key(&p.event.event_id)).filter(|p| match &durable {
                 Ok(accepted) => !accepted.contains(&p.event.event_id),
                 Err(_) => true,
             });

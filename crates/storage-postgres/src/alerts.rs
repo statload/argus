@@ -590,6 +590,66 @@ pub async fn fan_out_flood(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, windo
     enqueue_deliveries(tx, tenant_id, project_id, &rows).await
 }
 
+/// `alert_rules.trigger` and `alert_deliveries.trigger` of "release X is live with traffic but
+/// Argus cannot prove it sees its errors" (docs/adr/0038). Like `flood`, it belongs to no issue.
+pub const TRIGGER_MONITORING_UNPROVEN: &str = "monitoring_unproven";
+
+/// Queues the `monitoring_unproven` alert of one release × app to every enabled rule of that
+/// trigger (environment filter applies), once per rule, release and app ever (the dedup key; the
+/// caller also marks the state row). Takes one unit of the project's alert flood cap first: over
+/// the cap nothing is queued and the hour's flood alert says so. `detail` holds the release, app,
+/// state and the missing parts — no event data.
+pub async fn fan_out_monitoring(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    environment: Option<&str>,
+    app_key: &str,
+    text: &str,
+    detail: &Value,
+) -> Result<usize> {
+    let would_deliver: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM alert_rules r WHERE r.project_id = $1 AND r.enabled AND r.trigger = $2
+                          AND (r.environment IS NULL OR r.environment = $3)
+                          AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.project_id = $1 AND d.dedup_key = r.id::text || ':monitoring:' || $4))",
+    )
+    .bind(project_id)
+    .bind(TRIGGER_MONITORING_UNPROVEN)
+    .bind(environment)
+    .bind(app_key)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !would_deliver {
+        return Ok(0);
+    }
+    if let flood::Gate::Held(_) = flood::admit_alert(tx, tenant_id, project_id, Utc::now(), None).await? {
+        return Ok(0);
+    }
+    let rows = sqlx::query(
+        "INSERT INTO alert_deliveries (id, tenant_id, project_id, rule_id, issue_id, trigger, dedup_key, payload)
+         SELECT gen_random_uuid(), $1, $2, r.id, NULL, $3, r.id::text || ':monitoring:' || $5,
+                jsonb_build_object('type', 'argus.alert', 'version', 1, 'trigger', $3::text,
+                                   'rule', jsonb_build_object('id', r.id, 'name', r.name),
+                                   'project', jsonb_build_object('id', p.id, 'slug', p.slug),
+                                   'issue', NULL, 'environment', $4::text, 'monitoring', $6::jsonb,
+                                   'text', 'Monitoring not proven in ' || p.slug || ': ' || $7::text)
+         FROM alert_rules r JOIN projects p ON p.id = r.project_id
+         WHERE r.project_id = $2 AND r.enabled AND r.trigger = $3 AND (r.environment IS NULL OR r.environment = $4)
+         ON CONFLICT (project_id, dedup_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(TRIGGER_MONITORING_UNPROVEN)
+    .bind(environment)
+    .bind(app_key)
+    .bind(detail)
+    .bind(text)
+    .fetch_all(&mut **tx)
+    .await?;
+    enqueue_deliveries(tx, tenant_id, project_id, &rows).await
+}
+
 async fn enqueue_deliveries(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, rows: &[sqlx::postgres::PgRow]) -> Result<usize> {
     for row in rows {
         let id: Uuid = row.get(0);

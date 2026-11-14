@@ -35,6 +35,7 @@ pub(crate) async fn run(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
         flows::KIND_SWEEP_FLOWS => sweep_flows(worker, job).await,
         outcomes::KIND_SWEEP_OUTCOMES => sweep_outcomes(worker, job).await,
         priority::KIND_ASSESS_PRIORITIES => assess_priorities(worker, job).await,
+        argus_storage_postgres::monitoring::KIND_EVALUATE_MONITORING => evaluate_monitoring(worker, job).await,
         other => Err(anyhow!("unknown job kind {other:?}")),
     }
 }
@@ -91,6 +92,18 @@ async fn process_event(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
             demote_js_fatal_duplicate(&mut tx, project_id, &event, &mut derived).await?;
             requeue_native_wrappers_of_js_fatal(&mut tx, tenant_id, project_id, &p.kind, &event).await?;
             errors::save_derived(&mut tx, tenant_id, project_id, p.event_id, &derived).await?;
+            if row.canary_id.is_some() {
+                // A canary (docs/adr/0038): stored, symbolicated and grouped into the project's
+                // canary issue of its platform — and nothing else. No alert, triage, priority,
+                // release health, session, flow, flag or causal bookkeeping, no flood cap.
+                let version = match row.grouped_with() {
+                    Some(v) => v,
+                    None => argus_storage_postgres::grouping::current_version(&mut tx, project_id).await?,
+                };
+                argus_storage_postgres::monitoring::assign_canary_issue(&mut tx, tenant_id, project_id, &row, version).await?;
+                argus_storage_postgres::monitoring::request(&mut tx, tenant_id, project_id, worker.config.monitoring.delay_secs).await?;
+                return finish(tx, worker, job).await;
+            }
             let grouped = group(&mut tx, tenant_id, project_id, &row, &event, &derived, &worker.config).await?;
             // Links to other errors are looked for once the rest of the request's telemetry had
             // time to arrive; a regrouped event is examined again under its new issue.
@@ -458,6 +471,27 @@ async fn assess_priorities(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     Ok(true)
 }
 
+/// The monitoring check of a project's live releases (docs/adr/0038). The queue flag is cleared
+/// first, in its own transaction, so what changes during the run queues the next one; each
+/// release × app is written in a short transaction of its own.
+async fn evaluate_monitoring(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
+    let project_id = job.project_id.ok_or_else(|| anyhow!("evaluate_release_monitoring job without project"))?;
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    argus_storage_postgres::monitoring::begin(&mut tx, job.tenant_id, project_id).await?;
+    tx.commit().await?;
+    let Some(project) = worker.db.find_project(job.tenant_id, &project_id.to_string()).await? else {
+        let tx = worker.db.tenant_tx(job.tenant_id).await?;
+        return finish(tx, worker, job).await;
+    };
+    let c = argus_server::monitoring::evaluate_project(&worker.db, &project, &worker.config.monitoring).await?;
+    if c.changed > 0 || c.alerts > 0 {
+        tracing::info!(project = %project_id, apps = c.apps, changed = c.changed, alerts = c.alerts, "release monitoring checked");
+    }
+    let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+    argus_storage_postgres::monitoring::finish(&mut tx, project_id, &serde_json::json!({ "apps": c.apps, "changed": c.changed, "alerts": c.alerts })).await?;
+    finish(tx, worker, job).await
+}
+
 /// Recomputes one release's regression verdicts from its rollups (docs/adr/0007).
 async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let p: EvaluateRelease = serde_json::from_value(job.payload.clone()).context("evaluate_release payload")?;
@@ -507,6 +541,12 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     }
     if !finish(tx, worker, job).await? {
         return Ok(false);
+    }
+    // The release's monitoring check follows its data (docs/adr/0038); debounced per project.
+    {
+        let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
+        argus_storage_postgres::monitoring::request(&mut tx, job.tenant_id, project_id, worker.config.monitoring.delay_secs).await?;
+        tx.commit().await?;
     }
     // Verdicts and signals are facts of the priority (docs/adr/0037). In a transaction of its own,
     // after the evaluation committed: it writes issue rows, which event processing takes before

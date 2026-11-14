@@ -837,7 +837,7 @@ fn trace_client(t: &Value) -> &'static str {
     }
 }
 
-fn check_trace_link(t: &Value) -> Check {
+pub(crate) fn check_trace_link(t: &Value) -> Check {
     const T: &str = "client → backend trace";
     let client = trace_client(t);
     let errors = t["client_errors"].as_i64().or(t["web_errors"].as_i64()).unwrap_or(0);
@@ -900,7 +900,7 @@ fn check_trace_link(t: &Value) -> Check {
 }
 
 /// What one health report says is wrong: (code, cause, fix, is_failure).
-fn health_problems(r: &Value) -> Vec<(String, String, String, bool)> {
+pub(crate) fn health_problems(r: &Value) -> Vec<(String, String, String, bool)> {
     let a = &r["attributes"];
     let caps = &a["capabilities"];
     let platform = r["platform"].as_str().unwrap_or("");

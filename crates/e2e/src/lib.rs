@@ -228,6 +228,7 @@ impl Harness {
                 priority_delay_secs: 0.0,
                 causal_link_delay_secs: 0.0,
                 outcome_settle_secs: 0.0,
+                monitoring: argus_server::monitoring::Config { delay_secs: 0.0, ..worker_config.monitoring },
                 ..worker_config
             },
         );

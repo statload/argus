@@ -3,6 +3,7 @@
 
 pub mod artifact;
 pub mod artifact_quota;
+pub mod canary;
 pub mod derived;
 pub mod drops;
 pub mod fingerprint;

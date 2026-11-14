@@ -124,6 +124,9 @@ pub struct AlarmInputs {
     pub symbolication: Vec<ProjectSymbolication>,
     pub floods: Vec<ProjectFlood>,
     pub artifact_storage: Vec<ProjectArtifactStorage>,
+    /// Release × apps with traffic whose monitoring check is `not_proven`
+    /// (docs/adr/0038), as `Db::monitoring_alarms` returns them.
+    pub monitoring: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, PartialOrd, Ord)]
@@ -377,7 +380,27 @@ pub fn evaluate(i: &AlarmInputs, disk: Option<DiskUsage>, t: &AlarmThresholds) -
         }
     }
 
-    // 7. Disk of the data directory.
+    // 7. Releases live with traffic whose monitoring is not proven (docs/adr/0038).
+    if i.monitoring.is_empty() {
+        out.push(ok("monitoring", "every release with traffic in the last hour is proven, or still being checked", Some(0.0), Some(0.0)));
+    }
+    for m in &i.monitoring {
+        let text = |k: &str| m[k].as_str().unwrap_or("");
+        let not_proven = text("state") == "not_proven";
+        let fix = m["parts"].as_array().into_iter().flatten().find(|p| p["status"] == "missing").and_then(|p| p["fix"].as_str()).map(str::to_string);
+        out.push(Alarm {
+            check: format!("monitoring.{}.{}.{}", m["project_id"].as_str().unwrap_or(""), text("release"), m["platform"].as_str().unwrap_or("app")),
+            level: if not_proven { Level::Alarm } else { Level::Warn },
+            summary: format!("project {}: release {} ({}) — {}", text("project"), text("release"), m["platform"].as_str().unwrap_or("app"), text("summary")),
+            value: None,
+            threshold: None,
+            fix: Some(fix.unwrap_or_else(|| {
+                format!("`GET /api/v1/projects/{}/releases/{}/monitoring` lists each part and what to do.", text("project"), text("release"))
+            })),
+        });
+    }
+
+    // 8. Disk of the data directory.
     match disk {
         Some(d) => {
             let used = d.used_pct();
@@ -422,7 +445,11 @@ impl Db {
             floods.extend(self.project_floods(tenant, None, at).await?);
             artifact_storage.extend(self.project_artifact_storage(tenant, None, since).await?);
         }
-        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage })
+        let mut monitoring = Vec::new();
+        for tenant in self.list_tenant_ids().await? {
+            monitoring.extend(self.monitoring_alarms(tenant, None, at - chrono::TimeDelta::hours(1)).await?);
+        }
+        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage, monitoring })
     }
 
     /// [`Self::alarm_inputs`] of ONE project: its own jobs per lane, its job metrics and its errors
@@ -435,7 +462,8 @@ impl Db {
         let symbolication = self.project_symbolication(tenant_id, Some(project_id), since).await?;
         let floods = self.project_floods(tenant_id, Some(project_id), at).await?;
         let artifact_storage = self.project_artifact_storage(tenant_id, Some(project_id), since).await?;
-        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage })
+        let monitoring = self.monitoring_alarms(tenant_id, Some(project_id), at - chrono::TimeDelta::hours(1)).await?;
+        Ok(AlarmInputs { at, lanes, metrics, symbolication, floods, artifact_storage, monitoring })
     }
 
     /// Flood trips of the current and the previous hour, per project of one tenant.
@@ -571,6 +599,7 @@ mod tests {
             symbolication,
             floods: vec![],
             artifact_storage: vec![],
+            monitoring: vec![],
         }
     }
 

@@ -106,7 +106,7 @@ pub struct IssueFilter {
 const ISSUE_JSON: &str = r#"
   jsonb_build_object(
     'id', i.id, 'short_id', i.short_id, 'title', i.title, 'culprit', i.culprit, 'error_type', i.error_type,
-    'level', i.level, 'platform', i.platform, 'state', i.state, 'provisional', i.provisional,
+    'level', i.level, 'platform', i.platform, 'state', i.state, 'provisional', i.provisional, 'canary', i.canary,
     'occurrence_count', i.occurrence_count,
     'first_seen_at', i.first_seen_at, 'last_seen_at', i.last_seen_at,
     'first_occurred_at', i.first_occurred_at, 'last_occurred_at', i.last_occurred_at,

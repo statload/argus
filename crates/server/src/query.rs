@@ -65,6 +65,8 @@ pub fn router() -> Router<SharedState> {
         .merge(crate::jobs::router())
         // "why does Argus not show my error?" — the server's side of the integration diagnosis
         .merge(crate::diagnose::router())
+        // every release proves that monitoring works: canaries, the per-release check, resolve-check
+        .merge(crate::monitoring::router())
         // regressions per release, impact, fix verification
         .merge(crate::insight::router())
         // agent handoff document and the fix attempts reported back
@@ -1372,8 +1374,8 @@ async fn create_alert_rule(
     if body.name.trim().is_empty() || body.name.len() > 100 {
         return Err(bad("name: 1..100 characters"));
     }
-    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency" | "priority" | "outcome") {
-        return Err(bad("trigger must be new_issue|regression|monitor|dependency|priority|outcome"));
+    if !matches!(body.trigger.as_str(), "new_issue" | "regression" | "monitor" | "dependency" | "priority" | "outcome" | "monitoring_unproven") {
+        return Err(bad("trigger must be new_issue|regression|monitor|dependency|priority|outcome|monitoring_unproven"));
     }
     let min_priority = body.min_priority.as_deref().filter(|p| !p.is_empty());
     if min_priority.is_some_and(|p| argus_domain::priority::Level::parse(p).is_none()) {

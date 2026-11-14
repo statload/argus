@@ -31,6 +31,8 @@ pub struct ErrorEventRow {
     /// The fingerprint and grouping version the event was last grouped with.
     pub fingerprint: Option<String>,
     pub grouping_version: Option<i32>,
+    /// The canary ingest recognised this event as (docs/adr/0038).
+    pub canary_id: Option<Uuid>,
 }
 
 impl ErrorEventRow {
@@ -51,7 +53,7 @@ impl ErrorEventRow {
 pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<ErrorEventRow>> {
     let row = sqlx::query(
         "SELECT event_id, received_at, occurred_at, kind, session_id, subject_id, release, environment, platform,
-                artifact_set_id, payload, derived_version, issue_id, fingerprint, grouping_version,
+                artifact_set_id, payload, derived_version, issue_id, fingerprint, grouping_version, canary_id,
                 CASE WHEN payload ->> 'operation_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                      THEN (payload ->> 'operation_id')::uuid END AS operation_id
          FROM error_events WHERE project_id = $1 AND event_id = $2 FOR UPDATE",
@@ -77,6 +79,7 @@ pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> 
         issue_id: r.get("issue_id"),
         fingerprint: r.get("fingerprint"),
         grouping_version: r.get("grouping_version"),
+        canary_id: r.get("canary_id"),
     }))
 }
 

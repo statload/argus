@@ -121,6 +121,8 @@ pub struct WorkerConfig {
     /// Debounce of the issue priority assessment (docs/adr/0037): a project's priorities are
     /// assessed at most once per this many seconds however many events arrive. 0 in tests.
     pub priority_delay_secs: f64,
+    /// The release monitoring check (docs/adr/0038): debounce, interval, grace and alarm delay.
+    pub monitoring: argus_server::monitoring::Config,
     /// Wait between grouping an error and examining it for causal links to other errors
     /// (docs/adr/0011): the spans and the other runtimes' errors that prove a link arrive in
     /// other batches. 0 in tests.
@@ -163,6 +165,7 @@ impl Default for WorkerConfig {
             triage: None,
             triage_delay_secs: 30.0,
             priority_delay_secs: 10.0,
+            monitoring: argus_server::monitoring::Config::default(),
             causal_link_delay_secs: 30.0,
             rollup_flush_interval: Duration::from_secs(1),
             recover_interval: Duration::from_secs(15),
@@ -594,6 +597,13 @@ impl Worker {
                     }
                     // Issue priorities (docs/adr/0037): projects with dirty issues no event queued a
                     // job for (monitors, signals, state changes) and the hourly sweep.
+                    // Release monitoring (docs/adr/0038): every project with a live release is checked
+                    // about once per interval (debounced by its queue flag).
+                    match self.db.ensure_monitoring_evaluations(self.config.monitoring.interval_secs).await {
+                        Ok(n) if n > 0 => wakers.wake(&[Lane::Background]),
+                        Ok(_) => {}
+                        Err(e) => tracing::error!(error = %e, "could not queue the release monitoring check"),
+                    }
                     match self.db.ensure_priority_assessments(self.config.priority_delay_secs).await {
                         Ok(n) if n > 0 => wakers.wake(&[Lane::Background]),
                         Ok(_) => {}

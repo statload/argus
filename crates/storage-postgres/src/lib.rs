@@ -28,6 +28,7 @@ pub mod jobs;
 pub mod maintenance;
 pub mod mcp;
 pub mod migrate;
+pub mod monitoring;
 pub mod monitors;
 pub mod ops;
 pub mod outcomes;

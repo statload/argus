@@ -42,6 +42,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { version: 28, name: "artifact_quota", sql: include_str!("../migrations/0028_artifact_quota.sql") },
     Migration { version: 29, name: "grouping_versions", sql: include_str!("../migrations/0029_grouping_versions.sql") },
     Migration { version: 30, name: "issue_priority", sql: include_str!("../migrations/0030_issue_priority.sql") },
+    Migration { version: 31, name: "release_monitoring", sql: include_str!("../migrations/0031_release_monitoring.sql") },
     Migration { version: 32, name: "outcome_expectations", sql: include_str!("../migrations/0032_outcome_expectations.sql") },
     Migration { version: 33, name: "outcome_digest_keys", sql: include_str!("../migrations/0033_outcome_digest_keys.sql") },
     Migration { version: 35, name: "repro_runs", sql: include_str!("../migrations/0035_repro_runs.sql") },

@@ -109,6 +109,9 @@ pub(crate) struct Summary {
     test: bool,
     /// The hour's flood-cap message (`trigger: "flood"`, docs/adr/0034 §1): no issue behind it.
     flood: bool,
+    /// A release live with traffic whose monitoring is not proven (`trigger:
+    /// "monitoring_unproven"`, docs/adr/0038): no issue behind it.
+    monitoring: bool,
     project: String,
     short_id: i64,
     title: String,
@@ -130,16 +133,23 @@ fn clean_title(raw: &str) -> String {
     out
 }
 
+fn text_of(v: &Value) -> Option<String> {
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
 pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
-    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let text = text_of;
     let project = text(&p["project"]["slug"]).unwrap_or_default();
     let short_id = p["issue"]["short_id"].as_i64().unwrap_or(0);
     let recovered = p["recovered"].as_bool().unwrap_or(false);
     let test = p["trigger"].as_str() == Some("test");
     // Project slugs are `[a-z0-9-]`, so the path needs no escaping. A test message links to the rules.
     let flood = p["trigger"].as_str() == Some("flood");
+    let monitoring = p["trigger"].as_str() == Some("monitoring_unproven");
     let page = if test {
         "alerts".to_string()
+    } else if monitoring {
+        "intake".to_string()
     } else if flood {
         "intake".to_string()
     } else {
@@ -153,6 +163,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             recovered: false,
             test: true,
             flood: false,
+            monitoring: false,
             project,
             short_id: 0,
             title: clean_title(&format!("Alert rule \"{rule}\" can reach this channel. No issue is affected.")),
@@ -160,6 +171,25 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             count: 0,
             release: None,
             environment: None,
+            url,
+        };
+    }
+    if monitoring {
+        let text = p["text"].as_str().unwrap_or("Monitoring not proven");
+        let after_slug = text.split_once(&format!("in {project}: ")).map_or(text, |(_, rest)| rest);
+        return Summary {
+            label: "Monitoring not proven",
+            recovered: false,
+            test: false,
+            flood: false,
+            monitoring: true,
+            short_id: 0,
+            title: clean_title(after_slug),
+            project,
+            level: "warning".into(),
+            count: 0,
+            release: text_of(&p["monitoring"]["release"]),
+            environment: text_of(&p["environment"]),
             url,
         };
     }
@@ -172,6 +202,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
             recovered: false,
             test: false,
             flood: true,
+            monitoring: false,
             short_id: 0,
             title: clean_title(after_slug),
             project,
@@ -196,6 +227,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
         recovered,
         test: false,
         flood: false,
+        monitoring: false,
         project,
         short_id,
         title: clean_title(p["issue"]["title"].as_str().unwrap_or("(untitled)")),
@@ -210,7 +242,7 @@ pub(crate) fn summarize(p: &Value, public_url: Option<&str>) -> Summary {
 impl Summary {
     /// `#12 TypeError: …`; a test message has no issue number.
     fn heading(&self) -> String {
-        if self.test || self.flood { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
+        if self.test || self.flood || self.monitoring { self.title.clone() } else { format!("#{} {}", self.short_id, self.title) }
     }
 }
 
@@ -228,6 +260,8 @@ pub(crate) fn slack_message(s: &Summary) -> Value {
     };
     let mut facts = if s.test {
         vec!["sent from the dashboard to check the channel".to_string()]
+    } else if s.monitoring {
+        vec!["errors are still stored".to_string(), "one message per release and app".to_string()]
     } else if s.flood {
         vec!["events are still stored".to_string(), "one such message per hour".to_string()]
     } else {
@@ -264,6 +298,13 @@ pub(crate) fn email_message(s: &Summary) -> (String, String) {
             body.push_str(&format!("{url}\n\n"));
         }
         body.push_str("Sent by an Argus alert rule on request, to check that messages arrive.\n");
+        return (subject, body);
+    }
+    if s.monitoring {
+        if let Some(url) = &s.url {
+            body.push_str(&format!("{url}\n\n"));
+        }
+        body.push_str("Sent once per release and app by Argus when a release has been live with traffic but its monitoring check is not proven. GET …/releases/<release>/monitoring lists each part and what to do.\n");
         return (subject, body);
     }
     if s.flood {

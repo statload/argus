@@ -364,15 +364,16 @@ pub async fn stuck_runs(tx: &mut Tx, project_id: Uuid, flow: &str, f: &Filter<'_
         }));
     }
     // Other errors of the same session are counted, not attributed: same time is not same cause.
-    let session_errors: HashMap<Uuid, i64> =
-        sqlx::query("SELECT session_id, count(*) AS n FROM error_events WHERE project_id = $1 AND session_id = ANY($2) GROUP BY session_id")
-            .bind(project_id)
-            .bind(&sessions)
-            .fetch_all(&mut **tx)
-            .await?
-            .iter()
-            .map(|r| (r.get("session_id"), r.get("n")))
-            .collect();
+    let session_errors: HashMap<Uuid, i64> = sqlx::query(
+        "SELECT session_id, count(*) AS n FROM error_events WHERE project_id = $1 AND session_id = ANY($2) AND canary_id IS NULL GROUP BY session_id",
+    )
+    .bind(project_id)
+    .bind(&sessions)
+    .fetch_all(&mut **tx)
+    .await?
+    .iter()
+    .map(|r| (r.get("session_id"), r.get("n")))
+    .collect();
 
     Ok(rows
         .iter()

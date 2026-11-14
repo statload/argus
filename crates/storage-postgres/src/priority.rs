@@ -217,7 +217,7 @@ pub async fn batch(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, begun: &Begun
     let rows: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM (
            SELECT i.id, 0 AS ord FROM issues i
-           WHERE i.project_id = $1 AND i.priority_dirty AND i.merged_into IS NULL
+           WHERE i.project_id = $1 AND i.priority_dirty AND i.merged_into IS NULL AND NOT i.canary
            UNION ALL
            -- Issues whose errors were in a run that failed or was abandoned since the last run.
            SELECT DISTINCT o.issue_id, 0 FROM flow_runs r
@@ -227,7 +227,7 @@ pub async fn batch(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, begun: &Begun
              AND r.outcome IN ('failed', 'abandoned')
            UNION ALL
            SELECT i.id, 1 FROM issues i
-           WHERE $2 AND i.project_id = $1 AND i.merged_into IS NULL AND NOT i.priority_dirty
+           WHERE $2 AND i.project_id = $1 AND i.merged_into IS NULL AND NOT i.priority_dirty AND NOT i.canary
              AND (i.state <> 'resolved' OR i.priority IS NOT NULL)
              AND (i.priority_assessed_at IS NULL OR i.priority_assessed_at < now() - make_interval(secs => $3) OR i.priority_rule IS DISTINCT FROM $4)
          ) b GROUP BY id ORDER BY min(ord) LIMIT $5",
@@ -285,7 +285,7 @@ pub async fn due_projects(tx: &mut Tx) -> Result<Vec<Uuid>> {
          WHERE (a.queued_at IS NULL OR a.queued_at < now() - make_interval(secs => $1))
            AND (a.swept_at IS NULL OR a.swept_at < now() - make_interval(secs => $2)
                 OR EXISTS (SELECT 1 FROM issues i WHERE i.project_id = p.id AND i.priority_dirty AND i.merged_into IS NULL))
-           AND EXISTS (SELECT 1 FROM issues i WHERE i.project_id = p.id AND (i.state <> 'resolved' OR i.priority IS NOT NULL OR i.priority_dirty))",
+           AND EXISTS (SELECT 1 FROM issues i WHERE i.project_id = p.id AND NOT i.canary AND (i.state <> 'resolved' OR i.priority IS NOT NULL OR i.priority_dirty))",
     )
     .bind(LOST_AFTER_SECS)
     .bind(SWEEP_SECS as f64)
@@ -554,7 +554,7 @@ pub async fn summary(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>) -> Res
           count(*) FILTER (WHERE state = 'regressed' AND priority_since >= $2) AS regressed_since,
           max(priority_assessed_at) AS assessed_at
         FROM issues
-        WHERE project_id = $1 AND merged_into IS NULL AND occurrence_count > 0
+        WHERE project_id = $1 AND merged_into IS NULL AND occurrence_count > 0 AND NOT canary
         "#,
     )
     .bind(project_id)
