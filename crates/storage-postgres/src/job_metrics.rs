@@ -189,7 +189,12 @@ impl JobMetricsFold {
     /// Adds what was recorded to `job_metrics`. On a failure the deltas are kept for the next
     /// flush (merged with what arrived meanwhile). Returns the rows written.
     pub async fn flush(&self, db: &Db) -> Result<usize> {
-        let taken: Vec<(Key, Agg)> = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
+        let mut taken: Vec<(Key, Agg)> = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
+        // One order in every process: two workers flushing the same minute's rows in hash order
+        // deadlocked on each other's upserts (found with several worker processes racing, G17).
+        taken.sort_by(|(a, _), (b, _)| {
+            (a.bucket, a.tenant_id, a.project_id, a.lane.as_str(), &a.kind).cmp(&(b.bucket, b.tenant_id, b.project_id, b.lane.as_str(), &b.kind))
+        });
         if taken.is_empty() {
             return Ok(0);
         }
