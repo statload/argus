@@ -41,6 +41,37 @@ function describeNonError(value: unknown): { type: string; message: string } {
   }
 }
 
+/**
+ * Rewrites what a throwable's message says before it is captured: for errors whose message is
+ * built from data the scrubber cannot recognise (a driver error that quotes its statement and
+ * bind parameters). Returns the new message, or undefined to leave it. Registered by server
+ * integrations; process-wide, like the capture marks.
+ */
+export type MessageRewriter = (error: object, message: string) => string | undefined;
+const rewriters = (): MessageRewriter[] => globalSingleton('messageRewriters', () => [] as MessageRewriter[]);
+
+/** Adds a rewriter once (by identity). Returns a function that removes it. */
+export function addMessageRewriter(fn: MessageRewriter): () => void {
+  const list = rewriters();
+  if (!list.includes(fn)) list.push(fn);
+  return () => {
+    const i = list.indexOf(fn);
+    if (i >= 0) list.splice(i, 1);
+  };
+}
+
+function rewritten(error: object, message: string): string {
+  for (const fn of rewriters()) {
+    try {
+      const out = fn(error, message);
+      if (typeof out === 'string') return out;
+    } catch {
+      /* a failing rewriter leaves the message to the scrubber */
+    }
+  }
+  return message;
+}
+
 function isErrorLike(v: unknown): v is { name?: unknown; message?: unknown; stack?: unknown; cause?: unknown } {
   if (v === null || typeof v !== 'object') return false;
   if (v instanceof Error) return true;
@@ -78,6 +109,12 @@ export function normalizeException(thrown: unknown, opts: StackParseOptions = {}
         message = typeof current.message === 'string' ? current.message : String(current.message ?? '');
         stackStr = typeof current.stack === 'string' ? current.stack : undefined;
         cause = current.cause;
+        const out = rewritten(current, message);
+        if (out !== message) {
+          // The raw stack repeats the message in its first line.
+          if (stackStr) stackStr = stackStr.split(message).join(out);
+          message = out;
+        }
       } catch {
         /* hostile getters */
       }

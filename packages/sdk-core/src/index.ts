@@ -227,8 +227,8 @@ export {
 export type { ScrubOptions } from './scrub';
 export { parseStack, defaultInApp } from './stack';
 export type { StackParseOptions } from './stack';
-export { normalizeException, getCaptureId, getCaptureMark, markCaptured, causeChain } from './exception';
-export type { CaptureMark } from './exception';
+export { normalizeException, getCaptureId, getCaptureMark, markCaptured, causeChain, addMessageRewriter } from './exception';
+export type { CaptureMark, MessageRewriter } from './exception';
 export {
   parseTraceparent,
   formatTraceparent,

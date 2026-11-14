@@ -10,6 +10,12 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { Redis } from 'ioredis';
 import pg from 'pg';
+import postgres from 'postgres';
+import { eq } from 'drizzle-orm';
+import { integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { installDriverMessageRewriter } from '../src/driver-errors';
+import { instrumentPostgres } from '../src/postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { captureException } from '@getargus/core';
 import { resetDependencyStats } from '../src/dependency';
@@ -202,6 +208,119 @@ describe.skipIf(!PG_URL)('PostgreSQL through the real pg driver', () => {
     await client.end();
     const sent = deps(await events());
     expect(sent.map((e) => [e.name, e.error_code])).toEqual([['postgresql SELECT no_such_table', '42P01']]);
+  });
+});
+
+/* ------------------------------------------------------- postgres.js + Drizzle (SNK's stack) */
+
+describe.skipIf(!PG_URL)('PostgreSQL through the real postgres.js driver and Drizzle ORM', () => {
+  const schema = `argus_pgjs_${process.pid}`;
+  let sql: postgres.Sql;
+  const offers = pgTable('offers', { id: integer('id').primaryKey(), email: text('email').unique('offers_email_key'), status: text('status') });
+
+  beforeAll(async () => {
+    const admin = postgres(PG_URL!, { max: 1, onnotice: () => {} });
+    await admin.unsafe(`CREATE SCHEMA ${schema}`);
+    await admin.unsafe(`CREATE TABLE ${schema}.offers (id int PRIMARY KEY, email text CONSTRAINT offers_email_key UNIQUE, status text)`);
+    await admin.unsafe(`INSERT INTO ${schema}.offers VALUES (1, 'first@example.com', 'open'), (2, 'second@example.com', 'open')`);
+    await admin.end();
+    sql = postgres(PG_URL!, { max: 2, connection: { search_path: schema }, onnotice: () => {} });
+    instrumentPostgres(sql, { slowMs: 60_000 });
+    instrumentPostgres(sql); // idempotent
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+    const admin = postgres(PG_URL!, { max: 1, onnotice: () => {} });
+    await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await admin.end();
+  });
+
+  it('Drizzle select + a unique violation inside a request: spans under the request, SQLSTATE and constraint, no value, and the DrizzleQueryError message withheld', async () => {
+    const { events } = fresh();
+    installDriverMessageRewriter();
+    const db = drizzle(sql);
+    let request = { trace: '', span: '' };
+    await withSpan('POST /offers', { kind: 'server', root: true }, async (span) => {
+      request = { trace: span.trace_id, span: span.span_id };
+      const rows = await db.select({ id: offers.id }).from(offers).where(eq(offers.status, 'open'));
+      expect(rows).toHaveLength(2);
+      const err = await db.insert(offers).values({ id: 3, email: 'first@example.com', status: 'needle-status' }).catch((e) => e);
+      // Drizzle's own wrapper quotes the statement and every parameter in its message.
+      expect(err.message).toContain('needle-status');
+      expect(err.cause.code).toBe('23505');
+      captureException(err);
+    });
+    const ev = await events();
+    // The driver's own type lookup on a new connection is a real round trip of this request too.
+    const sent = deps(ev).filter((e) => e.name !== 'postgresql SELECT pg_type');
+    expect(sent.map((e) => [e.name, e.outcome, e.error_code ?? null])).toEqual([
+      ['postgresql SELECT offers', 'ok', null],
+      ['postgresql INSERT offers', 'error', '23505'],
+    ]);
+    const [select, insert] = sent as [Ev, Ev];
+    expect(select).toMatchObject({ trace_id: request.trace, parent_span_id: request.span, attributes: { 'db.rows': 2 } });
+    expect(select.attributes['db.statement_shape']).toBe('SELECT "id" FROM "offers" WHERE "offers"."status" = ?');
+    expect(insert).toMatchObject({ trace_id: request.trace, parent_span_id: request.span, span: { kind: 'client', status: 'error' }, attributes: { 'db.constraint': 'offers_email_key', 'db.operation': 'INSERT' } });
+    const error = ev.find((e) => e.kind === 'error')!;
+    expect(error.exception.values[0].message).toBe('Failed query: INSERT INTO "offers" ("id", "email", "status") VALUES (?)\nparams: [3 withheld]');
+    expect(error.exception.values[1]).toMatchObject({ message: 'duplicate key value violates unique constraint "offers_email_key"' });
+    expect(JSON.stringify(ev)).not.toMatch(/needle-status|first@example|'open'/);
+  });
+
+  it('tagged templates, a transaction and a reserved connection all go through the patch; a statement timeout is 57014 timeout', async () => {
+    const { events } = fresh({ sampleRate: 0 });
+    await withSpan('GET /report', { kind: 'server', root: true }, async () => {
+      await sql.begin(async (tx) => {
+        await tx`SELECT id FROM offers WHERE id = ${1}`;
+        await tx`SET LOCAL statement_timeout = 80`;
+        const err = await tx`SELECT pg_sleep(${2}), ${'needle-value'}::text`.catch((e) => e);
+        expect(err.code).toBe('57014');
+      }).catch(() => {});
+      const reserved = await sql.reserve();
+      const bad = await reserved`SELECT * FROM no_such_table WHERE k = ${'v'}`.catch((e) => e);
+      expect(bad.code).toBe('42P01');
+      reserved.release();
+      // input-quoting data exception: the message rewriter replaces the quoted value
+      const invalid = await sql`SELECT ${'needle-uuid'}::uuid`.catch((e) => e);
+      expect(invalid.code).toBe('22P02');
+      captureException(invalid);
+    });
+    const ev = await events();
+    const all = deps(ev);
+    // The error captured in this trace takes the trace's successful statements along (the ring):
+    // the transaction's BEGIN / SELECT / SET / ROLLBACK went through the patch too.
+    expect(all.filter((e) => e.outcome === 'ok').map((e) => e.attributes['db.operation'])).toEqual(expect.arrayContaining(['BEGIN', 'SET', 'ROLLBACK']));
+    const sent = all.filter((e) => e.outcome !== 'ok');
+    expect(sent.map((e) => [e.attributes['db.operation'], e.error_code, e.outcome])).toEqual([
+      ['SELECT', '57014', 'timeout'],
+      ['SELECT', '42P01', 'error'],
+      ['SELECT', '22P02', 'error'],
+    ]);
+    expect(sent[0]!.attributes['db.statement_shape']).toBe('SELECT pg_sleep(?), ?::text');
+    expect(ev.find((e) => e.kind === 'error')!.exception.values[0].message).toBe('invalid input syntax for type uuid: "?"');
+    expect(JSON.stringify(ev)).not.toMatch(/needle-value|needle-uuid/);
+  });
+
+  it('semantics unchanged: an unhandled statement rejection stays unhandled; values() / raw() results; a cursor is not recorded', async () => {
+    const { events } = fresh();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      void sql`SELECT * FROM no_such_table_either`.then(() => {});
+      await sleep(300);
+      expect(unhandled).toHaveLength(1);
+      expect((unhandled[0] as { code?: string }).code).toBe('42P01');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    expect(await sql`SELECT 1 AS one`.values()).toEqual([[1]]);
+    const seen: number[] = [];
+    for await (const rows of sql`SELECT id FROM offers ORDER BY id`.cursor(1)) seen.push(rows[0]!.id);
+    expect(seen).toEqual([1, 2]);
+    const sent = deps(await events());
+    expect(sent.map((e) => e.error_code ?? 'ok')).toEqual(['42P01']); // cursor: no span; values(): success outside a request
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "name": "@getargus/node",
   "version": "0.5.0",
-  "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations, PostgreSQL / Redis / outgoing HTTP dependency context.",
+  "description": "Argus Node.js SDK: process fatal capture, AsyncLocalStorage context, durable file spool, Next.js / tRPC / BullMQ integrations, PostgreSQL (pg, postgres.js) / Redis / outgoing HTTP dependency context.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -72,6 +72,16 @@
         "default": "./dist/pg.cjs"
       }
     },
+    "./postgres": {
+      "import": {
+        "types": "./dist/postgres.d.ts",
+        "default": "./dist/postgres.js"
+      },
+      "require": {
+        "types": "./dist/postgres.d.cts",
+        "default": "./dist/postgres.cjs"
+      }
+    },
     "./redis": {
       "import": {
         "types": "./dist/redis.d.ts",
@@ -128,7 +138,9 @@
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
+    "drizzle-orm": "0.45.2",
     "ioredis": "5.11.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "postgres": "3.4.9"
   }
 }

@@ -18,6 +18,7 @@ import {
   type Unsubscribe,
 } from '@getargus/core';
 import { getContext } from './context';
+import { installDriverMessageRewriter } from './driver-errors';
 import { FileSpool } from './file-spool';
 import { drainEmergencyRecords, installProcessCapture, sourceMapsEnabled } from './process';
 
@@ -99,6 +100,8 @@ export function init(input: NodeOptions = {}): ArgusClient {
     return coreInit({ enabled: false });
   }
   if (!client.enabled) return client;
+  // Drizzle / PostgreSQL error messages that quote statements, parameters or input values.
+  installDriverMessageRewriter();
   client.setCapability('durable_spool', durable && !degraded);
   client.setCapability('source_maps_premapped', sourceMapsEnabled());
   // Fatal delivery is best effort without a persistent spool (serverless, ephemeral disks).
