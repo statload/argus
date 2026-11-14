@@ -188,7 +188,7 @@ hata, aynı görevde sekme kapanıyor), 1 koşulmadı** (son build'in sürüm ka
 | Webpack, Turbopack, standalone, `serverExternalPackages` | matris veri olarak, beşi de geçti. Turbopack monorepo'da dosyaları depo kökünden adlandırıyor (`examples/next-matrix/lib/…`, webpack: `lib/…`); ikisi de doğru satır |
 | Node ve Edge | Edge sayfası ve Edge route handler kaynak satırına çözülüyor; Edge'de olmayan yetenekler (`uncaught_exception: false`, `unhandled_rejection: not_covered`, `durable_spool: false`, `fatal_delivery: none`) `sdk.health` ile sunucuya raporlanıyor (her build'de "reported"). Self-hosted'da Next, Edge route handler hatasını Node kancasına veriyor (`runtime: nodejs`, route `/api/x/route`): kaydedildi, düzeltilmedi |
 | Hydration, chunk, navigation hatası doğru build'e | hydration (React #418) ve chunk hatası (istek reddedildi) build'in set id + release'iyle; chunk hatası webpack'te `import()` satırına çözülüyor; **sürüm kayması**: build N'in açık sayfası, N+1 dağıtıldıktan sonra chunk'ını istiyor (404) → hata N'in projesinde, N'in set id'si ve map'leriyle (`chunk/page.tsx:12`); navigation hatası oturumda `navigation.start → /nav-target` ile |
-| Chrome, Safari (WebKit), Firefox: unload, sendBeacon, keepalive, storage engeli, offline | üç motorda: sayfadan ayrılınca keepalive fetch, keepalive reddedilince `sendBeacon` (proxy'de görüldü), IndexedDB + Web Storage engelli (init script ile `SecurityError`) → bellekten gönderim ve `queue_not_durable`, offline → çevrimdışıyken hiç istek yok, çevrimiçi olunca tek occurrence, CSP → `csp_blocked`. **Açık:** Firefox / WebKit'te sayfadan ayrılan görevde atılan hata bazen gitmiyor (30'da 6; Chromium 30'da 0) |
+| Chrome, Safari (WebKit), Firefox: unload, sendBeacon, keepalive, storage engeli, offline | üç motorda: sayfadan ayrılınca keepalive fetch, keepalive reddedilince `sendBeacon` (proxy'de görüldü), IndexedDB + Web Storage engelli (init script ile `SecurityError`) → bellekten gönderim ve `queue_not_durable`, offline → çevrimdışıyken hiç istek yok, çevrimiçi olunca tek occurrence, CSP → `csp_blocked`. Hata yakalandığı anda `sendBeacon` ile de gidiyor (aşağıda "Teslim"): sayfadan ayrılma, sekme kapatma, profilin tamamen kapanması ve keepalive reddi hücreleri motor başına **100 tekrarda 0 kayıp**, her tekrar tek occurrence (sunucuya çoğu iki kopya ulaştı: tekilleştirme hücrede kanıtlı); çevrimdışıyken kapanan sekmenin hatası bir sonraki ziyarette depodan, bir kez (30 tekrar) |
 | Aynı hata framework + global handler tarafından iki kez sayılmasın | her build'de "no_duplicates": tüm issue'lar bir hücreyle açıklanıyor; error.tsx'in yakaladığı hata `onerror`'a ikinci kez düşmüyor; RSC / SSR / stream hatasının tarayıcı tarafı issue açmıyor |
 | CSP / CORS, runtime DSN, statik sayfa kurulumda açıklansın | `setup` uygulamanın kendi CSP'sini bulunca `connect-src` notu yazıyor; statik sayfa hücresi: önceden render edilmiş sayfada DSN yok, SDK `no_dsn` diyor, `argus-build doctor` `app:no_dsn` fail; runtime DSN notu zaten vardı; CORS: Argus her origin'e izin veriyor, sorun yalnız araya giren proxy'de (G5 doctor) |
 | Web Vitals ve route ölçümü uygulamayı bozmasın | `behaviour` hücresi SDK açık / `?argus=off` karşılaştırması (ısınma turundan sonra): uygulamanın kendi PerformanceObserver'ı, `window.onerror` çağrıları, `unhandledrejection` olayları ve `defaultPrevented`, fetch sonucu eşit; tık → sonraki kare medyanı 20.3 / 20.2 ms (Chromium), istemci navigasyonu medyanı 19.3 / 19.7 ms; sınırlar 8 ms / 60 ms. bfcache: headless motorlar sayfayı ne SDK'lı ne SDK'sız geri yükledi (eşit, ama uygunluk kanıtlanmadı) |
@@ -214,12 +214,28 @@ Matrisin bulduğu ve düzeltilen hatalar (her biri testli):
   (Chrome kaymayı boyanmış içerikte sayar) — test hatası olarak değerlendirildi. Banner artık ilk boyamadan 400 ms
   sonra; denetleyici Chrome'un kendi kayma toplamı 0 ise bunu "fixture" diye ayrı söylüyor.
 
+Teslim — "aynı görevde sayfadan ayrılan hata" (sahibinin talimatıyla kök neden + düzeltme; kanıt
+`docs/evidence/g8-next-matrix-2026-11-14/delivery-root-cause.md`): sayfa içi iz (error olayı, pagehide,
+visibilitychange, her fetch / sendBeacon çağrısı), Playwright ağ olayları ve Argus önündeki kayıt proxy'si ile
+Firefox ve WebKit'te ölçüldü. İlk matris koşularının "30'da 6 kayıp"ının çoğu sürücüdendi: sekme kapanır kapanmaz
+(proxy ilk isteği görünce) Playwright tarayıcı bağlamını, yani bütün profili kapatıyor, uçuştaki keepalive isteğini ve
+çalışmamış pagehide işini öldürüyordu; gerçek tarayıcı sekme kapanınca yaşamaya devam eder. Profil açık kalınca SDK
+değişmeden 80'de 0 kayıp. Profil anında kapanınca WebKit'te 20'de 1 gerçek kayıp: hata yakalanmış (iz), ama pagehide hiç
+çalışmamış, IndexedDB yazısı bitmemiş, proxy'ye hiçbir şey ulaşmamış — **yakalandı, gönderilmedi**: gönderim pagehide'a ve
+5 sn zamanlayıcıya bağlıydı. İzlemenin ilk turlarında ayrıca etiketteki 13 haneli sayı `[card]` diye maskelendiği için
+bulunamayan olaylar "kayıp" göründü (proxy'ye ulaşmışlardı; sayılar birebir tuttu). Düzeltme (`@getargus/core` teslim
+motoru, `@getargus/browser` transport'u): keepalive kanalı olan istemcide bir hata yakalandığı anda, aynı görevde,
+zamanlayıcıyı ve depolama yazısını beklemeden `sendBeacon` ile gönderiliyor; kuyruktaki kopya ve pagehide gönderimi
+aynı `event_id` ile, sunucu tekilleştiriyor. Fırtına sınırı: 3 hemen, sonra 10 sn'de 1 (1000 hatalık döngü 3 fazladan
+istek; birim testli). Onay, örnekleme, `beforeSend` ve temizleme önce uygulanıyor (motor yalnız geçen olayı görür).
+Node / React Native'de keepalive kanalı yok, değişmedi. Boyut: core 138.5 / 475.0 KiB (bütçe 140 / 480'e çıktı,
+`docs/releases/sizes.md`), tarayıcı paketi init + capture 27.4 KiB gzip (bütçe 30). Profil anında kapanınca düzeltmeden
+sonra 100'de 0.
+
 Kapanmadı:
 
-* Firefox / WebKit'te hata ile sayfadan ayrılma (navigasyon / sekme kapatma) aynı görevdeyse olay bazen hiç gitmiyor
-  (proxy'de başka istekler var, sunucuda ret kaydı yok). IndexedDB yazısı tamamlanmadığından sonraki açılış da
-  gönderemiyor. Kök neden bulunmadı; bir düzeltme önerisi sahibinin kararı (ör. hata olayında spool yazısını beklemeden
-  anında keepalive gönderimi — ağ trafiği artar).
+* Mesajdaki 13 haneli bir sayı (ör. milisaniye zaman damgası) Luhn'a uyarsa (~%10) `[card]` diye maskeleniyor:
+  gizlilik açısından doğru taraf, ama mesajı okuyan biri şaşırabilir. Karar sahibinin.
 * Tarayıcı hata olaylarında `route` özniteliği yok; navigation hatası route'a yalnız oturum zaman çizelgesiyle bağlı.
 * Edge route handler hatası self-hosted'da `runtime: nodejs` ve route `/api/x/route` ile geliyor (Next'in davranışı).
 * Turbopack'te dosya yolları depo kökünden: şüpheli commit / code owner eşlemesine etkisi denenmedi.

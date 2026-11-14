@@ -90,6 +90,12 @@ Limits worth knowing:
   first): Chrome delivers the timing of the click that caused the navigation only after the next
   paint, and that click belongs to the view it started in.
 
+An error is sent the moment it is captured: `sendBeacon` in the same task, before the batch timer
+and the IndexedDB write, so an error thrown just before a navigation, a tab close or the browser
+quitting still leaves. The event also stays queued and goes again with the next send under the same
+`event_id` (the server keeps one occurrence). At most 3 such sends at once, then 1 per 10 s: an error
+loop costs a few requests, the rest go with the batch.
+
 Delivery when the page goes away: the report is emitted in `visibilitychange` / `pagehide` and
 sent in that same turn with `fetch(..., { keepalive: true })`, straight from memory — an unloading
 document does not finish IndexedDB writes or any other async work. The record is still spooled; if
@@ -99,13 +105,12 @@ Verified in headless Chrome (`scripts/p1-real-e2e.sh`): values equal Chrome's ow
 TTFB / layout-shift entries, INP after real pointer and key input, tab close, tab switch,
 navigating away, a 1.5 s bounce, and a client-side route change. `scripts/next-matrix.sh` (G8) runs
 real production builds in Chromium, Firefox and WebKit (Playwright, headless): errors to the source
-line, delivery when the page navigates away or the tab closes (keepalive fetch; `sendBeacon` when
-the keepalive fetch is refused), IndexedDB and Web Storage blocked (sent from memory, reported as
-`queue_not_durable`), offline (nothing lost, sent once when back online), a CSP that leaves Argus
-out (`csp_blocked`), and the app's own observers, `onerror`, rejection events, fetch results and
-navigation timing compared with the SDK on and off. Known gap: in Firefox and WebKit an error
-thrown in the same task that leaves the page is occasionally not delivered (docs/VERIFICATION.md
-G8-MATRIX). Not verified: Safari itself (WebKit is not Safari), bfcache restores (headless browsers
+line, delivery when the page navigates away, the tab closes or the whole browser quits in the
+same task as the error (100 repetitions per engine, none lost), `sendBeacon` when the keepalive fetch
+is refused, offline then the next visit (sent from IndexedDB), IndexedDB and Web Storage blocked
+(sent from memory, reported as `queue_not_durable`), offline (nothing lost, sent once when back
+online), a CSP that leaves Argus out (`csp_blocked`), and the app's own observers, `onerror`,
+rejection events, fetch results and navigation timing compared with the SDK on and off. Not verified: Safari itself (WebKit is not Safari), bfcache restores (headless browsers
 restored the page neither with nor without the SDK), prerendered pages, background tabs, and
 mobile browsers killing a backgrounded tab.
 
