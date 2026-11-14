@@ -10,6 +10,7 @@ pub mod diagnose;
 pub mod error;
 pub mod flags;
 pub mod flows;
+pub mod grouping;
 pub mod handoff;
 pub mod ingest;
 pub mod insight;

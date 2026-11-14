@@ -28,6 +28,9 @@ pub struct ErrorEventRow {
     pub payload: Value,
     pub derived_version: i32,
     pub issue_id: Option<Uuid>,
+    /// The fingerprint and grouping version the event was last grouped with.
+    pub fingerprint: Option<String>,
+    pub grouping_version: Option<i32>,
 }
 
 impl ErrorEventRow {
@@ -35,13 +38,20 @@ impl ErrorEventRow {
     pub fn scope(&self) -> Option<Scope<'_>> {
         Scope::of(self.release.as_deref(), self.environment.as_deref(), self.platform.as_deref())
     }
+
+    /// The grouping version the event keeps (docs/adr/0035): the one it was grouped with; an
+    /// event grouped before versions were recorded was grouped with version 1. `None` for an
+    /// event never grouped: it takes the project's current version.
+    pub fn grouped_with(&self) -> Option<i32> {
+        self.grouping_version.or(self.fingerprint.as_ref().map(|_| 1))
+    }
 }
 
 /// Loads (and row-locks) the error projection of an event.
 pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> Result<Option<ErrorEventRow>> {
     let row = sqlx::query(
         "SELECT event_id, received_at, occurred_at, kind, session_id, subject_id, release, environment, platform,
-                artifact_set_id, payload, derived_version, issue_id,
+                artifact_set_id, payload, derived_version, issue_id, fingerprint, grouping_version,
                 CASE WHEN payload ->> 'operation_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                      THEN (payload ->> 'operation_id')::uuid END AS operation_id
          FROM error_events WHERE project_id = $1 AND event_id = $2 FOR UPDATE",
@@ -65,6 +75,8 @@ pub async fn load_error_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid) -> 
         payload: r.get("payload"),
         derived_version: r.get("derived_version"),
         issue_id: r.get("issue_id"),
+        fingerprint: r.get("fingerprint"),
+        grouping_version: r.get("grouping_version"),
     }))
 }
 
@@ -287,12 +299,103 @@ pub struct IssueAssignment {
     pub moved_from: Option<Uuid>,
     /// The event's release shows this issue for the first time.
     pub first_in_release: bool,
+    /// The issue was created now as a split of this older-version issue (docs/adr/0035): the
+    /// same event would have joined it under the version it was created with.
+    pub split_from: Option<Uuid>,
+    /// This event's fingerprint was attached now to the older-version issue it continues.
+    pub adopted: bool,
 }
 
 pub struct IssueInput<'a> {
     pub fingerprint: &'a Fingerprint,
     pub provisional: bool,
     pub level: &'a str,
+    /// The same event's fingerprint under the version before (v1, for a v2 event) when it
+    /// differs: the issue the event would have joined there is the new one's predecessor.
+    pub predecessor: Option<&'a Fingerprint>,
+}
+
+/// The live issue that owns `hash` (following merge aliases), if any.
+async fn issue_of(tx: &mut Tx, project_id: Uuid, hash: &str) -> Result<Option<Uuid>> {
+    Ok(sqlx::query(
+        "SELECT COALESCE(i.merged_into, i.id) AS issue_id
+         FROM issue_fingerprints f JOIN issues i ON i.id = f.issue_id
+         WHERE f.project_id = $1 AND f.fingerprint = $2",
+    )
+    .bind(project_id)
+    .bind(hash)
+    .fetch_optional(&mut **tx)
+    .await?
+    .map(|r| r.get("issue_id")))
+}
+
+async fn insert_fingerprint(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, fp: &Fingerprint, issue_id: Uuid, provisional: bool) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO issue_fingerprints (tenant_id, project_id, fingerprint, grouping_version, issue_id, provisional, components)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(tenant_id)
+    .bind(project_id)
+    .bind(&fp.hash)
+    .bind(fp.grouping_version)
+    .bind(issue_id)
+    .bind(provisional)
+    .bind(serde_json::to_value(&fp.components)?)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// What grouping an event with `fp` (and, under a newer version, the same event's older
+/// fingerprint `predecessor`) will do: decided under the fingerprint's creation lock, as
+/// [`assign_issue`] decides it (the flood caps ask before; docs/adr/0034, 0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Creation {
+    /// The fingerprint has its issue.
+    Exists,
+    /// It continues the older version's issue: no new issue.
+    Continues(Uuid),
+    /// A new issue, split from the older version's issue when there is one.
+    Creates { split_from: Option<Uuid> },
+}
+
+pub async fn creation(tx: &mut Tx, project_id: Uuid, fp: &Fingerprint, predecessor: Option<&Fingerprint>) -> Result<Creation> {
+    if issue_of(tx, project_id, &fp.hash).await?.is_some() {
+        return Ok(Creation::Exists);
+    }
+    let p = match predecessor {
+        Some(old) => issue_of(tx, project_id, &old.hash).await?,
+        None => None,
+    };
+    Ok(match p {
+        Some(p) if continues(tx, project_id, p, fp).await? => Creation::Continues(p),
+        split_from => Creation::Creates { split_from },
+    })
+}
+
+/// What a fingerprint seen for the first time under a newer version does when the event's
+/// fingerprint under the older version has an issue `predecessor` (docs/adr/0035):
+/// * the predecessor CONTINUES under the new fingerprint when it was about this failure: the
+///   event that opened it (its earliest retained occurrence, which gave it its title) has this
+///   fingerprint under the new version too — or, with no occurrence retained, when no newer
+///   fingerprint joined it yet. An issue that never merged two failures just keeps going.
+/// * otherwise the failure is SPLIT out into a new issue linked to the predecessor.
+async fn continues(tx: &mut Tx, project_id: Uuid, predecessor: Uuid, fp: &Fingerprint) -> Result<bool> {
+    // One decision at a time per predecessor: the fallback below reads what others attached.
+    sqlx::query("SELECT 1 FROM issues WHERE id = $1 FOR UPDATE").bind(predecessor).execute(&mut **tx).await?;
+    match crate::grouping::anchor_hash(tx, project_id, predecessor, fp.grouping_version).await? {
+        Some(anchor) => Ok(anchor == fp.hash),
+        None => {
+            let joined: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM issue_fingerprints WHERE project_id = $1 AND issue_id = $2 AND grouping_version >= $3)")
+                    .bind(project_id)
+                    .bind(predecessor)
+                    .bind(fp.grouping_version)
+                    .fetch_one(&mut **tx)
+                    .await?;
+            Ok(!joined)
+        }
+    }
 }
 
 /// Assigns the event to the issue owning `fingerprint`, creating the issue if needed, and keeps
@@ -304,29 +407,35 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
     // Serialize creators of the same fingerprint; different fingerprints do not contend.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(format!("{project_id}:{}", fp.hash)).execute(&mut **tx).await?;
 
-    let existing = sqlx::query(
-        "SELECT COALESCE(i.merged_into, i.id) AS issue_id
-         FROM issue_fingerprints f JOIN issues i ON i.id = f.issue_id
-         WHERE f.project_id = $1 AND f.fingerprint = $2",
-    )
-    .bind(project_id)
-    .bind(&fp.hash)
-    .fetch_optional(&mut **tx)
-    .await?;
-
-    let (issue_id, created) = match existing {
-        Some(r) => (r.get::<Uuid, _>("issue_id"), false),
-        None => {
+    // Seen for the first time under this version: the issue the same event would have joined
+    // under the older version, when it has one, continues or is split from.
+    let mut split_from = None;
+    let mut adopted = false;
+    let (issue_id, created) = match creation(tx, project_id, fp, input.predecessor).await? {
+        Creation::Exists => (issue_of(tx, project_id, &fp.hash).await?.expect("fingerprint has its issue under its creation lock"), false),
+        Creation::Continues(p) => {
+            insert_fingerprint(tx, tenant_id, project_id, fp, p, input.provisional).await?;
+            adopted = true;
+            (p, false)
+        }
+        Creation::Creates { split_from: predecessor } => {
             let short_id: i64 = sqlx::query("UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = $1 RETURNING issue_counter")
                 .bind(project_id)
                 .fetch_one(&mut **tx)
                 .await?
                 .get("issue_counter");
             let id = Uuid::now_v7();
+            // A split inherits its predecessor's state: an open issue stays the one people look
+            // at (no second "new issue"), a resolved one stays resolved in the same release, so
+            // that this occurrence regresses it exactly when it would have regressed the old one
+            // (the fix's verification stays with the predecessor, which the regression reaches too).
             sqlx::query(
                 "INSERT INTO issues (id, tenant_id, project_id, short_id, title, culprit, error_type, level, platform, provisional,
-                                     grouping_version, first_seen_at, last_seen_at, first_occurred_at, last_occurred_at, first_release, last_release)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $13, $14, $14)",
+                                     grouping_version, first_seen_at, last_seen_at, first_occurred_at, last_occurred_at, first_release, last_release,
+                                     predecessor_id, state, resolved_at, resolved_in_release)
+                 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $13, $14, $14,
+                        p.id, COALESCE(p.state, 'new'), p.resolved_at, p.resolved_in_release
+                 FROM (SELECT 1) one LEFT JOIN issues p ON p.id = $15",
             )
             .bind(id)
             .bind(tenant_id)
@@ -342,21 +451,11 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
             .bind(ev.received_at)
             .bind(ev.occurred_at)
             .bind(&ev.release)
+            .bind(predecessor)
             .execute(&mut **tx)
             .await?;
-            sqlx::query(
-                "INSERT INTO issue_fingerprints (tenant_id, project_id, fingerprint, grouping_version, issue_id, provisional, components)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(tenant_id)
-            .bind(project_id)
-            .bind(&fp.hash)
-            .bind(fp.grouping_version)
-            .bind(id)
-            .bind(input.provisional)
-            .bind(serde_json::to_value(&fp.components)?)
-            .execute(&mut **tx)
-            .await?;
+            insert_fingerprint(tx, tenant_id, project_id, fp, id, input.provisional).await?;
+            split_from = predecessor;
             (id, true)
         }
     };
@@ -419,6 +518,11 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
             .execute(&mut **tx)
             .await?;
             regressed = maybe_regress(tx, project_id, issue_id, ev).await?;
+            if regressed && let Some(p) = split_from {
+                // Under the old grouping this occurrence would have regressed the predecessor:
+                // it does, so the predecessor's fix verification sees the recurrence.
+                maybe_regress(tx, project_id, p, ev).await?;
+            }
             bump_issue(tx, issue_id, ev).await?;
             if let Some(scope) = ev.scope() {
                 first_in_release = regressions::record_occurrence(tx, tenant_id, project_id, &scope, issue_id, ev).await?;
@@ -430,16 +534,17 @@ pub async fn assign_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, ev: &E
         }
     }
 
-    sqlx::query("UPDATE error_events SET issue_id = $3, fingerprint = $4, provisional = $5 WHERE project_id = $1 AND event_id = $2")
+    sqlx::query("UPDATE error_events SET issue_id = $3, fingerprint = $4, provisional = $5, grouping_version = $6 WHERE project_id = $1 AND event_id = $2")
         .bind(project_id)
         .bind(ev.event_id)
         .bind(issue_id)
         .bind(&fp.hash)
         .bind(input.provisional)
+        .bind(fp.grouping_version)
         .execute(&mut **tx)
         .await?;
 
-    Ok(IssueAssignment { issue_id, created, regressed, moved_from, first_in_release })
+    Ok(IssueAssignment { issue_id, created, regressed, moved_from, first_in_release, split_from, adopted })
 }
 
 async fn bump_issue(tx: &mut Tx, issue_id: Uuid, ev: &ErrorEventRow) -> Result<()> {

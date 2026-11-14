@@ -130,6 +130,8 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/stats/flood", Gate::Read),
     r("GET", "/api/v1/projects/{project}/settings/triage", Gate::Read),
     r("PUT", "/api/v1/projects/{project}/settings/triage", Gate::Write),
+    r("GET", "/api/v1/projects/{project}/settings/grouping", Gate::Read),
+    r("PUT", "/api/v1/projects/{project}/settings/grouping", Gate::Write),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/triage", Gate::Read),
     r("POST", "/api/v1/projects/{project}/issues/{issue}/triage", Gate::Write),
     r("GET", "/api/v1/projects/{project}/jobs/dead", Gate::Write),
@@ -529,6 +531,7 @@ fn body_for(method: &str, template: &str, ids: &Ids) -> Option<Value> {
         ("POST", _) if t.ends_with("/monitors") => json!({ "slug": ids.slug, "schedule": { "every_seconds": 3600 } }),
         ("PUT", _) if t.ends_with("/settings/ingest") => json!({}),
         ("PUT", _) if t.ends_with("/settings/triage") => json!({ "enabled": true, "monthly_budget_usd_cents": 100 }),
+        ("PUT", _) if t.ends_with("/settings/grouping") => json!({ "version": 1, "reason": "probe" }),
         ("POST", _) if t.ends_with("/fix-attempts") => json!({ "pr_url": "https://github.com/acme/app/pull/9" }),
         ("PATCH", _) if t.ends_with("/fix-attempts/{attempt}") => json!({ "state": "abandoned" }),
         ("PUT", _) if t.ends_with("/settings") => json!({ "timeout_seconds": null }),
@@ -866,6 +869,12 @@ async fn isolation_scenario(plain_owner: bool) {
     let (status, body) =
         send(&h, &a_admin, "PUT", "/api/v1/projects/app/settings/triage", Some(&json!({ "enabled": true, "monthly_budget_usd_cents": 500 }))).await;
     assert_eq!(status, 200, "{body}");
+    // A grouping version history of the victim (docs/adr/0035): to v1 and back to the default v2.
+    for version in [1, 2] {
+        let (status, body) =
+            send(&h, &a_admin, "PUT", "/api/v1/projects/app/settings/grouping", Some(&json!({ "version": version, "reason": "victim history" }))).await;
+        assert_eq!(status, 200, "{body}");
+    }
 
     let mut ids = Ids::random();
     ids.release = "vz9q-web@1.0.0".into();

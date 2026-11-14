@@ -479,28 +479,31 @@ async fn group(
     if let Some(release) = &row.release {
         errors::touch_release(tx, tenant_id, project_id, release, row.received_at).await?;
     }
-    let route = event.attributes.as_ref().and_then(|a| a.get("route").or_else(|| a.get("procedure"))).and_then(|v| v.as_str());
-    let hints = Hints {
-        error_code: event.error_code.as_deref(),
-        name: event.name.as_deref(),
-        route,
-        platform: row.platform.as_deref(),
-        custom: event.fingerprint.as_deref(),
+    // The event keeps the version it was grouped with; a new event takes the project's (docs/adr/0035).
+    let version = match row.grouped_with() {
+        Some(v) => v,
+        None => argus_storage_postgres::grouping::current_version(tx, project_id).await?,
     };
-    let (fp, provisional) = fingerprint::compute(derived, &hints);
+    let hints = Hints::of_event(event, row.platform.as_deref());
+    let (fp, provisional) = fingerprint::compute_version(derived, &hints, version);
+    // Under v2, the same event's v1 fingerprint names the issue it would have joined before.
+    let before = (version >= 2).then(|| fingerprint::compute_version(derived, &hints, 1).0).filter(|old| old.hash != fp.hash);
     let level =
         if fatal { "fatal" } else { event.level.as_deref().filter(|l| matches!(*l, "debug" | "info" | "warning" | "error" | "fatal")).unwrap_or("error") };
     // Flood caps (docs/adr/0034 §1): an event's first grouping that would open a new issue takes a
     // unit of its subject's and its project's cap of the hour it was received in. Over a cap the
-    // error is kept with its fingerprint, no issue; it joins the issue its fingerprint opens later.
-    // An event that already has an issue (reprocessing after its artifacts arrived) is bookkeeping.
-    if row.issue_id.is_none() && flood_gate(tx, tenant_id, project_id, &fp.hash, row).await? != flood::Gate::Open {
-        flood::hold_event(tx, project_id, row.event_id, &fp.hash, provisional, row.received_at).await?;
+    // error is kept with its fingerprint and grouping version, no issue; it joins the issue its
+    // fingerprint opens later. An event that already has an issue (reprocessing after its
+    // artifacts arrived) is bookkeeping. A v2 issue split from a v1 issue is a new issue and takes
+    // a unit too, but holding it sends no flood alert (docs/adr/0035).
+    if row.issue_id.is_none() && flood_gate(tx, tenant_id, project_id, &fp, before.as_ref(), row).await? != flood::Gate::Open {
+        flood::hold_event(tx, project_id, row.event_id, &fp, provisional, row.received_at).await?;
         return Ok(Grouped { fatal, new_in_release: None });
     }
-    let assignment = errors::assign_issue(tx, tenant_id, project_id, row, &IssueInput { fingerprint: &fp, provisional, level }).await?;
+    let assignment =
+        errors::assign_issue(tx, tenant_id, project_id, row, &IssueInput { fingerprint: &fp, provisional, level, predecessor: before.as_ref() }).await?;
     flood::clear_hold(tx, project_id, row.event_id).await?;
-    if assignment.created {
+    if assignment.created || assignment.adopted {
         let n = flood::release_held(tx, tenant_id, project_id, &fp.hash).await?;
         if n > 0 {
             tracing::info!(issue = %assignment.issue_id, held = n, "errors held by a flood cap join the issue their fingerprint opened");
@@ -508,14 +511,16 @@ async fn group(
     }
     if assignment.created || assignment.regressed || assignment.moved_from.is_some() {
         tracing::info!(issue = %assignment.issue_id, event = %row.event_id, created = assignment.created, regressed = assignment.regressed,
-                       moved_from = ?assignment.moved_from, provisional, "issue assignment");
+                       moved_from = ?assignment.moved_from, split_from = ?assignment.split_from, grouping_version = version, provisional, "issue assignment");
     }
     // Alerts only for what a human should look at now: an issue seen for the first time, or a
     // regression. An event moving to a new issue because its artifacts arrived is bookkeeping,
     // not a second incident.
     let trigger = if assignment.regressed {
         Some("regression")
-    } else if assignment.created && assignment.moved_from.is_none() {
+    } else if assignment.created && assignment.moved_from.is_none() && assignment.split_from.is_none() {
+        // A split of an older-version issue is not news: that issue was announced when it was
+        // new; a recurrence of a resolved one arrives as the regression above.
         Some("new_issue")
     } else {
         None
@@ -523,7 +528,14 @@ async fn group(
     if let Some(trigger) = trigger {
         // The one alert for a regression: the release summary records the same event
         // (`regressions::mark_regressed`) and never announces it again.
-        let detail = assignment.regressed.then(|| serde_json::json!({ "reason": "recurred_after_fix", "release": row.release }));
+        let detail = assignment.regressed.then(|| {
+            let mut d = serde_json::json!({ "reason": "recurred_after_fix", "release": row.release });
+            if let Some(p) = assignment.split_from {
+                // The fix was made on the older-version issue this one was split from.
+                d["split_from"] = serde_json::json!(p);
+            }
+            d
+        });
         let cause = alerts::AlertCause { subject: row.subject_id.as_deref(), received_at: row.received_at };
         alerts::fan_out_for_event(tx, tenant_id, project_id, assignment.issue_id, trigger, row.environment.as_deref(), detail.as_ref(), cause).await?;
         // The same two moments start a triage run, if the project turned triage on. Independent
@@ -537,17 +549,22 @@ async fn group(
 /// one; otherwise when the flood caps admit a new issue. Takes the fingerprint's creation lock
 /// (the one `assign_issue` takes again, re-entrant within the transaction), so no other slot can
 /// create the issue between this decision and the assignment: a unit taken is a unit used.
-async fn flood_gate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, fingerprint: &str, row: &ErrorEventRow) -> anyhow::Result<flood::Gate> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(format!("{project_id}:{fingerprint}")).execute(&mut **tx).await?;
-    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM issue_fingerprints WHERE project_id = $1 AND fingerprint = $2)")
-        .bind(project_id)
-        .bind(fingerprint)
-        .fetch_one(&mut **tx)
-        .await?;
-    if known {
-        return Ok(flood::Gate::Open);
-    }
-    Ok(flood::admit_new_issue(tx, tenant_id, project_id, row.received_at, row.subject_id.as_deref()).await?)
+async fn flood_gate(
+    tx: &mut Tx,
+    tenant_id: Uuid,
+    project_id: Uuid,
+    fp: &fingerprint::Fingerprint,
+    before: Option<&fingerprint::Fingerprint>,
+    row: &ErrorEventRow,
+) -> anyhow::Result<flood::Gate> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(format!("{project_id}:{}", fp.hash)).execute(&mut **tx).await?;
+    let subject = row.subject_id.as_deref();
+    Ok(match errors::creation(tx, project_id, fp, before).await? {
+        // Joins an issue that exists, or continues the older version's issue: nothing new.
+        errors::Creation::Exists | errors::Creation::Continues(_) => flood::Gate::Open,
+        errors::Creation::Creates { split_from: None } => flood::admit_new_issue(tx, tenant_id, project_id, row.received_at, subject).await?,
+        errors::Creation::Creates { split_from: Some(_) } => flood::admit_split(tx, tenant_id, project_id, row.received_at, subject).await?,
+    })
 }
 
 async fn symbolicate_blocking(

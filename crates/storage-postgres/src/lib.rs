@@ -20,6 +20,7 @@ pub mod fix_attempts;
 pub mod flags;
 pub mod flood;
 pub mod flows;
+pub mod grouping;
 pub mod impact;
 pub mod ingest;
 pub mod job_metrics;

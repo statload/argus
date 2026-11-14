@@ -383,17 +383,22 @@ pub async fn evaluate(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, scope: &Sc
         let mut rows = sqlx::query(
             r#"
             SELECT ri.issue_id, ri.occurrences, ri.sessions, ri.verdict, ri.regressed_at IS NOT NULL AS regressed,
-                   COALESCE(b.occurrences, 0) AS baseline_occurrences, COALESCE(b.sessions, 0) AS baseline_sessions,
+                   -- An issue split out of an older-version issue (docs/adr/0035) has that issue's
+                   -- history: the failure was there before, counted on the predecessor.
+                   COALESCE(b.occurrences, bp.occurrences, 0) AS baseline_occurrences, COALESCE(b.sessions, bp.sessions, 0) AS baseline_sessions,
                    EXISTS (
                      SELECT 1 FROM release_issues p
                      JOIN release_scopes ps ON ps.project_id = p.project_id AND ps.environment = p.environment
                                            AND ps.platform = p.platform AND ps.release = p.release
-                     WHERE p.project_id = ri.project_id AND p.issue_id = ri.issue_id AND p.environment = ri.environment
+                     WHERE p.project_id = ri.project_id AND p.issue_id IN (ri.issue_id, iss.predecessor_id) AND p.environment = ri.environment
                        AND p.platform = ri.platform AND p.occurrences > 0 AND (ps.first_seen_at, ps.release) < ($5, $4)
                    ) AS seen_before
             FROM release_issues ri
+            JOIN issues iss ON iss.id = ri.issue_id
             LEFT JOIN release_issues b ON b.project_id = ri.project_id AND b.environment = ri.environment AND b.platform = ri.platform
                                       AND b.release = $6 AND b.issue_id = ri.issue_id
+            LEFT JOIN release_issues bp ON bp.project_id = ri.project_id AND bp.environment = ri.environment AND bp.platform = ri.platform
+                                       AND bp.release = $6 AND bp.issue_id = iss.predecessor_id
             WHERE ri.project_id = $1 AND ri.environment = $2 AND ri.platform = $3 AND ri.release = $4 AND ri.occurrences > 0
             ORDER BY ri.occurrences DESC, ri.issue_id
             LIMIT $7

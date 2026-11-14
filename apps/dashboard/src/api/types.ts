@@ -97,6 +97,15 @@ export interface IssueFingerprint {
   components: string[] | null;
 }
 
+/** An issue on the other side of a grouping-version split (docs/adr/0035). */
+export interface GroupingLink {
+  id: string;
+  short_id: number;
+  title: string;
+  state: IssueState;
+  grouping_version: number;
+}
+
 export interface IssueReleaseCount {
   release: string | null;
   count: number;
@@ -110,6 +119,12 @@ export interface IssueDetail extends Issue {
   environments: string[];
   sample_event_ids: string[];
   symbolication: Partial<Record<SymbolicationStatus, number>>;
+  /** The grouping version the issue was created with (docs/adr/0035). */
+  grouping_version?: number;
+  /** The older-version issue this one was split from, if it was. */
+  predecessor?: GroupingLink | null;
+  /** Issues split from this one under a newer grouping version. */
+  successors?: GroupingLink[];
   /** Server versions with G15 data on the detail; the investigation screen also loads them on their own. */
   fix_attempts?: Json[];
   fix_verification?: Json | null;

@@ -71,10 +71,22 @@ function StateActions({ project, issue, onChanged }: { project: string; issue: I
   );
 }
 
-function Fingerprints({ issue }: { issue: IssueDetail }) {
+function Fingerprints({ project, issue }: { project: string; issue: IssueDetail }) {
+  const successors = issue.successors ?? [];
   return (
     <Disclosure title="Grouping" hint={`${issue.fingerprints.length} ${issue.fingerprints.length === 1 ? 'fingerprint' : 'fingerprints'}`}>
       <p className="dim" style={{ fontSize: 13, marginBottom: 10 }}>Events are grouped into this issue when their fingerprint matches one of these. The components are the inputs that were hashed.</p>
+      {issue.predecessor && (
+        <p style={{ fontSize: 13, marginBottom: 10 }}>
+          Split from <Link to={paths.issue(project, issue.predecessor.short_id)}>#{issue.predecessor.short_id}</Link> ({issue.predecessor.title}), which grouping v{issue.predecessor.grouping_version} kept together with other failures. Its history stays there.
+        </p>
+      )}
+      {successors.length > 0 && (
+        <p style={{ fontSize: 13, marginBottom: 10 }}>
+          Grouping v{successors[0]!.grouping_version} tells failures of this issue apart; split into{' '}
+          {successors.map((s, i) => <span key={s.id}>{i > 0 && ', '}<Link to={paths.issue(project, s.short_id)}>#{s.short_id}</Link></span>)}.
+        </p>
+      )}
       {issue.fingerprints.length === 0 && <p className="muted">No fingerprints recorded.</p>}
       <ul className="stack-gap" style={{ gap: 12 }}>
         {issue.fingerprints.map((f) => (
@@ -255,7 +267,7 @@ function Investigate({ project, issue, selected, maxRelease }: { project: string
             <SymbolicationMix counts={issue.symbolication} />
           </Panel>
           <ArtifactReport inv={inv} />
-          <Fingerprints issue={issue} />
+          <Fingerprints project={project} issue={issue} />
           <HandOver project={project} issue={issue} bundle={<BundleButton project={project} issue={issue} />} />
         </div>
       </div>

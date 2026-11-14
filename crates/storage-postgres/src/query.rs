@@ -151,6 +151,16 @@ pub async fn get_issue(tx: &mut Tx, project_id: Uuid, issue_ref: &str) -> Result
           'fingerprints', COALESCE((SELECT jsonb_agg(jsonb_build_object(
                 'fingerprint', f.fingerprint, 'grouping_version', f.grouping_version, 'provisional', f.provisional, 'components', f.components)
                 ORDER BY f.created_at) FROM issue_fingerprints f WHERE f.issue_id = i.id), '[]'::jsonb),
+          -- Grouping lineage (docs/adr/0035): the older-version issue this one was split from, and
+          -- the issues split from this one.
+          'grouping_version', i.grouping_version,
+          'predecessor', (SELECT jsonb_build_object('id', p.id, 'short_id', p.short_id, 'title', p.title, 'state', p.state,
+                                                    'grouping_version', p.grouping_version)
+                          FROM issues p WHERE p.id = i.predecessor_id),
+          'successors', COALESCE((SELECT jsonb_agg(x ORDER BY (x->>'short_id')::bigint) FROM (
+                SELECT jsonb_build_object('id', s.id, 'short_id', s.short_id, 'title', s.title, 'state', s.state,
+                                          'grouping_version', s.grouping_version) AS x
+                FROM issues s WHERE s.project_id = i.project_id AND s.predecessor_id = i.id ORDER BY s.short_id LIMIT 50) l), '[]'::jsonb),
           'releases', COALESCE((SELECT jsonb_agg(x ORDER BY (x->>'count')::bigint DESC) FROM (
                 SELECT jsonb_build_object('release', o.release, 'count', count(*), 'first', min(o.occurred_at), 'last', max(o.occurred_at)) AS x
                 FROM issue_occurrences o WHERE o.project_id = i.project_id AND o.issue_id = i.id

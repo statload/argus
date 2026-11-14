@@ -59,6 +59,7 @@ pub fn router() -> Router<SharedState> {
         .route("/projects/{project}/stats/flood", get(flood_windows))
         // triage agent: settings, result per issue, manual run
         .merge(crate::triage::api::router())
+        .merge(crate::grouping::router())
         .merge(crate::jobs::router())
         // "why does Argus not show my error?" — the server's side of the integration diagnosis
         .merge(crate::diagnose::router())

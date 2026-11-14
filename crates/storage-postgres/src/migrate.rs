@@ -40,6 +40,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { version: 26, name: "verdict_candidates", sql: include_str!("../migrations/0026_verdict_candidates.sql") },
     Migration { version: 27, name: "flood_caps", sql: include_str!("../migrations/0027_flood_caps.sql") },
     Migration { version: 28, name: "artifact_quota", sql: include_str!("../migrations/0028_artifact_quota.sql") },
+    Migration { version: 29, name: "grouping_versions", sql: include_str!("../migrations/0029_grouping_versions.sql") },
 ];
 
 /// Arbitrary constant for `pg_advisory_lock`: serializes concurrent migrators.

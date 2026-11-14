@@ -14,6 +14,7 @@
 //! queued and is counted as held. The first time anything is held in an hour, one `flood` alert
 //! says which cap, at which value, and the subject with the most new issues.
 
+use argus_domain::fingerprint::Fingerprint;
 use argus_domain::flood::{Cap, FloodCaps, caps_of_ingest_settings};
 use chrono::{DateTime, DurationRound, TimeDelta, Utc};
 use serde_json::{Value, json};
@@ -144,16 +145,25 @@ async fn give_back(tx: &mut Tx, project_id: Uuid, window: DateTime<Utc>, subject
 /// Called inside the fingerprint's advisory lock, right before the issue would be created, so a
 /// unit taken is a unit used.
 pub async fn admit_new_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>, subject: Option<&str>) -> Result<Gate> {
-    admit(tx, tenant_id, project_id, at, subject, Counter::NewIssues).await
+    admit(tx, tenant_id, project_id, at, subject, Counter::NewIssues, true).await
+}
+
+/// [`admit_new_issue`] for an issue split out of an older grouping version's issue (docs/adr/0035):
+/// it takes a unit like any new issue and is held like one, but holding it never sends the hour's
+/// `flood` alert — under the old version the same event would have joined an existing issue and
+/// opened nothing, so a version switch alone is not a flood. A new issue of the same hour that is
+/// held still sends it (the hour is recorded as tripped, not as alerted).
+pub async fn admit_split(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>, subject: Option<&str>) -> Result<Gate> {
+    admit(tx, tenant_id, project_id, at, subject, Counter::NewIssues, false).await
 }
 
 /// Admits one alert (an issue moment delivered to every matching rule). `subject` is the subject
 /// of the event that caused it, when one did.
 pub async fn admit_alert(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>, subject: Option<&str>) -> Result<Gate> {
-    admit(tx, tenant_id, project_id, at, subject, Counter::Alerts).await
+    admit(tx, tenant_id, project_id, at, subject, Counter::Alerts, true).await
 }
 
-async fn admit(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>, subject: Option<&str>, counter: Counter) -> Result<Gate> {
+async fn admit(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>, subject: Option<&str>, counter: Counter, may_alert: bool) -> Result<Gate> {
     let subject = subject.filter(|s| !s.is_empty());
     let caps = caps(tx, project_id).await?;
     let window = window_of(at);
@@ -190,8 +200,8 @@ async fn admit(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, at: DateTime<Utc>
         count_held_alert(tx, tenant_id, project_id, window, subject).await?;
     }
     let row = if cap.is_subject() { subj } else { project };
-    if !row.tripped(counter) || !project.alerted {
-        trip(tx, tenant_id, project_id, window, cap, &caps, subject, counter).await?;
+    if !row.tripped(counter) || (may_alert && !project.alerted) {
+        trip(tx, tenant_id, project_id, window, cap, &caps, subject, counter, may_alert).await?;
     }
     Ok(Gate::Held(cap))
 }
@@ -224,6 +234,7 @@ async fn trip(
     caps: &FloodCaps,
     subject: Option<&str>,
     counter: Counter,
+    may_alert: bool,
 ) -> Result<()> {
     let (at_col, cap_col) = match counter {
         Counter::NewIssues => ("issues_tripped_at", "issue_cap"),
@@ -242,6 +253,9 @@ async fn trip(
         .bind(cap.limit(caps) as i32)
         .execute(&mut **tx)
         .await?;
+    if !may_alert {
+        return Ok(());
+    }
 
     // The subject with the most new issues in the hour: the one an operator would block.
     let top: Option<(String, i32)> = sqlx::query(
@@ -288,13 +302,19 @@ async fn trip(
 }
 
 /// Keeps an error whose new fingerprint a cap held: stored, counted, inspectable, no issue.
-pub async fn hold_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid, fingerprint: &str, provisional: bool, at: DateTime<Utc>) -> Result<()> {
-    sqlx::query("UPDATE error_events SET issue_id = NULL, fingerprint = $3, provisional = $4, flood_window = $5 WHERE project_id = $1 AND event_id = $2")
-        .bind(project_id)
-        .bind(event_id)
-        .bind(fingerprint)
-        .bind(provisional)
-        .bind(window_of(at))
+/// It keeps the grouping version it was held with (docs/adr/0035): released later, it joins the
+/// issue of the same fingerprint.
+pub async fn hold_event(tx: &mut Tx, project_id: Uuid, event_id: Uuid, fingerprint: &Fingerprint, provisional: bool, at: DateTime<Utc>) -> Result<()> {
+    sqlx::query(
+        "UPDATE error_events SET issue_id = NULL, fingerprint = $3, provisional = $4, flood_window = $5, grouping_version = $6
+         WHERE project_id = $1 AND event_id = $2",
+    )
+    .bind(project_id)
+    .bind(event_id)
+    .bind(&fingerprint.hash)
+    .bind(provisional)
+    .bind(window_of(at))
+    .bind(fingerprint.grouping_version)
         .execute(&mut **tx)
         .await?;
     Ok(())

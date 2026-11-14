@@ -10,12 +10,13 @@
 //!    (`alert_deliveries.payload`) and of a stored flood alert (`flood_windows.alert_detail`).
 //! 2. **Texts of the deleted events.** Before the subject's error events are deleted, the title
 //!    and culprit each of them would give its issue are computed exactly as grouping computes
-//!    them (`fingerprint::compute` over the stored derived frames). An issue whose title (or
+//!    them (`fingerprint::compute_version` over the stored derived frames, with the grouping
+//!    version the event was grouped with, docs/adr/0035). An issue whose title (or
 //!    culprit) equals one of those came from — or is indistinguishable from — the subject's
 //!    events: it is derived again from the oldest event of the issue that remains, or, when none
 //!    remains, replaced by a neutral `<type>: [deleted]` (culprit: none). A fingerprint that no
 //!    remaining event carries had only the subject's events: its text-bearing components
-//!    (`msg:`, `code:`, `route:`, `name:`, `custom:`, `frame:`, `exit:`) become `<key>:[deleted]`;
+//!    (`msg:`, `code:`, `route:`, `procedure:`, `name:`, `custom:`, `frame:`, `exit:`) become `<key>:[deleted]`;
 //!    `type:`, `platform:` and `provisional` stay. Alert payloads of the touched issues show the
 //!    cleaned title and culprit.
 //!
@@ -39,20 +40,24 @@ use crate::{Result, Tx};
 pub const DELETED: &str = "[deleted]";
 
 /// Title and culprit as grouping gives them to an event's issue, `None` when the stored event can
-/// no longer be read (its derived view is missing or from an older schema).
-fn texts_of(payload: &Value, derived: Option<&Value>, platform: Option<&str>) -> Option<(String, Option<String>)> {
+/// no longer be read (its derived view is missing or from an older schema). `version` is the
+/// event's own grouping version (`error_events.grouping_version`; NULL with a fingerprint = 1):
+/// the culprit of a provisional frame depends on it.
+fn texts_of(payload: &Value, derived: Option<&Value>, platform: Option<&str>, version: i32) -> Option<(String, Option<String>)> {
     let derived: Derived = serde_json::from_value(derived?.clone()).ok()?;
-    let event: Option<Event> = serde_json::from_value(payload.clone()).ok();
-    let route = event.as_ref().and_then(|e| e.attributes.as_ref()).and_then(|a| a.get("route").or_else(|| a.get("procedure"))).and_then(|v| v.as_str());
-    let hints = Hints {
-        error_code: event.as_ref().and_then(|e| e.error_code.as_deref()),
-        name: event.as_ref().and_then(|e| e.name.as_deref()),
-        route,
-        platform,
-        custom: event.as_ref().and_then(|e| e.fingerprint.as_deref()),
-    };
-    let (fp, _) = fingerprint::compute(&derived, &hints);
+    let event: Event = serde_json::from_value(payload.clone()).ok()?;
+    let hints = Hints::of_event(&event, platform);
+    let (fp, _) = fingerprint::compute_version(&derived, &hints, version);
     Some((fp.title, fp.culprit))
+}
+
+/// The version an event was grouped with, as the worker reads it (`ErrorEventRow::grouped_with`).
+fn version_of(r: &sqlx::postgres::PgRow) -> i32 {
+    match (r.get::<Option<i32>, _>("grouping_version"), r.get::<Option<String>, _>("fingerprint")) {
+        (Some(v), _) => v,
+        (None, Some(_)) => 1,
+        (None, None) => fingerprint::GROUPING_VERSION,
+    }
 }
 
 /// The subject's texts, collected before its events are deleted.
@@ -71,7 +76,7 @@ pub async fn collect(tx: &mut Tx, project_id: Uuid, subject_id: &str, sessions: 
     let mut out = SubjectTexts { needles: vec![subject_id.to_string()], ..Default::default() };
     out.needles.extend(sessions.iter().map(Uuid::to_string));
     let rows = sqlx::query(
-        "SELECT issue_id, fingerprint, payload, derived, platform FROM error_events
+        "SELECT issue_id, fingerprint, grouping_version, payload, derived, platform FROM error_events
          WHERE project_id = $1 AND (subject_id = $2 OR session_id = ANY($3)) AND (issue_id IS NOT NULL OR fingerprint IS NOT NULL)",
     )
     .bind(project_id)
@@ -85,7 +90,7 @@ pub async fn collect(tx: &mut Tx, project_id: Uuid, subject_id: &str, sessions: 
         }
         let Some(issue) = r.get::<Option<Uuid>, _>("issue_id") else { continue };
         if let Some((title, culprit)) =
-            texts_of(&r.get("payload"), r.get::<Option<Value>, _>("derived").as_ref(), r.get::<Option<String>, _>("platform").as_deref())
+            texts_of(&r.get("payload"), r.get::<Option<Value>, _>("derived").as_ref(), r.get::<Option<String>, _>("platform").as_deref(), version_of(&r))
         {
             out.titles.entry(issue).or_default().insert(title);
             if let Some(c) = culprit {
@@ -177,13 +182,16 @@ pub async fn clean(tx: &mut Tx, project_id: Uuid, texts: &SubjectTexts, affected
         let subject_culprit = culprit.as_ref().is_some_and(|c| texts.culprits.get(issue).is_some_and(|t| t.contains(c)));
         let remaining = if subject_title || subject_culprit {
             let row = sqlx::query(
-                "SELECT payload, derived, platform FROM error_events WHERE project_id = $1 AND issue_id = $2 AND derived IS NOT NULL ORDER BY received_at LIMIT 1",
+                "SELECT payload, derived, platform, fingerprint, grouping_version FROM error_events
+                 WHERE project_id = $1 AND issue_id = $2 AND derived IS NOT NULL ORDER BY received_at LIMIT 1",
             )
             .bind(project_id)
             .bind(issue)
             .fetch_optional(&mut **tx)
             .await?;
-            row.and_then(|r| texts_of(&r.get("payload"), r.get::<Option<Value>, _>("derived").as_ref(), r.get::<Option<String>, _>("platform").as_deref()))
+            row.and_then(|r| {
+                texts_of(&r.get("payload"), r.get::<Option<Value>, _>("derived").as_ref(), r.get::<Option<String>, _>("platform").as_deref(), version_of(&r))
+            })
         } else {
             None
         };
