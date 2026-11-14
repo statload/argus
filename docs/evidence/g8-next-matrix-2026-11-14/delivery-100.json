@@ -1,0 +1,155 @@
+{
+ "schema": "argus.next-matrix",
+ "version": 1,
+ "run": "1794647856",
+ "generated_at": "2026-11-14T10:43:28.274Z",
+ "node": "v24.22.2",
+ "next": "15.5.29",
+ "engines": {
+  "chromium": "156.0.8078.4",
+  "firefox": "157.0",
+  "webkit": "27.2"
+ },
+ "summary": {
+  "passed": 17
+ },
+ "failed": 0,
+ "results": [
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "unload",
+   "title": "Error, then the page navigates away in the same task",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "close",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 95 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "chromium",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "30 repetition(s), each stored once, each sent by the next visit from storage"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "unload",
+   "title": "Error, then the page navigates away in the same task",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "close",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 84 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "firefox",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "30 repetition(s), each stored once, each sent by the next visit from storage"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "unload",
+   "title": "Error, then the page navigates away in the same task",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "close",
+   "title": "Error, then the tab is closed in the same task (the browser stays open)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 99 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "close_quit",
+   "title": "Error, then the tab and the whole browser profile go away at once (no pagehide work survives)",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon, fetch)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "beacon",
+   "title": "keepalive fetch refused: the unload send falls back to sendBeacon",
+   "status": "passed",
+   "detail": "100 repetition(s), each stored once; 100 reached the server more than once (beacon)"
+  },
+  {
+   "build": "webpack",
+   "engine": "webkit",
+   "cell": "revisit",
+   "title": "Offline: the error, the tab closes at once; online again, the next visit of the site sends it from storage, once",
+   "status": "passed",
+   "detail": "30 repetition(s), each stored once, each sent by the next visit from storage"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "no_duplicates",
+   "title": "No issue that no site explains (one failure, one issue)",
+   "status": "passed",
+   "detail": "3 issue(s), all explained"
+  },
+  {
+   "build": "webpack",
+   "engine": "-",
+   "cell": "build",
+   "title": "Build: both artifact sets uploaded; warnings where a capability is lost",
+   "status": "passed",
+   "detail": "browser g8-1794647856-webpack, server g8-1794647856-webpack-node"
+  }
+ ]
+}

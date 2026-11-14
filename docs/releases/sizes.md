@@ -70,9 +70,10 @@ capture measured from source 26.3 → 27.2 KiB gzip (budget 30 KiB); `getDiagnos
 
 The capture-time send of browser errors (`DeliveryEngine`: a token bucket, a one-event `sendBeacon` batch and the
 bookkeeping that lets the pagehide send repeat it with the same id) is in the engine, so it is in every build of the
-core. The `--no-native-core` pack of `0.5.0-rc.0` (after G16) measured 138.5 KiB tarball / 475.0 KiB unpacked, over the
-138 / 470 KiB budgets. New budgets 140 / 480 KiB. The browser bundle (init + capture) measured 82.0 KiB minified,
-27.4 KiB gzip (budget 30 KiB, unchanged); `@getargus/browser` itself 45.7 / 152.9 KiB (budget 52 / 175 KiB).
+core. Its own delta, `npm pack` of the core on `main` 56cc4a5 without and with it: 138 944 → 140 457 bytes tarball
+(+1.5 KiB), 480 992 → 486 338 unpacked (+5.2 KiB). On top of the 0.6.0 measurement (140 372 of the 141 312-byte
+budget) that is over the 138 KiB tarball budget. New budgets 140 / 480 KiB (143 360 / 491 520 bytes). The browser
+bundle (init + capture) measured 82.0 KiB minified, 27.4 KiB gzip (budget 30 KiB, unchanged).
 
 ### Budget change 2026-11-14: `@getargus/core` tarball (G10)
 
