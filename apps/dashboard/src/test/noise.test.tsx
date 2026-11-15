@@ -200,8 +200,16 @@ describe('issue page: sampling', () => {
     expect(calls).toHaveLength(0);
     fireEvent.change(within(s).getByLabelText('Keep whole, per hour'), { target: { value: '100' } });
     fireEvent.click(within(s).getByRole('button', { name: 'Start sampling' }));
-    // The saved toast and the control's own "Before:" line both say it; which is on screen first is timing.
-    expect((await within(s).findAllByText(/Before: Every event kept whole/)).length).toBeGreaterThan(0);
+    // Two states follow the save: the note at once, then the setting read again, whose history has the change
+    // and so also says "Before: Every event kept whole." Each is checked by what only it shows.
+    const saved = 'Saved: the first 100 events of each hour are kept whole. Before: Every event kept whole.';
+    await within(s).findByText(saved);
+    expect(calls).toEqual([{ method: 'PUT', path: `/projects/atlas/issues/${idOf(391)}/sampling`, body: { keep_per_hour: 100 } }]);
+    await within(s).findByText('Sampled');
+    const rows = within(s).getByText('History of changes').closest('details')!.querySelectorAll('li');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.querySelector('.muted')!.textContent).toBe('Before: Every event kept whole.');
+    expect(within(s).getByText(saved)).toBeTruthy(); // the note stays after the read
   });
 
   it('labels the one automatic triage run and the manual re-runs', async () => {
@@ -366,10 +374,12 @@ describe('noise and budget page: the event budget', () => {
   });
 });
 
+// The page has two triage landmarks: "Triage cost" (the view above, read separately) and "Triage" (these
+// settings). The settings are found by their exact name, whichever of the two answers arrives first.
 describe('noise and budget page: triage model and cap', () => {
   it('offers only priced models, explains the one automatic run, and shows spend against the cap', async () => {
     open('/p/atlas/noise');
-    const panel = await screen.findByRole('region', { name: /^Triage/ });
+    const panel = await screen.findByRole('region', { name: 'Triage' });
     await within(panel).findByText(/at most \$150 a month/);
     const options = [...(within(panel).getByLabelText('Model') as HTMLSelectElement).options].map((o) => o.value);
     expect(options).toEqual(noiseMock.triage.value ? ['claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-5-5', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-5-5'] : []);
@@ -381,7 +391,7 @@ describe('noise and budget page: triage model and cap', () => {
   it('saves the model and cap with the other settings unchanged, and Undo restores them', async () => {
     const calls = recordWrites();
     open('/p/atlas/noise');
-    const panel = await screen.findByRole('region', { name: /^Triage/ });
+    const panel = await screen.findByRole('region', { name: 'Triage' });
     await within(panel).findByText(/at most \$150 a month/);
     fireEvent.change(within(panel).getByLabelText('Model'), { target: { value: 'claude-sonnet-5-5' } });
     fireEvent.change(within(panel).getByLabelText('Monthly cap (US dollars)'), { target: { value: '40' } });
@@ -398,7 +408,7 @@ describe('noise and budget page: triage model and cap', () => {
     const calls = recordWrites();
     noiseMock.triage.value = { ...noiseMock.triage.value!, model: 'claude-mystery-1' };
     open('/p/atlas/noise');
-    const panel = await screen.findByRole('region', { name: /^Triage/ });
+    const panel = await screen.findByRole('region', { name: 'Triage' });
     await within(panel).findByText('claude-mystery-1 (no price on this server)');
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
     expect((await within(panel).findByRole('alert')).textContent).toMatch(/has no price on the server/);
@@ -409,7 +419,7 @@ describe('noise and budget page: triage model and cap', () => {
     noiseMock.triage.available = false;
     noiseMock.triage.value = { ...noiseMock.triage.value!, enabled: false };
     open('/p/atlas/noise');
-    const panel = await screen.findByRole('region', { name: /^Triage/ });
+    const panel = await screen.findByRole('region', { name: 'Triage' });
     await within(panel).findByText(/the server has no model provider key/);
     expect((within(panel).getByLabelText('Run triage on new issues') as HTMLInputElement).disabled).toBe(true);
     noiseMock.triage.available = true;
@@ -418,7 +428,7 @@ describe('noise and budget page: triage model and cap', () => {
   it('shows the server’s refusal codes as sentences', async () => {
     noiseMock.writeError = { status: 400, code: 'unknown_model_price', message: 'model has no price' };
     open('/p/atlas/noise');
-    const panel = await screen.findByRole('region', { name: /^Triage/ });
+    const panel = await screen.findByRole('region', { name: 'Triage' });
     await within(panel).findByText(/at most \$150 a month/);
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
     expect((await within(panel).findByRole('alert')).textContent).toMatch(/This model has no price on the server, so Argus could not keep to the monthly cap/);
