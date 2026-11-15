@@ -116,7 +116,11 @@ class DocFactsCheck(unittest.TestCase):
         self.assertDrift("tenant_isolation_holds_at_api_and_database_level")
 
     def test_a_missing_package_row(self):
-        self.edit("docs/VERIFICATION.md", f"| `@getargus/expo` | {VERSION} | 0.3.0 |\n", "")
+        # The npm column changes with every publish: take the row as the document has it.
+        text = doc_facts_check.slurp(os.path.join(self.tmp, "docs/VERIFICATION.md"))
+        row = re.search(rf"^\| `@getargus/expo` \| {re.escape(VERSION)} \| [^|\n]+ \|\n", text, re.M)
+        self.assertIsNotNone(row, "docs/VERIFICATION.md has no @getargus/expo row at the version on main: update the test")
+        self.edit("docs/VERIFICATION.md", row.group(0), "")
         self.assertDrift("@getargus/expo is missing")
 
     def test_a_matrix_row_edited_only_in_the_document(self):
