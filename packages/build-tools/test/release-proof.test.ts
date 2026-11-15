@@ -1,11 +1,14 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/cli';
-import { dsnsInBundle, knownFrame, openCheckPage, pipelineKey, proofHosts, proveRelease, routeNonceLimit, renderProof, type ReleaseProofReport } from '../src/setup/release-proof';
+import { resolve as resolvePath } from 'node:path';
+import { hermesStrings } from '../src/hermes';
+import { bundleCarries, checkMobileBuild, dsnsInBundle, knownFrame, openCheckPage, pipelineKey, proofHosts, proveRelease, routeNonceLimit, renderProof, type ReleaseProofReport } from '../src/setup/release-proof';
 import { VERIFY_MARKERS, verifyClient, verifyRoute } from '../src/setup/templates';
 import { fakeReleaseArgus, fakeSplit, fakeVerifyApp, type ReleaseScenario } from './fake-server';
 import { cleanup, tree } from './util';
 
+const FIXTURES = resolvePath(__dirname, '../../../fixtures');
 const RELEASE = 'shop@1.4.0';
 const INGEST = 'argus_pk_goodgoodgoodgood';
 const ROUTE = 'app/api/argus-verify/route.ts';
@@ -361,8 +364,61 @@ describe('argus-build verify --release --platform ios|android: the build, withou
     expect(knownFrame(MAP)).toEqual({ generated: { line: 2, column: 1 }, original: { source: 'app/screen.tsx', line: 3, column: 3, name: 'boom' } });
     expect(knownFrame('not json')).toBeUndefined();
     expect(knownFrame(JSON.stringify({ version: 3, sources: ['node_modules/x.js'], names: [], mappings: 'AAAA' }))).toBeUndefined();
-    const hbc = Buffer.concat([Buffer.from([0xc6, 0x1f, 0xbc, 0x03, 0, 0]), Buffer.from(`\u0000http://${INGEST}@argus.example:8443\u0000`, 'latin1')]);
-    expect(dsnsInBundle(hbc)).toEqual([`http://${INGEST}@argus.example:8443`]);
+    // Hermes bytes whose string table cannot be read: the raw bytes are searched, and the answer says it is not exact.
+    const raw = Buffer.concat([Buffer.from([0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f, 0, 0]), Buffer.from(`\u0000http://${INGEST}@argus.example:8443\u0000`, 'latin1')]);
+    expect(dsnsInBundle(raw)).toEqual({ dsns: [`http://${INGEST}@argus.example:8443`], exact: false });
+  });
+
+  describe('the DSN of a Hermes bytecode bundle (strings are packed back to back)', () => {
+    const DSN = 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.com';
+    const SOURCE = readFileSync(`${FIXTURES}/hermes/dsn-packed.js`, 'utf8');
+    for (const v of ['v98', 'v96']) {
+      it(`${v}: the string table gives the DSN exactly, not the permission string packed after it`, () => {
+        const hbc = readFileSync(`${FIXTURES}/hermes/dsn-packed.${v}.hbc`);
+        // The real shape: in the raw bytes the DSN runs on into the next string.
+        expect(hbc.toString('latin1')).toContain(`${DSN}.android.voicemail.permission.WRITE`);
+        const strings = hermesStrings(hbc)!;
+        expect(strings).toBeDefined();
+        for (const s of [DSN, 'com.android.voicemail.permission.WRITE', 'Saat çok geç — İstanbul', 'x'.repeat(300)]) {
+          expect(SOURCE).toContain(s);
+          expect(strings).toContain(s);
+        }
+        expect(dsnsInBundle(hbc)).toEqual({ dsns: [DSN], exact: true });
+        expect(bundleCarries(dsnsInBundle(hbc), `${DSN}/`)).toBe('exact');
+        // A host the expected one is a prefix of is another host.
+        expect(bundleCarries(dsnsInBundle(hbc), 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.co')).toBe(false);
+        expect(bundleCarries(dsnsInBundle(hbc), 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.com.android')).toBe(false);
+      });
+    }
+
+    it('a damaged string table is not read (raw bytes, inexact), and the expected DSN at the start of a run still counts', () => {
+      const hbc = Buffer.from(readFileSync(`${FIXTURES}/hermes/dsn-packed.v98.hbc`));
+      hbc.writeUInt32LE(hbc.readUInt32LE(52) + 1, 52); // string count no longer matches the string kinds
+      expect(hermesStrings(hbc)).toBeUndefined();
+      const found = dsnsInBundle(hbc);
+      expect(found.exact).toBe(false);
+      expect(found.dsns[0]).toMatch(/^https:\/\/argus_pk_TESTKEY0123456789abcdef@argus-in\.example\.com\.android\.voicemail\.permission\.WRITE/);
+      expect(bundleCarries(found, DSN)).toBe('prefix');
+      expect(bundleCarries(found, 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.other.com')).toBe(false);
+    });
+
+    it('a plain JS text bundle: the literal ends at its quote; a host label boundary is respected', () => {
+      const text = Buffer.from(`var a="${DSN}",b="com.android.voicemail.permission.WRITE";var c='http://argus_pk_x1@h.example:8443/';var d="https://argus_pk_x2@a.b.";`);
+      expect(dsnsInBundle(text)).toEqual({ dsns: [DSN, 'http://argus_pk_x1@h.example:8443'], exact: true });
+      expect(bundleCarries(dsnsInBundle(text), 'http://argus_pk_x1@h.example:8443/')).toBe('exact');
+      expect(bundleCarries(dsnsInBundle(text), 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.co')).toBe(false);
+    });
+  });
+
+  it('the mobile build check with the Hermes fixture as the bundle (Android and iOS bundles are both HBC): the DSN passes', async () => {
+    const dsn = 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.com';
+    const dir = mobileApp({});
+    writeFileSync(`${dir}/build/main.jsbundle`, readFileSync(`${FIXTURES}/hermes/dsn-packed.v98.hbc`));
+    const ctx = { dsn, url: 'https://argus.invalid', readKey: undefined, project: 'p', timeoutMs: 1, release: RELEASE, fetch: (() => Promise.reject(new Error('offline'))) as typeof fetch };
+    const got = await checkMobileBuild(ctx, { dir, platform: 'ios', expectedDsn: dsn });
+    expect(got.find((r) => r.id === 'ios:dsn')).toMatchObject({ status: 'pass', detail: 'the build sends to https://argus_pk_TEST…@argus-in.example.com' });
+    const other = await checkMobileBuild(ctx, { dir, platform: 'ios', expectedDsn: 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.co' });
+    expect(other.find((r) => r.id === 'ios:dsn')).toMatchObject({ status: 'fail', detail: 'the build sends to https://argus_pk_TEST…@argus-in.example.com, expected https://argus_pk_TEST…@argus-in.example.co' });
   });
 
   it('proven for the build: release, DSN, a known frame resolved through the uploaded symbols; native symbols "not covered"', async () => {

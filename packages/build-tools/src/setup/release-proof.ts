@@ -36,6 +36,7 @@ import { readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { maskDsn, parseDsn } from '@getargus/core';
 import type { MobilePlatform } from '../collect';
+import { hermesStrings, isHermesBytecode } from '../hermes';
 import { readRecord, recordPath, type BuildRecord } from '../mobile';
 import { isFile, readText } from './fsx';
 import { VERIFY_MARKERS } from './templates';
@@ -590,12 +591,55 @@ export async function checkMonitoring(ctx: ProofContext, platforms: string[], op
 
 /* ---------------------------------------------------------------------------- mobile build */
 
-/** Every DSN-shaped string compiled into a bundle (JS text or Hermes bytecode: strings stay readable). */
-export function dsnsInBundle(bytes: Buffer): string[] {
-  const text = bytes.toString('latin1');
+/**
+ * A DSN by its grammar: scheme, ingest key, host labels, optional port, at most a trailing slash.
+ * Never followed by another host character, so a match ends where the host does.
+ */
+const DSN_IN_TEXT = /https?:\/\/argus_[a-z]{2}_[A-Za-z0-9_-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::\d{1,5})?(?![A-Za-z0-9.:-])/g;
+
+export interface BundleDsns {
+  dsns: string[];
+  /**
+   * `true`: each DSN is a whole string of the bundle (JS text, where a literal ends at its quote, or
+   * the string table of Hermes bytecode). `false`: Hermes bytecode whose string table could not be
+   * read; its strings run into each other, so a DSN found there may go on into the next string.
+   */
+  exact: boolean;
+}
+
+/** Every DSN compiled into a bundle: JS text, or Hermes bytecode read through its string table. */
+export function dsnsInBundle(bytes: Buffer): BundleDsns {
   const out = new Set<string>();
-  for (const m of text.matchAll(/https?:\/\/argus_[a-z]{2}_[A-Za-z0-9_-]+@[A-Za-z0-9.\-]+(?::\d+)?/g)) out.add(m[0]);
-  return [...out];
+  const add = (s: string): void => {
+    for (const m of s.matchAll(DSN_IN_TEXT)) out.add(m[0]);
+  };
+  const hermes = isHermesBytecode(bytes);
+  const strings = hermes ? hermesStrings(bytes) : undefined;
+  if (strings) for (const s of strings) add(s);
+  else add(bytes.toString('latin1'));
+  return { dsns: [...out], exact: !hermes || !!strings };
+}
+
+/** `https://<key>@<host>[:port]`, the form a bundle carries, or `undefined` when it does not parse. */
+function canonicalDsn(d: string): string | undefined {
+  try {
+    const x = parseDsn(d);
+    return x.base.replace('://', `://${x.key}@`);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Does the build carry the expected DSN? With an exact read, one of its DSNs must be it. Without
+ * one (Hermes bytecode whose table was not readable) a DSN that starts with the expected one is
+ * taken as it: the bytes after it may be the next string.
+ */
+export function bundleCarries(found: BundleDsns, expected: string): 'exact' | 'prefix' | false {
+  const want = canonicalDsn(expected) ?? expected;
+  if (found.dsns.some((d) => (canonicalDsn(d) ?? d) === want)) return 'exact';
+  if (!found.exact && found.dsns.some((d) => d.startsWith(want))) return 'prefix';
+  return false;
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -719,18 +763,12 @@ export async function checkMobileBuild(ctx: ProofContext, input: MobileBuildInpu
   if (bundle && isFile(bundle)) {
     const found = dsnsInBundle(readFileSync(bundle));
     const expected = input.expectedDsn;
-    const norm = (d: string): string => {
-      try {
-        const x = parseDsn(d);
-        return `${x.key}@${x.base}`;
-      } catch {
-        return d;
-      }
-    };
-    if (found.length === 0) out.push(fail(`${pl}:dsn`, t('DSN in the build'), `no DSN in ${basename(bundle)}`, 'the build carries no DSN, so the SDK is off in this app and nothing will arrive', 'set EXPO_PUBLIC_ARGUS_DSN in the build environment (EAS: an environment variable of the build profile) and build again'));
-    else if (!expected) out.push(pass(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${found.map(maskDsn).join(', ')} (no expected DSN given to compare: --dsn / ARGUS_DSN)`));
-    else if (found.some((d) => norm(d) === norm(expected))) out.push(pass(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${maskDsn(expected)}`));
-    else out.push(fail(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${found.map(maskDsn).join(', ')}, expected ${maskDsn(expected)}`, 'the app was built with another DSN: its events go to another project or server', 'set EXPO_PUBLIC_ARGUS_DSN to the DSN of this project for the build and build again'));
+    const carries = expected ? bundleCarries(found, expected) : false;
+    const inexact = found.exact ? '' : ` (the string table of this Hermes bytecode could not be read, so the DSN was read from its raw bytes, where it may run on into the next string)`;
+    if (found.dsns.length === 0) out.push(fail(`${pl}:dsn`, t('DSN in the build'), `no DSN in ${basename(bundle)}`, 'the build carries no DSN, so the SDK is off in this app and nothing will arrive', 'set EXPO_PUBLIC_ARGUS_DSN in the build environment (EAS: an environment variable of the build profile) and build again'));
+    else if (!expected) out.push(pass(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${found.dsns.map(maskDsn).join(', ')} (no expected DSN given to compare: --dsn / ARGUS_DSN)${inexact}`));
+    else if (carries) out.push(pass(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${maskDsn(expected)}${carries === 'prefix' ? inexact : ''}`));
+    else out.push(fail(`${pl}:dsn`, t('DSN in the build'), `the build sends to ${found.dsns.map(maskDsn).join(', ')}, expected ${maskDsn(expected)}${inexact}`, 'the app was built with another DSN: its events go to another project or server', 'set EXPO_PUBLIC_ARGUS_DSN to the DSN of this project for the build and build again'));
   } else out.push(skip(`${pl}:dsn`, t('DSN in the build'), 'no JS bundle recorded for this build (pass --bundle)'));
   // A known frame of the build's own map, resolved by the server through the uploaded symbols.
   const map = file('sourcemap', input.sourcemap);
