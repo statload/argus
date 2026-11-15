@@ -200,6 +200,30 @@ Tam metin ve "bitti sayılması" ölçütleri kapsam belgesinde. Sıra: önce P0
   matrisine `page_header` hücresi. Kanıt: STATUS "İlk gerçek dağıtımın bulguları", VERIFICATION TRPC-UNKNOWN /
   INGEST-CORS, ADR 0035 tablosu. Açık: `page_header`'ın düzenek düzeltmesi (Firefox beacon bildirimi, kapanış yarışı) CI'da koşulmadı; 0.7.0-rc.1 ve
   öncesinden gelen stack'siz olaylar sunucuda hâlâ yol başına (ölçüldü, bırakıldı)
+- İlk gerçek yerel mobil mağaza build'inin bulguları (2026-11-15, SaatineKadar: Expo SDK 57 / RN 0.86, Hermes, Android,
+  Gradle ile, EAS yok; SDK 0.8.1 için, sürüm kesilmedi): (1) `argus-build verify --release … --platform android` "DSN in the
+  build" doğru DSN'i `…saatinekadar.com.android.voicemail.permission.WRITE` diye okuyordu: Hermes dizgileri arka arkaya ve
+  örtüşerek saklıyor (`…com` + `com.android.voicemail…` aynı baytlar), ham bayt taraması sınırı göremez. Artık HBC string
+  tablosu okunuyor (bytecode 96 ve 98, fonksiyon başlığı boyutu tahmin edilmiyor, doğrulanıyor), okunamazsa eski tarama ve
+  beklenen DSN'in önek eşleşmesi notla; düz metin bundle'da DSN host'ta bitiyor (gerçek `hermesc` fixture'ları
+  `fixtures/hermes/dsn-packed.*`). (2) expo-updates kurulu ama yapılandırılmamış (updates URL'i yok, yalnız mağaza build'i)
+  uygulamada `isEnabled: false` ve `isEmbeddedLaunch: false`: SDK bunu OTA sanıp artifact set id göndermiyordu
+  (`missing_ota`), yüklenen semboller hiç kullanılmadı. Artık OTA = güncelleme açık + gömülü olmayan açılış + update id;
+  kapalıyken native build'in id'si ve `is_embedded: true`; sağlıkta `updates_launch`. (3) `tracePropagationTargets: []`
+  bilerek boş olan uygulamada izleme "browser / app requests join the backend trace" parçasını FAIL veriyordu. Sunucu (hemen
+  dağıtılabilir, her SDK sürümüyle çalışır): mobil uygulamanın bağı kendi platformunun kanıtıyla, `traceparent` göndermemiş
+  istekten doğan hatalar sayılmadan; yayılım kanıtı yoksa SDK `trace_propagation: off` diyorsa `not_applicable`, demiyorsa
+  `unknown`, asla `missing`; yayan ama birleşmeyen uygulama yine `missing`. SDK: `trace_propagation` yeteneği; probe
+  `not_applicable`'ı gösteriyor, mobilde `unknown` trace bağı `--strict`'i düşürmüyor (ADR 0038 §9). (4a) sarmalayıcı
+  bileşenin `...rest` ile geçirdiği `keyboardType="email-address"` alanı `text` kaydediliyordu: tür ve gizlilik artık alanın
+  tüm fiber'larından (native görünümden bir üstteki native görünüme kadar), gizli olan kazanır (ADR 0042). (4b) `persist:
+  false` ile ölümcül JS hatası çalışma zamanıyla birlikte kayboluyordu: önceki işleyici artık aynı sınır içinde
+  (`fatalPersistTimeoutMs`) gönderim bitince çağrılıyor; yine de istek yetişmezse kaybolur — sağlıkta `fatal_delivery:
+  best_effort`, teşhiste `fatal_error_not_kept`, README açıkça söylüyor. Native modüle senkron devir yapılmadı (rustCore
+  olmadan native modülde JS olayı için depo yok). Kanıt: STATUS "İlk gerçek yerel mobil mağaza build'inin bulguları",
+  VERIFICATION MOBILE-STORE-BUILD. Açık: düzeltmeler cihazda / gerçek mağaza build'inde yeniden koşulmadı; 4a'nın gerçek
+  fiber şekli cihazda görülmedi (test, prop'ların hangi fiber'da durduğundan bağımsız); 4b'nin cihazda 300 ms'de gidip
+  gitmediği ölçülmedi; 0.8.0 SDK'lı uygulamada trace bağı `unknown` kalır (0.8.1 ile `not_applicable`)
 - [ ] Sonuç beklentileri (sahibinin isteği 2026-11-15: "ödeme → sipariş → worker: sonucu kontrol et; istisnasız bozulan işleri yakalar")
   - **Yapıldı** (2026-11-15, ADR 0039, migration 0032 / 0033, STATUS "Sonuç beklentileri", VERIFICATION OUTCOME-MATRIX): `@getargus/node` `defineOutcome` / `expectOutcome` / `fulfilOutcome` ve mevcut olaylar üzerine kurallar; örnek başına tek karar (met / late / unmet / wrong / unknown); kayıp telemetri `unknown`; düz dille gerçekleşen yol; beklenti × hata türü başına issue, `outcome` alarm tetiği, öncelik, release sağlığı (`outcome_unmet`), düzeltme doğrulaması; anahtar ve değerler özet; Outcomes sayfası, issue paneli, MCP `list_outcomes` / `get_outcome`. Gerçek senaryo matrisi 9 / 9 (`scripts/outcome-matrix`).
   - **Kapanmadı:** SNK'ye yerleştirme (SNK entegrasyon işi; zincirler ve yerler ADR 0039 raporundaki tabloda); karar gecikmesi son tarih + 6 dk (sahibin kararı: bekleme süresi); karardan sonra gelen düşme raporu kararı değiştirmiyor; triage aracı yok; staging / gerçek SNK trafiği koşulmadı

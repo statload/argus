@@ -43,8 +43,9 @@ named the ingest origin).
 Problem codes: `not_initialised`, `no_dsn`, `invalid_dsn`, `no_fetch`, `disabled`, `wrong_key_kind`,
 `initialised_twice`, `sdk_copies`, `csp_blocked`, `offline`, `delivery_<detail>`, `queue_dropped`, `server_quota`,
 `server_sampled`, `server_rejected`, `before_send`, `spool_error`, `dropped_unsendable`, `queue_not_durable`,
-`session_sampled_out`, `no_health`, `native_module_absent`, `native_crash_capture_off`, `no_release`,
-`no_artifact_set_id`, `nothing_sent`.
+`session_sampled_out`, `no_health`, `native_module_absent`, `native_crash_capture_off`, `fatal_error_not_kept`
+(iOS / Android, `fatal_delivery: "best_effort"`: an in-memory queue, so a fatal JS error is sent only if its request
+completes within `fatalPersistTimeoutMs` before the app closes), `no_release`, `no_artifact_set_id`, `nothing_sent`.
 
 `init({ debug: true })` (or a function) logs the disabled reason and each new delivery failure as one line with its
 code, never a key or a URL.
@@ -53,7 +54,12 @@ code, never a key or a URL.
 
 The health report (wire-v1 §5, kind `health`, name `sdk.health`) carries the same facts: `last_failure_detail`,
 `last_failure_at`, `sdk` (`name@version`), and in `capabilities` `init_count` / `sdk_copies` (only when above 1),
-`csp_blocked`, and the platform's `durable_spool`, `native_module`, `native_crash_capture`, … A runtime reports with
+`csp_blocked`, and the platform's `durable_spool`, `native_module`, `native_crash_capture`, … React Native adds (after
+0.8.0) `updates_launch` (`absent` / `disabled` / `embedded` / `ota`: which bundle runs as expo-updates says; `disabled`
+is expo-updates installed without an updates URL, which runs the embedded bundle and uses the native build's artifact
+set id), `trace_propagation` (`targets` / `off`: whether any request can carry `traceparent`; with `off` the release
+monitoring's `trace_link` of the app is not applicable, ADR 0038 §9) and `fatal_delivery` (`next_start` /
+`best_effort`, as `@getargus/node`). A runtime reports with
 the first error of a session (at most once a minute) besides the periodic report, so an error session is not
 silent (`healthIntervalMs: 0` turns both off).
 

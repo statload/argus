@@ -72,6 +72,10 @@ release × app checked in the last 24 hours, newest first, at most 100; each app
   in this order). `status`: `proven`, `missing`, `not_applicable`, `unknown`; `since`: when the part reached it;
   `reason` / `fix`: plain sentences (null when proven); `evidence`: the data the part was judged on (counts, artifact
   set ids, canary arrivals — never event payloads).
+* `trace_link` of an `ios` / `android` app (ADR 0038 §9, 2026-11-15) is judged on that platform's own requests and
+  errors: `not_applicable` when none of its requests sent `traceparent` and its SDK reports `trace_propagation: "off"`
+  (reason "This app does not propagate traces …"; `evidence.trace_propagation: "off"`), `unknown` when none did and the
+  SDK does not say, and judged as for a browser once one did (then a request that does not join is `missing`).
 * A release not checked yet answers `apps: []` and a warning; the worker checks a release within about a minute of
   its first event, canary or uploaded build.
 * **One app per environment the release runs in** (ADR 0038 §3a, 2026-11-15). An uploaded build, and a canary

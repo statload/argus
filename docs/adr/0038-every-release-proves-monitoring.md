@@ -68,7 +68,7 @@ the same way.
 | `events` | any event of the release × app | none for `grace` (15 min) after the release first showed up (an uploaded build, a canary, or a first event) | — |
 | `sdk_health` | `sdk.health` reports without a failure (the diagnosis's `health_problems`) | a report names a failure (native module absent, CSP block, error overflow) | — |
 | `symbols` | an error of this release symbolicated with a set whose release is this release | the app names a set of **another release** (wrong build id — even when that map "resolved"), names a set that was never uploaded while this release's symbols exist under another id, names no set, or the set is invalid | a Node app running its source |
-| `trace_link` | app errors / failed requests joined a backend trace (the diagnosis's `trace_link`) | none joined | a backend, or a project without a backend |
+| `trace_link` | app errors / failed requests joined a backend trace (the diagnosis's `trace_link`) | none joined (a mobile app: only once one of its requests sent `traceparent`, §9) | a backend, a project without a backend, or a mobile app whose SDK reports `trace_propagation: off` and none of whose requests propagated (§9) |
 | `expected_kinds` | every telemetry kind the previous release of the app sent (≥ 5 of them) arrived | confirmed absent by the gate below | first release, or the previous one sent < 50 events |
 | `not_silenced` | SDK reports and not all of them say consent withheld / disabled | **every** report says `consent: withheld` or `enabled: false` | — |
 | `canary` | the newest canary of the release arrived **and was grouped** | it expired without arriving | — |
@@ -302,6 +302,43 @@ needs the Next.js check page. Tests: `packages/sdk-node/test/verify.test.ts` (a 
 inert without the switch, with a disabled SDK or none, middleware and a mount, never throws, no listener added),
 `packages/build-tools/test/release-proof.test.ts` (proven without a route at `--check-path`, the 404 naming both ways),
 and the `plain-node` case of `scripts/release-proof-real-e2e.sh` (a real server, worker and SDK).
+
+### 9. An app that does not propagate traces (2026-11-15)
+
+The first real Android store build (Expo SDK 57 / React Native 0.86) sets `tracePropagationTargets: []` on purpose:
+its requests go to hosts that are not the project's backend, or the owner does not want `traceparent` on them. Its
+failed requests were still spans of their own (`trace_propagated: false`) and the errors made from them carried those
+trace ids, so the whole-project evidence read "N traced app errors, none joined a server trace" and the part was
+`missing`; `argus-build verify --release --platform android` printed FAIL for "browser / app requests join the backend
+trace". No backend could have continued those traces: there was nothing to join.
+
+A browser propagates to its own origin by default, so its link is judged as before. A mobile app sends `traceparent`
+only to its targets, so its link is judged on its own platform's evidence (`trace_links` → `by_platform`): errors
+made from a request whose ids never left the device are left out (`unpropagated_errors`), and requests are counted by
+`attributes.trace_propagated` (`requests_propagated` / `requests_not_propagated`). Then:
+
+* a request of the app that sent `traceparent` (or an app error whose trace the backend continued) is evidence of
+  propagation: the link is judged as before on the app's own errors and failed requests, and a request that propagated
+  and did not join is still `missing`;
+* no such evidence, and the SDK reports `trace_propagation: "off"` (`@getargus/react-native` from the release after
+  0.8.0: `targets` when `tracePropagationTargets` is non-empty and a request API is instrumented, `off` otherwise):
+  `not_applicable`, "this app does not propagate traces: nothing to join";
+* no such evidence and no capability (an older SDK): `unknown`, never `missing` — an SDK that cannot say whether its
+  list is empty gives no evidence either way.
+
+The server part works with every SDK version (`trace_propagated: false` is sent since the network collector exists),
+so it can be deployed before the SDK release: an 0.8.0 app with `tracePropagationTargets: []` becomes `unknown`, the
+next SDK makes it `not_applicable`. The diagnosis (`GET …/diagnose?platform=ios|android`) applies the same rule and
+reports the not-applicable and unknown cases as `unknown` (a diagnosis check has no not-applicable status). The probe
+of the next build-tools shows a `not_applicable` trace link of an app as a skipped line with the server's reason and
+does not fail `--strict` on an app's `unknown` one; a `missing` link still fails. Tests:
+`crates/server/src/monitoring/check.rs` (`an_app_link_is_judged_on_whether_its_requests_propagate`),
+`crates/e2e/tests/release_monitoring.rs` (`an_app_that_does_not_propagate_traces_has_no_link_to_prove`: real ingest,
+worker and SQL, the three cases and the diagnosis), `packages/sdk-react-native/test/network.test.ts`,
+`packages/build-tools/test/release-proof.test.ts`.
+
+Not changed: the web and the unscoped diagnosis (all client platforms together) keep the whole-project evidence; the
+per-platform split is only used for `ios` / `android`.
 
 ## Not decided here / open
 

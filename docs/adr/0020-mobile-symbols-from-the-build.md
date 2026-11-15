@@ -35,7 +35,10 @@ machines have none of that.
    Build, because EAS runs the same Xcode and Gradle builds with the build environment's variables.
 2. **The embedded bundle carries no id of its own.** `@getargus/react-native` already falls back to the native id when
    the running bundle is the embedded one, and refuses the fallback for an OTA bundle (`missing_ota`). So the id
-   exists in one place per build (the native config) and cannot disagree with what was uploaded.
+   exists in one place per build (the native config) and cannot disagree with what was uploaded. An OTA launch needs
+   updates enabled, a non-embedded launch and an update id (2026-11-15: expo-updates installed without an updates URL
+   reports `isEnabled: false` and `isEmbeddedLaunch: false` while the embedded bundle runs; 0.8.0 took that for OTA
+   and sent no id, so the first real Android store build's symbols were never used; health `updates_launch`).
 3. **Identity for native files stays the bytes'.** dSYM UUID, ELF GNU build id and the R8 mapping's set are what the
    server matches; the uploader reads Mach-O `LC_UUID` in Node, declares it, and the server verifies it (artifacts-v1).
    ELF ids are left to the server (it decides which objects are usable).

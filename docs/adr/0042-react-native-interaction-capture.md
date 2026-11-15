@@ -59,7 +59,11 @@ What is recorded (same events, fields and recorder class as the browser, wire-v1
   after typing — with `input.kind` from `secureTextEntry` / `textContentType` / `autoComplete` / `keyboardType` /
   `inputMode` and `input.length` from the event's text length (the text is dropped at once). Secure fields (password,
   one-time code, card number) carry their kind only. The return key is `ui.key` `Enter` (React Native has no forms:
-  this is the "submit where it has a meaning").
+  this is the "submit where it has a meaning"). The kind props are read from every fiber of the one field — from the
+  native view the event targets up to (not including) the next native view above it: an app's wrapper that passes them
+  on with `...rest`, `TextInput`, React Native's `InternalTextInput` — and a secret kind on any of them wins
+  (2026-11-15: 0.8.0 read the `TextInput` fiber alone, and the first real Android store build recorded an e-mail field
+  behind a wrapper as `text`; `packages/sdk-react-native/test/interactions.test.ts`, "a wrapper component's props").
 * The target: `tag` = the component's `displayName` (the outermost of the few ancestors sharing the same handler:
   `Button`, not the touchable it renders; never a function's `name`, which a release build minifies), `role` =
   `role` / `accessibilityRole` (`textbox` for a text field), `test_id` = `testID`, `href` = expo-router `Link`'s

@@ -133,6 +133,57 @@ açılmalı); read anahtarı da kanarya kaydedebiliyor (sınırlı: ≤ 1 saat, 
 listede işaretli görünüyor; `ARGUS_VERIFY=1` açıkken herkes test hatası attırabilir (belge: staging ya da tek örnek);
 build-tools boyut bütçesi 500 / 1800 → 560 / 2000 KiB (index CLI'yi yeniden dışa aktarıyor; kaldırılırsa küçülür); 30 günden uzun canlı kalan release kanaryasını kanıt olarak kaybediyor (`partly`, alarm yok) — saklama süresi sahibin kararı. `@getargus/node` 112 405 / 112 640 bayt: bir sonraki ekleme bütçe kararı isteyecek.
 
+## İlk gerçek yerel mobil mağaza build'inin bulguları (2026-11-15)
+
+SaatineKadar mobil: Expo SDK 57 / React Native 0.86, Hermes, Android, Gradle ile yerel build (EAS yok), SDK 0.8.0. Bulgular bir
+sonraki SDK sürümü (0.8.1) için bu dalda düzeltildi; sürüm kesilmedi, uygulamada ve cihazda yeniden koşulmadı. VERIFICATION
+MOBILE-STORE-BUILD (tablo "First local mobile store build"), ADR 0038 §9, ADR 0042, ADR 0020, değişiklik kayıtları
+`build-tools-hermes-dsn-string-table`, `react-native-updates-disabled-embedded`, `react-native-trace-propagation-capability`,
+`build-tools-proof-trace-link-not-applicable`, `react-native-input-kind-wrapper`, `react-native-fatal-in-memory-queue`,
+`core-diagnostics-fatal-error-not-kept`.
+
+1. **Build'deki DSN yanlış okunuyordu.** `argus-build verify --release … --platform android` doğru DSN için "the build sends to
+   `…@argus-in.saatinekadar.com.android.voicemail.permission.WRITE`" dedi. Neden (`release-proof.ts` `dsnsInBundle`): Hermes
+   bytecode'unda dizgiler ayırıcısız arka arkaya duruyor ve Hermes bir dizgiyi, başı başka birinin sonuyla aynıysa o baytlara
+   bindiriyor (`…com` ile `com.android.voicemail.permission.WRITE`); ham baytları açgözlü regex'le taramak sınırı göremez. Düzeltme:
+   `packages/build-tools/src/hermes.ts` HBC string tablosunu okuyor (bytecode 96 ve 98; fonksiyon başlığı boyutu sürüme göre
+   değişiyor, tahmin edilmiyor: string türü bölümünün sayıları başlıkla tutmalı, her girdi depolama içinde olmalı); tablo
+   okunamazsa eski tarama, beklenen DSN uzun bir dizinin başındaysa notla geçiyor; düz metin bundle'da DSN host'ta bitiyor; bir
+   host'un öneki olan host başka host. iOS `main.jsbundle` aynı yoldan. Test: gerçek `hermesc` ile derlenmiş fixture'lar
+   (`fixtures/hermes/dsn-packed.v98.hbc`, `.v96.hbc`; gerçek şekil: ham baytlarda DSN izin dizgisine taşıyor).
+2. **expo-updates kapalıyken semboller kullanılmıyordu.** Yalnız mağaza build'i çıkaran, expo-updates kurulu ama updates URL'i
+   olmayan uygulamada `Updates.isEnabled` false ve DisabledUpdatesController `isEmbeddedLaunch: false` diyor; gömülü bundle
+   çalışıyor. `identity.ts` `isOtaLaunch` bunu OTA saydı, `resolveArtifactSetId` `missing_ota` döndü: olaylarda artifact set id
+   yoktu ("bu release'in hataları hangi build'den geldiğini söylemiyor"). Düzeltme: OTA = güncellemeler açık + gömülü olmayan
+   açılış + update id; kapalıyken native build'in id'si kullanılıyor ve `app.is_embedded: true` (0.8.0 `false` yazıyordu); gerçek
+   OTA aynı (native id asla). Sağlıkta `updates_launch` (`absent` / `disabled` / `embedded` / `ota`). Expo paketinde ve native kodda
+   ayrı bir kopyası yok. Test: `identity.test.ts` dört durum + init.
+3. **Trace yaymayan uygulamada trace bağı FAIL.** SNK mobil `tracePropagationTargets: []` kullanıyor; istekleri kendi span'i
+   (`trace_propagated: false`), o istekten doğan hata o trace id'yi taşıyor; proje genelindeki kanıt "N hata, hiçbiri sunucu
+   trace'ine katılmadı" diye `missing` verdi. Sunucu tarafı (her SDK sürümüyle çalışır, önce dağıtılabilir): `trace_links`
+   platform başına kanıt (`by_platform`: yayılmamış istekten doğan hatalar ayrı, istekler `trace_propagated`'a göre sayılıyor);
+   mobil uygulamada yayılım kanıtı (traceparent göndermiş istek ya da backend'in sürdürdüğü hata) varsa eskisi gibi yargılanıyor
+   ve birleşmeyen istek yine `missing`; yoksa SDK `trace_propagation: off` diyorsa `not_applicable`, demiyorsa `unknown`, asla
+   `missing`; tarayıcı değişmedi; `GET …/diagnose?platform=ios|android` aynı kuralla (`unknown`). SDK: `trace_propagation`
+   (`targets` / `off`). Probe: `not_applicable` trace bağı nedeniyle gösteriliyor, mobilde `unknown` trace bağı `--strict`'i
+   düşürmüyor. Test: `monitoring::check` birim testi, `e2e release_monitoring.rs`
+   `an_app_that_does_not_propagate_traces_has_no_link_to_prove` (gerçek ingest, worker, SQL), `network.test.ts`,
+   `release-proof.test.ts`.
+4. **(a) Sarmalayıcı arkasındaki e-posta alanı `text`.** `...rest` ile `keyboardType="email-address"` geçen alan `text`
+   kaydediliyordu: tür yalnız `TextInput` fiber'ından okunuyordu. Artık alanın tüm fiber'larından (native görünümden bir üstteki
+   native görünüme kadar: sarmalayıcı, `TextInput`, `InternalTextInput`), gizli olan kazanıyor (gizli alan asla uzunluk sınıfı
+   almıyor). Gerçek fiber şekli cihazda görülmedi; test prop'un hangi fiber'da durduğundan bağımsız. **(b) `persist: false` ile
+   ölümcül JS hatası kayboluyordu.** Bellek kuyruğunda yazma hemen bitiyor, önceki işleyici hemen çağrılıp çalışma zamanı
+   kapanıyordu. Native modüle senkron devir yapılmadı: Rust çekirdeği (`rustCore`) olmadan native modülde JS olayı için depo yok
+   ve eklemek native değişiklik (küçük ve güvenli değil); native kuyruk varsa zaten `persist`'ten bağımsız kullanılıyor. Yapılan:
+   kuyruk kalıcı değilse aynı `fatalPersistTimeoutMs` sınırında (300 ms) gönderim deneniyor, önceki işleyici istek bitince ya da
+   sınırda çağrılıyor; istek yetişmezse hata yine kaybolur — sağlıkta `fatal_delivery: best_effort` (kalıcıda `next_start`),
+   `getDiagnostics()` / `argus-build doctor` sorun kodu `fatal_error_not_kept`, README açıkça söylüyor. Test: `errors.test.ts`.
+
+**Kapanmadı, kalan:** düzeltmeler SNK'nin build'inde ve cihazda yeniden koşulmadı; 0.8.0 SDK'lı uygulama trace bağında `unknown`
+kalır (0.8.1 SDK ile `not_applicable`); 4b'nin cihazda 300 ms içinde gidip gitmediği ölçülmedi; tarayıcı ve platformsuz teşhis
+proje genelindeki kanıtla yargılanıyor (değişmedi). Sunucuya kurulmadı.
+
 ## Gürültü ve bütçe: maliyet ve uyarı yorgunluğu (2026-11-15)
 
 ADR 0041, migration 0034, `docs/protocol/noise-controls-v1.md`, `docs/protocol/noise-view-v1.md`, VERIFICATION NOISE-CONTROLS,
