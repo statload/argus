@@ -114,7 +114,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON monitoring_runs TO argus_app;
 
 ALTER TABLE alert_rules DROP CONSTRAINT alert_rules_trigger_check;
 ALTER TABLE alert_rules ADD CONSTRAINT alert_rules_trigger_check
-  CHECK (trigger IN ('new_issue', 'regression', 'monitor', 'dependency', 'priority', 'monitoring_unproven'));
+  -- `outcome` (0032) too: a database that took 0032 first (it landed on main before this) may hold outcome rules, and
+  -- the constraint is validated against the rows that exist.
+  CHECK (trigger IN ('new_issue', 'regression', 'monitor', 'dependency', 'priority', 'outcome', 'monitoring_unproven'));
 ALTER TABLE alert_deliveries DROP CONSTRAINT alert_deliveries_issue_unless_test;
 ALTER TABLE alert_deliveries ADD CONSTRAINT alert_deliveries_issue_unless_test
   CHECK (issue_id IS NOT NULL OR trigger IN ('test', 'flood', 'monitoring_unproven'));
