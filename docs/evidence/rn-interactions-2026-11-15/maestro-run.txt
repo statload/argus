@@ -1,0 +1,13 @@
+# Maestro 2.11.0, `maestro --device emulator-5600 test -e APP_ID=dev.argus.example.rn flow-with-dsn.yaml`
+# flow-with-dsn.yaml = argus-repro-1.maestro.yaml with `- launchApp` replaced by a launchApp that clears state and
+# passes the launch configuration (ARGUS_CONFIG=dsn=<the local project's DSN>; the line with the DSN is left out here).
+Running on emulator-5600
+ > Flow flow-with-dsn
+Tap on id: open-offer... COMPLETED
+Tap on id: offer-email... COMPLETED
+Input text aaaa@example.com... COMPLETED
+Tap on id: offer-amount... COMPLETED
+Input text 111111... COMPLETED
+Tap on id: offer-send... COMPLETED
+# Then the app was opened again (the TypeError is fatal in RN 0.86.3: the event is sent by the next launch).
+# issues.txt: issue 1 has 2 occurrences; stored-events.txt: the second session carries the flow's taps and fields.

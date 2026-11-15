@@ -680,7 +680,7 @@ captured; then it is flushed ahead of that event, in creation order, and the eve
 | `breadcrumb` | `breadcrumb()` | 100 / 64 KiB | 200 / 128 KiB |
 | `state` | `mark()`: connectivity, memory warnings, app and auth state — never the identity | 20 / 8 KiB | 20 / 8 KiB |
 | `console` | `console.error` / `console.warn`, off unless `recorder.console` is set | 20 / 16 KiB | 50 / 32 KiB |
-| `interaction` | user interactions (`ui.*`, below), recorded by the browser SDK since 0.7.x (change record `browser-interaction-capture`) | 30 / 16 KiB | 30 / 16 KiB |
+| `interaction` | user interactions (`ui.*`, below), recorded by the browser SDK since 0.7.x (change record `browser-interaction-capture`) and by the React Native SDK with `<ArgusTouchBoundary>` (`react-native-interaction-capture`) | 30 / 16 KiB | 30 / 16 KiB |
 
 * A class is over budget when it exceeds its entries **or** its bytes; its own oldest entry is evicted. No class can
   evict another's entries, so a polling request cannot push out the last navigation or a state mark. An optional total
@@ -750,6 +750,30 @@ carries no `recorder`:
 * Off with `init({ collect: { interactions: false } })` or `recorder.classes.interaction.maxEntries: 0`; installed
   only while the client is active (never when disabled or consent is withheld).
 * The server scrubs `attributes` as always (§10) and the recipe reads only these fields (crates/server/src/repro).
+
+**React Native** (`@getargus/react-native` with `<ArgusTouchBoundary>` around the app's root, ADR 0042) sends the
+same events and fields, with these differences:
+
+| Field | Rule (React Native SDK) |
+|---|---|
+| `target.tag` | the `displayName` of the component that handled the press (the outermost of the ancestors sharing its handler: `Button`, `Pressable`, `TouchableOpacity`, `Text`, `TextInput`); mixed case, `[A-Za-z][A-Za-z0-9_-]{0,31}`; absent when none is set |
+| `target.role` | `role`, else `accessibilityRole` (lowercased); `textbox` for a text field |
+| `target.name` | `data-argus-name`, else `accessibilityLabel` / `aria-label`, else a text field's `placeholder`, else the text inside an element whose role is `button`, `tab`, `menuitem`, `checkbox`, `radio`, `switch` or `togglebutton`; the browser's limits. Row, card, link and any other text never |
+| `target.test_id` | `testID` (at most 64 characters, no white space, no run of three digits) |
+| `target.href` | an expo-router `Link`'s `href` starting with `/`, URL-normalized (§10) |
+| `target.selector` | never sent |
+| `input.kind` | `password`, `one-time-code`, `cc-number` (these three without `length`), `email`, `tel`, `number`, `url`, `search`, `textarea`, `text` — from `secureTextEntry`, `textContentType`, `autoComplete`, `inputMode`, `keyboardType`, `multiline` |
+| `input.length` | the committed text's length in UTF-16 units, as a class |
+
+* Recorded: `ui.click` for a one-finger touch that ended within 12 dp of its start on a component with an `onPress` /
+  `onLongPress` handler that is not disabled (not a touch into a text field); `ui.input` when a field that was typed
+  into ends editing, or before the next tap or return key; `ui.key` `Enter` for a text field's return key. No
+  `ui.submit`.
+* Not recorded: anything inside `<ArgusIgnore>` or under a `data-argus-ignore` prop; gestures; native controls
+  without a press handler.
+* The server accepts a mobile event's (`platform` `ios` / `android`) target with a mixed-case `tag`, and with its
+  `tag` alone (a tap on an unnamed component); browser targets keep the lowercase rule and need a test id, selector
+  or name.
 
 ## 10. Scrubbing (applies in SDK before spool, and again in server before durable write)
 

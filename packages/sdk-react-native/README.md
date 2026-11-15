@@ -46,6 +46,8 @@ entry imports it for `ArgusErrorBoundary`.
 | `setConsent('granted' \| 'withheld'): Promise<boolean>` | the user's telemetry consent (also `init({ consent })`); see "Consent" |
 | `getHealth()` | core health with freshly merged native capture health (`capabilities.native_*`) |
 | `ArgusErrorBoundary` | React error boundary (component stack, shared capture id) |
+| `ArgusTouchBoundary` / `ArgusIgnore` | records taps and committed text fields, value-free, when wrapped around the app's root; `ArgusIgnore` (or a `data-argus-ignore` prop) excludes a subtree — see [User interactions](#user-interactions-on-by-default) |
+| `describeTouch(event)` | what the boundary records for a press (`onPress={(e) => console.log(describeTouch(e))}`), or `undefined`; records nothing |
 | `createNavigationTracker(ref?, opts?)` | `{ onReady, onStateChange, track, current }` for React Navigation |
 | `trackRoute(pathname, { segments?, navigationRef? })` | expo-router: call from an effect with `usePathname()` |
 | `markNavigationStart()` / `markFirstScreenReady()` | mobile vitals marks for apps without a React Navigation container ref / without route tracking |
@@ -57,7 +59,7 @@ Building blocks are exported too: `SqliteSpool`, `expoSqliteDriver`, `MmkvSpool`
 
 Options (besides every core option): `persist`, `sqlite`, `mmkv`, `databaseName`, `maxSpoolBytes`,
 `native`, `nativeContextDebounceMs`, `updates`, `collect.{errors, unhandledRejections, network,
-lifecycle, nativeCrashes}`, `networkHosts`, `ignoreUrls`, `requestIdHeader`,
+lifecycle, nativeCrashes, interactions}`, `networkHosts`, `ignoreUrls`, `requestIdHeader`,
 `fatalPersistTimeoutMs`, `mobileVitals`, `runtime.{errorUtils, hermesInternal, rejectionTracking, appState,
 networkHost}`.
 
@@ -246,6 +248,59 @@ drain): the decision goes to native code, and the queue file the SDK created its
 without being opened — records in your MMKV instance or your own SQLite connection are deleted. `setConsent('withheld')`
 later removes all of it again (Hermes' rejection tracker cannot be switched off: its callbacks become no-ops);
 `setConsent('granted')` installs it again.
+
+### User interactions (on by default)
+
+The SDK records what the user pressed, never what they typed or saw — so a reproduction recipe (and a generated
+Maestro flow) can name the taps that led to a failure. Wrap the app's root once:
+
+```tsx
+// app/_layout.tsx (expo-router) — or the component passed to registerRootComponent
+import { ArgusTouchBoundary } from '@getargus/react-native';
+
+export default function RootLayout() {
+  return (
+    <ArgusTouchBoundary>
+      <Stack />
+    </ArgusTouchBoundary>
+  );
+}
+```
+
+* **Taps** (`ui.click`) on anything with an `onPress` / `onLongPress` handler that is not disabled — `Pressable`,
+  `Button`, the `Touchable*` components, `Text` with `onPress`, your own components built on them. A touch that moved
+  more than 12 dp (a scroll), a second finger, a touch into a text field (that is focus) and a tap on nothing
+  pressable are not recorded.
+* **Text fields** (`ui.input`): one step per committed change — when editing ends, or when the user taps elsewhere
+  or presses return after typing. It carries the field's kind (`email`, `tel`, `number`, `url`, `search`, `textarea`,
+  `text`, from `keyboardType` / `inputMode` / `textContentType` / `autoComplete`) and a length class (`empty`, `1-8`,
+  `9-32`, `33-256`, `257+`). A secure field (`secureTextEntry`, password, one-time code, card number) carries its kind
+  only. **The value is never kept**: the SDK reads its length and drops it. The return key is `ui.key` `Enter`.
+* **Each target is described by the props your code gave it**: its kind (`displayName`: `Pressable`, `Button`,
+  `TextInput`), `role` / `accessibilityRole`, `testID`, expo-router's `href` as a route shape (`/offers/:id`), and a
+  name only from developer-written wording: `data-argus-name`, `accessibilityLabel` / `aria-label`, a text field's
+  `placeholder`, or the text inside an element whose role is `button`, `tab`, `menuitem`, `checkbox`, `radio`,
+  `switch` or `togglebutton` (as the browser SDK uses button text). **Never** the text of a row, a card, a link or any
+  other element — user content lives there. At most 48 characters, no run of three digits, no `"` / `\`; the
+  scrubber applies on top, and the server re-checks every field and drops (never repairs) what does not fit.
+  Give the elements of your important flows a `testID`: it is what a reproduction finds them by (a tap with neither
+  `testID` nor name is kept as "an unnamed `Pressable`").
+* Held in memory (the flight recorder, class `interaction`, at most 30 entries / 16 KiB) and **sent only when
+  something fails**: with an error, or once ahead of a request that got no answer or a 5xx.
+* Not recorded: anything inside `<ArgusIgnore>` or an element with a `data-argus-ignore` prop; scrolling, swipes and
+  other gestures; native controls without a press handler (`Switch`, sliders, pickers). `init({ collect:
+  { interactions: false } })` turns it off; disabled or with consent withheld the boundary records nothing.
+
+How it works, and its cost: `<ArgusTouchBoundary>` renders one `View` (`flex: 1`, `pointerEvents="box-none"`)
+whose capture listeners (`onTouchStartCapture`, `onTouchEndCapture`, `onChangeCapture`, `onEndEditingCapture`,
+`onSubmitEditingCapture`) see every touch of the tree; they only read, and never return anything React acts on. The
+touched component is found through React's fiber of the event target (`event._targetInst`, then `return` /
+`memoizedProps` / `displayName`) — a React internal, read-only and bounded. If it is not shaped as expected nothing
+is recorded and nothing throws (health counts one `sdk_errors`). Verified on React Native 0.86.3 / React 19.2 (New
+Architecture, Hermes, Release build) on an Android emulator — not yet on iOS or a physical device; describing a tap measured 14–35 µs and recording it
+11–25 µs there (ADR 0042). A press handler that reports a handled error *synchronously* (`captureException` inside
+`onPress`) sends it before its own tap is recorded: the tap is recorded when the touch ends, after the handler ran.
+An error thrown by the handler, and anything asynchronous, comes after the tap.
 
 ## What the SDK stores on the device and when
 

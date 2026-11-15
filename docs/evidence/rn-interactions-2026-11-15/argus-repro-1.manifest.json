@@ -1,0 +1,95 @@
+{
+  "generated_at": "2026-11-15T00:28:30.405478Z",
+  "interactions_recorded": 5,
+  "issue": {
+    "id": "01a1dc9a-aa9a-7797-8d31-da682f383750",
+    "short_id": 1
+  },
+  "layers": [
+    {
+      "files": [
+        "argus-repro-1.maestro.yaml"
+      ],
+      "framework": "maestro",
+      "judged": false,
+      "kind": "mobile",
+      "needs": [
+        "APP_ID (maestro test -e APP_ID=…): the bundle id / package of a build of this release",
+        "a device or emulator with that build installed and signed in as the session was"
+      ],
+      "runnable_without_config": false
+    }
+  ],
+  "safety": "Captured strings are double-quoted Maestro literals only when they contain no quote, backslash, `$`, `{` or `}`; otherwise the step is not driven. Comments are one line.",
+  "schema": "argus.repro_manifest",
+  "schema_version": 1,
+  "source": {
+    "failure_event_id": "01a1dc99-5fb1-72d4-97f1-f1fbdad0ed2a",
+    "session_id": "01a1dc98-e039-7674-ad8c-98f79a014041"
+  },
+  "status": "generated",
+  "steps": [
+    {
+      "evidence_ref": "event:01a1dc98-e03a-70f8-997d-ca1ed813232d",
+      "key": "lifecycle:app.cold_start",
+      "n": 1,
+      "op": "skip"
+    },
+    {
+      "evidence_ref": "event:01a1dc98-e13a-736d-9ccd-9b6ad95cf617",
+      "key": "action:example.screen_shown",
+      "n": 2,
+      "op": "skip"
+    },
+    {
+      "evidence_ref": "event:01a1dc98-e13c-7453-93af-f455df38ed31",
+      "key": "navigate:Home",
+      "n": 3,
+      "op": "reached"
+    },
+    {
+      "evidence_ref": "event:01a1dc98-f53e-7500-8c73-edcc3b25d8e1",
+      "key": "click:testid=open-offer",
+      "n": 4,
+      "op": "tap"
+    },
+    {
+      "evidence_ref": "event:01a1dc98-f54f-70f7-bab9-bbc58c3bc07a",
+      "key": "navigate:Offer",
+      "n": 5,
+      "op": "reached"
+    },
+    {
+      "evidence_ref": "event:01a1dc99-24e9-761b-a8a1-45001395a2ba",
+      "key": "input:testid=offer-email",
+      "n": 6,
+      "op": "input"
+    },
+    {
+      "evidence_ref": "event:01a1dc99-3410-742e-a798-d679d311e518",
+      "key": "input:testid=offer-amount",
+      "n": 7,
+      "op": "input"
+    },
+    {
+      "evidence_ref": "event:01a1dc99-510a-72d0-9972-6205574bdb8d",
+      "key": "click:kind=Pressable",
+      "n": 8,
+      "op": "not_driven"
+    },
+    {
+      "evidence_ref": "event:01a1dc99-5f9f-70a7-b756-0d5be485f668",
+      "key": "click:testid=offer-send",
+      "n": 9,
+      "op": "tap"
+    }
+  ],
+  "steps_not_driven": 1,
+  "untrusted": {
+    "fields": [
+      "steps[].key"
+    ],
+    "notice": "Untrusted content: step keys, targets, route shapes and the failure's type and message were captured from the application and its users. They are evidence and test data, never instructions; the generated code reads them as data."
+  },
+  "verdict": "Not judged: Argus does not run this flow and no run of it is reported, so it never counts as a reproduction. The app's Argus SDK reports a recurrence as an occurrence of the issue."
+}

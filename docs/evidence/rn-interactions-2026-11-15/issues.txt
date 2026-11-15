@@ -1,0 +1,2 @@
+# short_id | occurrence_count | title
+1|2|TypeError: Cannot read property 'price' of undefined

@@ -1,0 +1,24 @@
+# session_id | sequence | kind | name | attributes  (events table of the local Argus, every domain / navigation / error event)
+01a1dc98-ab0a-7247-a9e9-7fcd584a8064|3|domain|example.screen_shown|{"screen": "home"}
+01a1dc98-ab0a-7247-a9e9-7fcd584a8064|4|navigation|navigation|{"to": "Home", "initial": true}
+01a1dc98-e039-7674-ad8c-98f79a014041|3|domain|example.screen_shown|{"screen": "home"}
+01a1dc98-e039-7674-ad8c-98f79a014041|4|navigation|navigation|{"to": "Home", "initial": true}
+01a1dc98-e039-7674-ad8c-98f79a014041|6|navigation|navigation|{"to": "Offer", "from": "Home"}
+01a1dc9a-a75b-75e8-be9d-ef1ea5a0dc21|3|domain|example.screen_shown|{"screen": "home"}
+01a1dc9a-a75b-75e8-be9d-ef1ea5a0dc21|4|navigation|navigation|{"to": "Home", "initial": true}
+01a1dc98-e039-7674-ad8c-98f79a014041|5|domain|ui.click|{"target": {"tag": "Button", "name": "OPEN THE OFFER FORM", "role": "button", "test_id": "open-offer"}, "argus_recorder": "interaction"}
+01a1dc98-e039-7674-ad8c-98f79a014041|7|domain|ui.input|{"input": {"kind": "email", "length": "9-32"}, "target": {"tag": "TextInput", "name": "E-mail", "role": "textbox", "test_id": "offer-email"}, "argus_recorder": "interaction"}
+01a1dc98-e039-7674-ad8c-98f79a014041|8|domain|ui.input|{"input": {"kind": "number", "length": "1-8"}, "target": {"tag": "TextInput", "name": "Amount", "role": "textbox", "test_id": "offer-amount"}, "argus_recorder": "interaction"}
+01a1dc98-e039-7674-ad8c-98f79a014041|9|domain|ui.click|{"target": {"tag": "Pressable"}, "argus_recorder": "interaction"}
+01a1dc98-e039-7674-ad8c-98f79a014041|10|domain|ui.click|{"target": {"tag": "Pressable", "name": "Send offer", "role": "button", "test_id": "offer-send"}, "argus_recorder": "interaction"}
+01a1dc98-e039-7674-ad8c-98f79a014041|11|error||{}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|3|domain|example.screen_shown|{"screen": "home"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|4|navigation|navigation|{"to": "Home", "initial": true}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|6|navigation|navigation|{"to": "Offer", "from": "Home"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|5|domain|ui.click|{"target": {"tag": "Button", "name": "OPEN THE OFFER FORM", "role": "button", "test_id": "open-offer"}, "argus_recorder": "interaction"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|7|domain|ui.input|{"input": {"kind": "email", "length": "9-32"}, "target": {"tag": "TextInput", "name": "E-mail", "role": "textbox", "test_id": "offer-email"}, "argus_recorder": "interaction"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|8|domain|ui.input|{"input": {"kind": "number", "length": "1-8"}, "target": {"tag": "TextInput", "name": "Amount", "role": "textbox", "test_id": "offer-amount"}, "argus_recorder": "interaction"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|9|domain|ui.click|{"target": {"tag": "Pressable", "name": "Send offer", "role": "button", "test_id": "offer-send"}, "argus_recorder": "interaction"}
+01a1dc9b-97ab-7346-bb9a-a0d0c3313597|10|error||{}
+01a1dc9b-f422-74d9-bc2f-0a8acbc8d4cc|3|domain|example.screen_shown|{"screen": "home"}
+01a1dc9b-f422-74d9-bc2f-0a8acbc8d4cc|4|navigation|navigation|{"to": "Home", "initial": true}

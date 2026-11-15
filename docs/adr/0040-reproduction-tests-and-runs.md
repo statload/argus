@@ -51,8 +51,9 @@ Cost (measured): `init` + `captureException` bundle 33 083 → 34 397 bytes gzip
 per recorded interaction (describe 4.9 µs + record), headless Chromium on the measuring Mac; memory: at most the class budget
 (30 entries, 13 KiB measured at the cap).
 
-React Native: **not done**. There is no event delegation in React Native; the mechanisms that exist (a touch boundary walking
-React's fiber tree for `testID` / `accessibilityLabel`) read React internals. Left for a decision (below).
+React Native: **done since ADR 0042** (2026-11-15, owner decision 4 below): `<ArgusTouchBoundary>` around the app's
+root reads the touch's fiber for `testID` / `accessibilityLabel` / role, fails closed, and sends the same events; a
+mobile recipe lists the taps and `…/repro/tests` gives a Maestro flow that Argus does not judge.
 
 ### 2. The generator: layers, data, a manifest
 
@@ -141,7 +142,9 @@ the fixed build, `reproduced`.
   length unless `values` supplies one.
 * Timing / races: steps wait for effects, never for recorded delays; a race reproduces by chance.
 * Third-party iframes and cross-origin frames: not recorded, not driven.
-* Native-only crashes and React Native: no interaction capture; mobile recipes stay a manual checklist.
+* Native-only crashes: no interaction capture beyond what the JavaScript recorder held. React Native: taps and text
+  fields with `<ArgusTouchBoundary>` (ADR 0042); the mobile recipe is a checklist with those steps plus a Maestro flow,
+  neither run nor judged by Argus.
 * Backend failures without any client session (jobs, cron, BullMQ, pure API traffic): no test is generated. A server-side test layer
   (vitest / jest / node:test + supertest or the tRPC caller, with the input shape and dependency faults staged) is designed in the
   manifest's terms but **not built**: it needs the input shape, which the Node SDK does not capture (deliberately; see decisions).
@@ -156,6 +159,7 @@ the fixed build, `reproduced`.
 3. Decided 2026-11-15 (coordinator, reversible): interactions also go with a failed request (no answer / 5xx), once, nothing but
    that class; capture stays on by default (decision 1).
 4. React Native: a touch boundary that reads React's fiber tree for `testID` / `accessibilityLabel`, or an explicit API only.
+   Decided 2026-11-15 (owner: "do it for mobile"): the touch boundary, fail-closed — ADR 0042.
 5. Node SDK: capture the input shape of a failed tRPC call / BullMQ job (keys, types, sizes; values only for fields the app marks
    safe), the prerequisite of the server-test layer.
 6. The reproduction routes are `private` in the split deployment (as fix attempts are); a CI runner outside Access needs `machine`.

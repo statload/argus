@@ -1114,7 +1114,7 @@ ADR 0040, migration 0035, kanıt `docs/evidence/repro-runs-2026-11-15/`, VERIFIC
   Alan değişikliği yalnız tür ve uzunluk sınıfı (`empty`, `1-8`, `9-32`, `33-256`, `257+`); parola / dosya yalnız tür. Yazılan değer
   hiç okunmuyor. `[data-argus-ignore]` içi, betikle tetiklenen olaylar ve `contenteditable` kaydedilmiyor; `collect.interactions: false`
   kapatıyor; rıza yokken / devre dışıyken hiçbir dinleyici kurulmuyor. Sunucu her alanı SDK gramerine göre yeniden denetliyor,
-  uymayan atılıyor. React Native: **yapılmadı** (temiz bir mekanizma yok: React'in fiber ağacını okumak gerekiyor; sahibin kararı).
+  uymayan atılıyor. React Native: aşağıdaki "React Native'de kullanıcı etkileşimleri" bölümü (ADR 0042).
 - **Maliyet:** `init` + `captureException` paketi 33 083 → 34 397 bayt gzip, `@getargus/browser` tarball 50 651 → 54 367, core
   162 492 → 162 875; bütçeler ayrı committe gerekçeyle yükseltildi (`docs/releases/sizes.md`). Etkileşim başına 8,9 µs (başsız
   Chromium, M2), bellek sınıf bütçesiyle sınırlı.
@@ -1146,7 +1146,7 @@ ADR 0040, migration 0035, kanıt `docs/evidence/repro-runs-2026-11-15/`, VERIFIC
   build'de `passed` (düzeltme denetimi `passes_on_fixed_build`), başka hata atan build'de `failed_differently`, düzeltilmiş build'de de
   duran handled hata `reproduced`.
 - **Sınırlar:** etkileşimler istemci hatası ya da yanıtsız / 5xx istekle gidiyor (2xx–4xx dönen arka uç hatasında gitmiyor); oturum açma `storageState` ister; veri bağımlı hatalar fixture ister;
-  zamanlama / yarış tesadüfen tekrarlar; üçüncü taraf iframe'ler kaydedilmiyor; native çökmeler ve React Native etkileşimi yok;
+  zamanlama / yarış tesadüfen tekrarlar; üçüncü taraf iframe'ler kaydedilmiyor; native çökmelerde etkileşim yok (React Native: ADR 0042);
   istemci oturumu olmayan arka uç hataları (iş kuyruğu, cron, BullMQ, salt API) için test **üretilmiyor** — sunucu test katmanı
   (vitest / jest / node:test + supertest / tRPC çağırıcı, girdi biçimi ve bağımlılık arızası sahnelenmiş) tasarlandı, **kurulmadı**:
   Node SDK girdi biçimini yakalamıyor. Full-stack backend, tRPC yük uygulaması ve BullMQ matrisi bu yüzden **koşulmadı**.
@@ -1188,6 +1188,47 @@ SNK uygulaması dev sunucusunda üretim Argus'a gönderirken iki kusur çıktı:
   `ingest.rs`'iyle derlenen sunucuya karşı kırmızı (preflight sabit liste, dört POST `net::ERR_FAILED`, konsolda
   `Access to fetch … blocked by CORS policy`, olay hiç saklanmadı: 0 issue). Firefox / WebKit bu makinede kurulu
   değil: koşulmadı.
+
+## React Native'de kullanıcı etkileşimleri: dokunuşlar ve metin alanları, değer taşımadan (2026-11-15)
+
+ADR 0042, change record `react-native-interaction-capture`, kanıt `docs/evidence/rn-interactions-2026-11-15/`, VERIFICATION
+RN-INTERACTIONS. Migration yok.
+
+- **Mekanizma:** uygulama kökünü bir kez `<ArgusTouchBoundary>` ile sarıyor (expo-router: `app/_layout.tsx`). Sınır tek bir `View`
+  (`flex: 1`, `pointerEvents="box-none"`); capture dinleyicileri ağacın her dokunuşunu ve metin alanı olayını görüyor, yalnız
+  okuyor. Dokunulan bileşen React'in fiber'ından bulunuyor (`event._targetInst` → `return` / `memoizedProps` / `displayName`):
+  React iç yapısı, salt okunur ve sınırlı. Biçim beklenen değilse **hiçbir şey kaydedilmiyor**, uygulamaya hata fırlatılmıyor,
+  health bir kez `sdk_errors` sayıyor. Seçenekler (bileşen yamalamak, yalnız açık API, native görünüm ağacı) ve neden bu: ADR 0042.
+- **Yakalanan:** `ui.click` (12 dp içinde biten, tek parmaklı, `onPress` / `onLongPress`'i olan ve devre dışı olmayan bileşene dokunuş;
+  kaydırma, iki parmak, metin alanına dokunuş değil), `ui.input` (yazılan alanın düzenlemesi bittiğinde ya da sonraki dokunuş / return
+  tuşundan önce; tür + uzunluk sınıfı, değer **asla**; parola / tek kullanımlık kod / kart numarası yalnız tür), `ui.key` `Enter`.
+  Hedef: `tag` = bileşenin `displayName`'i (`Button`, `Pressable`, `TextInput`), `role` / `accessibilityRole`, `testID`, expo-router
+  `href`'i rota biçimi olarak; `name` yalnız geliştiricinin yazdığı metinden (`data-argus-name`, `accessibilityLabel`, alanın
+  `placeholder`'ı, rolü buton / sekme / menü öğesi / onay kutusu / radyo / anahtar olan öğenin metni — tarayıcının buton metni
+  kuralı). Satır, kart, bağlantı metni asla. `<ArgusIgnore>` ya da `data-argus-ignore` içi kaydedilmiyor; `collect.interactions:
+  false` kapatıyor; devre dışı / rıza yokken sınır hiçbir şey kaydetmiyor. Ekran değişiklikleri mevcut navigasyon olayları.
+- **Sunucu:** mobil olayda karışık harfli bileşen adı `tag` olarak kabul; testID'si ve adı olmayan dokunuş "an unnamed `Pressable`"
+  adımı olarak kalıyor; adımlar "Tap …", testID etiketin yanında. Gramerin geri kalanı tarayıcınınki: uymayan atılıyor.
+  `GET …/repro/tests` mobil oturuma **Maestro akışı** veriyor (`tapOn` id / etiket, kaydedilen tür ve uzunlukta yer tutucu,
+  `pressKey: Enter`), manifestte `judged: false`: Argus koşmuyor, karar vermiyor, `argus repro run` reddediyor. `$`, `{`, `}`
+  içeren yakalanmış metin Maestro seçicisi olmuyor (Maestro `${…}`'yi JavaScript olarak çalıştırır).
+- **Gerçek koşu (Android 14 / API 34 emülatörü, arm64; Release, Hermes, React Native 0.86.3, New Architecture):** `adb input` ile
+  teklif formu açıldı, e-posta ve tutar yazıldı, `ArgusIgnore` içindeki not alanına yazıldı, bir kişinin adını gösteren satıra ve
+  "Send offer"a (basma işleyicisinde `TypeError`) dokunuldu. Saklanan oturum sırasıyla: `Button` `OPEN THE OFFER FORM`
+  (`open-offer`), navigasyon, `email` `9-32` (`offer-email`), `number` `1-8` (`offer-amount`), adsız `Pressable` (satır), `Send offer`
+  (`offer-send`), sonra hata. Yazılan değerler, satır metni, yok sayılan alan hiçbir çıktıda yok (`evidence.sh` grep'i). Tarif bu
+  adımları listeliyor; üretilen Maestro akışı aynı emülatörde Maestro ile koşuldu (yalnız DSN'i taşıyan başlatma argümanı eklendi) ve
+  uygulamayı aynı hataya götürdü: issue #1 2 oluşuma çıktı. Bu bir insan yargısı; Argus koşuyu değerlendirmedi.
+- **Maliyet (aynı emülatör, yüklü makine, 3 × 2000 tur):** bir basışı tanımlamak 14,5–35,3 µs, kaydetmek 10,6–24,8 µs; sınıf
+  sınırında bellek 30 kayıt / 12 780 bayt. Paket: `@getargus/react-native` bütçesi gerekçeyle yükseltildi (`docs/releases/sizes.md`).
+- **Bulgu (bu işin dışında, düzeltilmedi):** React Native 0.86.3 Release'te basma işleyicisinde fırlatılan `TypeError` **ölümcül**
+  (`fatal: true`): kök ağaç kalkıyor, ekran boş kalıyor, olay sonraki açılışta gidiyor. `examples/rn-expo` README'si 1. vaka için
+  "uygulama çalışmaya devam eder" diyor; bu sürümde doğru değil.
+- **Sınırlar:** fiber React iç yapısı (her React Native yükseltmesinde emülatör kontrolü yeniden koşulmalı); `onPress` içinde
+  **eşzamanlı** `captureException` hatayı kendi dokunuşundan önce gönderiyor (dokunuş, işleyiciden sonra kaydediliyor; fırlatılan hata
+  ve eşzamansız hatalar dokunuştan sonra geliyor — ölçüldü); yazılıp terk edilmemiş alan kaydedilmiyor; jestler, `Switch` / kaydırıcı /
+  seçici gibi basma işleyicisi olmayan native kontroller kaydedilmiyor. **Koşulmadı:** iOS, fiziksel cihaz, eski mimari (React Native
+  0.82+ yalnız New Architecture). Maestro akışı rapor edilebilir / parmak iziyle değerlendirilen bir koşu değil.
 
 ## Ölçümler
 Tek bir duman düzeyi ölçüm var (`scripts/bench-ingest.py`, 2026-11-12): release build, 8 istemci × 40 batch × 50 event = 16.000 event, %1 hata.

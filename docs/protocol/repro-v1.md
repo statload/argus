@@ -133,6 +133,13 @@ Manifest (`argus.repro_manifest` v1): `status` (`generated` | `not_generated` wi
 `failure` (the matcher: exception type, message pattern, and for a backend failure the request it failed on),
 `assumptions`, `verdict`, `safety`, `untrusted`.
 
+A mobile session (`ios` / `android`, ADR 0042) gets a Maestro flow instead: files `argus-repro-<n>.maestro.yaml`
+(role `flow`: `launchApp`, `tapOn` by `id` (testID) or label, `inputText` of a placeholder of the recorded kind and
+length, `pressKey: Enter`; `appId: ${APP_ID}`) and the manifest, whose `layers[0]` is `{ kind: "mobile", framework:
+"maestro", judged: false }`, with `steps[].op` `tap` / `input` / `press_enter` / `reached` / `not_driven` / `skip` and
+`steps_not_driven`. No file has a run role, so `test_sha256` is null: Argus neither runs nor judges it, and
+`argus repro run` refuses it. A captured string with `$`, `{` or `}` is never written as a Maestro selector.
+
 ## Runs (`…/issues/{issue}/repro/runs`, ADR 0040)
 
 `POST` (fix or admin key, dashboard writer): `{ result: passed | failed | blocked | error, purpose?: reproduce |
