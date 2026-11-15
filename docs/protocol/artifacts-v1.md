@@ -80,9 +80,12 @@ Blobs already present for the project are deduplicated (one copy per sha256 and 
 
 **Storage quota** (ADR 0034 §3). A project's distinct stored files take at most its quota (`artifact_storage.quota_bytes`
 in the project's ingest settings, default 20 GiB). A PUT whose new bytes would pass it first evicts whole builds
-(artifact sets), in this order: builds whose release received no event in the last `protect_active_days` (default 30)
-or that name no release, oldest first; then builds of active releases, oldest first. Never the set being uploaded,
-never a file another stored build still uses. The answer says what went:
+(artifact sets), in this order: builds not in use, oldest first — their release received no event in the last
+`protect_active_days` (default 30), or they name no release, **and** no error of any release named them in that window;
+then builds in use, oldest first. A build a newer release still runs (the same image deployed for a later commit, a
+rollback, a promotion under another name; ADR 0038 §10) is in use although the release it was uploaded for is gone.
+Never the set being uploaded, never a file another stored build still uses. The answer says what went
+(`release_active`: the build was in use):
 
 ```jsonc
 { "sha256": "…", "size": 1048576, "state": "uploaded",

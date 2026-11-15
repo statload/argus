@@ -70,8 +70,21 @@ release × app checked in the last 24 hours, newest first, at most 100; each app
   uploaded build).
 * `parts[].id`: `events`, `sdk_health`, `symbols`, `trace_link`, `expected_kinds`, `not_silenced`, `canary` (all seven,
   in this order). `status`: `proven`, `missing`, `not_applicable`, `unknown`; `since`: when the part reached it;
-  `reason` / `fix`: plain sentences (null when proven); `evidence`: the data the part was judged on (counts, artifact
-  set ids, canary arrivals — never event payloads).
+  `reason` / `fix`: plain sentences (`fix` null when proven; `reason` null when proven, except a proven `symbols`
+  part that says it was proven by a build first uploaded for another release, below); `evidence`: the data the part
+  was judged on (counts, artifact set ids, canary arrivals — never event payloads).
+* `symbols` (ADR 0038 §10, 2026-11-15): the build is the artifact set the release's errors **name**, not the release
+  label — one build may serve several releases (the same image deployed for a later commit, a rollback, a promotion
+  under another name). `proven` when an error of the release resolved through the set it names and that set, of this
+  project, is ready and not evicted; when the set was first uploaded for another release, `reason` says so ("This
+  release runs build `X`, whose symbols were first uploaded for release `A`; they resolve its errors.") and
+  `evidence.same_build_as` lists `{artifact_set_id, first_uploaded_for_release, uploaded_at}`. `missing` when the
+  release uploaded a build of its own for the platform and its errors name another release's set (wrong build id),
+  when the named set is of another platform, does not exist in this project (a set of another project or tenant never
+  counts), is unfinished, invalid or evicted by the artifact quota, or when the errors name another id than the one
+  this release uploaded, or none. `evidence.named[]` per named set and symbolication status: `artifact_set_id`,
+  `status`, `events`, `canary_events`, `set_known`, `set_release`, `set_platform`, `set_status`, `set_evicted`,
+  `set_uploaded_at`; `evidence.uploaded[]`: the sets uploaded for this release.
 * `trace_link` of an `ios` / `android` app (ADR 0038 §9, 2026-11-15) is judged on that platform's own requests and
   errors: `not_applicable` when none of its requests sent `traceparent` and its SDK reports `trace_propagation: "off"`
   (reason "This app does not propagate traces …"; `evidence.trace_propagation: "off"`), `unknown` when none did and the

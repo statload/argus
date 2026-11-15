@@ -126,6 +126,36 @@ okuyor ve `pass` diyor. SDK değişmedi (yeni `argus-build` gerekmiyor). Ölçü
 üretim sırası saatler 21 ve 41 dakika ileri alınarak, hiçbir yerden gelmeyen dürüst durum, iki ortam, eski sunucunun yazdığı yer
 tutucu satırlar). Sunucuya kurulmadı.
 
+**Üretimde bulunan ikinci hata, düzeltildi (2026-11-15, ADR 0038 §10, migration 0036).** SNK'nin dağıtım hattı web imajını
+içerik başına bir kez build ediyor ve web uygulamasına dokunmayan sonraki commit için aynı imajı dağıtıyor; release adı dağıtım
+commit'i (çalışma anında veriliyor), artifact set id'si (`next-<id>` / `next-<id>-node`) build anında sabit. Release B
+(`bc2425dc…`), sembolleri release A (`52cd7489…`) build edilirken yüklenmiş build'i çalıştırıyordu. Sembolizasyon çalışıyordu
+(kanaryanın frame'leri kaynak satırına çözüldü) ama `symbols` parçası `missing` diyordu ("bu id altında yüklenen semboller
+`52cd7489…` release'ine ait, `bc2425dc…`'ye değil") ve `argus-build verify --release B` node ve web için FAIL veriyordu: web
+uygulamasını değiştirmeyen her dağıtım kanıtı kırmızıya çeviriyordu. Neden: `crates/server/src/monitoring/check.rs` `symbols`,
+olayların adını verdiği set'in `artifact_sets.release`'i kontrol edilen release'ten farklıysa, çözüp çözmediğine bakmadan
+eksik sayıyordu. Kural: build'in kimliği olayların adını verdiği artifact set id'si, release etiketi değil; bir build birden çok
+release'e hizmet edebilir (imajın yeniden kullanımı, aynı build'e sahip eski commit'e geri dönüş, staging'den production'a başka
+adla terfi). Kanıtlanan: olayların adını verdiği set bu projede var, hazır, tahliye edilmemiş ve bu release'in bir hatasını
+gerçekten çözdü. Set'in yüklendiği release kanıt olarak gösteriliyor ("bu release `X` build'ini çalıştırıyor, sembolleri ilk
+kez `A` release'i için yüklendi"; `evidence.same_build_as`), uyuşmazlık sayılmıyor. Hâlâ eksik (her biri testli): release bu
+platform için kendi build'ini yükledi ama hataları başka release'in set'ini adlandırıyor (yanlış build id); set başka platformun;
+set bu projede yok (başka proje ya da kiracının aynı id'li set'i asla sayılmıyor); yükleme bitmemiş, geçersiz ya da kota
+tarafından tahliye edilmiş (daha önce çözmüş olsa bile). Mevcut "yanlış build id" testinin ilk durumu tam da imaj yeniden
+kullanımıydı (release 2, release 1'in set'ini adlandırıyor, hiçbir şey yüklemiyor): artık release 2'nin kendi build'ini de
+yüklüyor — gerçekten yanlış olan durum. Saklama: artifact kotası "olayı olmayan release'lerin build'lerini" önce siliyordu, set'in
+yüklendiği release'e göre — B'nin hâlâ çalıştırdığı build, eski A'nın build'i diye silinebilirdi. Artık son
+`protect_active_days` içinde herhangi bir release'in hatası adını verdiyse set kullanımda (`artifact_sets.last_named_at`, worker
+hatayı gruplarken, set başına en çok saatte bir) ve aktif release'lerin build'leri gibi en son gidiyor. Release'e göre anahtarlanan
+başka yerler incelendi: resolve-check ve çözücü yalnız set id'siyle; teşhis `symbolication` kontrolleri olayın release'i ve set'le;
+panel sunucunun parçalarını gösteriyor (kanıtlanmış listede artık parçanın cümlesi de görünüyor); MCP saklanan kontrolü döndürüyor.
+Commit verisi (şüpheli commit) bilerek release'e göre ("bir release adı bir commit") — B'nin commit verisi ancak hattı B için
+`argus-build commits` koşarsa var; değiştirilmedi. SDK değişmedi: yayımlanmış 0.8.1 `argus-build verify --release B` düzeltilmiş
+sunucuya karşı PASS, gerçek hatalarda FAIL `symbols of this exact build exist and resolve: missing since …` diyor. Ölçüm:
+`check.rs` birim testi, `e2e release_monitoring.rs` 20/20 (üç yeni / değişen test: üretim sırası, yanlış build id ×3, tahliye /
+bitmemiş / başka proje ve kiracı), `e2e artifact_quota.rs` 2/2 (yeni: hâlâ kullanılan build en son gidiyor, başka kiracının set'i
+işaretlenmiyor), panel testi. Sunucuya kurulmadı.
+
 **Kapanmadı, kalan:** gerçek GitHub Actions / EAS koşusu ve gerçek mobil build yok; native semboller resolve-check'te yok; hiçbir
 şey göndermeyen ve hiçbir şey yüklemeyen release sunucuya görünmez (yalnız CI yoklaması yakalar); `/` içeren release adı ingest
 adındaki tek parçalı eşleşmeden geçmiyor. Sahibin kararları: bölünmüş kurulumda `ARGUS_INGEST_PIPELINE` varsayılan kapalı (bir kez

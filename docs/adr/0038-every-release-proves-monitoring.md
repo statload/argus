@@ -67,7 +67,7 @@ the same way.
 |---|---|---|---|
 | `events` | any event of the release × app | none for `grace` (15 min) after the release first showed up (an uploaded build, a canary, or a first event) | — |
 | `sdk_health` | `sdk.health` reports without a failure (the diagnosis's `health_problems`) | a report names a failure (native module absent, CSP block, error overflow) | — |
-| `symbols` | an error of this release symbolicated with a set whose release is this release | the app names a set of **another release** (wrong build id — even when that map "resolved"), names a set that was never uploaded while this release's symbols exist under another id, names no set, or the set is invalid | a Node app running its source |
+| `symbols` | an error of this release resolved through the set it names, and that set is ready and not evicted — whichever release the set was first uploaded for (§10) | the app names a set of another release **while this release uploaded a build of its own for the platform** (wrong build id — even when that map "resolved"), names a set of another platform, names a set that was never uploaded (of this project) while this release's symbols exist under another id, names no set, or the set is invalid, not finished, or evicted | a Node app running its source |
 | `trace_link` | app errors / failed requests joined a backend trace (the diagnosis's `trace_link`) | none joined (a mobile app: only once one of its requests sent `traceparent`, §9) | a backend, a project without a backend, or a mobile app whose SDK reports `trace_propagation: off` and none of whose requests propagated (§9) |
 | `expected_kinds` | every telemetry kind the previous release of the app sent (≥ 5 of them) arrived | confirmed absent by the gate below | first release, or the previous one sent < 50 events |
 | `not_silenced` | SDK reports and not all of them say consent withheld / disabled | **every** report says `consent: withheld` or `enabled: false` | — |
@@ -339,6 +339,69 @@ worker and SQL, the three cases and the diagnosis), `packages/sdk-react-native/t
 
 Not changed: the web and the unscoped diagnosis (all client platforms together) keep the whole-project evidence; the
 per-platform split is only used for `ios` / `android`.
+
+### 10. One build, several releases (2026-11-15)
+
+Production (project snk): the deploy pipeline builds the web image once per content and deploys the same image for a
+later commit that does not touch the web app. The release name is the deploy commit and reaches the app at runtime;
+the artifact set id (`next-<id>` / `next-<id>-node`) is fixed when the image is built. So release B (`bc2425dc…`) ran
+the build whose sets were uploaded when release A (`52cd7489…`) was built. Its errors resolved to source lines (the
+canary's too), yet `symbols` was `missing` — "the symbols uploaded under that id belong to release `52cd7489…`, not
+`bc2425dc…`" — and `argus-build verify --release B` printed FAIL for node and web: every deploy of a commit that
+leaves the web app unchanged turned the proof red. Cause: `monitoring/check.rs` `symbols` held any named set whose
+`artifact_sets.release` differed from the checked release against it, before looking at whether it resolved.
+
+**Rule.** The identity of a build is the artifact set id its events name, not the release label. One build may
+legitimately serve several releases: the same image deployed for a later commit, a rollback to an older commit with
+the same build, the same build promoted from staging to production under another name. What "symbols of this exact
+build" proves is that **the set the release's events name exists in this project, is ready, is not evicted, and
+resolved a real frame of this release's errors**. The release recorded on the set at upload is evidence, shown, not a
+mismatch: the part is `proven` with the sentence "This release runs build `X`, whose symbols were first uploaded for
+release `A`; they resolve its errors." and `evidence.same_build_as: [{artifact_set_id, first_uploaded_for_release,
+uploaded_at}]`.
+
+**Still missing** (each with a test):
+
+* *Wrong build id.* This release uploaded a build of its own **for this platform** and its errors name a set of
+  another release: the id baked into the app is not the build that was uploaded, so the older map prints wrong lines
+  even when it "resolves". (A build of its own for another platform — the node side changed, the web app did not — is
+  no reason.) The release cannot tell this from image reuse otherwise: until this amendment the e2e case
+  `a_wrong_build_id_is_named` was built as "release 2 names release 1's set, uploads nothing" — which *is* image
+  reuse; it now also uploads release 2's own build, the case that is really wrong.
+* The app names a set that was uploaded for another platform (a web app naming a `node` set).
+* The named set does not exist **in this project** (the facts join `artifact_sets` on `project_id`: the same id in
+  another project of the tenant, or in another tenant, never counts), was never finished (`pending`), is `invalid`,
+  or was evicted by the artifact quota — an evicted set fails even when it resolved earlier errors, because the next
+  ones cannot be read (its own release included).
+* The app names one id while this release's symbols were uploaded under another, or names none (as before).
+
+**Retention.** The artifact quota (ADR 0034 §3) evicted builds "of releases without events" first, keyed by the release
+the set was uploaded for: the build release B still ran could go as the build of old release A. Now a set is **in
+use** when its release had events in `protect_active_days` *or* an error of any release named it in that window
+(`artifact_sets.last_named_at`, migration 0036, written by the worker when it groups an error, at most about once an
+hour per set, a plain `UPDATE` that locks nothing when there is nothing to write). Sets in use go last, like those of
+active releases; the upload answer's `release_active` means "in use".
+
+**What else was checked for release-keyed symbols.** `GET …/artifact-sets/{id}/resolve-check` and the resolver
+(exact identity, never "closest release") are keyed by the set id alone; the diagnosis `symbolication` checks and the
+artifact diagnosis report group by the event's release and the named set and show the set's release as information;
+the dashboard's release page, Data intake and the Today line show the server's parts (the proven list now also shows a
+proven part's sentence); the MCP tool returns the stored check. Commit data (`POST /v1/releases/{r}/commits`, suspect
+commits) is keyed by release on purpose — "one release name identifies one commit" — so release B has commit data
+only when its pipeline runs `argus-build commits` for B (it needs no build); not changed here.
+
+**The published probe.** `argus-build verify --release` 0.8.1 is unchanged (`packages/*/src` untouched): it reads
+`GET …/releases/{r}/monitoring` and prints PASS for a `proven` app, FAIL with the server's reason for each `missing`
+part. Against the fixed server: release B of the sequence above → PASS (its own canary's source-line step passes as
+before); the wrong build id, another platform's set, an evicted, unfinished or foreign-project set → FAIL
+`symbols of this exact build exist and resolve: missing since …` with the reason above.
+
+Tests: `crates/server/src/monitoring/check.rs` (`a_build_is_identified_by_the_set_its_events_name_not_by_the_release`),
+`crates/e2e/tests/release_monitoring.rs` (`a_later_release_running_the_build_of_an_earlier_one_is_proven_by_that_builds_symbols`:
+the production sequence through real ingest, worker, pipeline route, MCP and resolve-check, and the 0.8.1 probe's
+verdict; `a_wrong_build_id_is_named`; `a_build_of_an_earlier_release_proves_nothing_when_it_is_gone_not_ready_or_not_this_projects`),
+`crates/e2e/tests/artifact_quota.rs` (`a_build_a_newer_release_still_runs_is_kept_like_the_build_of_an_active_release`),
+`apps/dashboard/src/test/monitoring.test.tsx`.
 
 ## Not decided here / open
 

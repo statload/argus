@@ -122,8 +122,11 @@ of the same example: 671.1 MB, of which the emulator ABIs 314.3 MB.
 * When an upload's new bytes would pass it, **whole builds** (artifact sets) are evicted before the bytes are stored, in
   this order: builds whose release received no event in the last `protect_active_days` (default 30, the error
   retention: their events may still be reprocessed) or that name no release, **oldest first**; only then builds of
-  active releases, oldest first. Never the build being uploaded, never a file another stored build still uses, never
-  the file being uploaded. A per-project advisory lock makes concurrent uploads decide one after another; the evicted
+  active releases, oldest first. *Amended 2026-11-15 (ADR 0038 §10):* a build is also protected while an error of
+  **any** release named it in that window (`artifact_sets.last_named_at`, migration 0036) — one build may serve
+  several releases (the same image deployed for a later commit), and keying protection by the release it was uploaded
+  for let the build a live release still runs go as "the build of an old release". Never the build being uploaded,
+  never a file another stored build still uses, never the file being uploaded. A per-project advisory lock makes concurrent uploads decide one after another; the evicted
   files leave the disk after the commit. A file that cannot fit with every other build evicted is refused
   (`507 artifact_quota_exceeded`) and nothing is evicted for it. Proven step by step in `artifact_quota.rs`.
 * An evicted build's events show the existing "artifact missing" state (`missing_artifact`), with the reason
