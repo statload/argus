@@ -218,13 +218,16 @@ describe('issue list: muted issues', () => {
     open('/p/atlas/issues');
     await screen.findByRole('link', { name: /TypeError: undefined is not a function/ });
     await waitFor(() => expect(screen.queryByRole('link', { name: /ChunkLoadError/ })).toBeNull());
+    const rows = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('.issue-title'));
+    const shown = rows().length;
     expect((await screen.findByTestId('muted-hidden')).textContent).toBe('1 hidden: their alerts are paused');
     fireEvent.change(screen.getByLabelText('Muted issues'), { target: { value: 'only' } });
     const link = await screen.findByRole('link', { name: /ChunkLoadError/ });
     expect(within(link.closest('li')!).getByText('Muted')).toBeTruthy();
     await waitFor(() => expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('.issue-title'))).toHaveLength(1));
     fireEvent.change(screen.getByLabelText('Muted issues'), { target: { value: 'include' } });
-    await waitFor(() => expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('.issue-title'))).toHaveLength(10));
+    // Every issue of the list, the muted one included: one more than the default list showed.
+    await waitFor(() => expect(rows()).toHaveLength(shown + 1));
   });
 
   it('says nothing is muted when the "only muted" list is empty', async () => {
