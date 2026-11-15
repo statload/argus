@@ -37,14 +37,16 @@ is an ordinary error.
 { "id": "…", "release": "web@2.0.0", "platform": "web", "environment": null, "created_at": "…", "expires_at": "…",
   "expired": false, "state": "arrived",
   "arrivals": [ { "event_id": "…", "issue_id": "…", "canary_issue": true, "grouped": true, "grouping": "canary",
-                  "platform": "web", "release": "web@2.0.0", "artifact_set_id": "web-build-2000", "received_at": "…",
+                  "platform": "web", "release": "web@2.0.0", "environment": "production", "artifact_set_id": "web-build-2000", "received_at": "…",
                   "symbolication_status": "symbolicated",
                   "top_frame": { "file": "src/offer.ts", "line": 16, "column": 11, "function": "validateOffer", "in_app": true } } ] }
 ```
 
 `state`: `waiting` (registered, nothing grouped yet), `arrived` (at least one event with the token was stored **and
 grouped** by the worker), `expired` (expired with nothing grouped). `top_frame` is the first in-app frame of the
-symbolicated stack (null before processing); `grouping` is `canary`, `pending` (not processed yet) or `other`.
+symbolicated stack (null before processing); `grouping` is `canary`, `pending` (not processed yet) or `other`;
+`environment` is the environment the test error's event named (null: none; added 2026-11-15, absent from older
+servers).
 
 ## The check
 
@@ -72,13 +74,28 @@ release × app checked in the last 24 hours, newest first, at most 100; each app
   set ids, canary arrivals — never event payloads).
 * A release not checked yet answers `apps: []` and a warning; the worker checks a release within about a minute of
   its first event, canary or uploaded build.
+* **One app per environment the release runs in** (ADR 0038 §3a, 2026-11-15). An uploaded build, and a canary
+  registered without `environment`, know a release and platform but no environment: while no event (and no canary
+  arrival) of that release × platform names an environment, they stand as one app with `environment: null` — and
+  that app becomes `not_proven` ("No event from this release has reached Argus in the … since its build was
+  uploaded") when nothing arrives within 15 minutes. As soon as an app of the release × platform with an environment
+  (or with environment-less events) exists, the environment-less app is **absorbed**: not evaluated, not listed here,
+  never alarmed, its stored row deleted; its facts (`seen_by` `build` / `canary` / `checked`, and the upload time as
+  `live_since`) belong to every app it joined. A canary without a platform joins every app of its release (or its
+  release's environment-less app when that is all there is). Two environments of one release (dev and prod of the
+  same build) are two apps, each judged on its own: a canary registered without `environment` proves the environment
+  its test error arrived from; in another environment of the release the `canary` part is `unknown` ("arrived from
+  environment `dev`, not from `prod`"), never `missing`. `argus-build verify --release` reads the app of
+  `--environment`, or without it the platform's first app — never an absorbed one.
 
 ## Retention
 
 A canary that expired more than 30 days ago (the error retention) is deleted with its arrivals: `GET …/canaries/{id}`
 then answers 404. The stored check of a release × app not evaluated for 14 days (the timeline retention) is deleted,
 so its release answers `apps: []` again, except the newest release of each app (environment × platform), kept as the
-next release's baseline for `expected_kinds`. Deleted by the worker's hourly maintenance (docs/adr/0038 "Retention").
+next release's baseline for `expected_kinds`. An absorbed environment-less app (§3a above) is deleted whatever its
+age. Deleted by the worker's hourly maintenance (docs/adr/0038 "Retention"); the evaluation deletes the absorbed apps
+of a project it checks.
 
 ## resolve-check
 
@@ -104,7 +121,8 @@ map is invalid, or the kind is not supported yet (`native`, `java`: prove those 
 
 `POST /projects/{p}/alert-rules` accepts `trigger: "monitoring_unproven"` (`environment` filters as usual; level and
 priority filters do not apply). A rule hears an app once, ever: when it is `not_proven`, has traffic and has been live
-for 30 minutes. The delivery takes one unit of the project's alert flood cap. Payload (no issue):
+for 30 minutes. An app without traffic (a build uploaded, nothing arrived anywhere) is `not_proven` but does not alarm;
+an absorbed environment-less app never does. The delivery takes one unit of the project's alert flood cap. Payload (no issue):
 
 ```json
 { "type": "argus.alert", "version": 1, "trigger": "monitoring_unproven", "issue": null, "environment": "production",

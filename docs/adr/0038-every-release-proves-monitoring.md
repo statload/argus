@@ -97,6 +97,74 @@ queries, and writes `release_monitoring` in a short transaction per app: the sta
 holds), `live_since`, the summary, and every part with its own `since`. "Since" is therefore real: it is the
 evaluation at which the status changed.
 
+### 3a. One app per environment; the environment-less placeholder (2026-11-15)
+
+**Found on the first real deployment** (SNK, release `10b8537a…`, apps node and web, every event `dev-server`):
+`GET …/releases/{r}/monitoring` answered four apps — per platform the `dev-server` app, `proven`, and an app with
+environment null whose `events` part said "No event from this release has reached Argus in the 21 minutes since its
+build was uploaded" (`seen_by: [checked, canary, build]`), `not_proven`. `argus-build verify --release` 0.8.0 reads,
+without `--environment`, the platform's app whose environment is null (`appOf` in
+packages/build-tools/src/setup/release-proof.ts), so a proof job re-run 20 minutes after the deploy failed with "FAIL
+node: events of this release arrive: missing" for a release that was proven.
+
+**Cause** (`monitoring::live_apps`, crates/storage-postgres/src/monitoring.rs). The build upload and a canary
+registered without environment know a release × platform but no environment. The first evaluation, before any event,
+had nothing to attach them to, so it created and stored the environment-less app (correctly `no_traffic`). Once events
+came, the build and canary joined the `dev-server` app — but the stored environment-less row itself came back every
+run as a source (`checked`), which was never treated as loose, so it stayed an app of its own that receives nothing and
+turned `not_proven` after the grace period. (It never alarmed: the alarm needs traffic, §4, and that row had none;
+`argus alarms` needs `events` proven. The read answer and the CI probe were wrong, the alarm was not.)
+
+**The model.** An environment is where a release runs; the facts that know no environment describe the release ×
+platform, not a separate deployment.
+
+* **Loose facts**: an uploaded build, a canary registered without environment, and a stored check with environment
+  `''` that never counted an event. A loose fact joins every app of its release and platform that has an environment
+  or events (their `seen_by` and `live_since` take it: the env app is live since the build was uploaded). A loose fact
+  without platform (the web probe registers its canary so) joins every app of its release.
+* **The placeholder.** Only while no such app exists do the loose facts stand as one environment-less app (a canary
+  without platform joins the release's placeholders then, instead of making one more with platform null). That is the
+  honest case and it is unchanged: a build uploaded or a canary registered, nothing arriving in any environment →
+  `no_traffic` within grace, then `not_proven` with the same message.
+* **Absorbed** once an app of the release × platform with an environment (or with environment-less events — an app
+  that reports no environment is a real app) exists: not evaluated, not returned by the routes (and so not by the MCP
+  tool or the dashboard), not listed by `argus alarms`, its stored row deleted by the next evaluation of the project.
+  The rule exists twice, once in Rust (`live_apps`, what is evaluated) and once in SQL (`monitoring::absorbed`, what is
+  listed and deleted), with the same conditions; the SQL one also requires the absorbing row to have been checked
+  within a day of the placeholder, the evaluation's look-back, so that nothing the evaluation evaluates is deleted
+  behind it.
+* **A canary arrival names the environment.** A canary's event is no release traffic (no release scope, §1), but it
+  carries the app's environment: the arrival is a source of its own (`canary` in `seen_by`) with the event's
+  environment, so a release whose only event so far is the canary has its environment app (its `events` part counts
+  that event, as before for a canary registered with environment). The arrival JSON now says `environment`.
+* **Two environments of one release** (dev and prod of one SHA) are two apps, each judged on its own: the loose build
+  and canary join both; the canary part counts only arrivals from the app's own environment (or without one). A
+  canary that arrived from `dev` leaves prod's part `unknown` ("arrived from environment `dev`, not from `prod`", fix:
+  run verify against that deployment with `--environment prod`), never `missing` — it was not prod's test.
+
+Why not keep the placeholder and merge its verdict into the env rows, or let it pass once any env row is proven: two
+answers for one release × platform is the bug itself, and the 0.8.0 probe (which must not change: SDK 0.8.0 is cut)
+picks the null-environment row first whenever one exists. Why not a migration for the rows production holds now: the
+read routes already skip an absorbed row whatever wrote it, the evaluation deletes them of a project it checks (every
+minute while it is active), and the hourly retention deletes them of every other project — self-healing without a
+migration (the highest stays 0035).
+
+**What the unchanged 0.8.0 probe reports.** Release with events in one environment (the SNK case): one app per
+platform, the probe (with or without `--environment`) reads it — `pass` when proven, at any age. Nothing arrived
+anywhere: the one placeholder per platform — `skip` (`no_traffic`) within grace, then `FAIL <platform>: events of this
+release arrive: missing since …` with the message above. Two environments: `--environment` reads its own app; without
+it the platform's first app in the list order (newest `live_since`, then environment name) — one of the real
+environments, never the placeholder.
+
+Tests: `release_monitoring.rs::a_build_and_canary_without_environment_join_the_environment_the_events_come_from` (the
+production sequence, clocks moved 21 and 41 minutes: one row, proven, no alarm, the probe's row passes; list, MCP and
+the canary's arrival environment), `…::a_build_and_canary_from_which_nothing_arrives_anywhere_stay_not_proven` (the
+honest case: the message, `seen_by [build, canary, checked]`, the probe fails; no alarm without traffic, §4),
+`…::two_environments_of_one_release_are_judged_each_on_its_own`,
+`…::a_placeholder_row_already_stored_is_absorbed_by_the_read_the_evaluation_and_the_retention` (rows as an older server
+wrote them: not listed before any evaluation, deleted by the evaluation and by the retention; a lone placeholder and
+one whose sibling is older than a day stay), and `check.rs::a_canary_proves_the_environment_it_arrived_from` (unit).
+
 ### 4. The alarm
 
 When an app is `not_proven`, has traffic (`events` proven) and has been live for `alarm_after` (30 min), the worker
@@ -196,7 +264,8 @@ and the maintenance log line):
   retention, the evidence the check was judged on. The newest release of each app (environment × platform) stays
   whatever its age, because it is the next release's baseline for `expected_kinds` (`previous_profile`): an app that
   ships once a month still compares with its last release. So the table holds the live releases plus one row per app.
-  A release that comes back after its row went is checked as new (and could alarm once more).
+  A release that comes back after its row went is checked as new (and could alarm once more). An absorbed
+  environment-less placeholder (§3a) goes whatever its age.
 * **The queue row** (`monitoring_runs`, one per project) of a project with nothing queued that last ran 14 days ago
   goes; `request` creates it again on the next change.
 
@@ -240,6 +309,10 @@ and the `plain-node` case of `scripts/release-proof-real-e2e.sh` (a real server,
   only" unless the owner asks; on would make the release proof work in CI without a server step. Owner's decision.
 * A build that never sends anything is `not_proven` only once Argus knows the release exists (an uploaded build or a
   canary). A release nobody uploaded and that sends nothing is invisible to the server; the CI probe covers it.
+* Such a release does not alarm (§4 needs traffic: a store build in review or a build uploaded long before it is
+  deployed must not page anyone); its signal is the failing `argus-build verify` in CI and the `not_proven` row.
+  Whether an expired canary that never arrived, with no traffic anywhere, should alarm too is the owner's decision
+  (2026-11-15, §3a).
 * The canary issue is shown in the default issue list (flagged). Hiding it there is a dashboard choice.
 * Retention periods (§7) follow the error and timeline retention; whether a release live for more than 30 days should
   keep its canary as proof (instead of asking CI for a new one) is the owner's choice.

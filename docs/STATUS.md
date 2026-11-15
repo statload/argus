@@ -103,12 +103,28 @@ kurulumda (özel dashboard) CI Access girişini geçemediği için bu yollar `AR
 fix-attempt raporu, yeniden üretme koşucusunun üç çağrısı — `argus repro run`; başka hiçbir şeye erişmiyor; CLI upload anahtarıyla DSN'in host'unu kullanıyor). MCP `get_release_monitoring`. Panel: release sayfası, Veri girişi, yöneticiler
 için Today satırı, Alerts'te yeni tetik.
 
-Ölçüm: `e2e release_monitoring.rs` 13/13 (her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
+Ölçüm: `e2e release_monitoring.rs` 13/13 (2026-11-15 §3a ile 17/17; her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
 trace bağı yok, kanarya hiç gelmiyor; kanıtlanmış durum; beklenen tür kapıdan sonra eksik; trace bağı kanıtlandı; saklama; kanaryanın dışarıda kaldığı her yer); `alert_triggers.rs` (rebase'den
 sonra 0032 `monitoring_unproven`'ı tetik listesinden düşürüyordu — 0034 düzeltti); gerçek koşu `scripts/release-proof-real-e2e.sh`
 PASS (gerçek Next build, Chrome, sunucu + worker; bölünmüş kurulum gerçek Caddy ile); `split_caddy_test.sh` 544/544; panel 29 test,
 gerçek tarayıcı 258/258. Gerçek koşu dört hata buldu, hepsi düzeltildi (yanlış release'le gelen kanarya "hiç gelmedi" deniyordu, web
 kanaryasının sunucu tarafı sıradan issue oluyordu, web varışı gruplanmadan okunuyordu, betik hataları).
+
+**İlk gerçek kurulumda bulunan hata, düzeltildi (2026-11-15, ADR 0038 §3a).** SNK'de (release `10b8537a…`, node ve web, tüm
+olaylar `dev-server`) izleme cevabı platform başına iki satır veriyordu: kanıtlanmış `dev-server` satırı ve ortamı boş bir satır
+("build yükleneli 21 dakika oldu, hiç olay gelmedi", `not_proven`). Neden: build yüklemesi ve ortamsız kayıtlı kanarya ilk
+değerlendirmede ortamsız bir satır yaratıyordu; olaylar gelince build ve kanarya `dev-server`'a katılıyordu ama saklanan ortamsız
+satır her koşuda kendi başına geri geliyordu (`monitoring::live_apps`). 20 dakika sonra yeniden koşan `argus-build verify --release`
+0.8.0 o satırı okuyup exit 1 veriyordu. Alarm çalmıyordu (alarm trafik istiyor, o satırın trafiği yoktu). Model: ortamı bilmeyen
+olgular (build, ortamsız kanarya, hiç olay saymamış ortamsız kontrol) release × platformun ortamlı ya da olaylı uygulamalarına
+katılıyor; yalnız hiçbiri yokken ortamsız bir yer tutucu olarak duruyor (dürüst durum aynı: hiçbir yerden bir şey gelmezse
+`not_proven` ve aynı mesaj; trafik olmadığı için alarm yok). Ortamlı uygulama varken yer tutucu değerlendirilmiyor, listelenmiyor,
+alarm vermiyor, satırı siliniyor (değerlendirmede ve saatlik saklama işinde; migration gerekmedi, üretimdeki satırlar okumada hemen
+gizleniyor ve ilk değerlendirmede siliniyor). Kanarya varışı ortamı söylüyor; aynı release'in iki ortamı ayrı ayrı yargılanıyor
+(dev'den gelen kanarya prod'u kanıtlamıyor: prod'da kanarya parçası `unknown`). Değişmemiş 0.8.0 yoklaması artık ortamlı satırı
+okuyor ve `pass` diyor. SDK değişmedi (yeni `argus-build` gerekmiyor). Ölçüm: `e2e release_monitoring.rs` 17/17 (dört yeni test:
+üretim sırası saatler 21 ve 41 dakika ileri alınarak, hiçbir yerden gelmeyen dürüst durum, iki ortam, eski sunucunun yazdığı yer
+tutucu satırlar). Sunucuya kurulmadı.
 
 **Kapanmadı, kalan:** gerçek GitHub Actions / EAS koşusu ve gerçek mobil build yok; native semboller resolve-check'te yok; hiçbir
 şey göndermeyen ve hiçbir şey yüklemeyen release sunucuya görünmez (yalnız CI yoklaması yakalar); `/` içeren release adı ingest
