@@ -224,6 +224,16 @@ fn not_generated(recipe: &Value, reason: String) -> Generated {
     }
 }
 
+/// The tests of an issue's recipe: the browser layer, or for a mobile session the Maestro flow
+/// (`maestro`, not judged by Argus).
+pub fn tests(recipe: &Value, map: Option<&Value>) -> Generated {
+    let platform = recipe["source"]["session_platform"].as_str().or(recipe["environment"]["platform"].as_str());
+    if recipe["status"] == "recipe" && matches!(platform, Some("ios" | "android")) {
+        return super::maestro::flow(recipe);
+    }
+    browser(recipe, map)
+}
+
 /// The browser layer of an issue's recipe. `map`: the project's reproduction map (validated).
 pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
     if recipe["status"] != "recipe" {
@@ -234,7 +244,7 @@ pub fn browser(recipe: &Value, map: Option<&Value>) -> Generated {
     if platform != Some("web") {
         return not_generated(
             recipe,
-            "The failing session is not a browser session: a browser test cannot replay it (mobile: the recipe's manual checklist; servers: the server layer)."
+            "The failing session is not a browser session: a browser test cannot replay it (mobile: `tests` gives a Maestro flow and the recipe a manual checklist; servers: the server layer)."
                 .into(),
         );
     }

@@ -598,9 +598,34 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
     let (session, operation) = (Uuid::now_v7(), Uuid::now_v7());
     let trace = format!("{:032x}", 0x5c2b_u128 << 64 | 0x77);
     let (web, server, error_id) = events(session, &trace, operation);
+    // A React Native session (ADR 0042): its interactions as a client that does not follow the
+    // SDK's rules sends them — the corpus in every target field, a typed value next to the input
+    // shape — then an error of its own issue. Its recipe, Maestro flow and manifest carry none of it.
+    let mobile_session = Uuid::now_v7();
+    let m = |extra: Value| {
+        let mut e = json!({ "event_id": Uuid::now_v7(), "occurred_at": now_iso(), "session_id": mobile_session, "subject_id": SUBJECT });
+        for (k, v) in extra.as_object().unwrap() {
+            e[k] = v.clone();
+        }
+        e
+    };
+    let mobile = vec![
+        m(json!({ "kind": "navigation", "name": "navigation", "attributes": { "to": "Offer", "initial": true } })),
+        m(json!({ "kind": "domain", "name": "ui.click", "attributes": { "argus_recorder": "interaction",
+                  "target": { "tag": "Pressable", "role": "button", "name": joined("rnname"), "test_id": joined("rntid"), "href": corpus("rnhref")[9].input } } })),
+        m(json!({ "kind": "domain", "name": "ui.click", "attributes": { "argus_recorder": "interaction", "target": { "tag": short("rntag") } } })),
+        m(json!({ "kind": "domain", "name": "ui.input", "attributes": { "argus_recorder": "interaction",
+                  "target": { "tag": "TextInput", "role": "textbox", "name": short("rnfield"), "test_id": "offer-email" },
+                  "input": { "kind": "email", "length": "9-32", "value": joined("rnvalue"), "text": joined("rntext") } } })),
+        m(json!({ "kind": "domain", "name": "ui.key", "attributes": { "argus_recorder": "interaction", "key": "Enter",
+                  "target": { "tag": "TextInput", "test_id": short("rnkeytid"), "placeholder": joined("rnplaceholder") } } })),
+        m(json!({ "kind": "error", "exception": { "handled": false, "mechanism": "errorutils",
+                  "values": [{ "type": "RnScrubError", "message": joined("rnmsg") }] } })),
+    ];
     for (evs, defaults) in [
         (web, json!({ "release": "web@1.0.0", "environment": "production", "platform": "web" })),
         (server, json!({ "release": "api@1.0.0", "environment": "production", "platform": "node" })),
+        (mobile, json!({ "release": "app@1.0.0+1", "environment": "production", "platform": "android" })),
     ] {
         let body = h.ingest(evs, defaults).await;
         let refused: Vec<&Value> = body["results"].as_array().unwrap().iter().filter(|r| r["status"] != "accepted").collect();
@@ -672,6 +697,8 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         format!("{p}/sessions/{session}/coverage"),
         format!("{p}/sessions/{session}/repro"),
         format!("{p}/sessions/{session}/repro?format=markdown"),
+        format!("{p}/sessions/{mobile_session}/repro"),
+        format!("{p}/sessions/{mobile_session}/repro?format=markdown"),
         format!("{p}/events/{error_id}/causal-graph"),
         format!("{p}/events/{error_id}/coverage"),
         format!("{p}/jobs/dead"),
@@ -732,6 +759,11 @@ async fn the_corpus_never_reaches_an_output_that_promises_to_scrub_it() {
         }
         out.insert(format!("api:{path}"), body);
     }
+    // The React Native session's issue did get its Maestro flow: the corpus was checked against it.
+    assert!(
+        out.iter().any(|(k, v)| k.ends_with("/repro/tests") && v.contains("argus-repro-") && v.contains(".maestro.yaml") && v.contains("tapOn")),
+        "no Maestro flow among the generated tests"
+    );
     // MCP: every tool, read key bound to the project.
     let iss = error_issue.as_str();
     for (tool, args) in [

@@ -16,6 +16,7 @@
 //!   "run again" may name (docs/adr/0040).
 //! * [`interaction`] — user interactions (wire-v1 §9.2) as steps, checked field by field.
 //! * [`generate`] — the tests a project runs and keeps, and their manifest (docs/adr/0040).
+//! * [`maestro`] — a mobile session's Maestro flow: driven steps only, never judged (docs/adr/0042).
 //! * [`runs`] — what a runner reported, grouped like an occurrence: `reproduced` only on the
 //!   issue's own fingerprint.
 
@@ -24,6 +25,7 @@ pub mod build;
 pub mod distill;
 pub mod generate;
 pub mod interaction;
+pub mod maestro;
 pub mod markdown;
 pub mod runs;
 pub mod sanitize;

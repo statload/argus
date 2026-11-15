@@ -431,10 +431,11 @@ pub(crate) fn build(i: &Inputs<'_>) -> Value {
     let mut unknown: Vec<String> = vec![
         "Whether these steps are sufficient to reproduce the failure, and whether each of them is necessary.".into(),
         "Inputs: form values, request and response bodies, ids. Argus never captures them; attribute values are deliberately left out of a recipe.".into(),
-        if d.interactions > 0 {
-            "UI interactions beyond the recorded clicks, submits, field changes and named keys (scrolling, hovering, dragging, anything inside `data-argus-ignore`), and every typed value: a field change carries its input kind and length only.".into()
-        } else {
-            "UI interactions between the recorded events (clicks, typing, scrolling): none was recorded for this session (an SDK before interaction capture, `collect.interactions: false`, or a platform that does not record them).".into()
+        match (d.interactions > 0, matches!(platform, Some("ios" | "android"))) {
+            (true, false) => "UI interactions beyond the recorded clicks, submits, field changes and named keys (scrolling, hovering, dragging, anything inside `data-argus-ignore`), and every typed value: a field change carries its input kind and length only.".into(),
+            (true, true) => "UI interactions beyond the recorded taps, committed text fields and return-key submits (scrolling, swiping, long-press gestures, native controls such as switches and pickers, anything inside `ArgusIgnore`), and every typed value: a field change carries its input kind and length only.".into(),
+            (false, false) => "UI interactions between the recorded events (clicks, typing, scrolling): none was recorded for this session (an SDK before interaction capture, `collect.interactions: false`, or a platform that does not record them).".into(),
+            (false, true) => "UI interactions between the recorded events (taps, typing, scrolling): none was recorded for this session (an SDK before interaction capture, an app without `<ArgusTouchBoundary>` around its root, or `collect.interactions: false`).".into(),
         },
         "State from before the session: stored data, caches, account and server-side state.".into(),
         // The flag line follows the slot: once the event carried evaluations, saying "not captured"

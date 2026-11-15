@@ -121,6 +121,11 @@ pub async fn run_issue(args: &RunArgs, issue: &str, request_id: Option<&str>, ba
     if generated["manifest"]["status"] != "generated" {
         bail!("Argus generated no browser test for issue {issue}: {}", generated["manifest"]["reason"].as_str().unwrap_or("no reason given"));
     }
+    if generated["manifest"]["layers"][0]["kind"] == "mobile" {
+        bail!(
+            "issue {issue} failed in a mobile session: Argus generated a Maestro flow (`argus repro tests` / GET …/repro/tests), which this command does not run and Argus does not judge"
+        );
+    }
     let dir = match &args.out {
         Some(d) => d.clone(),
         None => {

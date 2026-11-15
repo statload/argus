@@ -7,6 +7,11 @@
 //! characters, no run of three digits, nothing the scrubber would change), and what fails is left
 //! out, never repaired. A typed value is never part of an interaction; a field change carries its
 //! input kind and a length class only.
+//!
+//! React Native (`@getargus/react-native`, ADR 0042) sends the same events: `tag` is then the
+//! component's `displayName` (`Pressable`, `Button`, `TextInput`), `test_id` its `testID`, no
+//! selector. A mobile step is a tap, and a tap whose target has neither test id nor name is kept
+//! as "an unnamed <kind>": a person following the recipe on a phone still learns a tap happened.
 
 use argus_domain::scrub::{self, ScrubStats};
 use serde_json::{Map, Value, json};
@@ -85,11 +90,19 @@ pub(crate) fn selector(s: &str) -> Option<String> {
     (s.len() <= 240 && parts.len() <= 3 && parts.iter().all(|p| selector_part(p))).then(|| s.to_string())
 }
 
-/// The checked target, or `None` when nothing of it can be used to find the element again.
-pub(crate) fn target(raw: &Value) -> Option<Value> {
+/// The checked browser target, or `None` when nothing of it can be used to find the element again.
+#[cfg(test)]
+fn target(raw: &Value) -> Option<Value> {
+    target_on(raw, false)
+}
+
+/// `mobile`: a React Native target, whose kind is a component name (mixed case) and which is kept
+/// with its kind alone.
+fn target_on(raw: &Value, mobile: bool) -> Option<Value> {
     let mut out = Map::new();
     let str_of = |k: &str| raw[k].as_str();
-    if let Some(tag) = str_of("tag").and_then(|t| lower_token(t, 32)) {
+    let tag = if mobile { str_of("tag").and_then(|t| token(t, 32)) } else { str_of("tag").and_then(|t| lower_token(t, 32)) };
+    if let Some(tag) = tag {
         out.insert("tag".into(), json!(tag));
     }
     if let Some(role) = str_of("role").and_then(|r| lower_token(r, 32)) {
@@ -107,7 +120,7 @@ pub(crate) fn target(raw: &Value) -> Option<Value> {
     if let Some(href) = str_of("href").filter(|h| h.starts_with('/')) {
         out.insert("href".into(), json!(sanitize::route(href)));
     }
-    let findable = ["test_id", "selector", "name"].iter().any(|k| out.contains_key(*k));
+    let findable = ["test_id", "selector", "name"].iter().any(|k| out.contains_key(*k)) || (mobile && out.contains_key("tag"));
     findable.then_some(Value::Object(out))
 }
 
@@ -119,16 +132,23 @@ pub(crate) fn target_key(t: &Value) -> String {
     match (t["role"].as_str(), t["name"].as_str()) {
         (Some(role), Some(name)) => format!("role={role} name={name}"),
         (None, Some(name)) => format!("name={name}"),
-        _ => format!("css={}", t["selector"].as_str().unwrap_or("?")),
+        _ => match (t["selector"].as_str(), t["tag"].as_str()) {
+            (None, Some(tag)) => format!("kind={tag}"),
+            (sel, _) => format!("css={}", sel.unwrap_or("?")),
+        },
     }
 }
 
-fn describe(t: &Value) -> String {
+fn describe(t: &Value, mobile: bool) -> String {
     let what = t["role"].as_str().filter(|r| !r.is_empty()).or(t["tag"].as_str()).unwrap_or("element");
+    // On a phone the testID is what a Maestro / Detox flow finds an element by: named alongside.
+    let id = |id: Option<&str>| id.filter(|_| mobile).map(|i| format!(" (testID `{i}`)")).unwrap_or_default();
     match (t["name"].as_str(), t["test_id"].as_str(), t["selector"].as_str()) {
-        (Some(name), _, _) => format!("the {what} `{name}`"),
-        (None, Some(id), _) => format!("the {what} with test id `{id}`"),
+        (Some(name), test_id, _) => format!("the {what} `{name}`{}", id(test_id)),
+        (None, Some(test_id), _) if mobile => format!("the {what} with testID `{test_id}`"),
+        (None, Some(test_id), _) => format!("the {what} with test id `{test_id}`"),
         (None, None, Some(sel)) => format!("the {what} `{sel}`"),
+        _ if mobile => format!("an unnamed `{}` (no testID or label: give it a `testID` to make this step findable)", t["tag"].as_str().unwrap_or("element")),
         _ => format!("the {what}"),
     }
 }
@@ -141,14 +161,15 @@ pub(crate) struct Interaction {
 }
 
 /// An interaction event (`ui.click` | `ui.submit` | `ui.input` | `ui.key`) as a step, or `None`
-/// when it is not one the recipe can use.
-pub(crate) fn step(name: &str, attrs: &Value) -> Option<Interaction> {
-    let t = target(&attrs["target"])?;
+/// when it is not one the recipe can use. `mobile`: the event came from an iOS / Android app.
+pub(crate) fn step(name: &str, attrs: &Value, mobile: bool) -> Option<Interaction> {
+    let t = target_on(&attrs["target"], mobile)?;
     let tk = target_key(&t);
-    let on = describe(&t);
+    let on = describe(&t, mobile);
     let href = t["href"].as_str().map(|h| format!(" (a link to `{h}`)")).unwrap_or_default();
+    let click = if mobile { "Tap" } else { "Click" };
     let (what, key, action, extra, needs) = match name {
-        "ui.click" => ("click", format!("click:{tk}"), format!("Click {on}{href}"), json!({}), Vec::new()),
+        "ui.click" => ("click", format!("click:{tk}"), format!("{click} {on}{href}"), json!({}), Vec::new()),
         "ui.submit" => ("submit", format!("submit:{tk}"), format!("Submit {on}"), json!({}), Vec::new()),
         "ui.input" => {
             let kind = attrs["input"]["kind"].as_str().and_then(|k| lower_token(k, 20)).unwrap_or_else(|| "text".into());
@@ -219,6 +240,7 @@ mod tests {
             "ui.input",
             &json!({ "target": { "tag": "input", "role": "textbox", "name": "E-mail", "selector": "#email" },
                                           "input": { "kind": "email", "length": "9-32", "value": "ali@example.com" } }),
+            false,
         )
         .unwrap();
         assert_eq!(s.key, "input:role=textbox name=E-mail");
@@ -226,11 +248,48 @@ mod tests {
         assert_eq!(s.detail["input"], json!({ "kind": "email", "length": "9-32" }));
         assert!(!format!("{:?}", s.detail).contains("ali@"));
         assert_eq!(s.data_requirements.len(), 1);
-        let k = step("ui.key", &json!({ "target": { "tag": "input", "selector": "input[name=\"q\"]" }, "key": "Enter" })).unwrap();
+        let k = step("ui.key", &json!({ "target": { "tag": "input", "selector": "input[name=\"q\"]" }, "key": "Enter" }), false).unwrap();
         assert_eq!(k.key, "key:Enter css=input[name=\"q\"]");
-        assert!(step("ui.key", &json!({ "target": { "selector": "#q" }, "key": "a" })).is_none());
-        assert!(step("ui.scroll", &json!({ "target": { "selector": "#q" } })).is_none());
-        let c = step("ui.click", &json!({ "target": { "tag": "button", "test_id": "pay" } })).unwrap();
+        assert!(step("ui.key", &json!({ "target": { "selector": "#q" }, "key": "a" }), false).is_none());
+        assert!(step("ui.scroll", &json!({ "target": { "selector": "#q" } }), false).is_none());
+        let c = step("ui.click", &json!({ "target": { "tag": "button", "test_id": "pay" } }), false).unwrap();
         assert_eq!((c.key.as_str(), c.action.as_str()), ("click:testid=pay", "Click the button with test id `pay`"));
+        // A browser target with nothing findable (and a mixed-case tag) stays dropped.
+        assert!(step("ui.click", &json!({ "target": { "tag": "Pressable" } }), false).is_none());
+    }
+
+    #[test]
+    fn react_native_targets_are_taps_by_test_id_and_wording() {
+        let tap = |t: Value| step("ui.click", &json!({ "target": t }), true);
+        let s = tap(json!({ "tag": "Pressable", "role": "button", "name": "Send offer", "test_id": "offer-send" })).unwrap();
+        assert_eq!(s.key, "click:testid=offer-send");
+        assert_eq!(s.action, "Tap the button `Send offer` (testID `offer-send`)");
+        assert_eq!(s.detail["target"]["tag"], "Pressable");
+        let s = tap(json!({ "tag": "TouchableOpacity", "test_id": "cart-open" })).unwrap();
+        assert_eq!(s.action, "Tap the TouchableOpacity with testID `cart-open`");
+        // Neither testID nor label: kept as a tap on an unnamed kind, so the count of taps is right.
+        let s = tap(json!({ "tag": "Pressable" })).unwrap();
+        assert_eq!(s.key, "click:kind=Pressable");
+        assert!(s.action.starts_with("Tap an unnamed `Pressable`"), "{}", s.action);
+        let s = tap(json!({ "tag": "Text", "role": "link", "href": "/offers/8841" })).unwrap();
+        assert_eq!(s.action, "Tap an unnamed `Text` (no testID or label: give it a `testID` to make this step findable) (a link to `/offers/:id`)");
+        // The same grammar as the browser's: data is dropped, never repaired.
+        for hostile in [
+            json!({ "tag": "Pressable<x>", "name": "Pay 950000 TL", "test_id": "row-88412" }),
+            json!({ "tag": "Pr\"essable", "name": "ali@example.com" }),
+            json!({ "tag": "1Pressable" }),
+            json!({}),
+        ] {
+            assert!(tap(hostile.clone()).is_none(), "{hostile}");
+        }
+        let i = step(
+            "ui.input",
+            &json!({ "target": { "tag": "TextInput", "role": "textbox", "name": "E-posta", "test_id": "email" }, "input": { "kind": "one-time-code" } }),
+            true,
+        )
+        .unwrap();
+        assert_eq!(i.action, "Fill the textbox `E-posta` (testID `email`) with a `one-time-code` value");
+        let k = step("ui.key", &json!({ "target": { "tag": "TextInput", "test_id": "search" }, "key": "Enter" }), true).unwrap();
+        assert_eq!(k.action, "Press `Enter` on the TextInput with testID `search`");
     }
 }

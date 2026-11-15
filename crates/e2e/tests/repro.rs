@@ -615,6 +615,91 @@ async fn a_mobile_session_gets_a_checklist_and_another_tenant_gets_nothing() {
     assert!(body.to_string().contains("OnlyInB") && !body.to_string().contains("ListingDetail") && !body.to_string().contains(&session.to_string()));
 }
 
+/// ADR 0042: the batch the React Native SDK sends (fixtures/wire-compat/react-native-interactions
+/// .json, written by packages/sdk-react-native/test/interactions.test.ts) becomes a recipe whose
+/// steps are taps and field changes by testID and label, a checklist a person can follow on a
+/// phone, and a Maestro flow that is marked as not judged. Hostile mobile targets stay out.
+#[tokio::test]
+async fn a_react_native_session_becomes_taps_a_checklist_and_a_maestro_flow() {
+    let h = start().await;
+    let recorded: Value = serde_json::from_slice(&std::fs::read(fixtures().join("wire-compat/react-native-interactions.json")).unwrap()).unwrap();
+    let mut batch = recorded["batches"][0].clone();
+    batch["batch_id"] = json!(Uuid::now_v7());
+    batch["sent_at"] = json!(now_iso());
+    let session = Uuid::now_v7();
+    batch["defaults"]["session_id"] = json!(session);
+    batch["defaults"]["runtime_id"] = json!(Uuid::now_v7());
+    // A hostile client's taps in the same session, before the error: a component name that is not
+    // one, data where the wording belongs, a test id Maestro would evaluate.
+    let cut = batch["events"].as_array().unwrap().iter().position(|e| e["kind"] == "error").unwrap();
+    let seq = batch["events"][cut]["sequence"].as_i64().unwrap();
+    batch["events"][cut]["sequence"] = json!(seq + 2);
+    for (i, target) in [
+        json!({ "tag": "Pressable<script>", "name": "Pay 950000 TL", "test_id": "row-88412" }),
+        json!({ "tag": "Pressable", "test_id": "${output.x=1}", "name": "Kaydet" }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let hostile =
+            json!({ "kind": "domain", "name": "ui.click", "sequence": seq + i as i64, "attributes": { "argus_recorder": "interaction", "target": target } });
+        batch["events"].as_array_mut().unwrap().insert(cut + i, hostile);
+    }
+    // Fresh ids; one second apart in the order the SDK numbered them, the error now.
+    let last = seq + 2;
+    for e in batch["events"].as_array_mut().unwrap() {
+        e["event_id"] = json!(Uuid::now_v7());
+        e["occurred_at"] = json!(at(last - e["sequence"].as_i64().unwrap()));
+    }
+    let res = h.http.post(h.url("/v1/events")).bearer_auth(&h.a.ingest_key).json(&batch).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    h.drain().await;
+    let issue = issue_of(&h, "TypeError").await;
+
+    let doc = h.get(&format!("/issues/{issue}/repro")).await["data"].clone();
+    assert_valid(&doc);
+    assert_eq!(
+        actions(&doc),
+        [
+            "Open `Home`",
+            "Tap the button `SAVE`",
+            "Navigate from `Home` to `Offer`",
+            "Fill the textbox `E-posta` (testID `email`) with a `email` value (9-32 characters)",
+            "Tap an unnamed `Pressable` (no testID or label: give it a `testID` to make this step findable)",
+            "Tap the button `Send offer` (testID `offer-send`)",
+            "Tap the Pressable `Kaydet` (testID `${output.x=1}`)",
+        ],
+        "{doc:#}"
+    );
+    // The first hostile tap has nothing that passes the grammar: dropped, not repaired.
+    let text = doc.to_string();
+    for leaked in ["950000", "88412", "<script>"] {
+        assert!(!text.contains(leaked), "{leaked} entered the recipe");
+    }
+    let checklist = doc["test_skeleton"]["text"].as_str().unwrap();
+    assert_eq!(doc["test_skeleton"]["kind"], "manual_checklist");
+    assert!(checklist.contains("- [ ] 6. Tap the button `Send offer` (testID `offer-send`)"), "{checklist}");
+    assert!(doc["unknown"].to_string().contains("recorded taps"), "{}", doc["unknown"]);
+
+    // The Maestro flow: taps by testID or label, a placeholder for the field, nothing Maestro would evaluate.
+    let tests = h.get(&format!("/issues/{issue}/repro/tests")).await["data"].clone();
+    let manifest = &tests["manifest"];
+    assert_eq!(
+        (manifest["status"].as_str(), manifest["layers"][0]["framework"].as_str(), manifest["layers"][0]["judged"].as_bool()),
+        (Some("generated"), Some("maestro"), Some(false)),
+        "{manifest:#}"
+    );
+    assert_eq!(tests["test_sha256"], Value::Null, "nothing a run executes: no run can be reported against it");
+    let flow = tests["files"].as_array().unwrap().iter().find(|f| f["role"] == "flow").unwrap()["text"].as_str().unwrap().to_string();
+    assert!(flow.contains("- tapOn:\n    id: \"email\"\n- inputText: \"aaaa@example.com\""), "{flow}");
+    assert!(flow.contains("- tapOn:\n    id: \"offer-send\"\n") && flow.contains("- tapOn: \"SAVE\"\n"), "{flow}");
+    assert!(!flow.lines().any(|l| !l.starts_with('#') && l.contains("${output")), "{flow}");
+    assert!(flow.contains("NOT judged by Argus"));
+    // A test id Maestro would evaluate is never a selector: the tap falls back to its label.
+    assert!(flow.contains("- tapOn: \"Kaydet\"\n"), "{flow}");
+    assert_eq!(manifest["steps_not_driven"], 1, "the unnamed tap");
+}
+
 /// P4 G14: the reproduction context the browser SDK sends (locale, time zone, browser, connection
 /// on `device`), from a batch the SDK itself produced (fixtures/wire-compat/browser-device-context
 /// .json, written by packages/sdk-browser/test/device.test.ts), reaches the recipe as `captured`

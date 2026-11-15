@@ -255,7 +255,8 @@ pub(crate) fn distill(events: &[Value], f: &FailureKeys<'_>, links: &HashMap<Str
             }
             // A user interaction the SDK recorded (wire-v1 §9.2): the step a recipe could never name before.
             "domain" if name.starts_with("ui.") && attrs["target"].is_object() => {
-                let Some(ui) = super::interaction::step(&name, attrs) else {
+                let mobile = matches!(e["platform"].as_str(), Some("ios" | "android"));
+                let Some(ui) = super::interaction::step(&name, attrs, mobile) else {
                     d.dropped.bookkeeping += 1;
                     continue;
                 };

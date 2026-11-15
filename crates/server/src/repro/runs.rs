@@ -74,7 +74,7 @@ async fn tests(
     let env = api::issue_envelope(&ctx, &issue, p.session.as_deref()).await?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;
     let map = settings::load(&mut tx, access.project.id).await?;
-    let generated = generate::browser(&env.data, map.as_ref());
+    let generated = generate::tests(&env.data, map.as_ref());
     let digest = test_digest(&generated.files);
     let mut out = Envelope::new(json!({ "manifest": generated.manifest, "files": generated.files, "test_sha256": digest,
                                         "untrusted": { "notice": generate::UNTRUSTED_NOTICE, "fields": ["files[].text", "manifest"] } }));
