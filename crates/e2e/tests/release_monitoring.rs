@@ -77,9 +77,14 @@ fn healthy() -> Value {
 }
 
 async fn upload_maps(h: &Harness, set: &str, release: &str) {
+    upload_maps_to(h, &h.a, set, release, "web").await;
+}
+
+/// The fixture's map and bundle as build `set` of `release` and `platform`, into `t`'s project.
+async fn upload_maps_to(h: &Harness, t: &argus_e2e::Tenant, set: &str, release: &str, platform: &str) {
     let dist = fixtures().join("js/dist");
     let manifest = json!({
-        "schema_version": 1, "artifact_set_id": set, "platform": "web", "release": release,
+        "schema_version": 1, "artifact_set_id": set, "platform": platform, "release": release,
         "files": [{ "kind": "sourcemap", "name": "assets/app.min.js.map", "bundle_name": "/assets/app.min.js", "sha256": "", "size": 0 },
                   { "kind": "js_bundle", "name": "/assets/app.min.js", "sha256": "", "size": 0 }]
     });
@@ -87,7 +92,7 @@ async fn upload_maps(h: &Harness, set: &str, release: &str) {
         ("assets/app.min.js.map", std::fs::read(dist.join("app.min.js.map")).unwrap()),
         ("/assets/app.min.js", std::fs::read(dist.join("app.min.js")).unwrap()),
     ];
-    h.upload_set(&h.a, manifest, &files).await;
+    h.upload_set(t, manifest, &files).await;
 }
 
 async fn canary(h: &Harness, release: &str, platform: Option<&str>) -> (String, String) {
@@ -352,15 +357,24 @@ async fn errors_without_uploaded_symbols_are_not_proven() {
 
 #[tokio::test]
 async fn a_wrong_build_id_is_named() {
-    // The app names a build whose symbols belong to another release.
+    // Release 2 built and uploaded its own build, yet its app names the build of release 1: the
+    // id baked into the app is not the build that was uploaded, so the old map prints wrong lines.
+    // (Until 2026-11-15 this case was built without release 2's own upload — which is exactly a
+    // later release legitimately running the build of an earlier one, and is now proven:
+    // `a_later_release_running_the_build_of_an_earlier_one_is_proven_by_that_builds_symbols`.)
     let h = start().await;
     upload_maps(&h, "web-build-1000", "web@1.0.0").await;
-    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", json!({}))], web(R, Some("web-build-1000"))).await;
+    upload_maps(&h, SET, R).await;
+    let e = js_error("Offer exceeds the limit", json!({}));
+    let id = e["event_id"].as_str().unwrap().to_string();
+    h.ingest(vec![healthy(), e], web(R, Some("web-build-1000"))).await;
     let a = check(&h, R).await;
+    assert_eq!(h.event(&id).await["symbolication_status"], "symbolicated", "the old map resolved the frames");
     let (status, text) = says(app(&a, "web"), "symbols");
     assert_eq!(status, "missing", "even though the old map resolved the frames");
-    assert!(text.contains("belong to release `web@1.0.0`, not `web@2.0.0`"), "{text}");
+    assert!(text.contains("whose symbols belong to release `web@1.0.0`, but release `web@2.0.0` uploaded its own build as `web-build-2000`"), "{text}");
     assert_eq!(app(&a, "web")["state"], "not_proven");
+    assert!(probe_verdict(app(&a, "web")).starts_with("fail symbols: The app says it is build `web-build-1000`"), "{}", probe_verdict(app(&a, "web")));
 
     // The app names one build id, this release's symbols were uploaded under another.
     let h = start().await;
@@ -370,6 +384,151 @@ async fn a_wrong_build_id_is_named() {
     let (status, text) = says(app(&a, "web"), "symbols");
     assert_eq!(status, "missing");
     assert!(text.contains("The app names build `web-build-2001`, but this release's symbols were uploaded as `web-build-2000`"), "{text}");
+
+    // The web app names a build that was uploaded as the node side of an earlier release.
+    let h = start().await;
+    upload_maps_to(&h, &h.a, "web-build-1000-node", "web@1.0.0", "node").await;
+    h.ingest(vec![healthy(), js_error("Offer exceeds the limit", json!({}))], web(R, Some("web-build-1000-node"))).await;
+    let a = check(&h, R).await;
+    let (status, text) = says(app(&a, "web"), "symbols");
+    assert_eq!(status, "missing");
+    assert!(text.contains("was uploaded as a `node` build (for release `web@1.0.0`), not as this `web` app"), "{text}");
+}
+
+/// Production (SNK, 2026-11-15): the deploy pipeline builds the web image once per content and
+/// deploys the same image for a later commit that does not touch the web app. The release name is
+/// the deploy commit, given to the app at runtime; the build id is fixed at build time.
+const REL_A: &str = "52cd7489";
+const REL_B: &str = "bc2425dc";
+const BUILD: &str = "next-01a1df0a36277d55a0ffb2b389415d0a";
+
+/// A canary of `release` sent with a session and a health report, naming `set`; its id.
+async fn canary_through(h: &Harness, release: &str, set: &str) -> String {
+    let (id, token) = canary(h, release, Some("web")).await;
+    let session = Uuid::now_v7();
+    h.ingest(
+        vec![
+            ev("session", "session.start", json!({ "session_id": session })),
+            healthy(),
+            js_error(&format!("Argus verification error (web) {token}"), json!({ "session_id": session })),
+        ],
+        web(release, Some(set)),
+    )
+    .await;
+    id
+}
+
+#[tokio::test]
+async fn a_later_release_running_the_build_of_an_earlier_one_is_proven_by_that_builds_symbols() {
+    let h = start().await;
+    // Release A builds and uploads its build; its errors resolve through it.
+    upload_maps(&h, BUILD, REL_A).await;
+    canary_through(&h, REL_A, BUILD).await;
+    let a = check(&h, REL_A).await;
+    let a = probe_reads(&a, "web", None).unwrap();
+    assert_eq!((a["state"].as_str(), probe_verdict(a).as_str()), (Some("proven"), "pass"), "{a:#}");
+    assert!(part(a, "symbols")["reason"].is_null(), "its own build: nothing to note: {a:#}");
+
+    // Release B runs the same image: its errors name the same build, nothing new is uploaded.
+    let canary_b = canary_through(&h, REL_B, BUILD).await;
+    let b = check(&h, REL_B).await;
+    let b = probe_reads(&b, "web", None).unwrap();
+    assert_eq!(b["state"], "proven", "{b:#}");
+    let symbols = part(b, "symbols");
+    assert_eq!(symbols["status"], "proven", "{b:#}");
+    assert!(
+        symbols["reason"].as_str().unwrap().contains(&format!("runs build `{BUILD}`, whose symbols were first uploaded for release `{REL_A}`")),
+        "{symbols:#}"
+    );
+    let first = &symbols["evidence"]["same_build_as"];
+    assert_eq!((first[0]["artifact_set_id"].as_str(), first[0]["first_uploaded_for_release"].as_str()), (Some(BUILD), Some(REL_A)), "{symbols:#}");
+    assert!(first[0]["uploaded_at"].is_string() && first.as_array().unwrap().len() == 1, "{symbols:#}");
+    assert!(symbols["fix"].is_null());
+    // What the published 0.8.1 `argus-build verify --release B` turns this into.
+    assert_eq!(probe_verdict(b), "pass");
+    // Its own canary resolved to the source line through that build (the probe's symbols step).
+    let c = h.get(&format!("/canaries/{canary_b}")).await["data"].clone();
+    assert_eq!(c["arrivals"][0]["symbolication_status"], "symbolicated", "{c:#}");
+    assert!(c["arrivals"][0]["top_frame"]["file"].as_str().unwrap().ends_with("offer.ts"), "{c:#}");
+    // The pipeline route the probe reads (upload key) and the MCP tool say the same.
+    let (status, m) = pipeline(&h, &h.a.upload_key, reqwest::Method::GET, &format!("/releases/{REL_B}/monitoring"), None).await;
+    assert_eq!(status, 200);
+    assert_eq!(probe_verdict(probe_reads(m["data"]["apps"].as_array().unwrap(), "web", Some("production")).unwrap()), "pass", "{m:#}");
+    let v = mcp_call(&h, "get_release_monitoring", json!({ "project": "app", "release": REL_B })).await;
+    assert_eq!(v["data"]["apps"][0]["state"], "proven", "{v:#}");
+    // The resolve-check the probe runs for a mobile build is keyed by the build alone.
+    let (status, r) = pipeline(
+        &h,
+        &h.a.upload_key,
+        reqwest::Method::POST,
+        &format!("/artifact-sets/{BUILD}/resolve-check"),
+        Some(json!({ "frames": [{ "kind": "js", "file": "https://app.example.com/assets/app.min.js", "line": 1, "column": 316 }] })),
+    )
+    .await;
+    assert_eq!(status, 200, "{r:#}");
+    assert!(r["data"]["frames"][0]["resolved"]["file"].as_str().unwrap().ends_with("offer.ts"), "{r:#}");
+    // A stays proven: one build serves both.
+    assert_eq!(app(&check(&h, REL_A).await, "web")["state"], "proven");
+}
+
+#[tokio::test]
+async fn a_build_of_an_earlier_release_proves_nothing_when_it_is_gone_not_ready_or_not_this_projects() {
+    // Evicted by the quota after it resolved A's errors: B's errors cannot be read.
+    let h = start().await;
+    upload_maps(&h, BUILD, REL_A).await;
+    canary_through(&h, REL_A, BUILD).await;
+    assert_eq!(app(&check(&h, REL_A).await, "web")["state"], "proven");
+    sql(&h, &format!("UPDATE artifacts SET state = 'evicted' WHERE set_id = (SELECT id FROM artifact_sets WHERE artifact_set_id = '{BUILD}')")).await;
+    sql(&h, &format!("UPDATE artifact_sets SET evicted_at = now(), evicted_reason = 'quota' WHERE artifact_set_id = '{BUILD}'")).await;
+    canary_through(&h, REL_B, BUILD).await;
+    let b = check(&h, REL_B).await;
+    let (status, text) = says(app(&b, "web"), "symbols");
+    assert_eq!(status, "missing", "{text}");
+    assert!(text.contains(&format!("The symbols of build `{BUILD}` were removed by the project's artifact storage quota")), "{text}");
+    assert!(probe_verdict(app(&b, "web")).starts_with("fail symbols:"));
+    // A, whose errors resolved before the eviction, is no longer proven either: its next errors cannot be read.
+    assert_eq!(says(app(&check(&h, REL_A).await, "web"), "symbols").0, "missing");
+
+    // An upload of A's build that never finished: B's errors wait on it.
+    let h = start().await;
+    let manifest = json!({ "schema_version": 1, "artifact_set_id": BUILD, "platform": "web", "release": REL_A,
+                           "files": [{ "kind": "sourcemap", "name": "assets/app.min.js.map", "bundle_name": "/assets/app.min.js", "sha256": "0".repeat(64), "size": 10 }] });
+    let res = h.http.post(h.url("/v1/artifact-sets")).bearer_auth(&h.a.upload_key).json(&manifest).send().await.unwrap();
+    assert!(res.status().is_success(), "{}", res.text().await.unwrap());
+    canary_through(&h, REL_B, BUILD).await;
+    let b = check(&h, REL_B).await;
+    let (status, text) = says(app(&b, "web"), "symbols");
+    assert_eq!(status, "missing", "{text}");
+    assert!(text.contains(&format!("The upload of build `{BUILD}` was started but never finished")), "{text}");
+
+    // The same build id uploaded for release A by another project of the tenant and by another
+    // tenant: neither counts for this project's release B (the facts join on the project).
+    let h = start().await;
+    use argus_storage_postgres::auth::KeyKind;
+    let project = h.db.create_project(h.a.tenant_id, "other", "other").await.unwrap();
+    let key = |kind| h.db.create_api_key(h.a.tenant_id, Some(project.id), kind, "ci");
+    let other = argus_e2e::Tenant {
+        tenant_id: h.a.tenant_id,
+        project_id: project.id,
+        slug: "other".into(),
+        ingest_key: key(KeyKind::Ingest).await.unwrap(),
+        upload_key: key(KeyKind::Upload).await.unwrap(),
+        read_key: key(KeyKind::Read).await.unwrap(),
+        admin_key: key(KeyKind::Admin).await.unwrap(),
+    };
+    let b_tenant = Harness::make_tenant(&h.db, "tenant-b", "elsewhere").await;
+    upload_maps_to(&h, &other, BUILD, REL_A, "web").await;
+    upload_maps_to(&h, &b_tenant, BUILD, REL_A, "web").await;
+    canary_through(&h, REL_B, BUILD).await;
+    let b = check(&h, REL_B).await;
+    let a = app(&b, "web");
+    let (status, text) = says(a, "symbols");
+    assert_eq!(status, "missing", "{a:#}");
+    assert!(text.contains(&format!("No symbols were uploaded for build `{BUILD}`")), "{text}");
+    let named = &part(a, "symbols")["evidence"]["named"];
+    assert!(named.as_array().unwrap().iter().all(|n| n["set_known"] != true && n["set_release"].is_null()), "{named:#}");
+    assert!(part(a, "symbols")["evidence"].get("same_build_as").is_none());
+    assert!(probe_verdict(a).starts_with("fail symbols: No symbols were uploaded"), "{}", probe_verdict(a));
 }
 
 #[tokio::test]

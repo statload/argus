@@ -436,15 +436,18 @@ pub async fn count_kinds(tx: &mut Tx, project_id: Uuid, key: &AppKey, from: Date
 }
 
 /// What the error events of one release × app in `[from, to)` say about its symbols: per named
-/// artifact set and status, with what the server knows of that set; and the sets uploaded for
-/// the release. Counts only, no event ids: the facts are stored with the check, and a stored
+/// artifact set and status, with what the server knows of that set (of this project only: the
+/// join is on `project_id`, so a set of another project or tenant never counts); and the sets
+/// uploaded for the release. A named set may have been uploaded for another release
+/// (`set_release`): one build can serve several releases (docs/adr/0038 §10). Counts only, no event ids: the facts are stored with the check, and a stored
 /// event id would outlive a deleted subject's events (`e2e security_deletion.rs`).
 pub async fn symbol_facts(tx: &mut Tx, project_id: Uuid, key: &AppKey, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Value> {
     let named: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('artifact_set_id', e.artifact_set_id, 'status', e.symbolication_status, 'events', count(*),
                                    'canary_events', count(*) FILTER (WHERE e.canary_id IS NOT NULL),
                                    'set_known', bool_or(s.id IS NOT NULL), 'set_release', max(s.release), 'set_platform', max(s.platform),
-                                   'set_status', max(s.status))
+                                   'set_status', max(s.status), 'set_evicted', bool_or(s.evicted_at IS NOT NULL),
+                                   'set_uploaded_at', min(s.created_at))
          FROM error_events e LEFT JOIN artifact_sets s ON s.project_id = e.project_id AND s.artifact_set_id = e.artifact_set_id
          WHERE e.project_id = $1 AND e.received_at >= $2 AND e.received_at < $3 AND e.release = $4
            AND COALESCE(e.platform, '') = $5 AND COALESCE(e.environment, '') = $6

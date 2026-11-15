@@ -274,34 +274,106 @@ fn trace_part(c: &diagnose::Check) -> Part {
     part("trace_link", status, reason, fix, json!({ "summary": c.summary }))
 }
 
+/// The `symbols` part. The build's identity is the artifact set id the app's events name, not the
+/// release label: one build may serve several releases (the same image deployed for a later commit
+/// that did not change the app, a rollback to an older commit with the same build, a build
+/// promoted from staging to production under another name). So a named set uploaded for another
+/// release of this project and platform proves this release's symbols when it is ready and
+/// resolved its errors; the release it was first uploaded for is evidence, not a mismatch
+/// (docs/adr/0038 §10, 2026-11-15). It is a wrong build id when this release
+/// uploaded a build of its own for this platform and its errors name another one, or when the
+/// named set is of another platform.
 fn symbols(i: &Inputs<'_>, verify: &str) -> Part {
     let r = i.release;
     let named: Vec<&Value> = i.symbols["named"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
-    let uploaded: Vec<&str> = i.symbols["uploaded"].as_array().into_iter().flatten().filter_map(|u| u["artifact_set_id"].as_str()).collect();
+    let uploaded_sets: Vec<&Value> = i.symbols["uploaded"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    let uploaded: Vec<&str> = uploaded_sets.iter().filter_map(|u| u["artifact_set_id"].as_str()).collect();
     let status_of = |v: &Value| v["status"].as_str().unwrap_or("").to_string();
-    let evidence = json!({ "named": i.symbols["named"], "uploaded": i.symbols["uploaded"] });
+    let id_of = |v: &Value| v["artifact_set_id"].as_str().unwrap_or("?").to_string();
+    // Named by the events, known to this project, and first uploaded for another release.
+    let other_release = |n: &Value| n["set_known"] == true && n["set_release"].as_str().is_some_and(|sr| sr != r);
+    let reused: Vec<Value> = named
+        .iter()
+        .filter(|n| other_release(n))
+        .map(|n| json!({ "artifact_set_id": n["artifact_set_id"], "first_uploaded_for_release": n["set_release"], "uploaded_at": n["set_uploaded_at"] }))
+        .fold(Vec::new(), |mut acc, v| {
+            if !acc.contains(&v) {
+                acc.push(v);
+            }
+            acc
+        });
+    let mut evidence = json!({ "named": i.symbols["named"], "uploaded": i.symbols["uploaded"] });
+    if !reused.is_empty() {
+        evidence["same_build_as"] = json!(reused);
+    }
     let upload_fix =
         "Upload this build's symbols in the build step: the build plugin (withArgus, the Expo plugin) or `argus-build upload` with ARGUS_UPLOAD_KEY set."
             .to_string();
-    // A set uploaded for another release: the app names it, so its map would print wrong lines.
-    if let Some(w) = named.iter().find(|n| n["set_known"] == true && n["set_release"].as_str().is_some_and(|sr| sr != r)) {
+    let wrong_id_fix = format!("The build id baked into the app and the one used for the upload must be the same build. {upload_fix}");
+    // A set of another platform is not this app's build, whatever it resolved.
+    if let Some(w) =
+        named.iter().find(|n| other_release(n) && !i.platform.is_empty() && n["set_platform"].as_str().is_some_and(|sp| !sp.is_empty() && sp != i.platform))
+    {
         return part(
             "symbols",
             Status::Missing,
             Some(format!(
-                "The app says it is build `{}`, but the symbols uploaded under that id belong to release `{}`, not `{r}`.",
-                w["artifact_set_id"].as_str().unwrap_or("?"),
-                w["set_release"].as_str().unwrap_or("?")
+                "The app says it is build `{}`, but that id was uploaded as a `{}` build (for release `{}`), not as this `{}` app.",
+                id_of(w),
+                w["set_platform"].as_str().unwrap_or("?"),
+                w["set_release"].as_str().unwrap_or("?"),
+                i.platform
             )),
             Some(format!("Give every build its own build id (the build tools derive one per build) and upload this build's symbols. {upload_fix}")),
             evidence,
         );
     }
-    let resolved = named.iter().find(|n| matches!(status_of(n).as_str(), "symbolicated" | "premapped" | "partial"));
-    let unresolved = named.iter().find(|n| matches!(status_of(n).as_str(), "missing_artifact" | "invalid_artifact" | "failed"));
+    // This release uploaded a build of its own for this platform, yet its errors name an older one:
+    // the build id in the app is not the build that was uploaded, so its map prints wrong lines.
+    let own: Vec<&str> = uploaded_sets
+        .iter()
+        .filter(|u| i.platform.is_empty() || u["platform"].as_str().is_none_or(|p| p == i.platform))
+        .filter_map(|u| u["artifact_set_id"].as_str())
+        .collect();
+    if let Some(w) = named.iter().find(|n| other_release(n)).filter(|_| !own.is_empty()) {
+        return part(
+            "symbols",
+            Status::Missing,
+            Some(format!(
+                "The app says it is build `{}`, whose symbols belong to release `{}`, but release `{r}` uploaded its own build as `{}`.",
+                id_of(w),
+                w["set_release"].as_str().unwrap_or("?"),
+                own.join("`, `")
+            )),
+            Some(format!(
+                "Give every build its own build id (the build tools derive one per build) and bake into the app the id it was uploaded with. {wrong_id_fix}"
+            )),
+            evidence,
+        );
+    }
+    // A set the quota evicted (or that is no longer ready) cannot read the errors still to come,
+    // whatever it resolved before.
+    let gone = |n: &Value| n["set_known"] == true && (n["set_evicted"] == true || n["set_status"].as_str().is_some_and(|st| st != "ready"));
+    let resolved = named.iter().find(|n| matches!(status_of(n).as_str(), "symbolicated" | "premapped" | "partial") && !gone(n));
+    let unresolved =
+        named.iter().find(|n| matches!(status_of(n).as_str(), "missing_artifact" | "invalid_artifact" | "failed") || (gone(n) && status_of(n) != "pending"));
     if let Some(u) = unresolved.filter(|_| resolved.is_none()) {
         let set = u["artifact_set_id"].as_str();
         let (reason, fix) = match (set, status_of(u).as_str()) {
+            (Some(s), _) if u["set_known"] == true && u["set_evicted"] == true => (
+                format!("The symbols of build `{s}` were removed by the project's artifact storage quota, so its errors cannot be read."),
+                format!(
+                    "Upload them again (`argus-build retry-upload`; the same build id is accepted again), or raise artifact_storage.quota_bytes in the project's ingest settings. {verify} checks it."
+                ),
+            ),
+            (Some(s), _) if u["set_known"] == true && u["set_status"] == "pending" => (
+                format!("The upload of build `{s}` was started but never finished, so its symbols cannot be used."),
+                format!("Run the build's upload again; `argus artifacts status --set {s}` says which files are missing. {upload_fix}"),
+            ),
+            (Some(s), _) if u["set_known"] == true && u["set_status"] == "invalid" => (
+                format!("The symbols uploaded for build `{s}` failed validation, so its errors cannot be read."),
+                format!("Upload them again from this build; `argus artifacts status --set {s}` says what was wrong."),
+            ),
             (None, _) => (
                 "This release's errors do not say which build they come from, so no symbols can be found for them.".to_string(),
                 "Let the build plugin set the build id (withArgus, the Expo plugin); a hand-written init needs `artifactSetId`.".to_string(),
@@ -318,8 +390,16 @@ fn symbols(i: &Inputs<'_>, verify: &str) -> Part {
         };
         return part("symbols", Status::Missing, Some(reason), Some(fix), evidence);
     }
-    if resolved.is_some() {
-        return part("symbols", Status::Proven, None, None, evidence);
+    if let Some(n) = resolved {
+        // The same build serving a later release: said, never held against it.
+        let note = other_release(n).then(|| {
+            format!(
+                "This release runs build `{}`, whose symbols were first uploaded for release `{}`; they resolve its errors.",
+                id_of(n),
+                n["set_release"].as_str().unwrap_or("?")
+            )
+        });
+        return part("symbols", Status::Proven, note, None, evidence);
     }
     if !named.is_empty() && named.iter().all(|n| status_of(n) == "not_applicable") {
         return part("symbols", Status::NotApplicable, Some("This app runs its source files: there is nothing to translate.".into()), None, evidence);
@@ -602,6 +682,63 @@ mod tests {
         let mut i = inputs(&k, &[], &s, &g);
         i.trace = Some(&off);
         assert_eq!(evaluate(&i).parts.into_iter().find(|p| p.id == "trace_link").unwrap().status, Status::Missing);
+    }
+
+    /// One named set of the facts (`monitoring::symbol_facts`).
+    fn named(set: &str, status: &str, set_release: Option<&str>, set_platform: &str) -> Value {
+        json!({ "artifact_set_id": set, "status": status, "events": 2, "canary_events": 0, "set_known": set_release.is_some(),
+                "set_release": set_release, "set_platform": set_release.map(|_| set_platform), "set_status": set_release.map(|_| "ready"),
+                "set_evicted": set_release.map(|_| false), "set_uploaded_at": set_release.map(|_| "2026-11-14T09:00:00Z") })
+    }
+
+    fn symbols_of(facts: &Value) -> Part {
+        let (k, g) = (BTreeMap::new(), json!({}));
+        symbols(&inputs(&k, &[], facts, &g), "verify")
+    }
+
+    #[test]
+    fn a_build_is_identified_by_the_set_its_events_name_not_by_the_release() {
+        // The image of release web@1 deployed again for web@2 (a commit that did not touch the app).
+        let reused = json!({ "named": [named("next-01a1", "symbolicated", Some("web@1"), "web")], "uploaded": [] });
+        let p = symbols_of(&reused);
+        assert_eq!(p.status, Status::Proven, "{:?}", p.reason);
+        assert!(p.reason.as_deref().unwrap().contains("first uploaded for release `web@1`"), "{:?}", p.reason);
+        assert_eq!(p.evidence["same_build_as"][0]["first_uploaded_for_release"], "web@1");
+        // Its own build: no note.
+        let own = json!({ "named": [named("b2", "symbolicated", Some("web@2"), "web")], "uploaded": [{ "artifact_set_id": "b2", "platform": "web" }] });
+        let p = symbols_of(&own);
+        assert_eq!((p.status, p.reason.is_none(), p.evidence.get("same_build_as").is_none()), (Status::Proven, true, true));
+        // The release uploaded its own web build, its errors name the older one: wrong build id.
+        let wrong = json!({ "named": [named("b1", "symbolicated", Some("web@1"), "web")], "uploaded": [{ "artifact_set_id": "b2", "platform": "web" }] });
+        let p = symbols_of(&wrong);
+        assert_eq!(p.status, Status::Missing);
+        assert!(p.reason.as_deref().unwrap().contains("belong to release `web@1`, but release `web@2` uploaded its own build as `b2`"), "{:?}", p.reason);
+        // …a build of its own for another platform (the node side changed, the web app did not) is no reason.
+        let node_only =
+            json!({ "named": [named("b1", "symbolicated", Some("web@1"), "web")], "uploaded": [{ "artifact_set_id": "b2-node", "platform": "node" }] });
+        assert_eq!(symbols_of(&node_only).status, Status::Proven);
+        // A set of another platform is never this app's build.
+        let other_platform = json!({ "named": [named("b1-node", "symbolicated", Some("web@1"), "node")], "uploaded": [] });
+        let p = symbols_of(&other_platform);
+        assert_eq!(p.status, Status::Missing);
+        assert!(p.reason.as_deref().unwrap().contains("uploaded as a `node` build"), "{:?}", p.reason);
+        // A reused set the quota evicted cannot read what comes next, whatever it resolved before.
+        let mut evicted = named("next-01a1", "symbolicated", Some("web@1"), "web");
+        evicted["set_evicted"] = json!(true);
+        let p = symbols_of(&json!({ "named": [evicted], "uploaded": [] }));
+        assert_eq!(p.status, Status::Missing);
+        assert!(p.reason.as_deref().unwrap().contains("removed by the project's artifact storage quota"), "{:?}", p.reason);
+        // Not ready (an upload never finished): its errors wait, and that is said.
+        let mut pending = named("next-01a1", "missing_artifact", Some("web@1"), "web");
+        pending["set_status"] = json!("pending");
+        let p = symbols_of(&json!({ "named": [pending], "uploaded": [] }));
+        assert_eq!(p.status, Status::Missing);
+        assert!(p.reason.as_deref().unwrap().contains("never finished"), "{:?}", p.reason);
+        // A set the server does not know (of another project, or never uploaded) proves nothing.
+        let unknown = json!({ "named": [named("next-01a1", "missing_artifact", None, "web")], "uploaded": [] });
+        let p = symbols_of(&unknown);
+        assert_eq!(p.status, Status::Missing);
+        assert!(p.reason.as_deref().unwrap().contains("No symbols were uploaded for build `next-01a1`"), "{:?}", p.reason);
     }
 
     #[test]
