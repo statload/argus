@@ -784,3 +784,294 @@ async fn retention_removes_old_canaries_checks_and_queue_rows_keeps_recent_ones_
     check(&h, R).await;
     assert_eq!(scalar(&h, "SELECT count(*) FROM monitoring_runs").await, 1);
 }
+
+/* ------------------------------------------- the environment-less placeholder (ADR 0038 §3a) */
+
+/// The worker's real timing (grace 15 min, alarm after 30 min); the tests move the clocks.
+async fn start_timed() -> Harness {
+    let monitoring = argus_server::monitoring::Config { delay_secs: 0.0, interval_secs: 60.0, grace_secs: 900, alarm_after_secs: 1800 };
+    Harness::start_options(Options {
+        config: ServerConfig { ingest_rate_per_sec: 1e6, ingest_burst: 1e6, ..Default::default() },
+        worker: WorkerConfig { monitoring, ..Default::default() },
+        remote_mcp: true,
+        ..Default::default()
+    })
+    .await
+}
+
+/// `minutes` pass for everything that says when the release showed up: the build upload, the
+/// canary (registration and expiry), its arrival, the first event of each scope, the stored
+/// `live_since`. Counting windows stay, so no event is counted twice.
+async fn age(h: &Harness, minutes: i32) {
+    let i = format!("interval '{minutes} minutes'");
+    sql(h, &format!("UPDATE artifact_sets SET created_at = created_at - {i}")).await;
+    sql(h, &format!("UPDATE canaries SET created_at = created_at - {i}, expires_at = expires_at - {i}")).await;
+    sql(h, &format!("UPDATE canary_arrivals SET received_at = received_at - {i}")).await;
+    sql(h, &format!("UPDATE release_scopes SET first_seen_at = first_seen_at - {i}")).await;
+    sql(h, &format!("UPDATE release_monitoring SET live_since = live_since - {i}, since = since - {i}")).await;
+}
+
+fn in_env(environment: &str) -> Value {
+    json!({ "release": R, "environment": environment, "platform": "web", "artifact_set_id": SET })
+}
+
+/// The app row `argus-build verify --release` 0.8.0 reads for a platform, exactly as
+/// packages/build-tools/src/setup/release-proof.ts `appOf` picks it: the platform's rows, the one
+/// whose environment equals `--environment` (absent and null are equal), else the first.
+fn probe_reads<'a>(apps: &'a [Value], platform: &str, environment: Option<&str>) -> Option<&'a Value> {
+    let rows: Vec<&Value> = apps.iter().filter(|a| a["platform"] == platform).collect();
+    rows.iter().find(|a| a["environment"].as_str() == environment).or(rows.first()).copied()
+}
+
+/// What 0.8.0 turns that row into (`checkMonitoring`): `pass` when proven, `skip` for no traffic
+/// or when nothing is missing, else `fail` with each missing part (the first named here).
+fn probe_verdict(app: &Value) -> String {
+    match app["state"].as_str().unwrap() {
+        "proven" => "pass".into(),
+        "no_traffic" => "skip".into(),
+        state => match app["parts"].as_array().unwrap().iter().find(|p| p["status"] == "missing") {
+            Some(p) => format!("fail {}: {}", p["id"].as_str().unwrap(), p["reason"].as_str().unwrap_or("")),
+            None if state == "not_proven" => "fail".into(),
+            None => "skip".into(),
+        },
+    }
+}
+
+async fn monitoring_rule(h: &Harness) -> std::sync::Arc<tokio::sync::Mutex<Vec<(String, String)>>> {
+    let (url, seen) = webhook_receiver(200).await;
+    let res = h
+        .http
+        .post(h.url("/api/v1/projects/app/alert-rules"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "name": "proof", "trigger": "monitoring_unproven", "channel": "webhook", "webhook_url": url }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{}", res.text().await.unwrap());
+    seen
+}
+
+async fn monitoring_alarms(h: &Harness) -> Vec<Value> {
+    let (status, alarms) = h.get_as(&h.a.admin_key, "/api/v1/projects/app/alarms").await;
+    assert_eq!(status, 200, "{alarms}");
+    alarms["data"]["alarms"].as_array().unwrap().iter().filter(|x| x["check"].as_str().unwrap_or("").starts_with("monitoring.")).cloned().collect()
+}
+
+#[tokio::test]
+async fn a_build_and_canary_without_environment_join_the_environment_the_events_come_from() {
+    // Production (SNK, 2026-11-15): the build upload and the canary know the release and
+    // platform but no environment, every event says `dev-server`. Before §3a the
+    // environment-less row they created stayed beside the real one and, 15 minutes after the
+    // upload, said "No event from this release has reached Argus" — and `argus-build verify`
+    // read that row.
+    let h = start_timed().await;
+    let seen = monitoring_rule(&h).await;
+    upload_maps(&h, SET, R).await;
+    // The web probe registers its canary without platform and environment.
+    let (id, token) = canary(&h, R, None).await;
+    let apps = check(&h, R).await;
+    assert_eq!(apps.len(), 1, "one placeholder for the release's web app, the canary joined it: {apps:#?}");
+    assert!(apps[0]["environment"].is_null() && apps[0]["state"] == "no_traffic", "{apps:#?}");
+    assert_eq!(probe_verdict(probe_reads(&apps, "web", None).unwrap()), "skip");
+
+    let session = Uuid::now_v7();
+    h.ingest(
+        vec![
+            ev("session", "session.start", json!({ "session_id": session })),
+            healthy(),
+            ev("navigation", "navigation", json!({ "session_id": session })),
+            js_error(&format!("Argus verification error (web) {token}"), json!({ "session_id": session })),
+        ],
+        in_env("dev-server"),
+    )
+    .await;
+    for minutes in [0, 21, 20] {
+        age(&h, minutes).await;
+        let apps = check(&h, R).await;
+        assert_eq!(apps.len(), 1, "after {minutes} more minutes: one row per environment, none without: {apps:#?}");
+        let a = &apps[0];
+        assert_eq!(a["environment"], "dev-server", "{a:#}");
+        assert_eq!(a["state"], "proven", "after {minutes} more minutes: {a:#}");
+        let events = part(a, "events");
+        assert_eq!(events["status"], "proven");
+        let by: Vec<&str> = events["evidence"]["by_kind"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert!(by.contains(&"navigation") && by.contains(&"error"), "{events:#}");
+        assert!(a["alerted_at"].is_null(), "{a:#}");
+        // The unchanged 0.8.0 probe, without --environment and with it.
+        assert_eq!(probe_verdict(probe_reads(&apps, "web", None).unwrap()), "pass");
+        assert_eq!(probe_verdict(probe_reads(&apps, "web", Some("dev-server")).unwrap()), "pass");
+    }
+    assert_eq!(scalar(&h, &format!("SELECT count(*) FROM release_monitoring WHERE release = '{R}'")).await, 1, "the placeholder row is gone");
+    // The build was uploaded 41 minutes ago: the row is live since then, and nothing alarms.
+    assert_eq!(
+        scalar(&h, &format!("SELECT count(*) FROM release_monitoring WHERE release = '{R}' AND live_since <= now() - interval '40 minutes'")).await,
+        1,
+        "the environment row took the build's time"
+    );
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitoring_unproven'").await, 0);
+    assert!(monitoring_alarms(&h).await.is_empty());
+    assert!(seen.lock().await.is_empty());
+    // The project list, the MCP tool and the canary say the same.
+    let all = h.get("/monitoring").await["data"]["apps"].as_array().unwrap().clone();
+    assert_eq!(all.iter().filter(|x| x["release"] == R).count(), 1, "{all:#?}");
+    let v = mcp_call(&h, "get_release_monitoring", json!({ "project": "app", "release": R })).await;
+    let mcp_apps = v["data"]["apps"].as_array().unwrap();
+    assert_eq!((mcp_apps.len(), mcp_apps[0]["environment"].as_str(), mcp_apps[0]["state"].as_str()), (1, Some("dev-server"), Some("proven")), "{v:#}");
+    let c = h.get(&format!("/canaries/{id}")).await["data"].clone();
+    assert_eq!(c["arrivals"][0]["environment"], "dev-server", "{c:#}");
+}
+
+#[tokio::test]
+async fn a_build_and_canary_from_which_nothing_arrives_anywhere_stay_not_proven() {
+    // The honest case §3a keeps: a build was uploaded, a canary registered, and nothing at all
+    // arrives in any environment. The placeholder is the release's web app.
+    let h = start_timed().await;
+    let seen = monitoring_rule(&h).await;
+    upload_maps(&h, SET, R).await;
+    canary(&h, R, None).await;
+    let apps = check(&h, R).await;
+    assert_eq!((apps.len(), apps[0]["state"].as_str()), (1, Some("no_traffic")), "{apps:#?}");
+    assert_eq!(probe_verdict(probe_reads(&apps, "web", None).unwrap()), "skip");
+
+    age(&h, 21).await;
+    let apps = check(&h, R).await;
+    assert_eq!(apps.len(), 1, "{apps:#?}");
+    let a = &apps[0];
+    assert!(a["environment"].is_null() && a["platform"] == "web", "{a:#}");
+    assert_eq!(a["state"], "not_proven", "{a:#}");
+    let (status, text) = says(a, "events");
+    assert_eq!(status, "missing");
+    assert!(text.starts_with("No event from this release has reached Argus in the 21 minutes since its build was uploaded."), "{text}");
+    let evidence = &part(a, "events")["evidence"];
+    assert_eq!(evidence["events"], 0);
+    let mut by: Vec<&str> = evidence["seen_by"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    by.sort_unstable();
+    assert_eq!(by, ["build", "canary", "checked"], "{evidence:#}");
+    let verdict = probe_verdict(probe_reads(&apps, "web", None).unwrap());
+    assert!(verdict.starts_with("fail events: No event from this release has reached Argus"), "{verdict}");
+
+    // Live for 41 minutes without any traffic: still not proven, and — as ADR 0038 §4 has it — no
+    // `monitoring_unproven` alarm, which needs traffic (a build uploaded long before people get it,
+    // a store build in review, must not alarm); `argus-build verify` failing in CI is the signal.
+    age(&h, 20).await;
+    let apps = check(&h, R).await;
+    assert_eq!((apps.len(), apps[0]["state"].as_str()), (1, Some("not_proven")), "{apps:#?}");
+    check(&h, R).await;
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitoring_unproven'").await, 0);
+    assert!(seen.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn two_environments_of_one_release_are_judged_each_on_its_own() {
+    // dev and prod of the same build: both rows stay, the build and the canary join both, and the
+    // canary that arrived from dev proves dev only.
+    let h = start_timed().await;
+    monitoring_rule(&h).await;
+    upload_maps(&h, SET, R).await;
+    let (_, token) = canary(&h, R, None).await;
+    check(&h, R).await;
+    h.ingest(
+        vec![ev("session", "session.start", json!({})), healthy(), js_error(&format!("Argus verification error (web) {token}"), json!({}))],
+        in_env("dev"),
+    )
+    .await;
+    h.ingest(vec![ev("session", "session.start", json!({})), healthy(), ev("navigation", "navigation", json!({}))], in_env("prod")).await;
+    age(&h, 21).await;
+    let apps = check(&h, R).await;
+    let mut envs: Vec<&str> = apps.iter().map(|a| a["environment"].as_str().unwrap_or("<none>")).collect();
+    envs.sort_unstable();
+    assert_eq!(envs, ["dev", "prod"], "{apps:#?}");
+    let dev = apps.iter().find(|a| a["environment"] == "dev").unwrap();
+    let prod = apps.iter().find(|a| a["environment"] == "prod").unwrap();
+    assert_eq!(dev["state"], "proven", "{dev:#}");
+    assert_eq!(prod["state"], "partly", "prod's errors have not been seen yet: {prod:#}");
+    let (status, text) = says(prod, "canary");
+    assert_eq!(status, "unknown", "{prod:#}");
+    assert!(text.contains("arrived from environment `dev`, not from `prod`") && text.contains("--environment prod"), "{text}");
+    assert_eq!(says(prod, "symbols").0, "unknown");
+    for a in [dev, prod] {
+        assert_eq!(says(a, "events").0, "proven", "{a:#}");
+        assert!(a["alerted_at"].is_null(), "{a:#}");
+    }
+    // The 0.8.0 probe: --environment picks its row, none picks one of them — never a placeholder.
+    assert_eq!(probe_verdict(probe_reads(&apps, "web", Some("dev")).unwrap()), "pass");
+    assert_eq!(probe_verdict(probe_reads(&apps, "web", Some("prod")).unwrap()), "skip");
+    assert!(probe_reads(&apps, "web", None).unwrap()["environment"].is_string());
+    assert_eq!(scalar(&h, "SELECT count(*) FROM release_monitoring WHERE environment = ''").await, 0);
+}
+
+/// A stored check as a server before §3a wrote it.
+async fn stored_row(h: &Harness, environment: &str, release: &str, state: &str, kind_counts: &str, evaluated_hours: i32) {
+    let parts = json!([{ "id": "events", "status": if state == "proven" { "proven" } else { "missing" }, "since": now_iso(),
+                         "reason": "No event from this release has reached Argus in the 21 minutes since its build was uploaded.", "fix": null,
+                         "evidence": { "events": 0, "live_for_seconds": 1278, "seen_by": ["checked", "canary", "build"] } }]);
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    sqlx::query(
+        "INSERT INTO release_monitoring (tenant_id, project_id, environment, platform, release, state, since, live_since, summary, parts, kind_counts, evaluated_at)
+         VALUES ($1, $2, $3, 'web', $4, $5, now(), now() - interval '40 minutes', 'stored', $6, $7::jsonb, now() - make_interval(hours => $8))",
+    )
+    .bind(h.a.tenant_id)
+    .bind(h.a.project_id)
+    .bind(environment)
+    .bind(release)
+    .bind(state)
+    .bind(parts)
+    .bind(kind_counts)
+    .bind(evaluated_hours)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_placeholder_row_already_stored_is_absorbed_by_the_read_the_evaluation_and_the_retention() {
+    // A database that holds the production rows: a not_proven environment-less placeholder beside
+    // the proven dev-server row of the same release.
+    let h = start_timed().await;
+    monitoring_rule(&h).await;
+    stored_row(&h, "dev-server", R, "proven", r#"{"error": 3, "session": 238}"#, 0).await;
+    stored_row(&h, "", R, "not_proven", "{}", 0).await;
+    // A quiet release (checked 3 hours ago, nothing live now) with the same pair.
+    const OLD: &str = "web@1.9.0";
+    stored_row(&h, "dev-server", OLD, "proven", r#"{"session": 50}"#, 3).await;
+    stored_row(&h, "", OLD, "not_proven", "{}", 3).await;
+    // A release with nothing but its placeholder is the honest case: it stays.
+    const LONE: &str = "web@1.8.0";
+    stored_row(&h, "", LONE, "not_proven", "{}", 3).await;
+    // Another row of the release last checked more than a day before the placeholder does not
+    // absorb it: the evaluation looks back one day, so it would evaluate the placeholder again.
+    const STALE: &str = "web@1.7.0";
+    stored_row(&h, "dev-server", STALE, "proven", r#"{"session": 50}"#, 30).await;
+    stored_row(&h, "", STALE, "not_proven", "{}", 3).await;
+
+    // Read before any evaluation ran: the placeholder is not listed, the 0.8.0 probe reads dev-server.
+    let apps = h.get(&format!("/releases/{R}/monitoring")).await["data"]["apps"].as_array().unwrap().clone();
+    assert_eq!(apps.len(), 1, "{apps:#?}");
+    assert_eq!(probe_verdict(probe_reads(&apps, "web", None).unwrap()), "pass");
+    let v = mcp_call(&h, "get_release_monitoring", json!({ "project": "app", "release": R })).await;
+    assert_eq!(v["data"]["apps"].as_array().unwrap().len(), 1, "{v:#}");
+    let all = h.get("/monitoring").await["data"]["apps"].as_array().unwrap().clone();
+    assert!(all.iter().all(|x| !(x["release"] == R && x["environment"].is_null())), "{all:#?}");
+    assert_eq!(h.get(&format!("/releases/{LONE}/monitoring")).await["data"]["apps"].as_array().unwrap().len(), 1);
+    assert_eq!(h.get(&format!("/releases/{STALE}/monitoring")).await["data"]["apps"].as_array().unwrap().len(), 2);
+
+    // The release gets traffic again: the evaluation deletes the placeholders it no longer checks.
+    h.ingest(vec![ev("session", "session.start", json!({}))], in_env("dev-server")).await;
+    check(&h, R).await;
+    let placeholders = |r: &str| format!("SELECT count(*) FROM release_monitoring WHERE environment = '' AND release = '{r}'");
+    assert_eq!(scalar(&h, &placeholders(R)).await, 0, "the evaluation absorbed the live release's placeholder");
+    assert_eq!(scalar(&h, &placeholders(OLD)).await, 0, "and every other one of the project that a checked app absorbs");
+    assert_eq!(scalar(&h, &placeholders(LONE)).await, 1);
+    assert_eq!(scalar(&h, &placeholders(STALE)).await, 1);
+    assert_eq!(scalar(&h, "SELECT count(*) FROM alert_deliveries WHERE trigger = 'monitoring_unproven'").await, 0);
+    assert!(monitoring_alarms(&h).await.is_empty());
+
+    // The retention takes one written later for a quiet release, whatever its age, and leaves the rest.
+    stored_row(&h, "", OLD, "not_proven", "{}", 3).await;
+    let r = h.db.retention_tenant(h.a.tenant_id, argus_storage_postgres::maintenance::Retention::default(), chrono::Utc::now()).await.unwrap();
+    assert_eq!(r.monitoring.checks, 1, "{r:?}");
+    assert_eq!(scalar(&h, &placeholders(OLD)).await, 0);
+    assert_eq!(scalar(&h, &placeholders(LONE)).await, 1);
+    assert_eq!(scalar(&h, "SELECT count(*) FROM release_monitoring WHERE environment = 'dev-server'").await, 3);
+}

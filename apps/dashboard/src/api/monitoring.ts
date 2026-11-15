@@ -93,6 +93,8 @@ export interface CanaryArrival {
   canary_issue: boolean;
   platform: string | null;
   release: string | null;
+  /** The environment the test error came from (added 2026-11-15; absent from older servers). */
+  environment?: string | null;
   artifact_set_id: string | null;
   received_at: string;
   symbolication_status: string | null;

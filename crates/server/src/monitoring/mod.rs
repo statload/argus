@@ -378,6 +378,7 @@ pub async fn evaluate_project(db: &argus_storage_postgres::Db, project: &Project
             now,
             release: &key.release,
             platform: &key.platform,
+            environment: &key.environment,
             live_since,
             seen_by: &app.seen_by,
             kinds: &kinds,
@@ -428,6 +429,11 @@ pub async fn evaluate_project(db: &argus_storage_postgres::Db, project: &Project
         }
         tx.commit().await?;
     }
+    // An environment-less placeholder that an app of its release now absorbs (docs/adr/0038 §3a)
+    // was not evaluated above; its stored row goes, so that nothing lists or alarms it.
+    let mut tx = db.tenant_tx(project.tenant_id).await?;
+    store::drop_absorbed(&mut tx, project.id).await?;
+    tx.commit().await?;
     Ok(counts)
 }
 

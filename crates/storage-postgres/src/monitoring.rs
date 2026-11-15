@@ -243,6 +243,7 @@ pub async fn assign_canary_issue(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid,
 /// The JSON of one arrival as the canary route and the monitoring check show it.
 const ARRIVAL_JSON: &str = "jsonb_build_object(
     'event_id', a.event_id, 'issue_id', e.issue_id, 'canary_issue', COALESCE(i.canary, false), 'platform', a.platform, 'release', a.release,
+    'environment', e.environment,
     'artifact_set_id', a.artifact_set_id, 'received_at', a.received_at, 'symbolication_status', e.symbolication_status,
     'grouped', e.issue_id IS NOT NULL,
     'top_frame', (SELECT jsonb_build_object('file', f -> 'file', 'line', f -> 'line', 'column', f -> 'column', 'function', f -> 'function', 'in_app', f -> 'in_app')
@@ -308,34 +309,45 @@ pub struct LiveApp {
     pub traffic: i64,
 }
 
-/// The release × app combinations active since `since`: release scopes with events, canaries,
-/// uploaded builds, and the ones checked before. A canary or build that names no environment
-/// joins the scopes of its release and platform when there are any. Newest first, at most `limit`.
+/// The release × app combinations active since `since`: release scopes with events, canaries and
+/// the environment their test error arrived from, uploaded builds, and the ones checked before.
+///
+/// What knows a release and platform but no environment (an uploaded build, a canary registered
+/// without one, a stored check of such a placeholder that never counted an event) is *loose*
+/// (docs/adr/0038 §3a): it joins the apps of its release and platform that have an environment
+/// or events — their `seen_by` and `live_since` take it — and stands as its own environment-less
+/// app only while there is none. A loose fact without a platform (the web probe registers its
+/// canary so) joins every app of its release, or the environment-less placeholders of its
+/// release when that is all there is. Newest first, at most `limit`.
 pub async fn live_apps(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>, limit: usize) -> Result<Vec<LiveApp>> {
-    let rows = sqlx::query(
-        "SELECT environment, platform, release, first_seen_at AS at, 'events' AS source, sessions, events FROM release_scopes
+    let sql = format!(
+        "SELECT environment, platform, release, first_seen_at AS at, 'events' AS source, sessions, events, true AS backed FROM release_scopes
            WHERE project_id = $1 AND last_seen_at >= $2
          UNION ALL
-         SELECT COALESCE(environment, ''), COALESCE(platform, ''), release, created_at, 'canary', 0, 0 FROM canaries
+         SELECT COALESCE(environment, ''), COALESCE(platform, ''), release, created_at, 'canary', 0, 0, false FROM canaries
            WHERE project_id = $1 AND created_at >= $2
          UNION ALL
-         SELECT '', platform, release, created_at, 'build', 0, 0 FROM artifact_sets
+         -- A canary's arrival names the environment the app runs in (its event is no release
+         -- traffic, so no scope shows it).
+         SELECT COALESCE(e.environment, ''), COALESCE(a.platform, ''), a.release, a.received_at, 'canary', 0, 0, true
+           FROM canary_arrivals a JOIN error_events e ON e.project_id = a.project_id AND e.event_id = a.event_id
+           WHERE a.project_id = $1 AND a.received_at >= $2 AND a.release IS NOT NULL
+         UNION ALL
+         SELECT '', platform, release, created_at, 'build', 0, 0, false FROM artifact_sets
            WHERE project_id = $1 AND release IS NOT NULL AND created_at >= $2 AND status = 'ready' AND evicted_at IS NULL
          UNION ALL
-         SELECT environment, platform, release, live_since, 'checked', 0, 0 FROM release_monitoring
-           WHERE project_id = $1 AND evaluated_at >= $2",
-    )
-    .bind(project_id)
-    .bind(since)
-    .fetch_all(&mut **tx)
-    .await?;
+         SELECT m.environment, m.platform, m.release, m.live_since, 'checked', 0, 0, ({}) FROM release_monitoring m
+           WHERE m.project_id = $1 AND m.evaluated_at >= $2",
+        counted("m")
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(since).fetch_all(&mut **tx).await?;
     let mut apps: BTreeMap<AppKey, LiveApp> = BTreeMap::new();
     let mut loose = Vec::new();
     for r in &rows {
         let key = AppKey { environment: r.get(0), platform: r.get(1), release: r.get(2) };
         let (at, source): (DateTime<Utc>, String) = (r.get(3), r.get(4));
         let (sessions, traffic): (i64, i64) = (r.get(5), r.get(6));
-        if key.environment.is_empty() && source != "events" && source != "checked" {
+        if key.environment.is_empty() && !r.get::<bool, _>(7) {
             loose.push((key, at, source));
             continue;
         }
@@ -347,10 +359,18 @@ pub async fn live_apps(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>, limi
             app.seen_by.push(source);
         }
     }
+    // Facts with a platform first, so that one without finds the placeholders they made.
+    loose.sort_by_key(|(k, _, _)| k.platform.is_empty());
+    let backed: Vec<AppKey> = apps.keys().cloned().collect();
     for (key, at, source) in loose {
-        let targets: Vec<AppKey> =
-            apps.keys().filter(|k| k.release == key.release && (key.platform.is_empty() || k.platform == key.platform)).cloned().collect();
-        let targets = if targets.is_empty() { vec![key.clone()] } else { targets };
+        let of_release = |k: &&AppKey| k.release == key.release && (key.platform.is_empty() || k.platform == key.platform);
+        let mut targets: Vec<AppKey> = backed.iter().filter(of_release).cloned().collect();
+        if targets.is_empty() && key.platform.is_empty() {
+            targets = apps.keys().filter(of_release).cloned().collect();
+        }
+        if targets.is_empty() {
+            targets.push(key.clone());
+        }
         for t in targets {
             let app = apps.entry(t.clone()).or_insert_with(|| LiveApp { key: t, live_since: at, seen_by: Vec::new(), sessions: 0, traffic: 0 });
             app.live_since = app.live_since.min(at);
@@ -363,6 +383,37 @@ pub async fn live_apps(tx: &mut Tx, project_id: Uuid, since: DateTime<Utc>, limi
     out.sort_by(|a, b| b.live_since.cmp(&a.live_since).then_with(|| a.key.cmp(&b.key)));
     out.truncate(limit);
     Ok(out)
+}
+
+/// SQL: the stored check `alias` counted at least one event.
+fn counted(alias: &str) -> String {
+    format!("EXISTS (SELECT 1 FROM jsonb_each_text({alias}.kind_counts) c WHERE c.value ~ '^[0-9]+$' AND c.value::bigint > 0)")
+}
+
+/// SQL: the stored check `m` is an environment-less placeholder that another stored app of its
+/// release absorbs (docs/adr/0038 §3a) — the same rule as [`live_apps`]: it never counted an
+/// event, and its release has an app of its platform with an environment or with events (a
+/// placeholder without a platform: any other app of its release), checked within a day of it.
+/// Such a row is not evaluated, listed or alarmed; the evaluation and the retention delete it.
+fn absorbed(m: &str) -> String {
+    format!(
+        "({m}.environment = '' AND NOT {cm} AND EXISTS (
+            SELECT 1 FROM release_monitoring n
+            WHERE n.project_id = {m}.project_id AND n.release = {m}.release AND (n.environment, n.platform) <> ({m}.environment, {m}.platform)
+              -- Live in the same look-back as the evaluation's (24 h), so that what it evaluated is
+              -- never deleted behind it.
+              AND n.evaluated_at >= {m}.evaluated_at - interval '24 hours'
+              AND (({m}.platform = '' AND n.platform <> '')
+                   OR (({m}.platform = '' OR n.platform = {m}.platform) AND (n.environment <> '' OR {cn})))))",
+        cm = counted(m),
+        cn = counted("n"),
+    )
+}
+
+/// Deletes the project's absorbed placeholders (after an evaluation, which no longer checks them).
+pub async fn drop_absorbed(tx: &mut Tx, project_id: Uuid) -> Result<u64> {
+    let sql = format!("DELETE FROM release_monitoring m WHERE m.project_id = $1 AND {}", absorbed("m"));
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).execute(&mut **tx).await?.rows_affected())
 }
 
 /// Events of one release × app received in `[from, to)`, by kind.
@@ -547,23 +598,21 @@ pub async fn mark_alerted(tx: &mut Tx, project_id: Uuid, key: &AppKey) -> Result
 
 /// The stored check of a project: one release (optionally one platform), or every release × app
 /// checked since `since`, newest first.
+///
+/// An absorbed placeholder (docs/adr/0038 §3a) is never listed, even before the evaluation that
+/// deletes it has run (a row written by a server older than that rule).
 pub async fn list(tx: &mut Tx, project_id: Uuid, release: Option<&str>, platform: Option<&str>, since: DateTime<Utc>, limit: i64) -> Result<Vec<Value>> {
-    Ok(sqlx::query_scalar(
-        "SELECT jsonb_build_object('release', release, 'platform', NULLIF(platform, ''), 'environment', NULLIF(environment, ''), 'state', state,
-                                   'since', since, 'live_since', live_since, 'summary', summary, 'parts', parts, 'evaluated_at', evaluated_at,
-                                   'alerted_at', alerted_at)
-         FROM release_monitoring
-         WHERE project_id = $1 AND ($2::text IS NULL OR release = $2) AND ($3::text IS NULL OR platform = $3)
-           AND ($2::text IS NOT NULL OR evaluated_at >= $4)
-         ORDER BY live_since DESC, release, platform, environment LIMIT $5",
-    )
-    .bind(project_id)
-    .bind(release)
-    .bind(platform)
-    .bind(since)
-    .bind(limit)
-    .fetch_all(&mut **tx)
-    .await?)
+    let sql = format!(
+        "SELECT jsonb_build_object('release', m.release, 'platform', NULLIF(m.platform, ''), 'environment', NULLIF(m.environment, ''), 'state', m.state,
+                                   'since', m.since, 'live_since', m.live_since, 'summary', m.summary, 'parts', m.parts, 'evaluated_at', m.evaluated_at,
+                                   'alerted_at', m.alerted_at)
+         FROM release_monitoring m
+         WHERE m.project_id = $1 AND ($2::text IS NULL OR m.release = $2) AND ($3::text IS NULL OR m.platform = $3)
+           AND ($2::text IS NOT NULL OR m.evaluated_at >= $4) AND NOT {}
+         ORDER BY m.live_since DESC, m.release, m.platform, m.environment LIMIT $5",
+        absorbed("m")
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(release).bind(platform).bind(since).bind(limit).fetch_all(&mut **tx).await?)
 }
 
 /* ------------------------------------------------------------------------------ retention */
@@ -589,7 +638,8 @@ impl Removed {
 ///   event goes then too), with their arrivals;
 /// * the stored check of a release × app not evaluated since `checks_before` (the timeline
 ///   retention: the events it was judged on are gone), except the newest release of each app
-///   (environment × platform), which is the next release's baseline for the expected kinds;
+///   (environment × platform), which is the next release's baseline for the expected kinds; and
+///   every absorbed environment-less placeholder (§3a), whatever its age (counted in `checks`);
 /// * the evaluation queue row of a project with nothing queued that last ran before
 ///   `checks_before` (one row per project; `request` creates it again).
 pub async fn retention(tx: &mut Tx, canaries_before: DateTime<Utc>, checks_before: DateTime<Utc>) -> Result<Removed> {
@@ -599,16 +649,21 @@ pub async fn retention(tx: &mut Tx, canaries_before: DateTime<Utc>, checks_befor
         .await?
         .rows_affected();
     let canaries = sqlx::query("DELETE FROM canaries WHERE expires_at < $1").bind(canaries_before).execute(&mut **tx).await?.rows_affected();
-    let checks = sqlx::query(
-        "DELETE FROM release_monitoring m WHERE m.evaluated_at < $1
+    // Absorbed placeholders (§3a) go whatever their age: the evaluation deletes them of a project it
+    // checks, this of every other one (a row an older server wrote for a release now quiet).
+    let placeholders =
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM release_monitoring m WHERE {}", absorbed("m")))).execute(&mut **tx).await?.rows_affected();
+    let checks = placeholders
+        + sqlx::query(
+            "DELETE FROM release_monitoring m WHERE m.evaluated_at < $1
            AND EXISTS (SELECT 1 FROM release_monitoring n
                        WHERE n.project_id = m.project_id AND n.environment = m.environment AND n.platform = m.platform
                          AND (n.live_since, n.release) > (m.live_since, m.release))",
-    )
-    .bind(checks_before)
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
+        )
+        .bind(checks_before)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
     let runs = sqlx::query("DELETE FROM monitoring_runs WHERE queued_at IS NULL AND (ran_at IS NULL OR ran_at < $1)")
         .bind(checks_before)
         .execute(&mut **tx)
@@ -695,7 +750,7 @@ impl Db {
     /// one tenant (one project when given), for `argus alarms`.
     pub async fn monitoring_alarms(&self, tenant_id: Uuid, project_id: Option<Uuid>, since: DateTime<Utc>) -> Result<Vec<Value>> {
         let mut tx = self.tenant_tx(tenant_id).await?;
-        let rows: Vec<Value> = sqlx::query_scalar(
+        let sql = format!(
             "SELECT jsonb_build_object('project_id', p.id, 'project', p.slug, 'release', m.release, 'platform', NULLIF(m.platform, ''),
                                        'environment', NULLIF(m.environment, ''), 'state', m.state, 'since', m.since, 'live_since', m.live_since,
                                        'summary', m.summary, 'parts', m.parts)
@@ -704,12 +759,11 @@ impl Db {
                -- The worker's alarm conditions held (it announced it), or it has been live for 30 minutes.
                AND (m.alerted_at IS NOT NULL OR m.live_since <= now() - interval '30 minutes')
                AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.parts) x WHERE x ->> 'id' = 'events' AND x ->> 'status' = 'proven')
+               AND NOT {}
              ORDER BY p.slug, m.live_since DESC LIMIT 100",
-        )
-        .bind(since)
-        .bind(project_id)
-        .fetch_all(&mut *tx)
-        .await?;
+            absorbed("m")
+        );
+        let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(since).bind(project_id).fetch_all(&mut *tx).await?;
         tx.commit().await?;
         Ok(rows)
     }

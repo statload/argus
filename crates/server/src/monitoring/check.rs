@@ -90,6 +90,8 @@ pub struct Inputs<'a> {
     pub now: DateTime<Utc>,
     pub release: &'a str,
     pub platform: &'a str,
+    /// `''`: the app reports no environment (or is the placeholder of a release × platform).
+    pub environment: &'a str,
     pub live_since: DateTime<Utc>,
     /// `events`, `canary`, `build`, `checked`.
     pub seen_by: &'a [String],
@@ -441,10 +443,28 @@ fn canary(i: &Inputs<'_>, verify: &str) -> Part {
             json!({}),
         );
     };
-    let arrivals = c["arrivals"].as_array().cloned().unwrap_or_default();
+    // A canary registered without an environment proves the environment its test error came
+    // from: dev and prod of one release are judged each on its own (docs/adr/0038 §3a).
+    let (arrivals, elsewhere): (Vec<Value>, Vec<Value>) = c["arrivals"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .partition(|a| i.environment.is_empty() || a["environment"].as_str().is_none_or(|e| e.is_empty() || e == i.environment));
     let evidence = json!({ "canary_id": c["id"], "registered_at": c["created_at"], "expires_at": c["expires_at"], "arrivals": arrivals.iter().take(3).collect::<Vec<_>>() });
     if arrivals.iter().any(|a| a["grouped"] == true) {
         return part("canary", Status::Proven, None, None, evidence);
+    }
+    if arrivals.is_empty()
+        && let Some(other) = elsewhere.iter().find_map(|a| a["environment"].as_str())
+    {
+        return part(
+            "canary",
+            Status::Unknown,
+            Some(format!("The test error of this release arrived from environment `{other}`, not from `{}`.", i.environment)),
+            Some(format!("Run {verify} against this environment's deployment (with `--environment {}`).", i.environment)),
+            evidence,
+        );
     }
     if !arrivals.is_empty() {
         return part("canary", Status::Unknown, Some("The test error arrived and is being processed.".into()), None, evidence);
@@ -478,6 +498,7 @@ mod tests {
             now: Utc::now(),
             release: "web@2",
             platform: "web",
+            environment: "",
             live_since: Utc::now() - chrono::Duration::minutes(30),
             seen_by: &[],
             kinds,
@@ -500,6 +521,23 @@ mod tests {
         let o = evaluate(&inputs(&k, &[], &s, &g));
         assert_eq!(o.state, State::Partly, "events alone prove nothing else: {}", o.summary);
         assert!(o.parts.iter().any(|p| p.id == "canary" && p.status == Status::Unknown));
+    }
+
+    #[test]
+    fn a_canary_proves_the_environment_it_arrived_from() {
+        let (k, s, g) = (BTreeMap::new(), json!({}), json!({}));
+        let c = json!({ "id": "c", "expired": true, "arrivals": [{ "environment": "dev", "grouped": true }] });
+        let status = |env: &str| {
+            let mut i = inputs(&k, &[], &s, &g);
+            i.environment = env;
+            i.canary = Some(&c);
+            canary(&i, "verify")
+        };
+        assert_eq!(status("dev").status, Status::Proven);
+        assert_eq!(status("").status, Status::Proven, "an app without environment takes every arrival");
+        let prod = status("prod");
+        assert_eq!(prod.status, Status::Unknown, "arrived elsewhere is neither proof nor missing, even once expired");
+        assert!(prod.reason.unwrap().contains("from environment `dev`, not from `prod`"));
     }
 
     #[test]
