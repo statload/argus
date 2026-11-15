@@ -358,19 +358,54 @@ class Android:
             self.close_crash_dialog()
         self.shell(f"am force-stop {BUNDLE}")
 
+    def focus(self) -> str:
+        return self.shell("dumpsys window | grep mCurrentFocus").strip()
+
+    def screen_usable(self) -> bool:
+        """A phone must be awake and unlocked: the harness never unlocks one."""
+        power = self.shell("dumpsys power | grep mWakefulness=")
+        keyguard = self.shell("dumpsys window | grep isKeyguardShowing")
+        return "Awake" in power and "isKeyguardShowing=true" not in keyguard
+
+    def tap_in_app(self, x: int, y: int) -> bool:
+        """Input into the blocked app — only while this app's own activity has the focus, so a
+        fixed coordinate can never land on anything else on a phone."""
+        if not self.physical:
+            self.shell(f"input tap {x} {y}")
+            return True
+        if f"{BUNDLE}/" not in self.focus() or not self.screen_usable():
+            return False
+        self.shell(f"input tap {x} {y}")
+        return True
+
+    def dialog_button(self, window_title: str, button_id: str, label: str) -> tuple[int, int] | None:
+        """The centre of a system dialog's button, found in a uiautomator dump — only when the
+        focused window is that dialog FOR THIS APP (AOSP and One UI name it the same:
+        "Application Error: <pkg>" / "Application Not Responding: <pkg>"). Matched by the AOSP
+        resource id (android:id/aerr_close, kept by Samsung) or, failing that, its label."""
+        if f"{window_title}: {BUNDLE}" not in self.focus():
+            return None
+        self.shell("uiautomator dump /sdcard/argus-ui.xml >/dev/null 2>&1")
+        xml = self.shell("cat /sdcard/argus-ui.xml")
+        for node in re.findall(r"<node [^>]*>", xml):
+            if f'resource-id="{button_id}"' in node or f'text="{label}"' in node:
+                if 'package="android"' not in node:
+                    continue  # the dialog is drawn by the system; never a button of another app
+                m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+                if m:
+                    x1, y1, x2, y2 = map(int, m.groups())
+                    return (x1 + x2) // 2, (y1 + y2) // 2
+        return None
+
     def close_crash_dialog(self) -> bool:
         """A phone shows "<app> has stopped / keeps stopping" after a crash, and the crashed process
         stays alive until it is answered. A force-stop in that state makes the OS record the exit as
         USER_REQUESTED instead of CRASH — so the exit record no longer says the app crashed. A user
         taps "Close app": so does the harness (only for this app's dialog), and waits for the exit."""
-        if f"Application Error: {BUNDLE}" not in self.shell("dumpsys window | grep mCurrentFocus"):
+        at = self.dialog_button("Application Error", "android:id/aerr_close", "Close app")
+        if not at:
             return False
-        self.shell("uiautomator dump /sdcard/argus-ui.xml >/dev/null 2>&1")
-        m = re.search(r'text="Close app"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', self.shell("cat /sdcard/argus-ui.xml"))
-        if not m:
-            return False
-        x1, y1, x2, y2 = map(int, m.groups())
-        self.shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        self.shell(f"input tap {at[0]} {at[1]}")
         deadline = now() + 10
         while now() < deadline and self.shell(f"pidof {BUNDLE}").strip():
             time.sleep(0.5)
@@ -421,22 +456,24 @@ class Android:
             self.shell(f"settings put global hide_error_dialogs {before if before in ('0', '1') else 0}")
             log("  ANR: input sent, the system ended the app (dialogs hidden on this emulator)")
             return
+        size = re.search(r"(\d+)x(\d+)", self.shell("wm size"))
+        x, y = (int(size.group(1)) // 2, int(size.group(2)) // 2) if size else (540, 1200)
+        sent = 0
         for _ in range(4):
-            self.shell("input tap 540 1200")
+            sent += self.tap_in_app(x, y)
             time.sleep(1.0)
+        if not sent:
+            raise RuntimeError(f"ANR: the app did not have the focus, no input sent ({self.focus()})")
         deadline = now() + 25
         while now() < deadline:
-            self.shell("uiautomator dump /sdcard/argus-ui.xml >/dev/null 2>&1")
-            xml = self.shell("cat /sdcard/argus-ui.xml")
-            m = re.search(r'text="Close app"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-            if m:
-                x1, y1, x2, y2 = map(int, m.groups())
-                self.shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            at = self.dialog_button("Application Not Responding", "android:id/aerr_close", "Close app")
+            if at:
+                self.shell(f"input tap {at[0]} {at[1]}")
                 log("  ANR dialog answered: Close app")
                 time.sleep(3)
                 return
             time.sleep(2)
-        raise RuntimeError("no ANR dialog appeared")
+        raise RuntimeError(f"no ANR dialog appeared (focus: {self.focus()})")
 
 
 def core_crash_records(data: bytes) -> int:
@@ -858,6 +895,8 @@ def main() -> int:
     ap.add_argument("--scenarios", default="", help="comma-separated scenario ids (default: the configuration's list)")
     ap.add_argument("--app", default=None, help="path of the .app / .apk (default: the example's build output)")
     ap.add_argument("--plan", action="store_true", help="print the cells that would run and exit")
+    ap.add_argument("--any-scenario", action="store_true",
+                    help="with --scenarios: also run listed scenarios outside a configuration's own list (a quick device check on one build, e.g. anr / oom with the Rust core)")
     args = ap.parse_args()
 
     matrix = load_matrix()
@@ -877,6 +916,8 @@ def main() -> int:
     plan = []
     for cfg in configs:
         ids = list(scenarios) if cfg["scenarios"] == "all" else cfg["scenarios"]
+        if args.any_scenario and want_sc:
+            ids = [s for s in scenarios if s in want_sc]
         for sid in ids:
             if want_sc and sid not in want_sc:
                 continue
@@ -919,6 +960,11 @@ def main() -> int:
                     results.append({**base, "result": cell.split(":")[0], "detail": cell})
                     log(f"-- {sc['id']}: {cell.split(':')[0]}")
                     continue
+                if device.physical and hasattr(device, "screen_usable") and not device.screen_usable():
+                    # Locked or asleep: the harness never unlocks a phone. The cell did not run.
+                    results.append({**base, "result": "not_run", "detail": "the phone was locked or its screen off"})
+                    log(f"-- {sc['id']}: not_run (phone locked / screen off)")
+                    continue
                 log(f"-- {sc['id']}: {sc['title']}")
                 env = f"{cfg['id']}.{sc['id']}"
                 marks: dict = {}
@@ -939,10 +985,12 @@ def main() -> int:
                 if cell:
                     res["result"] = "not_supported" if res["result"] == "passed" else "failed"
                     res["detail"] = cell
-                results.append({**base, **res, "window": [iso(t0), iso(t1)]})
+                results.append({**base, **res, "window": [iso(t0), iso(t1)], "launches": [[iso(t), name] for t, name in marks.get("launches", [])]})
                 log(f"   {res['result'].upper()} {'; '.join(res.get('failures', []))}")
     finally:
         device.terminate()
+        if args.platform == "android" and device.physical:
+            device.shell("rm -f /sdcard/argus-ui.xml")  # leave nothing of the harness on a phone
         proxy.close()
         out = out_dir / f"{args.platform}-{build}-{stamp}.json"
         out.write_text(json.dumps({"platform": args.platform, "device": info, "build": build, "matrix_version": matrix["version"], "started": stamp,
