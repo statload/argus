@@ -91,8 +91,12 @@ describe('today header', () => {
     expect(counts.textContent).toContain('1 medium');
     expect(counts.textContent).toContain('0 low');
     expect(within(today).getByText('1 issue came back after a fix')).toBeTruthy();
-    await within(today).findByText('atlas@3.8.0+212');
-    expect(within(today).getByText('This release made it worse')).toBeTruthy();
+    // The release's verdict line. An admin's Today also gets a monitoring line naming the same release when its
+    // monitoring is not proven (read separately, so it may come first or later): the verdict line is found by its kind.
+    const verdict = await waitFor(() => { const li = today.querySelector<HTMLElement>('li[data-kind="release"]'); expect(li).toBeTruthy(); return li!; });
+    expect(within(verdict).getByRole('link', { name: 'atlas@3.8.0+212' }).getAttribute('href')).toBe('/p/atlas/releases/r/atlas%403.8.0%2B212');
+    expect(within(verdict).getByText('This release made it worse')).toBeTruthy();
+    expect(today.querySelectorAll('li[data-kind="release"]')).toHaveLength(1);
   });
 
   it('counts from the last visit', async () => {
