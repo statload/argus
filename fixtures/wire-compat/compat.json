@@ -107,7 +107,15 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "node-0.8.0.json",
-      "evidence": "batches recorded from the packed 0.8.0 tarball (cut `6049b8e`); `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Outcome events (`argus.outcome`) are not in the probe: `fixtures/wire-compat/node-outcomes.json` (written by `packages/sdk-node/test/outcome.test.ts`) is posted by `e2e outcomes.rs`"
+      "evidence": "0.8.0 was cut on 2026-11-15 (`6049b8e`) and published as the release candidate `0.8.0-rc.1`, then as final 0.8.0 (npm `latest`, the same sources): batches recorded from the packed 0.8.0 tarball; `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Outcome events (`argus.outcome`) are not in the probe: `fixtures/wire-compat/node-outcomes.json` (written by `packages/sdk-node/test/outcome.test.ts`) is posted by `e2e outcomes.rs`"
+    },
+    {
+      "sdk": "@getargus/node",
+      "version": "0.8.1",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "node-0.8.1.json",
+      "evidence": "batches recorded from the packed 0.8.1 tarball (cut `c6eb522`; `@getargus/node` sources unchanged since 0.8.0, `@getargus/core` 0.8.1): the 0.8.0 batches, version strings aside; `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Outcome events (`argus.outcome`) are not in the probe: `fixtures/wire-compat/node-outcomes.json` is posted by `e2e outcomes.rs`"
     },
     {
       "sdk": "@getargus/react-native",
@@ -115,21 +123,36 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "react-native-0.8.0.json",
-      "evidence": "batches recorded from the packed 0.8.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Interaction entries need the touch boundary and are not in the probe: `fixtures/wire-compat/react-native-interactions.json` (written by `packages/sdk-react-native/test/interactions.test.ts`) is posted by `e2e repro.rs`"
+      "evidence": "0.8.0 was cut on 2026-11-15 (`6049b8e`) and published as the release candidate `0.8.0-rc.1`, then as final 0.8.0 (npm `latest`, the same sources): batches recorded from the packed 0.8.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Interaction entries need the touch boundary and are not in the probe: `fixtures/wire-compat/react-native-interactions.json` (written by `packages/sdk-react-native/test/interactions.test.ts`) is posted by `e2e repro.rs`"
+    },
+    {
+      "sdk": "@getargus/react-native",
+      "version": "0.8.1",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "react-native-0.8.1.json",
+      "evidence": "batches recorded from the packed 0.8.1 tarball (JS SDK under Node, in-memory queue): the 0.8.0 batches plus the health capabilities `updates_launch` (`absent`) and `trace_propagation` (`off`); `fatal_delivery` is reported only once the global handler is installed, not under Node; `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Interaction entries are not in the probe: `fixtures/wire-compat/react-native-interactions.json` is posted by `e2e repro.rs`; the server's reading of `trace_propagation` (an app's `trace_link` `not_applicable`) is tested by `e2e release_monitoring.rs`"
     },
     {
       "sdk": "@getargus/browser",
       "version": "0.8.0",
       "server": "main",
       "status": "Expected, unverified",
-      "evidence": "same `@getargus/core` 0.8.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`) and the interaction entries (`fixtures/wire-compat/browser-interactions.json`), both recorded under happy-dom by `packages/sdk-browser/test` and posted by `e2e repro.rs`; no full batch of it recorded here (needs a DOM)"
+      "evidence": "0.8.0 was cut on 2026-11-15 (`6049b8e`) and published as the release candidate `0.8.0-rc.1`, then as final 0.8.0 (npm `latest`, the same sources): same `@getargus/core` 0.8.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`) and the interaction entries (`fixtures/wire-compat/browser-interactions.json`), both recorded under happy-dom by `packages/sdk-browser/test` and posted by `e2e repro.rs`; no full batch of it recorded here (needs a DOM)"
+    },
+    {
+      "sdk": "@getargus/browser",
+      "version": "0.8.1",
+      "server": "main",
+      "status": "Expected, unverified",
+      "evidence": "`@getargus/browser` sources unchanged since 0.8.0 (version strings aside); same `@getargus/core` 0.8.1 envelope as the two rows above, and the same `device` context and interaction fixtures as 0.8.0 (posted by `e2e repro.rs`); no full batch of it recorded here (needs a DOM)"
     },
     {
       "sdk": "all six",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "server": "older than main (e.g. STAGING at `8f118c8`)",
       "status": "Expected, unverified",
-      "evidence": "every wire change of 0.8.0 (its CHANGELOG section and the 0.7.0, 0.6.0 and 0.5.0 sections, none published as a final version) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers and `operation_started_at`, tRPC `batch_index` / `procedure_path`, `attributes.route`, the reproduction context on `device`, `match_uncertain`, the interaction entries, outcome events) need `main`; an older server stores an `argus.outcome` event as any health event, its key and values not sealed"
+      "evidence": "every wire change of 0.8.1 (the React Native health capabilities `fatal_delivery`, `trace_propagation` and `updates_launch`, and the corrected `artifact_set_source` / `app.is_embedded` of a disabled expo-updates) and of 0.8.0 (its CHANGELOG section and the 0.7.0, 0.6.0 and 0.5.0 sections) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers and `operation_started_at`, tRPC `batch_index` / `procedure_path`, `attributes.route`, the reproduction context on `device`, `match_uncertain`, the interaction entries, outcome events, `trace_propagation` for an app's `trace_link`) need `main`; an older server stores an `argus.outcome` event as any health event, its key and values not sealed"
     },
     {
       "sdk": "any",
