@@ -38,7 +38,7 @@
       "server": "main",
       "status": "Supported",
       "fixture": "node-0.5.0.json",
-      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP"
+      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.8.0): what `main` sent at that cut; batches recorded from the packed tarball installed from a registry; `e2e wire_compat.rs` (not run yet); P1, SETUP"
     },
     {
       "sdk": "@getargus/react-native",
@@ -46,14 +46,14 @@
       "server": "main",
       "status": "Supported",
       "fixture": "react-native-0.5.0.json",
-      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`)"
+      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.8.0): what `main` sent at that cut; batches recorded from the packed tarball; `e2e wire_compat.rs` (not run yet); IOS-SIM, AND-EMU (examples/rn-expo with tarballs of `main`)"
     },
     {
       "sdk": "@getargus/browser",
       "version": "0.5.0",
       "server": "main",
       "status": "Supported",
-      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.7.0): what `main` sent at that cut; P1, SETUP: packed SDK in real Chrome against the server of the same commit"
+      "evidence": "0.5.0 was cut on 2026-11-13 and never published (skipped for 0.6.0; its changes ship in 0.8.0): what `main` sent at that cut; P1, SETUP: packed SDK in real Chrome against the server of the same commit"
     },
     {
       "sdk": "@getargus/node",
@@ -61,7 +61,7 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "node-0.6.0.json",
-      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): batches recorded from the packed 0.6.0 tarball (cut `7761773`; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
+      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0 and then 0.8.0, never a final version): batches recorded from the packed 0.6.0 tarball (cut `7761773`; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
     },
     {
       "sdk": "@getargus/react-native",
@@ -69,14 +69,14 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "react-native-0.6.0.json",
-      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): batches recorded from the packed 0.6.0 tarball (JS SDK under Node, in-memory queue; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
+      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0 and then 0.8.0, never a final version): batches recorded from the packed 0.6.0 tarball (JS SDK under Node, in-memory queue; `0.6.0-rc.2` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
     },
     {
       "sdk": "@getargus/browser",
       "version": "0.6.0",
       "server": "main",
       "status": "Expected, unverified",
-      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0, never a final version): same `@getargus/core` 0.6.0 envelope as the two rows above; no batch of it recorded (needs a DOM)"
+      "evidence": "0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2` (npm `next`, the same sources; superseded by 0.7.0 and then 0.8.0, never a final version): same `@getargus/core` 0.6.0 envelope as the two rows above; no batch of it recorded (needs a DOM)"
     },
     {
       "sdk": "@getargus/node",
@@ -84,7 +84,7 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "node-0.7.0.json",
-      "evidence": "batches recorded from the packed 0.7.0 tarball (cut `be53a92`); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
+      "evidence": "0.7.0 was cut on 2026-11-14 and published only as the release candidate `0.7.0-rc.1` (npm `next`, the same sources; superseded by 0.8.0, never a final version): batches recorded from the packed 0.7.0 tarball (cut `be53a92`; `0.7.0-rc.1` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
     },
     {
       "sdk": "@getargus/react-native",
@@ -92,21 +92,44 @@
       "server": "main",
       "status": "Expected, unverified",
       "fixture": "react-native-0.7.0.json",
-      "evidence": "batches recorded from the packed 0.7.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
+      "evidence": "0.7.0 was cut on 2026-11-14 and published only as the release candidate `0.7.0-rc.1` (npm `next`, the same sources; superseded by 0.8.0, never a final version): batches recorded from the packed 0.7.0 tarball (JS SDK under Node, in-memory queue; `0.7.0-rc.1` sends the same, version string aside); `e2e wire_compat.rs`; passed locally 2026-11-14 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it"
     },
     {
       "sdk": "@getargus/browser",
       "version": "0.7.0",
       "server": "main",
       "status": "Expected, unverified",
-      "evidence": "same `@getargus/core` 0.7.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`: recorded under happy-dom by `packages/sdk-browser/test/device.test.ts`, posted by `e2e repro.rs`); no full batch of it recorded here (needs a DOM)"
+      "evidence": "0.7.0 was cut on 2026-11-14 and published only as the release candidate `0.7.0-rc.1` (npm `next`, the same sources; superseded by 0.8.0, never a final version): same `@getargus/core` 0.7.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`: recorded under happy-dom by `packages/sdk-browser/test/device.test.ts`, posted by `e2e repro.rs`); no full batch of it recorded here (needs a DOM)"
+    },
+    {
+      "sdk": "@getargus/node",
+      "version": "0.8.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "node-0.8.0.json",
+      "evidence": "batches recorded from the packed 0.8.0 tarball (cut `6049b8e`); `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Outcome events (`argus.outcome`) are not in the probe: `fixtures/wire-compat/node-outcomes.json` (written by `packages/sdk-node/test/outcome.test.ts`) is posted by `e2e outcomes.rs`"
+    },
+    {
+      "sdk": "@getargus/react-native",
+      "version": "0.8.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "fixture": "react-native-0.8.0.json",
+      "evidence": "batches recorded from the packed 0.8.0 tarball (JS SDK under Node, in-memory queue); `e2e wire_compat.rs`; passed locally 2026-11-15 (macOS, Postgres 18) with every other recorded row: Supported once CI-rust passes it. Interaction entries need the touch boundary and are not in the probe: `fixtures/wire-compat/react-native-interactions.json` (written by `packages/sdk-react-native/test/interactions.test.ts`) is posted by `e2e repro.rs`"
+    },
+    {
+      "sdk": "@getargus/browser",
+      "version": "0.8.0",
+      "server": "main",
+      "status": "Expected, unverified",
+      "evidence": "same `@getargus/core` 0.8.0 envelope as the two rows above, plus the reproduction context on `device` (`fixtures/wire-compat/browser-device-context.json`) and the interaction entries (`fixtures/wire-compat/browser-interactions.json`), both recorded under happy-dom by `packages/sdk-browser/test` and posted by `e2e repro.rs`; no full batch of it recorded here (needs a DOM)"
     },
     {
       "sdk": "all six",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "server": "older than main (e.g. STAGING at `8f118c8`)",
       "status": "Expected, unverified",
-      "evidence": "every wire change of 0.7.0 (its CHANGELOG section and the 0.6.0 and 0.5.0 sections, neither published as a final version) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers and `operation_started_at`, tRPC `batch_index` / `procedure_path`, `attributes.route`, the reproduction context on `device`, `match_uncertain`) need `main`"
+      "evidence": "every wire change of 0.8.0 (its CHANGELOG section and the 0.7.0, 0.6.0 and 0.5.0 sections, none published as a final version) is additive inside `schema_version` 1 and the server stores unknown fields (`crates/domain/src/wire.rs`); never run against an older server binary. Read sides of the new fields (flight recorder, flags, dependency spans, operation markers and `operation_started_at`, tRPC `batch_index` / `procedure_path`, `attributes.route`, the reproduction context on `device`, `match_uncertain`, the interaction entries, outcome events) need `main`; an older server stores an `argus.outcome` event as any health event, its key and values not sealed"
     },
     {
       "sdk": "any",

@@ -1,0 +1,169 @@
+{
+  "sdk": "@getargus/react-native",
+  "version": "0.8.0",
+  "captured": "2026-11-15",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1dcce-2034-71a7-aef2-56ebcc6510af",
+      "sent_at": "2026-11-15T01:24:18.612Z",
+      "sdk": {
+        "name": "argus-rn",
+        "version": "0.8.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1dcce-202f-711d-895f-db5037cb0c36",
+          "kind": "lifecycle",
+          "occurred_at": "2026-11-15T01:24:18.605Z",
+          "monotonic_ms": 2,
+          "sequence": 1,
+          "name": "app.cold_start",
+          "level": "info"
+        },
+        {
+          "event_id": "01a1dcce-2031-7328-91e5-14a588dea7cc",
+          "kind": "error",
+          "occurred_at": "2026-11-15T01:24:18.608Z",
+          "monotonic_ms": 3,
+          "sequence": 2,
+          "level": "error",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "explicit",
+            "capture_id": "01a1dcce-2030-7121-bd0c-837a4b2b58e5",
+            "values": [
+              {
+                "type": "SyntaxError",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "function": "JSON.parse",
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///app/rn-probe.mjs",
+                      "line": 17,
+                      "column": 8,
+                      "in_app": true
+                    },
+                    {
+                      "function": "process.processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at JSON.parse (<anonymous>)\n    at file:///app/rn-probe.mjs:17:8\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+                }
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 0,
+            "scope": "process",
+            "classes": {}
+          }
+        },
+        {
+          "event_id": "01a1dcce-2032-755a-9fac-bd7fc7bbf1d2",
+          "kind": "error",
+          "occurred_at": "2026-11-15T01:24:18.610Z",
+          "monotonic_ms": 5,
+          "sequence": 3,
+          "level": "warning",
+          "exception": {
+            "handled": true,
+            "fatal": false,
+            "mechanism": "message",
+            "capture_id": "01a1dcce-2032-7559-a901-a3bb9b97dd61",
+            "values": [
+              {
+                "type": "Message",
+                "message": "probe.message"
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 0,
+            "scope": "process",
+            "classes": {}
+          }
+        }
+      ],
+      "defaults": {
+        "release": "probe@1.0.0+1",
+        "environment": "probe",
+        "platform": "ios",
+        "runtime_id": "01a1dcce-202e-7555-856a-36887ddd9958",
+        "app": {
+          "version": "1.0.0",
+          "build": "1"
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "batch_id": "01a1dcce-2041-74c3-849e-0fe541a649be",
+      "sent_at": "2026-11-15T01:24:18.625Z",
+      "sdk": {
+        "name": "argus-rn",
+        "version": "0.8.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1dcce-2033-771c-afe4-ba7605f38c42",
+          "kind": "health",
+          "occurred_at": "2026-11-15T01:24:18.611Z",
+          "monotonic_ms": 5,
+          "sequence": 4,
+          "runtime_id": "01a1dcce-202e-7555-856a-36887ddd9958",
+          "name": "sdk.health",
+          "release": "probe@1.0.0+1",
+          "environment": "probe",
+          "platform": "ios",
+          "level": "info",
+          "app": {
+            "version": "1.0.0",
+            "build": "1"
+          },
+          "attributes": {
+            "queue_depth": 3,
+            "queue_bytes": 2138,
+            "dropped": {},
+            "delivered": 0,
+            "last_success_at": null,
+            "consecutive_failures": 0,
+            "circuit": "closed",
+            "storage": "memory",
+            "sample_rate": 1,
+            "sampled": true,
+            "ring_depth": 0,
+            "sdk_errors": 0,
+            "capabilities": {
+              "durable_spool": false,
+              "native_queue": false,
+              "hermes": false,
+              "artifact_set_source": "missing",
+              "native_module": false,
+              "native_crash_capture": false,
+              "js_global_handler": false,
+              "unhandled_rejections": false,
+              "rejection_tracker": "unavailable",
+              "network": "fetch",
+              "lifecycle": false,
+              "interaction_boundary": false,
+              "interactions": true,
+              "mobile_vitals": false
+            },
+            "sdk": "argus-rn@0.8.0"
+          }
+        }
+      ]
+    }
+  ]
+}
