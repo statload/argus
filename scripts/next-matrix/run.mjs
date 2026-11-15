@@ -107,6 +107,13 @@ const SITES = resolveSites();
  * how it was sent: a sendBeacon carries the key in the query and a text/plain body, a fetch an
  * Authorization header. Nothing of the key or body is written anywhere.
  */
+/** The CORS-relevant headers of a request or response, for the evidence of a failed cell. */
+function corsHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers)) if (k === 'origin' || k === 'vary' || k.startsWith('access-control-')) out[k] = String(v);
+  return out;
+}
+
 class IngestProxy {
   constructor(port, upstream) {
     this.port = port;
@@ -126,16 +133,21 @@ class IngestProxy {
           // The body stays in memory only (labels of the delivery cells are looked up in it).
           this.entries.push({ at: Date.now(), transport: url.searchParams.has('key') ? 'beacon' : 'fetch', type: String(req.headers['content-type'] ?? ''), bytes: body.length, text: body.toString('utf8'), pageHeader: req.headers[PAGE_HEADER] !== undefined });
         }
-        if (req.method === 'OPTIONS') this.preflights.push({ at: Date.now(), asked: String(req.headers['access-control-request-headers'] ?? '') });
+        // Forwarded like every request: Argus itself answers the preflight, the proxy only notes it.
+        if (req.method === 'OPTIONS') this.preflights.push({ at: Date.now(), asked: String(req.headers['access-control-request-headers'] ?? ''), request: corsHeaders(req.headers) });
         const entry = req.method === 'POST' ? this.entries[this.entries.length - 1] : req.method === 'OPTIONS' ? this.preflights[this.preflights.length - 1] : undefined;
         const headers = { ...req.headers, host: this.upstream.host };
         const up = http.request({ host: this.upstream.hostname, port: this.upstream.port, path: req.url, method: req.method, headers }, (r) => {
           if (entry) entry.status = r.statusCode;
-          if (entry && req.method === 'OPTIONS') entry.allowed = String(r.headers['access-control-allow-headers'] ?? '');
+          if (entry && req.method === 'OPTIONS') {
+            entry.allowed = String(r.headers['access-control-allow-headers'] ?? '');
+            entry.response = corsHeaders(r.headers);
+          }
           res.writeHead(r.statusCode ?? 502, r.headers);
           r.pipe(res);
         });
-        up.on('error', () => {
+        up.on('error', (e) => {
+          if (entry) entry.error = String(e.code ?? e.message);
           res.writeHead(502);
           res.end();
         });
@@ -419,30 +431,60 @@ const DRIVES = {
     await ctx.settle(page);
     return { problems: [], diagnose: d };
   },
-  /** Every fetch of the page carries an extra header: the error is delivered and the console stays clean. */
+  /**
+   * Every fetch of the page carries an extra header: the error is delivered and the console stays clean.
+   * Judged on what the page sends while it is open (the error at capture, the 5 s flush). Closing the
+   * page sends once more from pagehide (a keepalive fetch, a beacon); a request that the close itself
+   * tears down is recorded in the evidence, not counted: the browser decides whether it survives the
+   * page, as in the unload / close cells.
+   *
+   * The error also leaves at capture by sendBeacon (key in the query, text/plain: no preflight, and no
+   * page header — a beacon is not a fetch). Firefox 157 under Playwright reports every cross-origin
+   * sendBeacon as a failed request (NS_ERROR_DOM_NETWORK_ERR) although the server got it and answered
+   * 200, whatever the CORS answer (measured 2026-11-15 against a bare server: with `*` and with the
+   * origin + credentials alike; no console message; Chromium and WebKit report nothing). The SDK never
+   * reads a beacon's answer (`unconfirmed`, resent by fetch). Such a beacon counts only when Argus did
+   * not answer it 200 (the proxy's record); otherwise it is noted.
+   */
   async page_header(cell, ctx) {
     const label = `${cell.label}-${letters()}`;
     const since = Date.now();
     const page = await ctx.newPage({ ...cell, path: cell.path.replace('{label}', label) }, { initScript: [ADD_PAGE_HEADER, PAGE_HEADER] });
     const consoleErrors = [];
     const failed = [];
+    let closing = false;
     page.on('console', (m) => {
-      if (m.type() === 'error' && !m.text().includes('matrix delivery')) consoleErrors.push(m.text().slice(0, 200));
+      if (m.type() === 'error' && !m.text().includes('matrix delivery')) consoleErrors.push(m.text().slice(0, 300));
     });
     page.on('requestfailed', (r) => {
-      if (r.url().includes(`:${PROXY_PORT}/`)) failed.push(`${r.method()} ${r.failure()?.errorText ?? 'failed'}`);
+      if (!r.url().includes(`:${PROXY_PORT}/`)) return;
+      const h = r.headers();
+      failed.push({ closing, at: Date.now() - since, method: r.method(), url: r.url().replace(/key=[^&]+/, 'key=…'), beacon: r.url().includes('key='), error: r.failure()?.errorText ?? 'failed', page_header: h[PAGE_HEADER] !== undefined, type: h['content-type'] });
     });
     await page.waitForLoadState('networkidle');
     await page.click(cell.click);
+    // The SDK's 5 s flush, then every preflight of the page must have its answer.
+    await sleep(6000);
+    await until(() => ctx.proxy.preflights.filter((p) => p.at >= since).every((p) => p.status !== undefined || p.error), 10_000, 200);
+    const open = { preflights: ctx.proxy.preflights.filter((p) => p.at >= since), sent: ctx.proxy.entries.filter((e) => e.at >= since) };
+    closing = true;
     await ctx.settle(page);
     const problems = [];
-    const asked = ctx.proxy.preflights.filter((p) => p.at >= since && p.asked.toLowerCase().includes(PAGE_HEADER));
-    const sent = ctx.proxy.entries.filter((e) => e.at >= since && e.transport === 'fetch' && e.pageHeader);
+    const describe = (p) => `${p.status ?? p.error ?? 'no answer'}: asked ${JSON.stringify(p.request)}, answered ${JSON.stringify(p.response ?? {})}`;
+    const asked = open.preflights.filter((p) => p.asked.toLowerCase().includes(PAGE_HEADER));
+    const sent = open.sent.filter((e) => e.transport === 'fetch' && e.pageHeader);
     if (!asked.length) problems.push(`no preflight asked for ${PAGE_HEADER}: the wrapper did not reach the SDK's fetch`);
-    for (const p of asked) if (p.status >= 400 || !p.allowed.toLowerCase().includes(PAGE_HEADER)) problems.push(`the preflight answered ${p.status}, allow-headers ${p.allowed || 'missing'}`);
-    if (!sent.some((e) => e.status === 200)) problems.push(`no fetch with ${PAGE_HEADER} was answered 200 (${sent.map((e) => e.status).join(', ') || 'none sent'})`);
-    if (failed.length) problems.push(`ingest requests failed in the page: ${failed.join(', ')}`);
+    for (const p of asked) if (!(p.status < 400) || !(p.allowed ?? '').toLowerCase().includes(PAGE_HEADER)) problems.push(`a preflight failed (${describe(p)})`);
+    if (!sent.some((e) => e.status === 200)) problems.push(`no fetch with ${PAGE_HEADER} was answered 200 (${sent.map((e) => e.status ?? e.error).join(', ') || 'none sent'})`);
+    const beacons = open.sent.filter((e) => e.transport === 'beacon');
+    const beaconOk = beacons.length > 0 && beacons.every((e) => e.status === 200);
+    const answerOnly = failed.filter((f) => !f.closing && f.beacon && beaconOk);
+    const whileOpen = failed.filter((f) => !f.closing && !answerOnly.includes(f));
+    if (answerOnly.length) log(`   note: ${cell.id} ${ctx.engineName}: ${answerOnly.length} beacon(s) reported failed by the browser, answered ${beacons.map((e) => e.status).join(', ')} by Argus (Firefox reports every cross-origin sendBeacon so)`);
+    if (whileOpen.length) problems.push(`ingest requests failed while the page was open: ${JSON.stringify(whileOpen)}; preflights: ${open.preflights.map(describe).join(' | ')}`);
     if (consoleErrors.length) problems.push(`console errors: ${consoleErrors.join(' | ')}`);
+    const atClose = failed.filter((f) => f.closing);
+    if (atClose.length) log(`   note: ${cell.id} ${ctx.engineName}: torn down with the page (not counted): ${JSON.stringify(atClose)}`);
     return { problems, labels: [label], copies: [[]], transports: [...new Set(sent.map((e) => e.transport))] };
   },
   async offline(cell, ctx) {

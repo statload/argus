@@ -1259,8 +1259,16 @@ SNK uygulaması dev sunucusunda üretim Argus'a gönderirken iki kusur çıktı:
   script ile sarılı, her isteğe başlık): hata teslim edilmeli, preflight başlığa izin vermeli, başlıklı bir fetch 200
   almalı, konsol temiz kalmalı. Koşuldu (2026-11-15, webpack build, Chromium 156): bu dalın sunucusuyla geçti; `main`'in
   `ingest.rs`'iyle derlenen sunucuya karşı kırmızı (preflight sabit liste, dört POST `net::ERR_FAILED`, konsolda
-  `Access to fetch … blocked by CORS policy`, olay hiç saklanmadı: 0 issue). Firefox / WebKit bu makinede kurulu
-  değil: koşulmadı.
+  `Access to fetch … blocked by CORS policy`, olay hiç saklanmadı: 0 issue). CI'da (main 2d6ad58) hücre Firefox'ta
+  ve standalone Chromium'da kırmızıydı; ikisi de düzenek hatası, ürün değil: (1) Firefox 157, Playwright altında her
+  origin'ler arası `sendBeacon`'ı başarısız istek (`NS_ERROR_DOM_NETWORK_ERR`) bildiriyor — sunucu aldı ve 200 verdi,
+  CORS cevabından bağımsız (çıplak sunucuyla ölçüldü: `*` ve origin + credentials aynı; konsolda mesaj yok; Chromium
+  ve WebKit bildirmiyor); hücre SDK'nın yakalamadaki beacon'ını sayıyordu. (2) Kontrol sayfa kapandıktan hemen
+  sonra çalışıyordu: pagehide'ın keepalive fetch'inin preflight'ı kaydedilmiş ama cevabı gelmemişti
+  (`allowed` yok). Hücre artık sayfa açıkken gönderilenleri yargılıyor, her preflight'ın cevabını bekliyor, Argus'un
+  200 verdiği beacon'ı not ediyor, kapanışta yıkılan isteği sayıyor değil; başarısızlık metni yöntemi, URL'yi,
+  sayfa başlığını, preflight'ın istek ve cevap CORS başlıklarını veriyor. Yerelde webpack, turbopack (Chromium,
+  Firefox 157, WebKit 27.2) ve standalone (Chromium) geçti.
 
 ## React Native'de kullanıcı etkileşimleri: dokunuşlar ve metin alanları, değer taşımadan (2026-11-15)
 
