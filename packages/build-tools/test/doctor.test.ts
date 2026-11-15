@@ -282,6 +282,8 @@ describe('doctor: headless Chrome that cannot start (Linux CI runners, container
     expect(calls[1]).toContain('--no-sandbox');
     expect('error' in res && res.error).toMatch(/No usable sandbox.*again with --no-sandbox/);
     expect(chromeSandboxUnavailable('No usable sandbox!')).toBe(true);
+    // What Chrome prints in a container whose user is root (found by the first real pipeline run).
+    expect(chromeSandboxUnavailable('[1:1:ERROR:zygote_host_impl_linux.cc(100)] Running as root without --no-sandbox is not supported. See https://crbug.com/638180.')).toBe(true);
     expect(chromeSandboxUnavailable('Missing X server')).toBe(false);
   });
 

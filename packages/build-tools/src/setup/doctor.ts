@@ -307,9 +307,13 @@ export function storageChecks(d: Pick<SdkDiagnostics, 'enabled' | 'disabled_reas
   return [c('app', 'device_storage', `storage in ${source}`, n ? (why ? 'warn' : 'pass') : s.listed ? 'pass' : 'unknown', detail, { evidence: s })];
 }
 
-/** Chrome's own words when its sandbox cannot start (no unprivileged user namespaces, no SUID helper). */
+/**
+ * Chrome's own words when its sandbox cannot start (no unprivileged user namespaces, no SUID
+ * helper), or when it refuses to start as root with the sandbox on (the default user of most
+ * containers).
+ */
 export function chromeSandboxUnavailable(stderr: string): boolean {
-  return /no usable sandbox|setuid sandbox|sandbox_host_linux|credentials\.cc|operation not permitted.*namespace/i.test(stderr);
+  return /no usable sandbox|setuid sandbox|sandbox_host_linux|credentials\.cc|operation not permitted.*namespace|running as root without --no-sandbox/i.test(stderr);
 }
 
 export interface LaunchedChrome {
