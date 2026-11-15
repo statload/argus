@@ -613,8 +613,10 @@ enum JobsCommand {
 struct ReproTarget {
     #[command(flatten)]
     api: ApiArgs,
+    /// A read key (`repro tests`), a fix or admin key (`repro run`). Without one, the project's
+    /// upload key in ARGUS_UPLOAD_KEY (the build pipeline's one secret, docs/adr/0038 §6).
     #[arg(long, env = "ARGUS_API_KEY", hide_env_values = true)]
-    api_key: String,
+    api_key: Option<String>,
     #[arg(long, env = "ARGUS_PROJECT")]
     project: String,
 }
@@ -639,7 +641,7 @@ enum ReproCommand {
     /// report what it observed. Argus groups the observed failure like an occurrence: `reproduced`
     /// only on this issue's fingerprint. Exit 0 when the verdict is what the run was for
     /// (`reproduced`; with --verify-fix `passed`), 1 when it is not, 2 when the run could not report.
-    /// Needs a `fix` or admin key.
+    /// Needs a `fix` or admin key, or the project's upload key (ARGUS_UPLOAD_KEY).
     Run(Box<ReproRunArgs>),
 }
 
@@ -1154,10 +1156,14 @@ async fn main() -> anyhow::Result<()> {
                 _ => bail!("--format must be json or markdown"),
             }
         }
-        Command::FixAttempt { api, api_key, project, command } => {
-            let upload_key = matches!(command, FixAttemptCommand::Report { .. }).then(|| std::env::var("ARGUS_UPLOAD_KEY").ok()).flatten();
-            let Some(api_key) = api_key.filter(|k| !k.is_empty()).or(upload_key.filter(|k| !k.is_empty())) else {
-                bail!("a key is needed: --api-key / ARGUS_API_KEY (a fix or admin key; `report` also takes the upload key in ARGUS_UPLOAD_KEY)");
+        Command::FixAttempt { mut api, api_key, project, command } => {
+            // `report` is a build pipeline's call; list / register / update need a fix or admin key.
+            let api_key = if matches!(command, FixAttemptCommand::Report { .. }) {
+                let (url, key) = pipeline_target(&api.url, api_key, &|k| std::env::var(k).ok())?;
+                api.url = url;
+                key
+            } else {
+                api_key.filter(|k| !k.is_empty()).ok_or_else(|| anyhow::anyhow!("a key is needed: --api-key / ARGUS_API_KEY (a fix or admin key)"))?
             };
             let base = |issue: &str| format!("/api/v1/projects/{project}/issues/{issue}/fix-attempts");
             let v = match command {
@@ -1412,12 +1418,44 @@ async fn doctor(db_args: &DbArgs, data: &DataArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Where and with which key a build pipeline's call goes (docs/adr/0038 §6): an API key given
+/// (`--api-key` / ARGUS_API_KEY: read, fix or admin) goes to `--url` / ARGUS_URL as always. Without
+/// one, the project's upload key (ARGUS_UPLOAD_KEY) is used, and with a DSN in ARGUS_DSN the call
+/// goes to the DSN's host: in the split deployment that is the public ingest hostname, which serves
+/// exactly the pipeline routes (ARGUS_INGEST_PIPELINE=on); ARGUS_URL there is the private hostname
+/// behind Cloudflare Access that CI cannot pass.
+fn pipeline_target(url: &str, api_key: Option<String>, env: &dyn Fn(&str) -> Option<String>) -> anyhow::Result<(String, String)> {
+    if let Some(key) = api_key.filter(|k| !k.is_empty()) {
+        return Ok((url.to_string(), key));
+    }
+    let Some(key) = env("ARGUS_UPLOAD_KEY").filter(|k| !k.is_empty()) else {
+        bail!("a key is needed: --api-key / ARGUS_API_KEY, or the project's upload key in ARGUS_UPLOAD_KEY");
+    };
+    let host = env("ARGUS_DSN").filter(|d| !d.is_empty()).and_then(|dsn| dsn_origin(&dsn));
+    Ok((host.unwrap_or_else(|| url.to_string()), key))
+}
+
+/// `https://<key>@host[:port][/…]` → `https://host[:port]`; `None` when it does not parse.
+fn dsn_origin(dsn: &str) -> Option<String> {
+    let u = reqwest::Url::parse(dsn.trim()).ok()?;
+    let host = u.host_str()?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return None;
+    }
+    Some(match u.port() {
+        Some(port) => format!("{}://{host}:{port}", u.scheme()),
+        None => format!("{}://{host}", u.scheme()),
+    })
+}
+
 /// `argus repro tests` / `argus repro run` (docs/adr/0040). Exits 1 when a run's verdict is not
 /// what it was for, 2 when a run could not be reported.
 async fn repro_command(command: ReproCommand) -> anyhow::Result<()> {
+    let env = |k: &str| std::env::var(k).ok();
     match command {
         ReproCommand::Tests { target, out, session, issue } => {
-            let generated = repro_run::fetch_tests(&target.api.url, &target.api_key, &target.project, &issue, session.as_deref()).await?;
+            let (url, key) = pipeline_target(&target.api.url, target.api_key, &env)?;
+            let generated = repro_run::fetch_tests(&url, &key, &target.project, &issue, session.as_deref()).await?;
             if generated["manifest"]["status"] != "generated" {
                 bail!("no test generated for issue {issue}: {}", generated["manifest"]["reason"].as_str().unwrap_or("no reason given"));
             }
@@ -1446,9 +1484,10 @@ async fn repro_command(command: ReproCommand) -> anyhow::Result<()> {
                 queued,
                 issue,
             } = *run;
+            let (url, key) = pipeline_target(&target.api.url, target.api_key, &env)?;
             let args = repro_run::RunArgs {
-                url: target.api.url,
-                key: target.api_key,
+                url,
+                key,
                 project: target.project,
                 base_url,
                 config,
@@ -1495,6 +1534,36 @@ async fn repro_command(command: ReproCommand) -> anyhow::Result<()> {
             }
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod pipeline_target_tests {
+    use super::pipeline_target;
+    use std::collections::HashMap;
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let m: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        move |k: &str| m.get(k).cloned()
+    }
+
+    #[test]
+    fn an_api_key_keeps_argus_url_and_the_upload_key_goes_to_the_dsn_host() {
+        let private = "https://argus.example.com";
+        let both = env(&[("ARGUS_UPLOAD_KEY", "argus_uk_1"), ("ARGUS_DSN", "https://argus_ik_1@argus-in.example.com")]);
+        // A fix or admin key: the private hostname as before, whatever else is set.
+        assert_eq!(pipeline_target(private, Some("argus_fk_1".into()), &both).unwrap(), (private.to_string(), "argus_fk_1".to_string()));
+        // The upload key alone: the DSN's host (the public ingest hostname of a split deployment).
+        assert_eq!(pipeline_target(private, None, &both).unwrap(), ("https://argus-in.example.com".to_string(), "argus_uk_1".to_string()));
+        assert_eq!(pipeline_target(private, Some(String::new()), &both).unwrap().0, "https://argus-in.example.com");
+        // A port is kept; a DSN that does not parse, or none, leaves ARGUS_URL.
+        let port = env(&[("ARGUS_UPLOAD_KEY", "u"), ("ARGUS_DSN", "http://k@127.0.0.1:57931/")]);
+        assert_eq!(pipeline_target(private, None, &port).unwrap().0, "http://127.0.0.1:57931");
+        assert_eq!(pipeline_target(private, None, &env(&[("ARGUS_UPLOAD_KEY", "u"), ("ARGUS_DSN", "not a dsn")])).unwrap().0, private);
+        assert_eq!(pipeline_target(private, None, &env(&[("ARGUS_UPLOAD_KEY", "u")])).unwrap().0, private);
+        // No key at all: refused with what to set; the error never names a key value.
+        let e = pipeline_target(private, None, &env(&[("ARGUS_DSN", "https://secret@argus-in.example.com")])).unwrap_err().to_string();
+        assert!(e.contains("ARGUS_UPLOAD_KEY") && !e.contains("secret"), "{e}");
     }
 }
 
