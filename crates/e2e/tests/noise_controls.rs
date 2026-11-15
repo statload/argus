@@ -160,7 +160,8 @@ async fn a_muted_issue_stores_and_counts_everything_and_alerts_nobody_until_its_
     assert_eq!(h.get(&format!("/issues/{issue}/mute")).await["data"]["muted"], false);
 
     // A dated mute ends at its date even without new events (the sweep job), and undo restores.
-    let until = (chrono::Utc::now() + chrono::Duration::seconds(2)).to_rfc3339();
+    // Whole microseconds: what Postgres stores (a Linux clock has nanoseconds, and the answer is compared below).
+    let until = (chrono::Utc::now() + chrono::Duration::seconds(2)).to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
     let set = ok(&h, "PUT", &format!("/issues/{issue}/mute"), Some(json!({ "until": until }))).await;
     let replaced = ok(&h, "PUT", &format!("/issues/{issue}/mute"), Some(json!({ "until_regression": true }))).await;
     assert_eq!(replaced["data"]["previous"]["until"].as_str().map(|s| s.parse::<chrono::DateTime<chrono::Utc>>().unwrap()), Some(until.parse().unwrap()));
