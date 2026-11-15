@@ -16,9 +16,9 @@ feature table on five rungs: implemented → CI tests → real framework build �
 measurements in [`docs/STATUS.md`](docs/STATUS.md)). In short: the server passes its end-to-end tests in CI; web and
 Node capture passed real Next.js 15.5 / tRPC 11 / BullMQ 6 / Chrome runs; mobile capture passed Expo 57 / React Native
 0.86 Release builds on the iOS 26.4 simulator, Android emulators and one physical Android phone — never on a physical
-iPhone. No production application sends to Argus yet. On npm: `@getargus/core` 0.4.0, the other five 0.3.0 (`latest`),
-and the release candidate `0.7.0-rc.1` of all six (`next`); `main` is 0.8.0, cut and not yet published (0.7.0 exists
-only as that candidate and 0.6.0 only as `0.6.0-rc.2`, both superseded by 0.8.0; 0.5.0 was cut but never published).
+iPhone. No production application sends to Argus yet. On npm: all six at 0.8.0 (`latest`, published 2026-11-15, the first
+final release since `@getargus/core` 0.4.0 / the others 0.3.0); `main` is 0.8.1, cut and not yet published, a patch
+release with the fixes of the first real store-type mobile build.
 
 ## What Argus answers
 

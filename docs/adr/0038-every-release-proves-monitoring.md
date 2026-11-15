@@ -320,8 +320,8 @@ made from a request whose ids never left the device are left out (`unpropagated_
 * a request of the app that sent `traceparent` (or an app error whose trace the backend continued) is evidence of
   propagation: the link is judged as before on the app's own errors and failed requests, and a request that propagated
   and did not join is still `missing`;
-* no such evidence, and the SDK reports `trace_propagation: "off"` (`@getargus/react-native` from the release after
-  0.8.0: `targets` when `tracePropagationTargets` is non-empty and a request API is instrumented, `off` otherwise):
+* no such evidence, and the SDK reports `trace_propagation: "off"` (`@getargus/react-native` since
+  0.8.1: `targets` when `tracePropagationTargets` is non-empty and a request API is instrumented, `off` otherwise):
   `not_applicable`, "this app does not propagate traces: nothing to join";
 * no such evidence and no capability (an older SDK): `unknown`, never `missing` — an SDK that cannot say whether its
   list is empty gives no evidence either way.

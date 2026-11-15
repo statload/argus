@@ -5,7 +5,33 @@ the budgets that fail CI are in `scripts/sdk-release/budgets.json` (packages, br
 Rust core binaries, `native-core.js report --budget`). Add a row set for every release; a budget is raised only
 with a reason in the commit.
 
-## 0.8.0 (cut 2026-11-15, measured 2026-11-15 on macOS, Node 24.22)
+## 0.8.1 (cut 2026-11-15, measured 2026-11-15 on macOS, Node 24.22)
+
+`--no-native-core` pack of `0.8.1` (`pack.mjs`, the tarballs the 0.8.1 wire fixtures were recorded from) and of
+`0.8.1-rc.1` (the candidate's version string): `@getargus/expo` without the Rust core. Budgets from
+`scripts/sdk-release/budgets.json`, unchanged by the cut: every package is within them at both version strings.
+`test-packages.mjs --no-native-core` (a pack of `0.8.1-rc.0`) passed all 40 checks.
+
+| Package | Files | Tarball, bytes (budget) | Unpacked, bytes (budget) | Headroom, bytes (tarball / unpacked) | `0.8.1-rc.1`, bytes (tarball / unpacked) |
+|---|---:|---:|---:|---:|---:|
+| `@getargus/core` | 7 | 163 616 (164 864) | 553 632 (555 008) | 1 248 / 1 376 | 163 641 / 553 657 |
+| `@getargus/browser` | 23 | 54 837 (55 296) | 179 646 (184 320) | 459 / 4 674 | 54 850 / 179 676 |
+| `@getargus/node` | 69 | 114 240 (114 688) | 393 966 (394 240) | 448 / 274 | 114 290 / 394 006 |
+| `@getargus/react-native` | 13 | 115 961 (117 760) | 398 652 (404 480) | 1 799 / 5 828 | 115 987 / 398 700 |
+| `@getargus/expo` | 45 | 104 793 (108 544), no Rust core | 331 401 (348 160), no Rust core | 3 751 / 16 759 | 104 830 / 331 431 |
+| `@getargus/build-tools` | 28 | 568 869 (573 440) | 2 044 167 (2 048 000) | 4 571 / 3 833 | 568 903 / 2 044 217 |
+
+Against 0.8.0: `@getargus/build-tools` +13 520 unpacked (the Hermes string-table reader), `@getargus/react-native`
++8 126 (fatal flush, capabilities, field kind), `@getargus/core` +726 (`fatal_error_not_kept`); browser, node and
+expo sources are unchanged. **Tight now:** `@getargus/node` 234 bytes under its unpacked budget at the candidate's
+version string, `@getargus/browser` 446 under its tarball budget, `@getargus/core` 1 351 under its unpacked budget,
+`@getargus/build-tools` 3 783 under its unpacked budget: the next addition to any of them needs a budget decision.
+
+Browser bundle (`init` + `captureException`, esbuild 0.27.7, minified, ES2020) of `0.8.1-rc.0`: 97.4 KiB minified,
+33.6 KiB gzip under the macOS system zlib 1.2.12 (budget 34.5 KiB = 35 328 bytes); browser sources unchanged since
+0.8.0. Importing only `SDK_VERSION`: 63 bytes.
+
+## 0.8.0 (cut 2026-11-15, published as final 2026-11-15; measured 2026-11-15 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.8.0` (`pack.mjs`, the tarballs the 0.8.0 wire fixtures were recorded from):
 `@getargus/expo` without the Rust core. Budgets from `scripts/sdk-release/budgets.json`, unchanged by the cut (they

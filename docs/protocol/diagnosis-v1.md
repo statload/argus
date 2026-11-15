@@ -54,8 +54,8 @@ code, never a key or a URL.
 
 The health report (wire-v1 §5, kind `health`, name `sdk.health`) carries the same facts: `last_failure_detail`,
 `last_failure_at`, `sdk` (`name@version`), and in `capabilities` `init_count` / `sdk_copies` (only when above 1),
-`csp_blocked`, and the platform's `durable_spool`, `native_module`, `native_crash_capture`, … React Native adds (after
-0.8.0) `updates_launch` (`absent` / `disabled` / `embedded` / `ota`: which bundle runs as expo-updates says; `disabled`
+`csp_blocked`, and the platform's `durable_spool`, `native_module`, `native_crash_capture`, … React Native adds (since
+0.8.1) `updates_launch` (`absent` / `disabled` / `embedded` / `ota`: which bundle runs as expo-updates says; `disabled`
 is expo-updates installed without an updates URL, which runs the embedded bundle and uses the native build's artifact
 set id), `trace_propagation` (`targets` / `off`: whether any request can carry `traceparent`; with `off` the release
 monitoring's `trace_link` of the app is not applicable, ADR 0038 §9) and `fatal_delivery` (`next_start` /
