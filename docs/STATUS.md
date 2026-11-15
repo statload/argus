@@ -100,7 +100,7 @@ build'in release'i, build'e gömülü DSN ve sunucunun bu build'in sembolleriyle
 dSYM / ELF / R8 "kapsamda değil" diyor); eksik parça adıyla exit 1. Next.js'siz Node servisi için `@getargus/node` `handleVerifyRequest(req, res)` (tek satır; `ARGUS_VERIFY=1` ve SDK açık değilse hiçbir şey yapmıyor) ve `--check-path`. Eski kanarya / kontrol satırları saklama işinde siliniyor (kanarya süresi bittikten 30 gün sonra, kontrol 14 gün değerlendirilmeyince; her uygulamanın en yeni release'i taban olarak kalıyor). GitHub Actions ve EAS örnekleri `docs/setup.md`'de. Bölünmüş
 kurulumda (özel dashboard) CI Access girişini geçemediği için bu yollar `ARGUS_INGEST_PIPELINE=on` ile (eski adı
 `ARGUS_INGEST_UPLOADS`) ingest adında açılıyor; tek sır upload anahtarı (sembol yüklemesi, kanarya, izleme okuması, resolve-check,
-fix-attempt raporu; başka hiçbir şeye erişmiyor). MCP `get_release_monitoring`. Panel: release sayfası, Veri girişi, yöneticiler
+fix-attempt raporu, yeniden üretme koşucusunun üç çağrısı — `argus repro run`; başka hiçbir şeye erişmiyor; CLI upload anahtarıyla DSN'in host'unu kullanıyor). MCP `get_release_monitoring`. Panel: release sayfası, Veri girişi, yöneticiler
 için Today satırı, Alerts'te yeni tetik.
 
 Ölçüm: `e2e release_monitoring.rs` 13/13 (her "kanıtlanmadı" nedeni: olay yok, SDK kapalı / izin yok, sembol yok, yanlış build id,
