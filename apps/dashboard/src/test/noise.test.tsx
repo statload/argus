@@ -200,7 +200,8 @@ describe('issue page: sampling', () => {
     expect(calls).toHaveLength(0);
     fireEvent.change(within(s).getByLabelText('Keep whole, per hour'), { target: { value: '100' } });
     fireEvent.click(within(s).getByRole('button', { name: 'Start sampling' }));
-    await within(s).findByText(/Before: Every event kept whole/);
+    // The saved toast and the control's own "Before:" line both say it; which is on screen first is timing.
+    expect((await within(s).findAllByText(/Before: Every event kept whole/)).length).toBeGreaterThan(0);
   });
 
   it('labels the one automatic triage run and the manual re-runs', async () => {
