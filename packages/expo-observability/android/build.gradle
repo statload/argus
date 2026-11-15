@@ -4,13 +4,13 @@ plugins {
 }
 
 group = 'dev.argus'
-version = '0.7.0'
+version = '0.8.0'
 
 android {
   namespace "dev.argus.observability"
   defaultConfig {
     versionCode 1
-    versionName '0.7.0'
+    versionName '0.8.0'
   }
   testOptions {
     unitTests.returnDefaultValues = true

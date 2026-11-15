@@ -153,7 +153,7 @@ export const issueLink = (ctx: VerifyContext, issue: Issue): string => `${ctx.ur
 export async function checkIngest(ctx: VerifyContext, nonce: string, release: string | undefined): Promise<CheckResult> {
   const title = 'test event from argus-build';
   const message = `Argus setup test event (argus-build verify) ${nonce}`;
-  init({ dsn: ctx.dsn, platform: 'node', sdk: { name: 'argus-build-verify', version: '0.7.0' }, sessions: false, spool: new MemorySpool(), environment: 'argus-verify', ...(release ? { release } : {}) });
+  init({ dsn: ctx.dsn, platform: 'node', sdk: { name: 'argus-build-verify', version: '0.8.0' }, sessions: false, spool: new MemorySpool(), environment: 'argus-verify', ...(release ? { release } : {}) });
   captureException(new Error(message), { mechanism: 'explicit', handled: true, attributes: { argus_verify: true } });
   const delivered = await flush(10_000);
   if (!delivered) return fail('ingest', title, 'the event was not accepted within 10 s', 'the ingest key in the DSN is wrong or revoked, or the server rejects the project (quota)', 'use the DSN of this project; `argus doctor` on the server shows ingest problems');

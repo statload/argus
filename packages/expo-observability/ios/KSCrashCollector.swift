@@ -115,7 +115,7 @@ final class KSCrashCollector: ArgusCrashCollector {
 /// Entry point shared by the app-launch hook and the JS module.
 public enum ArgusNative {
   /// Version of this package; reported as the SDK version of batches the core builds.
-  static let sdkVersion = "0.7.0"
+  static let sdkVersion = "0.8.0"
 
   @discardableResult
   public static func ensureStarted(origin: ArgusCapture.StartOrigin) -> Bool {
