@@ -7,7 +7,7 @@ caps), ADR 0037 (issue priority) · Migration 0031 · Code: `crates/domain/src/c
 `crates/storage-postgres/src/monitoring.rs` (canaries, arrivals, canary issue, stored check, queue),
 `crates/server/src/ingest.rs` (`recognize_canaries`), `crates/worker/src/process.rs` (canary grouping,
 `evaluate_monitoring`), `crates/server/src/monitoring/check.rs` (the judgement, pure),
-`crates/server/src/monitoring/mod.rs` (routes, `evaluate_project`, the alarm), `crates/server/src/artifact_resolve.rs`
+`crates/server/src/monitoring/mod.rs` (routes, `evaluate_project`, the alarm), `crates/server/src/symbolicate.rs`
 (the artifact lookups the worker and `resolve-check` share), `crates/storage-postgres/src/alerts.rs`
 (`fan_out_monitoring`), `crates/storage-postgres/src/ops.rs` (`argus alarms` / `GET …/alarms`),
 `crates/mcp/src/lib.rs` (`get_release_monitoring`), `crates/storage-postgres/src/maintenance.rs` (retention),
@@ -110,7 +110,7 @@ level `alarm`) with the first missing part's fix.
 ### 5. resolve-check
 
 `POST …/artifact-sets/{set}/resolve-check {frames}` builds a synthetic error of that build and runs the worker's own
-planning, artifact lookups (`artifact_resolve`, moved out of the worker so there is one copy) and symbolication: a
+planning, artifact lookups (`symbolicate`, shared with the worker and the reproduction runs: one copy) and symbolication: a
 frame that resolves here resolves in a real error of the build. JS and Hermes source maps; native (dSYM / ELF) and Java
 (R8) frames answer "not supported yet" — their proof is a crash or error of that build (the `symbols` part).
 
