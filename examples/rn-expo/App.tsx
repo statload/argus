@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Button, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ArgusErrorBoundary,
+  ArgusIgnore,
+  ArgusTouchBoundary,
   breadcrumb,
+  describeTouch,
+  getClient,
+  getRecorder,
   captureException,
   flush,
   getDiagnostics,
@@ -272,6 +277,9 @@ function Home() {
 
         <Button title="SDK diagnostics (what is wrong, and the fix)" onPress={() => void showDiagnostics()} />
 
+        {section('Interactions (taps and text fields, value-free)')}
+        <Button testID="open-offer" title="Open the offer form" onPress={() => navigationRef.navigate('Offer')} />
+
         {section('Performance')}
         <Button title="Open the detail screen" onPress={() => navigationRef.navigate('Detail', { id: '42' })} />
         <Button title="Block the main thread for 1 s" disabled={!CrashLab?.blockMainThread} onPress={() => CrashLab?.blockMainThread?.(1000)} />
@@ -360,6 +368,71 @@ function Detail() {
 }
 
 /**
+ * What the interaction capture records (README "User interactions"): taps by testID / label /
+ * role, a field's kind and length class, never its value or the text of a row. "Send offer"
+ * fails the way an app bug does: a TypeError thrown inside the press handler.
+ */
+function Offer() {
+  const [email, setEmail] = useState('');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [cost, setCost] = useState('');
+
+  // What describing one press costs on this device, from the press's own event (the walk from the
+  // touched view to the boundary and the description), and what recording costs at the class's cap.
+  const measure = (e: unknown) => {
+    const rounds = 2000;
+    const t0 = performance.now();
+    let described: Record<string, unknown> | undefined;
+    for (let i = 0; i < rounds; i++) described = describeTouch(e);
+    const t1 = performance.now();
+    const client = getClient();
+    for (let i = 0; i < rounds; i++) client?.interaction('ui.click', { target: { tag: 'Pressable', role: 'button', name: 'Measure', test_id: 'measure-interactions' } });
+    const t2 = performance.now();
+    const held = getRecorder()?.classes.interaction;
+    const line = `describe_us=${(((t1 - t0) / rounds) * 1000).toFixed(1)} record_us=${(((t2 - t1) / rounds) * 1000).toFixed(1)} held=${JSON.stringify(held ?? null)} target=${JSON.stringify(described ?? null)}`;
+    console.log(`ARGUS_INTERACTION_COST ${line}`);
+    setCost(line);
+  };
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Offer</Text>
+        <TextInput testID="offer-email" placeholder="E-mail" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} style={styles.input} />
+        <TextInput testID="offer-amount" placeholder="Amount" keyboardType="number-pad" value={amount} onChangeText={setAmount} style={styles.input} />
+        <ArgusIgnore>
+          <TextInput testID="offer-note" placeholder="Private note (ignored)" value={note} onChangeText={setNote} style={styles.input} />
+        </ArgusIgnore>
+        {/* A row showing someone's name: tapped, it is recorded by its kind only, never by its text. */}
+        <Pressable onPress={() => setNote('')} style={styles.row}>
+          <Text>Ayşe Yılmaz · Kadıköy</Text>
+        </Pressable>
+        <Pressable
+          testID="offer-send"
+          accessibilityRole="button"
+          accessibilityLabel="Send offer"
+          style={styles.primary}
+          onPress={() => {
+            const offer = {} as { listing: { price: number } };
+            log(`sending ${email.length} ${offer.listing.price}`); // TypeError → ErrorUtils global handler
+          }}
+        >
+          <Text style={styles.primaryText}>Send offer</Text>
+        </Pressable>
+        <Button title="Back" onPress={() => navigationRef.goBack()} />
+        <Pressable testID="measure-interactions" accessibilityRole="button" accessibilityLabel="Measure" style={styles.row} onPress={(e) => measure(e)}>
+          <Text>Measure interaction cost</Text>
+        </Pressable>
+        <Text style={styles.line}>{cost}</Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const log = (line: string) => console.log(line);
+
+/**
  * The full-stack matrix's scenarios as buttons: the same code the driver starts by intent
  * (`--es ARGUS_SCENARIO fs.<id>`). The backend origin comes from `api=` in the launch configuration
  * (scripts/fullstack-matrix/run.mjs passes it), else EXPO_PUBLIC_API_ORIGIN.
@@ -392,14 +465,18 @@ function FullStack() {
 }
 
 export default function App() {
+  // Taps and committed text fields of every screen go through this one View (README "User interactions").
   return (
-    <NavigationContainer ref={navigationRef} onReady={navigationTracker.onReady} onStateChange={navigationTracker.onStateChange}>
+    <ArgusTouchBoundary>
+      <NavigationContainer ref={navigationRef} onReady={navigationTracker.onReady} onStateChange={navigationTracker.onStateChange}>
       <Stack.Navigator initialRouteName="Home">
         <Stack.Screen name="Home" component={Home} />
         <Stack.Screen name="Detail" component={Detail} />
         <Stack.Screen name="FullStack" component={FullStack} />
+        <Stack.Screen name="Offer" component={Offer} />
       </Stack.Navigator>
     </NavigationContainer>
+    </ArgusTouchBoundary>
   );
 }
 
@@ -409,5 +486,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '600' },
   section: { marginTop: 12, fontSize: 13, fontWeight: '600', opacity: 0.6, textTransform: 'uppercase' },
   log: { marginTop: 16 },
+  input: { borderWidth: 1, borderColor: '#999', borderRadius: 6, padding: 10 },
+  row: { padding: 12, backgroundColor: '#eee', borderRadius: 6 },
+  primary: { padding: 14, backgroundColor: '#1d4ed8', borderRadius: 6, alignItems: 'center' },
+  primaryText: { color: 'white', fontWeight: '600' },
   line: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11, marginBottom: 2 },
 });

@@ -13,7 +13,7 @@ import {
 } from '@react-navigation/native';
 import { createNavigationTracker } from '@getargus/react-native';
 
-export type RootParams = { Home: undefined; Detail: { id: string }; FullStack: undefined };
+export type RootParams = { Home: undefined; Detail: { id: string }; FullStack: undefined; Offer: undefined };
 
 export const navigationRef = createNavigationContainerRef<RootParams>();
 
