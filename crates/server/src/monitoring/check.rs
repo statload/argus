@@ -218,7 +218,10 @@ pub fn evaluate(i: &Inputs<'_>) -> Outcome {
                 "trace_link",
                 Status::Unknown,
                 Some(why),
-                Some("Nothing to do if the app is not meant to join the backend's traces; to link them, list the API's host in `tracePropagationTargets`.".into()),
+                Some(
+                    "Nothing to do if the app is not meant to join the backend's traces; to link them, list the API's host in `tracePropagationTargets`."
+                        .into(),
+                ),
                 json!({ "trace_propagation": diagnose::reported_propagation(i.health), "evidence": t["by_platform"][i.platform] }),
             ),
         },

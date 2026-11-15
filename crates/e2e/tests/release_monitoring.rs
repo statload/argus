@@ -707,14 +707,24 @@ async fn an_app_that_does_not_propagate_traces_has_no_link_to_prove() {
         if !propagated {
             attributes["trace_propagated"] = json!(false);
         }
-        ev("network", "http.client", json!({ "trace_id": trace, "span_id": format!("{:016x}", 3), "duration_ms": 120, "outcome": "error", "level": "warning", "attributes": attributes }))
+        ev(
+            "network",
+            "http.client",
+            json!({ "trace_id": trace, "span_id": format!("{:016x}", 3), "duration_ms": 120, "outcome": "error", "level": "warning", "attributes": attributes }),
+        )
     };
     let error_of = |trace: &str| js_error("Request failed with status 503", json!({ "trace_id": trace, "span_id": format!("{:016x}", 3) }));
     let android = |release: &str| json!({ "release": release, "environment": "production", "platform": "android" });
     let cases = [
         // Each case its own release, trace ids and health report.
         ("android@1.0.0", Some("off"), false, "not_applicable", "does not propagate traces"),
-        ("android@1.0.1", None, false, "unknown", "No request of this app has sent `traceparent` yet (1 of its errors came from requests that did not send it)"),
+        (
+            "android@1.0.1",
+            None,
+            false,
+            "unknown",
+            "No request of this app has sent `traceparent` yet (1 of its errors came from requests that did not send it)",
+        ),
         ("android@1.0.2", Some("targets"), true, "missing", "do not link to the backend"),
     ];
     for (n, (release, says_propagation, propagated, _, _)) in cases.iter().enumerate() {

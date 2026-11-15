@@ -276,7 +276,9 @@ pub(crate) async fn run(state: &SharedState, project: &argus_storage_postgres::a
     checks.push(match scope.platform.as_deref() {
         Some(pl @ ("ios" | "android")) => match check_client_trace_link(&traces, pl, &health) {
             ClientTrace::Judged(c) => c,
-            ClientTrace::NotApplicable(why) | ClientTrace::Unknown(why) => Check::new("trace_link", "client → backend trace", Status::Unknown, why, traces.clone()),
+            ClientTrace::NotApplicable(why) | ClientTrace::Unknown(why) => {
+                Check::new("trace_link", "client → backend trace", Status::Unknown, why, traces.clone())
+            }
         },
         _ => check_trace_link(&traces),
     });
@@ -939,11 +941,7 @@ pub(crate) enum ClientTrace {
 /// `trace_propagation` of the newest health reports: `off` / `targets`, `None` when no report names it.
 pub(crate) fn reported_propagation(health: &[Value]) -> Option<&str> {
     let said: Vec<&str> = health.iter().filter_map(|r| r["attributes"]["capabilities"]["trace_propagation"].as_str()).collect();
-    if said.contains(&"targets") {
-        Some("targets")
-    } else {
-        said.first().copied()
-    }
+    if said.contains(&"targets") { Some("targets") } else { said.first().copied() }
 }
 
 /// Judges the trace link of a mobile app from the evidence of its own platform (`trace_links`,
