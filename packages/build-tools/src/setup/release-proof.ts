@@ -566,6 +566,13 @@ export async function checkMonitoring(ctx: ProofContext, platforms: string[], op
       continue;
     }
     const head = `${a.state}${a.since ? ` since ${a.since}` : ''}: ${a.summary}`;
+    const mobileApp = pl === 'ios' || pl === 'android';
+    // An app joins the backend's trace only through its tracePropagationTargets: one that does not
+    // propagate has no link to prove (not_applicable, said so), and one whose SDK does not say so
+    // stays unknown without failing --strict; a link that should exist and does not is `missing`.
+    for (const n of a.parts.filter((x) => x.status === 'not_applicable' && x.id === 'trace_link' && mobileApp)) {
+      results.push(skip(`${id}:${n.id}`, `${pl}: ${PART_TITLE[n.id] ?? n.id}`, `not applicable${n.reason ? `: ${n.reason}` : ''}`));
+    }
     if (a.state === 'proven') {
       results.push(pass(id, title, head));
       continue;
@@ -581,7 +588,7 @@ export async function checkMonitoring(ctx: ProofContext, platforms: string[], op
     }
     for (const u of unknown) {
       const text = `not proven yet${u.reason ? `: ${u.reason}` : ''}`;
-      results.push(opts.strict ? fail(`${id}:${u.id}`, `${pl}: ${PART_TITLE[u.id] ?? u.id}`, text, u.reason ?? 'nothing proves this part yet', u.fix ?? 'let real traffic reach this release, then run this again') : skip(`${id}:${u.id}`, `${pl}: ${PART_TITLE[u.id] ?? u.id}`, text));
+      results.push(opts.strict && !(mobileApp && u.id === 'trace_link') ? fail(`${id}:${u.id}`, `${pl}: ${PART_TITLE[u.id] ?? u.id}`, text, u.reason ?? 'nothing proves this part yet', u.fix ?? 'let real traffic reach this release, then run this again') : skip(`${id}:${u.id}`, `${pl}: ${PART_TITLE[u.id] ?? u.id}`, text));
     }
     if (missing.length === 0 && a.state === 'not_proven') results.push(fail(id, title, head, a.summary, 'see the release page in the dashboard'));
     else if (missing.length === 0) results.push(skip(id, title, head));

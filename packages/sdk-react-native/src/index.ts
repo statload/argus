@@ -38,7 +38,7 @@ import { MmkvSpool, isMmkvLike, type MmkvLike } from './mmkv-spool';
 import { DEFAULT_RECORDER_DATABASE_NAME, LazyRecorderStore, MmkvRecorderStore, SqliteRecorderStore } from './recorder-store';
 import { NativeQueueSpool, nativeQueueOf } from './native-queue-spool';
 import { installInteractionCapture } from './interactions';
-import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
+import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost, type NetworkOwner } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
 import { installMobileVitals, type MobileVitalsOptions } from './vitals';
 import {
@@ -498,6 +498,7 @@ export function init(options: ReactNativeOptions): ArgusClient {
       } else cap('rejection_tracker', 'unavailable');
     }
 
+    let networkOwner: NetworkOwner = 'none';
     if (collect.network === false) cap('network', 'disabled');
     else {
       const res = safely('network', undefined, () => {
@@ -510,8 +511,12 @@ export function init(options: ReactNativeOptions): ArgusClient {
       if (res) {
         teardown.push(res.uninstall);
         cap('network', res.owner);
+        networkOwner = res.owner;
       }
     }
+    // An app sends `traceparent` only to its tracePropagationTargets (it has no origin of its own):
+    // `off` tells the server there is no backend trace to join (ADR 0038), not a broken link.
+    cap('trace_propagation', networkOwner !== 'none' && (options.tracePropagationTargets?.length ?? 0) > 0 ? 'targets' : 'off');
 
     if (collect.lifecycle === false) cap('lifecycle', false);
     else {

@@ -25,7 +25,15 @@ describe('network collector: XHR is the single owner', () => {
     expect(n.sent[0]!.requestHeaders.traceparent).toBe(`00-${records[0]!.trace_id}-${records[0]!.span_id}-01`);
     // The marker cannot occur in a hex trace/span id or a UUID ("abc" could, and once did).
     expect(JSON.stringify(records[0])).not.toMatch(/token|secret|zq9-never-recorded/);
-    expect((await getHealth())!.capabilities.network).toBe('xhr');
+    expect((await getHealth())!.capabilities).toMatchObject({ network: 'xhr', trace_propagation: 'targets' });
+  });
+
+  it('health says trace propagation is off without targets (networkHosts alone, the default, network disabled)', async () => {
+    for (const opts of [{ networkHosts: ['api.example.com'] }, {}, { tracePropagationTargets: [] }, { tracePropagationTargets: ['api.example.com'], collect: { network: false } }]) {
+      start({ runtime: { networkHost: fakeNetworkHost().host }, ...opts });
+      expect((await getHealth())!.capabilities.trace_propagation, JSON.stringify(opts)).toBe('off');
+      close();
+    }
   });
 
   it('a plain XHR is recorded once as xhr; failures map to outcomes', async () => {

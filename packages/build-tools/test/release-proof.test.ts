@@ -410,6 +410,26 @@ describe('argus-build verify --release --platform ios|android: the build, withou
     });
   });
 
+  it('an app that does not propagate traces: trace_link not applicable is shown, not failed; unknown does not fail --strict; missing still fails', async () => {
+    const parts = (status: string, reason: string) => ['events', 'sdk_health', 'symbols', 'canary'].map((id) => part(id, 'proven')).concat([part('trace_link', status, { reason })]);
+    const na = await mobile({ monitoring: [monitoring([{ platform: 'ios', state: 'proven', parts: parts('not_applicable', 'This app does not propagate traces (its `tracePropagationTargets` is empty), so there is nothing to join.') }])], sets: { 'ios-1.4.0-12-abc': right } }, {});
+    expect(na.code).toBe(0);
+    expect(byId(na.report, 'monitoring:ios:trace_link')).toMatchObject({ status: 'skip', detail: 'not applicable: This app does not propagate traces (its `tracePropagationTargets` is empty), so there is nothing to join.' });
+    expect(byId(na.report, 'monitoring:ios').status).toBe('pass');
+    const unknown = monitoring([{ platform: 'ios', state: 'partly', parts: parts('unknown', 'No request of this app has sent `traceparent` yet') }]);
+    const argus = fakeReleaseArgus({ monitoring: [unknown], sets: { 'ios-1.4.0-12-abc': right } });
+    const url = await argus.start();
+    stops.push(argus.stop);
+    const host = new URL(url).host;
+    const dir = mobileApp({}, `var dsn="http://${INGEST}@${host}";`);
+    const strict = await run(['verify', '--release', RELEASE, '--platform', 'ios', '--dir', dir, '--strict'], { ARGUS_API_KEY: 'argus_rk_read', EXPO_PUBLIC_ARGUS_DSN: `http://${INGEST}@${host}` }, dir);
+    expect(byId(strict.report, 'monitoring:ios:trace_link').status).toBe('skip');
+    expect(strict.code).toBe(0);
+    const missing = await mobile({ monitoring: [monitoring([{ platform: 'ios', state: 'partly', parts: parts('missing', 'Errors of the app do not link to the backend') }])], sets: { 'ios-1.4.0-12-abc': right } }, {});
+    expect(byId(missing.report, 'monitoring:ios:trace_link').status).toBe('fail');
+    expect(missing.code).toBe(1);
+  });
+
   it('the mobile build check with the Hermes fixture as the bundle (Android and iOS bundles are both HBC): the DSN passes', async () => {
     const dsn = 'https://argus_pk_TESTKEY0123456789abcdef@argus-in.example.com';
     const dir = mobileApp({});
