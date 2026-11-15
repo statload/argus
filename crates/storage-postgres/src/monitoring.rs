@@ -386,12 +386,12 @@ pub async fn count_kinds(tx: &mut Tx, project_id: Uuid, key: &AppKey, from: Date
 
 /// What the error events of one release × app in `[from, to)` say about its symbols: per named
 /// artifact set and status, with what the server knows of that set; and the sets uploaded for
-/// the release.
+/// the release. Counts only, no event ids: the facts are stored with the check, and a stored
+/// event id would outlive a deleted subject's events (`e2e security_deletion.rs`).
 pub async fn symbol_facts(tx: &mut Tx, project_id: Uuid, key: &AppKey, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Value> {
     let named: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('artifact_set_id', e.artifact_set_id, 'status', e.symbolication_status, 'events', count(*),
                                    'canary_events', count(*) FILTER (WHERE e.canary_id IS NOT NULL),
-                                   'example_event_id', (array_agg(e.event_id ORDER BY e.received_at DESC))[1],
                                    'set_known', bool_or(s.id IS NOT NULL), 'set_release', max(s.release), 'set_platform', max(s.platform),
                                    'set_status', max(s.status))
          FROM error_events e LEFT JOIN artifact_sets s ON s.project_id = e.project_id AND s.artifact_set_id = e.artifact_set_id
