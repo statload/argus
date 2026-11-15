@@ -1,5 +1,28 @@
 {
   "versions": {
+    "0.8.1": {
+      "date": "2026-11-15",
+      "packages": {
+        "@getargus/build-tools": {
+          "fingerprint": "878e99ba932c4acf08fb0186ff089faa09e2ad8f652f0ca6a7945ea02d685f2e"
+        },
+        "@getargus/expo": {
+          "fingerprint": "9a2974c4d8788b3c83c26f3c9f4241c25ba148042b3c4a75f1649252a6427fd7"
+        },
+        "@getargus/browser": {
+          "fingerprint": "22c47a40496724fda281c7b95b0f2df038c998354f24a3ca9f76dd0e681b70eb"
+        },
+        "@getargus/core": {
+          "fingerprint": "d4d4e51613b5d9d7b8c6cd7e0fed228bcc007873b1401719e35095f5b499beab"
+        },
+        "@getargus/node": {
+          "fingerprint": "e54237e02d58f1ba63a7440655a42ecccd92ee465033d7520d49f1078a712c0f"
+        },
+        "@getargus/react-native": {
+          "fingerprint": "935cc8462b5dff3e72b04c5a83b83592b9145e6cfe8a9adb9ea7bbc57f323415"
+        }
+      }
+    },
     "0.8.0": {
       "date": "2026-11-15",
       "packages": {

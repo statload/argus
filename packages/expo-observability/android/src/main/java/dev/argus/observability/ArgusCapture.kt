@@ -63,7 +63,7 @@ object ArgusCapture {
   /** Environment stamped on crash reports that native code queues itself (core path only). */
   const val META_ENVIRONMENT = "dev.argus.ENVIRONMENT"
   /** Version of this package; reported as the SDK version of batches the core builds. */
-  private const val SDK_VERSION = "0.8.0"
+  private const val SDK_VERSION = "0.8.1"
   /** The config plugin prefixes string meta-data so aapt never coerces "1.10" or "0123" to a number. */
   const val META_STRING_PREFIX = "argus:"
 

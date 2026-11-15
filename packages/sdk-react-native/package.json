@@ -1,6 +1,6 @@
 {
   "name": "@getargus/react-native",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Argus React Native / Hermes SDK: JS error + rejection capture, XHR network collector, navigation/lifecycle, SQLite offline queue and the bridge to native crash capture (@getargus/expo).",
   "license": "MIT",
   "type": "module",

@@ -28,7 +28,7 @@ export function register(input: ArgusOptions): ArgusClient {
     const artifactSetId = serverArtifactSetId();
     if (artifactSetId) options.artifactSetId = artifactSetId;
   }
-  const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.8.0' }, sessions: false, ...options });
+  const client = init({ platform: 'node', sdk: { name: 'argus-node-edge', version: '0.8.1' }, sessions: false, ...options });
   client.setCapability('uncaught_exception', false);
   client.setCapability('unhandled_rejection', 'not_covered');
   client.setCapability('durable_spool', false);
