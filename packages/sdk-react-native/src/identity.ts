@@ -9,11 +9,25 @@ export const ARTIFACT_SET_GLOBAL = '__ARGUS_ARTIFACT_SET_ID__';
 
 /** expo-updates constants (structural): pass `import * as Updates from 'expo-updates'`. */
 export interface UpdatesInfoLike {
+  /**
+   * `false` when expo-updates is installed but not configured (no updates URL: an app that ships
+   * store builds only). Its DisabledUpdatesController then reports `isEmbeddedLaunch: false`
+   * although the bundle embedded in the binary is what runs.
+   */
+  isEnabled?: boolean | null;
   updateId?: string | null;
   runtimeVersion?: string | null;
   isEmbeddedLaunch?: boolean | null;
   channel?: string | null;
 }
+
+/**
+ * What runs, as far as expo-updates says (health capability `updates_launch`):
+ * `absent` no expo-updates constants were passed; `disabled` expo-updates is not enabled, so the
+ * embedded bundle runs; `embedded` updates are enabled and the embedded bundle runs (or the
+ * module does not say otherwise); `ota` an update downloaded over the air runs.
+ */
+export type UpdatesLaunch = 'absent' | 'disabled' | 'embedded' | 'ota';
 
 export type ArtifactSetSource =
   | 'option'
@@ -61,13 +75,23 @@ export function resolveArtifactSetId(input: {
   return { artifactSetId: undefined, source: 'missing' };
 }
 
+/**
+ * Which bundle runs. An OTA launch needs all three: updates enabled (`isEnabled` not `false`), a
+ * launch that is not the embedded one (`isEmbeddedLaunch === false`) and the id of the update that
+ * runs. A disabled expo-updates reports `isEmbeddedLaunch: false` and no update id, yet the
+ * embedded bundle runs. Older expo-updates builds may not expose `isEmbeddedLaunch`; an update id
+ * alone is not proof (the embedded bundle has one too), so only the explicit flag counts.
+ */
+export function updatesLaunch(updates: UpdatesInfoLike | undefined | null): UpdatesLaunch {
+  if (!updates) return 'absent';
+  if (updates.isEnabled === false) return 'disabled';
+  if (updates.isEmbeddedLaunch === false && typeof updates.updateId === 'string' && updates.updateId) return 'ota';
+  return 'embedded';
+}
+
 /** True when the running JS came from an OTA update rather than the bundle embedded in the binary. */
 export function isOtaLaunch(updates: UpdatesInfoLike | undefined | null): boolean {
-  if (!updates) return false;
-  if (updates.isEmbeddedLaunch === false) return true;
-  // Older expo-updates builds may not expose isEmbeddedLaunch; an update id alone is not proof
-  // (the embedded bundle has one too), so only the explicit flag counts.
-  return false;
+  return updatesLaunch(updates) === 'ota';
 }
 
 /** `app.{version, build, runtime_version, update_id, is_embedded}` from the caller's values plus expo-updates. */
@@ -76,7 +100,13 @@ export function resolveAppInfo(app: AppInfo | undefined, updates: UpdatesInfoLik
   if (updates) {
     if (out.runtime_version === undefined && typeof updates.runtimeVersion === 'string' && updates.runtimeVersion) out.runtime_version = updates.runtimeVersion;
     if (out.update_id === undefined && typeof updates.updateId === 'string' && updates.updateId) out.update_id = updates.updateId;
-    if (out.is_embedded === undefined && typeof updates.isEmbeddedLaunch === 'boolean') out.is_embedded = updates.isEmbeddedLaunch;
+    if (out.is_embedded === undefined) {
+      // Disabled updates: the embedded bundle runs whatever `isEmbeddedLaunch` says. A non-embedded
+      // launch without an update id is not claimed either way.
+      const launch = updatesLaunch(updates);
+      if (launch === 'ota') out.is_embedded = false;
+      else if (launch === 'disabled' || updates.isEmbeddedLaunch === true) out.is_embedded = true;
+    }
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

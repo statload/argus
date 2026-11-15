@@ -31,7 +31,7 @@ import {
   type HermesInternalLike,
   type RejectionTrackingModuleLike,
 } from './errors';
-import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, type UpdatesInfoLike } from './identity';
+import { injectedArtifactSetId, resolveAppInfo, resolveArtifactSetId, updatesLaunch, type UpdatesInfoLike } from './identity';
 import { AppStateTracker, type AppStateLike } from './lifecycle';
 import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native';
 import { MmkvSpool, isMmkvLike, type MmkvLike } from './mmkv-spool';
@@ -463,6 +463,8 @@ export function init(options: ReactNativeOptions): ArgusClient {
         if (cur.bridge === b) cur.bridge = undefined;
       });
     }
+    // Which bundle runs as expo-updates says: `disabled` (installed, not configured) runs the embedded one.
+    cap('updates_launch', updatesLaunch(options.updates));
     if (options.updates?.channel) cap('updates_channel', String(options.updates.channel).slice(0, 64));
 
     // JS error paths. Health states exactly which hooks exist — never more.
@@ -751,8 +753,8 @@ export { AppStateTracker } from './lifecycle';
 export type { AppStateLike } from './lifecycle';
 export { NativeBridge, AckObservingSpool, toCrashEvent } from './native';
 export type { NativeModuleLike, NativeRunInfo, NativeContextPatch, NativeCaptureHealth, NativeDrainedReport } from './native';
-export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunch, ARTIFACT_SET_GLOBAL } from './identity';
-export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
+export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunch, updatesLaunch, ARTIFACT_SET_GLOBAL } from './identity';
+export type { UpdatesInfoLike, UpdatesLaunch, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
 export { ArgusTouchBoundary, ArgusIgnore, describeTouch } from './interactions';
 export type { ArgusTouchBoundaryProps } from './interactions';

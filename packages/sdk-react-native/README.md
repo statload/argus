@@ -163,10 +163,14 @@ without a cast. Passing it is only needed where the automatic `require` is not w
 
 **Build identity.** `artifact_set_id`: explicit option → `globalThis.__ARGUS_ARTIFACT_SET_ID__`
 compiled into the bundle by `@getargus/build-tools` → the native build's id. When an OTA update
-is running (`updates.isEmbeddedLaunch === false`) the native build's id is never used for JS — an
-update without its own id sends none and health shows `artifact_set_source: "missing_ota"`. The
-JS id is also written to the native context so native crashes during an update point at the
-update's set.
+is running (updates enabled, `updates.isEmbeddedLaunch === false` and an `updateId`) the native
+build's id is never used for JS — an update without its own id sends none and health shows
+`artifact_set_source: "missing_ota"`. The JS id is also written to the native context so native
+crashes during an update point at the update's set. expo-updates installed but not configured (no
+updates URL: an app that ships store builds only) has `isEnabled: false` and reports
+`isEmbeddedLaunch: false` although the embedded bundle runs; that launch uses the native build's id
+and `app.is_embedded: true`. Health names the case in `updates_launch`: `absent` (no `updates`
+passed), `disabled`, `embedded` or `ota`.
 
 Scrubbing: what is masked by default (credentials, secrets after their name, e-mail, cards, phones, identity numbers,
 IBANs, IP addresses, URL queries) and how to add your own rules (`scrub`, `beforeSend`) — see `@getargus/core`'s

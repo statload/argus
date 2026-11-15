@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ARTIFACT_SET_GLOBAL, close, getHealth, isOtaLaunch, ready, resolveAppInfo, resolveArtifactSetId } from '../src/index';
+import { ARTIFACT_SET_GLOBAL, close, getHealth, isOtaLaunch, ready, resolveAppInfo, resolveArtifactSetId, updatesLaunch } from '../src/index';
 import { FakeNative, start } from './util';
 
 const g = globalThis as Record<string, unknown>;
 const embedded = { updateId: 'embedded-update', runtimeVersion: '1.2.0', isEmbeddedLaunch: true, channel: 'production' };
 const ota = { updateId: '7f3a0c1e-0000-4000-8000-000000000001', runtimeVersion: '1.2.0', isEmbeddedLaunch: false, channel: 'production' };
+// expo-updates installed but not configured (no updates URL; a store-only app, SaatineKadar 2026-11-15): its
+// DisabledUpdatesController says isEmbeddedLaunch false although the embedded bundle runs.
+const disabled = { isEnabled: false, updateId: null, runtimeVersion: '1.0.0', isEmbeddedLaunch: false, channel: null };
 
 afterEach(() => {
   close();
@@ -29,6 +32,28 @@ describe('artifact set resolution', () => {
     expect(isOtaLaunch(undefined)).toBe(false);
     expect(resolveArtifactSetId({ injected: 'ota-set-9', nativeArtifactSetId: 'native-1', updates: ota })).toEqual({ artifactSetId: 'ota-set-9', source: 'bundle' });
     expect(resolveArtifactSetId({ nativeArtifactSetId: 'native-1', updates: ota })).toEqual({ artifactSetId: undefined, source: 'missing_ota' });
+  });
+
+  it('updates absent, disabled (the store-only shape), enabled + embedded, enabled + OTA', () => {
+    expect(updatesLaunch(undefined)).toBe('absent');
+    expect(updatesLaunch(null)).toBe('absent');
+    expect(updatesLaunch(disabled)).toBe('disabled');
+    expect(updatesLaunch({ ...embedded, isEnabled: true })).toBe('embedded');
+    expect(updatesLaunch(embedded)).toBe('embedded'); // an older expo-updates without isEnabled
+    expect(updatesLaunch({ ...ota, isEnabled: true })).toBe('ota');
+    expect(updatesLaunch(ota)).toBe('ota');
+    // Disabled wins even with an update id; a non-embedded launch needs the id of the update that runs.
+    expect(updatesLaunch({ ...ota, isEnabled: false })).toBe('disabled');
+    expect(updatesLaunch({ isEnabled: true, isEmbeddedLaunch: false, updateId: null })).toBe('embedded');
+    expect(isOtaLaunch(disabled)).toBe(false);
+    const native = { nativeArtifactSetId: 'android-1.0.0-7-abc' };
+    expect(resolveArtifactSetId({ ...native })).toEqual({ artifactSetId: 'android-1.0.0-7-abc', source: 'native' });
+    expect(resolveArtifactSetId({ ...native, updates: disabled })).toEqual({ artifactSetId: 'android-1.0.0-7-abc', source: 'native' });
+    expect(resolveArtifactSetId({ ...native, updates: { ...embedded, isEnabled: true } })).toEqual({ artifactSetId: 'android-1.0.0-7-abc', source: 'native' });
+    expect(resolveArtifactSetId({ ...native, updates: { ...ota, isEnabled: true } })).toEqual({ artifactSetId: undefined, source: 'missing_ota' });
+    // App info: a disabled expo-updates runs the embedded bundle.
+    expect(resolveAppInfo({ version: '1.0.0', build: '7' }, disabled)).toEqual({ version: '1.0.0', build: '7', runtime_version: '1.0.0', is_embedded: true });
+    expect(resolveAppInfo(undefined, { isEnabled: true, isEmbeddedLaunch: false, updateId: null })).toBeUndefined();
   });
 
   it('app info merges caller values with expo-updates constants', () => {
@@ -79,6 +104,30 @@ describe('init: embedded vs OTA', () => {
     client.track('x');
     expect((await events()).find((e) => e.name === 'x')!.artifact_set_id).toBeUndefined();
     expect((await getHealth())!.capabilities.artifact_set_source).toBe('missing_ota');
+  });
+
+  it('expo-updates disabled (no updates URL): the native build id is used and stamped, health says why', async () => {
+    const native = new FakeNative();
+    native.runInfo = { ...native.runInfo, artifact_set_id: 'android-1.0.0-7-embedded' };
+    const { client, events } = start({ native, updates: disabled, app: { version: '1.0.0', build: '7' } });
+    await ready();
+    client.track('x');
+    const ev = (await events()).find((e) => e.name === 'x')!;
+    expect(ev.artifact_set_id).toBe('android-1.0.0-7-embedded');
+    expect(ev.app).toEqual({ version: '1.0.0', build: '7', runtime_version: '1.0.0', is_embedded: true });
+    const caps = (await getHealth())!.capabilities;
+    expect(caps).toMatchObject({ artifact_set_source: 'native', updates_launch: 'disabled' });
+    expect(caps.updates_channel).toBeUndefined();
+    expect(native.contexts.some((c) => 'artifact_set_id' in c.patch)).toBe(false);
+  });
+
+  it('health names the launch: absent, embedded, ota', async () => {
+    for (const [updates, launch] of [[undefined, 'absent'], [{ ...embedded, isEnabled: true }, 'embedded'], [{ ...ota, isEnabled: true }, 'ota']] as const) {
+      start({ native: new FakeNative(), ...(updates ? { updates } : {}) });
+      await ready();
+      expect((await getHealth())!.capabilities.updates_launch).toBe(launch);
+      close();
+    }
   });
 
   it('an explicit option wins over the bundle id', async () => {
