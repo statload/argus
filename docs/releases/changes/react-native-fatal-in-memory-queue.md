@@ -1,5 +1,5 @@
 ---
-packages: [react-native, core]
+packages: [react-native]
 type: fix
 wire: true
 commits: []
@@ -11,6 +11,6 @@ now flushes the queue within the same `fatalPersistTimeoutMs` bound (default 300
 once that request settled or the bound passed, whichever is first; a durable queue is unchanged (written, then sent
 on the next start). Such an error can still be lost when the request does not complete in time, and the SDK says so:
 the new health capability `fatal_delivery` (`next_start` / `best_effort`, as `@getargus/node` has) and the new
-`getDiagnostics()` problem `fatal_error_not_kept` (`@getargus/core`, mobile only), which `argus-build doctor`
+`getDiagnostics()` problem `fatal_error_not_kept` (change record core-diagnostics-fatal-error-not-kept), which `argus-build doctor`
 reports. A hand-over to the native module was not added: without the native queue (`rustCore`) the module has no
 store for JS events, and adding one is a native change.
