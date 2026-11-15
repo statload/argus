@@ -163,7 +163,10 @@ async fn an_unmet_expectation_opens_one_issue_with_the_path_and_a_late_fulfilmen
     let mut e2 = expect("order.paid", "ord_2", 120_000, json!({}));
     e2["trace_id"] = json!("aaf92f3577b34da6a3ce929d0e0e4736");
     e2["subject_id"] = json!("user-2");
-    ingest(&h, vec![e1, span, e2]).await;
+    // Two batches: rows are read back in created_at order, and one batch is one transaction
+    // (one created_at for both, so their order would be left to chance).
+    ingest(&h, vec![e1, span]).await;
+    ingest(&h, vec![e2]).await;
     deadline_passes(&h).await;
     let rows = instance(&h, "order.paid").await;
     assert_eq!((rows[1]["verdict"].as_str(), rows[2]["verdict"].as_str()), (Some("unmet"), Some("unmet")), "{rows:?}");

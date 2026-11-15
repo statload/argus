@@ -521,9 +521,16 @@ describe('reporting and sampling', () => {
     expect([off.starts(), off.views(), off.native!.monitor]).toEqual([[], [], undefined]);
     close();
 
-    const probe = setup();
-    const unit = hashToUnit(probe.client.runtimeId); // sessions are off in these tests: the runtime is the key
+    // A runtime whose hash leaves room on both sides: with a hash under 0.01 the "dropped" rate
+    // below would be 0, which is the "off" case above and reports no capability (1 run in 100).
+    let probe = setup();
+    let unit = hashToUnit(probe.client.runtimeId); // sessions are off in these tests: the runtime is the key
     close();
+    while (unit < 0.02 || unit > 0.98) {
+      probe = setup();
+      unit = hashToUnit(probe.client.runtimeId);
+      close();
+    }
     const ids = { uuid: () => probe.client.runtimeId, traceId: () => '0'.repeat(32), spanId: () => '0'.repeat(16) };
 
     const kept = setup({ mobileVitals: { sampleRate: Math.min(1, unit + 0.01) }, ids } as never);
