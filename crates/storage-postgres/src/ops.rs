@@ -371,7 +371,7 @@ pub fn evaluate(i: &AlarmInputs, disk: Option<DiskUsage>, t: &AlarmThresholds) -
                 value: Some(share),
                 threshold: Some(argus_domain::artifact_quota::WARN_AT_SHARE),
                 fix: Some(
-                    "Uploads evict the oldest builds (those of releases without recent events first) once the quota is full; raise `artifact_storage.quota_bytes` in the project's ingest settings, or leave emulator ABIs out of the build upload (the default)."
+                    "Uploads evict the oldest builds (those no recent event uses first) once the quota is full; raise `artifact_storage.quota_bytes` in the project's ingest settings, or leave emulator ABIs out of the build upload (the default)."
                         .into(),
                 ),
             });

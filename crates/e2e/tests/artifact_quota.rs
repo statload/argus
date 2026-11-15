@@ -161,3 +161,57 @@ async fn the_quota_evicts_the_oldest_builds_first_and_active_releases_last() {
         alarms["data"]["alarms"].as_array().unwrap().iter().find(|a| a["check"].as_str().is_some_and(|c| c.starts_with("artifact_storage."))).cloned();
     assert_eq!(storage.map(|a| a["level"].clone()), Some(json!("warn")), "{alarms}");
 }
+
+#[tokio::test]
+async fn a_build_a_newer_release_still_runs_is_kept_like_the_build_of_an_active_release() {
+    // The deploy pipeline built A once and deployed the same image for release a@2 (a commit that
+    // did not touch the app): a@1, which the build was uploaded for, never sends again, but a@2's
+    // errors name the build (docs/adr/0038 §10). It must not go as "the build of an old release".
+    let h = Harness::start().await;
+    let res = h
+        .http
+        .put(h.url("/api/v1/projects/app/settings/ingest"))
+        .bearer_auth(&h.a.admin_key)
+        .json(&json!({ "artifact_storage": { "quota_bytes": 5 * MIB / 2 } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let (_, _, fin) = upload(&h, "build-a", "a@1", &padding("a", MIB)).await;
+    assert_eq!(fin, 200);
+    let (_, _, fin) = upload(&h, "build-b", "b@1", &padding("b", MIB)).await;
+    assert_eq!(fin, 200);
+    let ev = js_error("build-a", "a@2");
+    let id = ev["event_id"].as_str().unwrap().to_string();
+    h.ingest(vec![ev], json!({})).await;
+    while h.drain().await != Default::default() {}
+    assert_eq!(h.event(&id).await["symbolication_status"], "symbolicated");
+    assert_eq!(h.count("SELECT count(*) FROM artifact_sets WHERE artifact_set_id = 'build-a' AND last_named_at IS NOT NULL").await, 1);
+    assert_eq!(h.count("SELECT count(*) FROM releases WHERE release = 'a@1'").await, 0, "a@1 itself never sent anything");
+
+    // C does not fit: B goes although A is older — a@2 runs A.
+    let (_, puts, fin) = upload(&h, "build-c", "c@1", &padding("c", MIB)).await;
+    assert_eq!((fin, evicted(&puts)), (200, vec!["build-b".to_string()]));
+    assert_eq!(puts[0].1["evicted"][0]["release_active"], false);
+    // When nothing else can go, A goes too, last and flagged as in use.
+    let (_, puts, fin) = upload(&h, "build-d", "d@1", &padding("d", 2 * MIB)).await;
+    assert_eq!(fin, 200);
+    let gone = evicted(&puts);
+    assert_eq!(gone.last().map(String::as_str), Some("build-a"), "the build in use goes last: {gone:?}");
+    let a = puts.iter().flat_map(|(_, p)| p["evicted"].as_array().cloned().unwrap_or_default()).find(|e| e["artifact_set_id"] == "build-a").unwrap();
+    assert_eq!(a["release_active"], true, "{a}");
+
+    // A set of another tenant with the same id is never marked by this tenant's errors.
+    let b = Harness::make_tenant(&h.db, "tenant-b", "other").await;
+    let created = h.http.post(h.url("/v1/artifact-sets")).bearer_auth(&b.upload_key).json(&manifest("build-x", "x@1", &padding("x", 10))).send().await.unwrap();
+    assert!(created.status().is_success());
+    h.ingest(vec![js_error("build-x", "x@2")], json!({})).await;
+    while h.drain().await != Default::default() {}
+    let mut tx = h.db.tenant_tx(b.tenant_id).await.unwrap();
+    let named: Option<chrono::DateTime<chrono::Utc>> =
+        argus_storage_postgres::sqlx::query_scalar("SELECT last_named_at FROM artifact_sets WHERE artifact_set_id = 'build-x'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(named.is_none(), "tenant A's errors do not mark tenant B's build");
+}

@@ -684,6 +684,11 @@ async fn group(
     if let Some(release) = &row.release {
         errors::touch_release(tx, tenant_id, project_id, release, row.received_at).await?;
     }
+    // The build the error names is in use, whichever release it was uploaded for (ADR 0038 §10):
+    // the artifact quota keeps it while errors name it.
+    if let Some(set) = &row.artifact_set_id {
+        argus_storage_postgres::artifacts::note_named(tx, project_id, set, row.received_at).await?;
+    }
     // The event keeps the version it was grouped with; a new event takes the project's (docs/adr/0035).
     let version = match row.grouped_with() {
         Some(v) => v,

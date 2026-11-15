@@ -617,7 +617,9 @@ pub struct EvictedBuild {
     pub created_at: DateTime<Utc>,
     /// Bytes its eviction freed: files no other stored build shares.
     pub freed_bytes: i64,
-    /// Its release had events in the protected window: evicted only because nothing older was left.
+    /// It was in use in the protected window — its release had events, or an error of any release
+    /// named it (`last_named_at`: one build serves several releases, ADR 0038 §10) —: evicted only
+    /// because nothing older was left.
     pub release_active: bool,
 }
 
@@ -640,9 +642,12 @@ pub struct Room {
 /// quota. Holds the project's quota lock to the end of the transaction, so concurrent uploads of
 /// one project decide one after another. Evicts whole builds while the file does not fit:
 ///
-/// 1. builds whose release had no event in the last `protect_active_days` (or that name no
-///    release), oldest first;
-/// 2. only then builds of active releases, oldest first.
+/// 1. builds not in use, oldest first: their release had no event in the last
+///    `protect_active_days` (or they name no release) and no error of any release named them in
+///    that window;
+/// 2. only then builds in use, oldest first. A build a newer release still runs (the same image
+///    deployed for a later commit, a rollback, a promotion under another name) is in use although
+///    the release it was uploaded for is long gone.
 ///
 /// Never the build being uploaded, never a file another stored build still uses (its bytes stay
 /// and count once), never the file being uploaded. `fits` is false when even evicting every other
@@ -667,8 +672,9 @@ pub async fn make_room(tx: &mut Tx, project_id: Uuid, keep_set: Uuid, sha256: &s
     while incoming > 0 && used + incoming > quota_bytes {
         let Some(c) = sqlx::query(
             "SELECT s.id, s.artifact_set_id, s.platform, s.release, s.created_at,
-                    (s.release IS NOT NULL AND EXISTS (SELECT 1 FROM releases r WHERE r.project_id = s.project_id AND r.release = s.release
-                                                        AND r.last_seen_at >= now() - make_interval(days => $3))) AS active
+                    ((s.release IS NOT NULL AND EXISTS (SELECT 1 FROM releases r WHERE r.project_id = s.project_id AND r.release = s.release
+                                                         AND r.last_seen_at >= now() - make_interval(days => $3)))
+                     OR COALESCE(s.last_named_at >= now() - make_interval(days => $3), false)) AS active
              FROM artifact_sets s
              WHERE s.project_id = $1 AND s.id <> $2 AND EXISTS (SELECT 1 FROM artifacts a WHERE a.set_id = s.id AND a.state = 'uploaded')
              ORDER BY active, s.created_at, s.id
@@ -718,6 +724,23 @@ pub async fn make_room(tx: &mut Tx, project_id: Uuid, keep_set: Uuid, sha256: &s
     }
     let fits = used + incoming <= quota_bytes;
     Ok(Room { quota_bytes, used_before, incoming_bytes: incoming, used_after: used + incoming, evicted, freed_blobs, fits })
+}
+
+/// An error event named this set at `at`: the build is in use (by whichever release), so the
+/// quota keeps it with the builds of active releases (`make_room`). Written at most about once an
+/// hour per set: a plain `UPDATE` locks only the row it changes, so the busy path takes no lock in
+/// between. A set the project does not have (or of another project) is not touched.
+pub async fn note_named(tx: &mut Tx, project_id: Uuid, artifact_set_id: &str, at: DateTime<Utc>) -> Result<()> {
+    sqlx::query(
+        "UPDATE artifact_sets SET last_named_at = $3
+         WHERE project_id = $1 AND artifact_set_id = $2 AND (last_named_at IS NULL OR last_named_at < $3 - interval '1 hour')",
+    )
+    .bind(project_id)
+    .bind(artifact_set_id)
+    .bind(at)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// When and why the quota evicted a set (`None`: it was not evicted, or it was uploaded again).

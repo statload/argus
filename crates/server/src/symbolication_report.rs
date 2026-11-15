@@ -116,7 +116,7 @@ fn fix_for(reason: &str, kind: &str, platform: Option<&str>) -> String {
         "timed_out" => "Validation exceeded the server's time limit and was aborted (artifact_check_timeout_secs); a pathological file. Re-generate it; if it is legitimate, raise the limit.".into(),
         "unsupported" => "The format is not supported (or the mapping lacks line information): build with line numbers kept (R8: -keepattributes LineNumberTable,SourceFile).".into(),
         "blob_missing" => "The metadata exists but the stored bytes are gone (data directory lost?): upload the set again under a new id.".into(),
-        "evicted_by_quota" => "The project's artifact storage quota evicted this build (oldest builds go first, those of releases without recent events before the others). Run the build's upload again (the same set id is accepted again; `argus-build retry-upload`), or raise artifact_storage.quota_bytes in the project's ingest settings. Waiting events are reprocessed on upload.".into(),
+        "evicted_by_quota" => "The project's artifact storage quota evicted this build (oldest builds go first, those no recent event uses before the others). Run the build's upload again (the same set id is accepted again; `argus-build retry-upload`), or raise artifact_storage.quota_bytes in the project's ingest settings. Waiting events are reprocessed on upload.".into(),
         _ => "The artifact matched by identity but does not parse: it is corrupt or not what its name says. Re-upload the file the build produced.".into(),
     }
 }

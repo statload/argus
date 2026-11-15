@@ -900,7 +900,7 @@ async fn ingest_settings_answer(
     let share = if quota.quota_bytes > 0 { usage.used_bytes as f64 / quota.quota_bytes as f64 } else { 0.0 };
     if share >= argus_domain::artifact_quota::WARN_AT_SHARE {
         env.warnings.push(format!(
-            "Artifacts take {:.0} % of the project's storage quota: the next uploads evict the oldest builds (those of releases without recent events first).",
+            "Artifacts take {:.0} % of the project's storage quota: the next uploads evict the oldest builds (those no recent event uses first).",
             share * 100.0
         ));
     }
