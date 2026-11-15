@@ -23,7 +23,7 @@ Expo Go does not work: native crash capture needs a development or release build
 | `src/argus.ts` | `init({ dsn, release, app, updates, beforeSend })` |
 | `metro.config.js` | `withArgus(getDefaultConfig(__dirname))` — compiles the artifact set id into the bundle |
 | `app.json` | `@getargus/expo` config plugin (native build identity), `expo-sqlite`, `expo-updates`, R8 enabled for Android release |
-| `App.tsx` | one button per row of the crash matrix; a second screen and the performance buttons |
+| `App.tsx` | one button per row of the crash matrix; a second screen and the performance buttons; the root in `<ArgusTouchBoundary>` and an "Offer" screen for user interactions (fields, an `ArgusIgnore`d one, a row with a person's name, a Send button that throws, the cost measurement) — run in `docs/evidence/rn-interactions-2026-11-15/`. On React Native 0.86.3 that throw (as row 1 below) was **fatal** in a Release build (`fatal: true`, the root unmounted; the event arrived with the next launch) |
 | `src/navigation.tsx` | React Navigation container ref + `createNavigationTracker` (route names, screen transitions), with a minimal JS-only stack navigator |
 | `modules/crash-lab` | local Expo module: native iOS crash, Android Java crash, "crash before JS on next launch", "block the main thread" |
 
