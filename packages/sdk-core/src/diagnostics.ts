@@ -296,6 +296,7 @@ export function diagnose(input: DiagnosticInput): SdkDiagnostics {
   if (mobile) {
     if (caps.native_module === false) add('native_module_absent', 'error', 'the app runs without the Argus native module: native crashes, the binary\'s release / build identity and the native queue are missing', 'install @getargus/expo and rebuild the binary (expo prebuild / eas build); Expo Go cannot load native modules');
     else if (caps.native_crash_capture === false) add('native_crash_capture_off', 'warning', 'native crash capture is not installed in this binary', 'rebuild with the @getargus/expo config plugin; see the native module\'s health (native_* capabilities)');
+    if (caps.fatal_delivery === 'best_effort') add('fatal_error_not_kept', 'warning', 'the queue is in memory, so a fatal JS error is sent only if its request completes within fatalPersistTimeoutMs (default 300 ms) before the app closes; otherwise it is lost', 'keep `persist` on with expo-sqlite or react-native-mmkv installed, or build with the native queue');
   }
   if (input.client_found && input.enabled) {
     if (!input.release) add('no_release', 'warning', 'no release is set: errors cannot be matched to regressions, fixes, commits or artifacts', 'set ARGUS_RELEASE (or `release` in init) where this runtime runs');

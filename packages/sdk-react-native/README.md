@@ -78,7 +78,13 @@ an event created just before the process dies can be lost.
 error and **always** calls the previous handler with the same arguments. Non-fatal: synchronously.
 Fatal: after the event's spool write settled or `fatalPersistTimeoutMs` (300 ms) passed, whichever
 is first — otherwise a fatal error would almost never survive the process ending. Set it to `0`
-to chain synchronously.
+to chain synchronously. **With an in-memory queue (`persist: false`, or neither `expo-sqlite` nor
+`react-native-mmkv` installed, and no native queue) a fatal JS error is not kept**: the SDK tries
+to send it within the same bound and calls the previous handler once that request settled, but
+if the request does not complete before the app closes (slow or no network), the error is lost.
+Health says so (`fatal_delivery: "best_effort"`, against `"next_start"` for a durable queue) and
+`getDiagnostics()` / `argus-build doctor` report the problem `fatal_error_not_kept`. Keep
+`persist` on with a storage module for fatal errors to arrive on the next start.
 
 **Promise rejections.** Hermes' `enablePromiseRejectionTracker` when `HermesInternal` offers it
 and Hermes Promise is in use (or an injected `runtime.rejectionTracking` module). Late-handled
@@ -186,6 +192,7 @@ survives the app being closed or killed while offline.
 | Set-up | install `expo-sqlite`; nothing to pass | `init({ dsn, mmkv: new MMKV({ id: 'argus-spool' }) })` | — |
 | Health | `storage: "sqlite"` | `storage: "mmkv"` | `storage: "memory_fallback"`, `durable_spool: false` |
 | Survives app restart / process kill | yes | yes | no |
+| A fatal JS error | kept, sent on the next start | kept, sent on the next start | sent only if the request completes before the app closes (`fatal_delivery: "best_effort"`) |
 | Order, repeated event id keeps its place | yes | yes | yes |
 | Size cap (`maxSpoolBytes`, 10 MiB), TTL, drop priority | yes | yes | yes |
 | A batch of several events is written | atomically (one transaction) | one entry at a time: a kill in between keeps the ones already written | — |

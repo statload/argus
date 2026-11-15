@@ -59,6 +59,13 @@ export interface GlobalHandlerOptions {
    * Default 300. Non-fatal errors always chain synchronously.
    */
   fatalPersistTimeoutMs?: number;
+  /**
+   * Whether the queue outlives the process (SQLite, MMKV, the native queue). When it does not (an
+   * in-memory queue: `persist: false`, no storage module), a fatal error can only survive by being
+   * sent before the process ends, so within the same bound the queue is also flushed, and the
+   * previous handler is called once that send settled or the bound passed.
+   */
+  durable?: () => boolean;
 }
 
 export type GlobalHandlerStatus = 'installed' | 'unavailable';
@@ -82,12 +89,20 @@ export function installGlobalErrorHandler(
   const sink: ErrorSink = (error, isFatal) => {
     client.captureException(error, { mechanism: 'errorutils', handled: false, fatal: isFatal });
     if (!isFatal || waitMs === 0) return undefined;
+    let durable = true;
+    try {
+      durable = opts.durable?.() !== false;
+    } catch {
+      /* unknown: as durable, the previous behaviour */
+    }
     return new Promise<void>((resolve) => {
+      const started = Date.now();
       const t = timers().setTimeout(resolve, waitMs);
-      void client.settled().then(
-        () => (timers().clearTimeout(t), resolve()),
-        () => (timers().clearTimeout(t), resolve()),
-      );
+      const done = (): void => (timers().clearTimeout(t), resolve());
+      void client
+        .settled()
+        .then(() => (durable ? undefined : client.flush({ timeoutMs: Math.max(0, waitMs - (Date.now() - started)), ignoreBackoff: true })))
+        .then(done, done);
     });
   };
 

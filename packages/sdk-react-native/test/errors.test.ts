@@ -3,6 +3,7 @@ import { ArgusClient, MemorySpool } from '@getargus/core';
 import {
   ArgusErrorBoundary,
   close,
+  getDiagnostics,
   getHealth,
   installGlobalErrorHandler,
   installRejectionTracker,
@@ -11,6 +12,7 @@ import {
   type HermesInternalLike,
   type RejectionTrackerOptions,
 } from '../src/index';
+import { acceptAll } from '../../sdk-core/test/helpers';
 import { FakeTransport, start, tick } from './util';
 
 function fakeErrorUtils(previous?: GlobalErrorHandler) {
@@ -84,6 +86,53 @@ describe('ErrorUtils global handler', () => {
     eu.report(new Error('x'), true);
     await tick(60);
     expect(previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('fatal with an in-memory queue (persist: false): the error is sent before the framework handler ends the runtime; health and diagnostics say it is best effort', async () => {
+    const transport = new FakeTransport();
+    const order: string[] = [];
+    transport.fallback = async (req) => {
+      await tick(10); // the request takes a moment
+      if (req.batch.events.some((e) => e.kind === 'error')) order.push('sent');
+      return acceptAll(req);
+    };
+    const previous = vi.fn(() => void order.push('previous'));
+    const eu = fakeErrorUtils(previous);
+    start({ runtime: { errorUtils: eu.utils }, transport, platform: 'android' });
+    eu.report(new Error('fatal in memory'), true);
+    expect(previous).not.toHaveBeenCalled();
+    await tick(80);
+    expect(order).toEqual(['sent', 'previous']);
+    const health = (await getHealth())!;
+    expect(health.capabilities).toMatchObject({ durable_spool: false, fatal_delivery: 'best_effort' });
+    const problems = (await getDiagnostics()).problems.map((p) => p.code);
+    expect(problems).toContain('fatal_error_not_kept');
+  });
+
+  it('fatal with an in-memory queue and the server unreachable: the framework handler still runs within the bound', async () => {
+    const transport = new FakeTransport();
+    transport.fallback = () => new Promise(() => {}); // the request never ends
+    const previous = vi.fn();
+    const eu = fakeErrorUtils(previous);
+    start({ runtime: { errorUtils: eu.utils }, transport, fatalPersistTimeoutMs: 30 });
+    eu.report(new Error('x'), true);
+    await tick(10);
+    expect(previous).not.toHaveBeenCalled();
+    await tick(80);
+    expect(previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('fatal with a durable queue: nothing is sent before the framework handler (the queue keeps it for the next start)', async () => {
+    const transport = new FakeTransport();
+    const spool = new MemorySpool(); // an app-given spool counts as durable
+    const previous = vi.fn();
+    const eu = fakeErrorUtils(previous);
+    start({ runtime: { errorUtils: eu.utils }, transport, spool });
+    eu.report(new Error('kept'), true);
+    await tick(50);
+    expect(previous).toHaveBeenCalledTimes(1);
+    expect(transport.requests.some((r) => r.batch.events.some((e) => e.kind === 'error'))).toBe(false);
+    expect((await getHealth())!.capabilities.fatal_delivery).toBe('next_start');
   });
 
   it('fatalPersistTimeoutMs: 0 chains synchronously', () => {

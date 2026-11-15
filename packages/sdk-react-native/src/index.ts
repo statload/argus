@@ -416,7 +416,9 @@ export function init(options: ReactNativeOptions): ArgusClient {
       }
     };
 
-    cap('durable_spool', usesNativeQueue || durableWanted ? !storageError : options.spool !== undefined);
+    // Whether the queue outlives the process; read again where it matters (it can degrade to memory).
+    const durableQueue = (): boolean => (usesNativeQueue || durableWanted ? !storageError : options.spool !== undefined);
+    cap('durable_spool', durableQueue());
     // State marks for the flight recorder: held, sent only if an error follows.
     if (memoryWarnings) {
       safely('memory_warnings', undefined, () => {
@@ -471,12 +473,15 @@ export function init(options: ReactNativeOptions): ArgusClient {
     if (collect.errors === false) cap('js_global_handler', false);
     else {
       const res = safely('js_global_handler', undefined, () => {
-        const handlerOpts = options.fatalPersistTimeoutMs === undefined ? {} : { fatalPersistTimeoutMs: options.fatalPersistTimeoutMs };
+        const handlerOpts = { durable: durableQueue, ...(options.fatalPersistTimeoutMs === undefined ? {} : { fatalPersistTimeoutMs: options.fatalPersistTimeoutMs }) };
         return installGlobalErrorHandler(client, pick(runtime.errorUtils, () => g.ErrorUtils), handlerOpts);
       });
       if (res) {
         teardown.push(res.uninstall);
         cap('js_global_handler', res.status === 'installed');
+        // A fatal error ends the JS runtime: kept for the next start only by a queue that outlives it;
+        // an in-memory one can only try to send it within fatalPersistTimeoutMs (`best_effort`).
+        if (res.status === 'installed') cap('fatal_delivery', durableQueue() ? 'next_start' : 'best_effort');
       }
     }
     if (collect.unhandledRejections === false) {
