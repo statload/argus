@@ -37,6 +37,7 @@ import { AckObservingSpool, NativeBridge, type NativeModuleLike } from './native
 import { MmkvSpool, isMmkvLike, type MmkvLike } from './mmkv-spool';
 import { DEFAULT_RECORDER_DATABASE_NAME, LazyRecorderStore, MmkvRecorderStore, SqliteRecorderStore } from './recorder-store';
 import { NativeQueueSpool, nativeQueueOf } from './native-queue-spool';
+import { installInteractionCapture } from './interactions';
 import { installNetworkCollector, markOwnRequests, type NetworkCollectorOptions, type NetworkHost } from './network';
 import { loadExpoSqlite, loadNativeModule, loadReactNative } from './optional';
 import { installMobileVitals, type MobileVitalsOptions } from './vitals';
@@ -104,6 +105,12 @@ export interface ReactNativeOptions extends ArgusOptions {
     lifecycle?: boolean;
     /** Drain and send native crash reports of previous runs. Default true. */
     nativeCrashes?: boolean;
+    /**
+     * Taps and committed text-field changes, value-free, recorded by `<ArgusTouchBoundary>` around
+     * the app's root (README, "User interactions"). Default true; nothing is recorded without the
+     * boundary.
+     */
+    interactions?: boolean;
   };
   networkHosts?: NetworkCollectorOptions['networkHosts'];
   ignoreUrls?: NetworkCollectorOptions['ignoreUrls'];
@@ -518,6 +525,21 @@ export function init(options: ReactNativeOptions): ArgusClient {
       }
     }
 
+    // Read by <ArgusTouchBoundary> only while this client is active.
+    if (collect.interactions === false) cap('interactions', false);
+    else {
+      safely('interactions', undefined, () => {
+        teardown.push(
+          installInteractionCapture(
+            (name, attrs) => client.interaction(name, attrs),
+            () => client.health.sdkError(),
+            (mounted) => cap('interaction_boundary', mounted),
+          ),
+        );
+        cap('interactions', true);
+      });
+    }
+
     // After lifecycle: its listeners are registered, and its first event creates the session.
     const vitals = options.mobileVitals ?? false;
     if (vitals === false) cap('mobile_vitals', false);
@@ -732,6 +754,8 @@ export type { NativeModuleLike, NativeRunInfo, NativeContextPatch, NativeCapture
 export { resolveArtifactSetId, resolveAppInfo, injectedArtifactSetId, isOtaLaunch, ARTIFACT_SET_GLOBAL } from './identity';
 export type { UpdatesInfoLike, ArtifactSetResolution, ArtifactSetSource } from './identity';
 export { ArgusErrorBoundary } from './error-boundary';
+export { ArgusTouchBoundary, ArgusIgnore, describeTouch } from './interactions';
+export type { ArgusTouchBoundaryProps } from './interactions';
 export type { ArgusErrorBoundaryProps } from './error-boundary';
 export {
   track,

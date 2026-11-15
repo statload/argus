@@ -1,0 +1,233 @@
+{
+  "sdk": "@getargus/react-native",
+  "version": "main",
+  "captured": "packages/sdk-react-native/test/interactions.test.ts (fiber trees shaped like React Native 0.86)",
+  "batches": [
+    {
+      "schema_version": 1,
+      "batch_id": "01a1dc91-4397-754e-a8cc-1e82faa0d4b8",
+      "sent_at": "2026-11-15T00:17:49.975Z",
+      "sdk": {
+        "name": "argus-rn",
+        "version": "0.7.0"
+      },
+      "events": [
+        {
+          "event_id": "01a1dc91-4396-732a-9515-e73fabf0ed6e",
+          "kind": "session",
+          "occurred_at": "2026-11-15T00:17:49.974Z",
+          "monotonic_ms": 1,
+          "sequence": 1,
+          "name": "session.start",
+          "level": "info"
+        },
+        {
+          "event_id": "01a1dc91-4396-732b-92e3-e72baf00cb1a",
+          "kind": "navigation",
+          "occurred_at": "2026-11-15T00:17:49.974Z",
+          "monotonic_ms": 1,
+          "sequence": 2,
+          "name": "navigation",
+          "level": "info",
+          "attributes": {
+            "to": "Home",
+            "initial": true
+          }
+        },
+        {
+          "event_id": "01a1dc91-4396-732d-b02c-32332354e210",
+          "kind": "navigation",
+          "occurred_at": "2026-11-15T00:17:49.974Z",
+          "monotonic_ms": 1,
+          "sequence": 4,
+          "name": "navigation",
+          "level": "info",
+          "duration_ms": 1,
+          "attributes": {
+            "from": "Home",
+            "to": "Offer"
+          }
+        },
+        {
+          "event_id": "01a1dc91-4396-732c-b71c-e1864afa8191",
+          "kind": "domain",
+          "occurred_at": "2026-11-15T00:17:49.974Z",
+          "monotonic_ms": 1,
+          "sequence": 3,
+          "name": "ui.click",
+          "level": "info",
+          "attributes": {
+            "target": {
+              "tag": "Button",
+              "role": "button",
+              "name": "SAVE"
+            },
+            "argus_recorder": "interaction"
+          }
+        },
+        {
+          "event_id": "01a1dc91-4396-732e-b405-713a1f6da288",
+          "kind": "domain",
+          "occurred_at": "2026-11-15T00:17:49.974Z",
+          "monotonic_ms": 1,
+          "sequence": 5,
+          "name": "ui.input",
+          "level": "info",
+          "attributes": {
+            "target": {
+              "tag": "TextInput",
+              "role": "textbox",
+              "name": "E-posta",
+              "test_id": "email"
+            },
+            "input": {
+              "kind": "email",
+              "length": "9-32"
+            },
+            "argus_recorder": "interaction"
+          }
+        },
+        {
+          "event_id": "01a1dc91-4397-754a-aec7-22720cd9a1e3",
+          "kind": "domain",
+          "occurred_at": "2026-11-15T00:17:49.975Z",
+          "monotonic_ms": 1,
+          "sequence": 6,
+          "name": "ui.click",
+          "level": "info",
+          "attributes": {
+            "target": {
+              "tag": "Pressable"
+            },
+            "argus_recorder": "interaction"
+          }
+        },
+        {
+          "event_id": "01a1dc91-4397-754b-b68a-b30d82905bfa",
+          "kind": "domain",
+          "occurred_at": "2026-11-15T00:17:49.975Z",
+          "monotonic_ms": 1,
+          "sequence": 7,
+          "name": "ui.click",
+          "level": "info",
+          "attributes": {
+            "target": {
+              "tag": "Pressable",
+              "role": "button",
+              "name": "Send offer",
+              "test_id": "offer-send"
+            },
+            "argus_recorder": "interaction"
+          }
+        },
+        {
+          "event_id": "01a1dc91-4397-754d-af36-428f264bf7b6",
+          "kind": "error",
+          "occurred_at": "2026-11-15T00:17:49.975Z",
+          "monotonic_ms": 1,
+          "sequence": 8,
+          "level": "error",
+          "exception": {
+            "handled": false,
+            "fatal": false,
+            "mechanism": "errorutils",
+            "capture_id": "01a1dc91-4397-754c-936b-8ee4eae18989",
+            "values": [
+              {
+                "type": "TypeError",
+                "message": "Cannot read properties of undefined (reading 'price')",
+                "stack": {
+                  "format": "js",
+                  "frames": [
+                    {
+                      "file": "/Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/packages/sdk-react-native/test/interactions.test.ts",
+                      "line": 290,
+                      "column": 29,
+                      "in_app": true
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 155,
+                      "column": 11,
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 752,
+                      "column": 26,
+                      "in_app": false
+                    },
+                    {
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1897,
+                      "column": 20,
+                      "in_app": false
+                    },
+                    {
+                      "function": "new Promise",
+                      "in_app": false
+                    },
+                    {
+                      "function": "runWithTimeout",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1863,
+                      "column": 10,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runTest",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1574,
+                      "column": 12,
+                      "in_app": false
+                    },
+                    {
+                      "function": "processTicksAndRejections",
+                      "file": "node:internal/process/task_queues",
+                      "line": 104,
+                      "column": 5,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runSuite",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1729,
+                      "column": 8,
+                      "in_app": false
+                    },
+                    {
+                      "function": "runSuite",
+                      "file": "file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js",
+                      "line": 1729,
+                      "column": 8,
+                      "in_app": false
+                    }
+                  ],
+                  "raw": "TypeError: Cannot read properties of undefined (reading 'price')\n    at /Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/packages/sdk-react-native/test/interactions.test.ts:290:29\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///Users/yigitkasakolu/Desktop/argus/.claude/worktrees/agent-a626c02c0fde391b5/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)"
+                }
+              }
+            ]
+          },
+          "recorder": {
+            "window_ms": 1,
+            "scope": "process",
+            "classes": {
+              "interaction": {
+                "count": 4,
+                "bytes": 1620,
+                "evicted": 0
+              }
+            }
+          }
+        }
+      ],
+      "defaults": {
+        "release": "app@1.2.0+34",
+        "environment": "production",
+        "platform": "android",
+        "runtime_id": "01a1dc91-4395-735f-a0b1-27ba8434cdfc",
+        "session_id": "01a1dc91-4396-7329-be97-d41480daf671"
+      }
+    }
+  ]
+}

@@ -28,6 +28,8 @@ export function loadExpoSqlite(): ExpoSqliteModuleLike | undefined {
 export interface ReactNativeModuleLike {
   AppState?: AppStateLike;
   Platform?: { OS?: string };
+  /** The host view `<ArgusTouchBoundary>` renders. */
+  View?: unknown;
 }
 
 export function loadReactNative(): ReactNativeModuleLike | undefined {
