@@ -65,7 +65,7 @@ always masked; IP addresses are never stored in full.
    `\d`, `\s`, `\b` as Unicode, so non-ASCII cases are left out there, as before).
 3. **The server scrubs regardless of the client.** Every position the server scrubs (attributes, `device`, `app`,
    flag variants, exception messages, raw and component stacks, report payloads) applies the four rules; an SDK
-   before 0.7.0 or any other client gets no exemption. The rules are idempotent: the server re-applying them to an
+   before 0.7.0-rc.1 or any other client gets no exemption. The rules are idempotent: the server re-applying them to an
    SDK's output changes nothing (`203.0.113.0`, `2001:db8::`, `[iban]`, `name=[redacted]` mask to themselves).
 4. **The client address.** The server persists no client address: ingest records none, events carry none (no SDK
    sends one; a `user.ip_address` field from another client is not a wire-v1 field and is dropped). Addresses are

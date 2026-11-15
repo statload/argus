@@ -5,7 +5,7 @@
 //
 //   node scripts/sdk-release/pack.mjs --out DIR [--version V] [--no-native-core] [--no-build]
 //
-//   --version V        stamp V (e.g. 0.7.0-rc.1) into every package and version constant for the
+//   --version V        stamp V (e.g. 0.8.0-rc.1) into every package and version constant for the
 //                      build, put the files back afterwards (a release candidate of this commit)
 //   --no-native-core   pack @getargus/expo without native-core/ (a checkout without the Rust build);
 //                      such a tarball is for tests only and is marked so in packs.json

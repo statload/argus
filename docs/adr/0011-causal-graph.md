@@ -324,8 +324,8 @@ generated identifier is the table in wire-v1 §10.1; `job_id` is in it as delibe
 (`@getargus/node` up to 0.3.0) and of `main` before `c2b0de6` whenever it arrives
 intact (e2e). (Corrected 2026-11-14: this addendum said "SDKs up to 0.5.0". 0.5.0 was cut on 2026-11-13 with the
 opaque id already in it and was never published; the opaque id was first published in the release candidate
-0.6.0-rc.2 (npm `next`), and 0.6.0 never became a final version: the first final release with it, and the first
-after `@getargus/node` 0.3.0, is 0.7.0.) `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
+0.6.0-rc.2 (npm `next`), and 0.6.0 never became a final version, nor did 0.7.0 (published only as `0.7.0-rc.1`):
+the first final release with it, and the first after `@getargus/node` 0.3.0, is 0.8.0.) `job_identity_redacted` stays, for stored data and for SDKs that were not upgraded; it cannot occur for
 an opaque id.
 
 ### Still open after this addendum

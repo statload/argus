@@ -106,7 +106,7 @@ Where v2 is wrong, measured, kept:
 * **Over-split, 3 — a tRPC path no procedure has, from an SDK up to 0.7.0-rc.1, without a stack.** tRPC's
   `No procedure found on path "<path>"` is one issue with a stack (the quoted path is a value), but a stackless event
   is grouped by its name, `trpc.<path>`: one issue per path a client asked for. Measured, kept on the server; the SDK
-  after 0.7.0-rc.1 sends `fingerprint: ['trpc', 'unknown_procedure']`, message `unknown procedure` and the path only as
+  since 0.8.0 sends `fingerprint: ['trpc', 'unknown_procedure']`, message `unknown procedure` and the path only as
   `requested_path` (the second tRPC set: one issue whatever was asked, with library, bundled or no frames, and the
   app's own `NOT_FOUND` from a real procedure stays apart).
 * **Over-merged, 1 — status codes from one call site** (`answered 503` / `answered 404`). "Every token with a digit is a
@@ -174,4 +174,4 @@ Consequence, accepted: a failure v1 had merged into P that appears for the first
 * Re-grouping tool for retained v1 events; manual merge / split.
 * Localized OS messages and unquoted names (measured above): only the app's `fingerprint` / `error_code` helps.
 * The issue title of a Zod validation error is still the first line of the message (`TRPCError: [` with SDKs before
-  0.7.0); the current SDK sends `Invalid input` + fields.
+  0.7.0-rc.1); the current SDK sends `Invalid input` + fields.

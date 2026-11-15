@@ -15,7 +15,7 @@
 //! like the rest: the corpus carries each shape the rules name (OpenAI / Anthropic, GitHub, Slack,
 //! AWS key id and secret, Stripe, Google, Argus keys, a PEM private key; Turkish and German IBANs,
 //! compact and in groups of four; IPv4 and IPv6, alone and as the host of a URL), sent the way a
-//! client without these rules (any SDK before 0.7.0, any other client) sends them.
+//! client without these rules (any SDK before 0.7.0-rc.1, any other client) sends them.
 //!
 //! Dependency calls (ADR 0016, P4 G10) add three classes §10 does not cover — a SQL string literal,
 //! a bind parameter value, a whole Redis key — placed where a hostile or old client puts them in a

@@ -10,9 +10,9 @@ The owner's one-page checklist is [PUBLISHING.md](PUBLISHING.md); the changes pe
 0.5.0 once meant two things: the version was set in `e77f28b`, then 25 commits changed SDK sources without a
 version change, and the protocol texts called both states "0.5.0". The rules below make that impossible, and
 `scripts/sdk-release/release.mjs check` (CI job `js`) enforces them. (0.5.0 was then cut on 2026-11-13 and never
-published; 0.6.0 was cut on 2026-11-14 and published only as the release candidate `0.6.0-rc.2`; SDK sources
-changed after both cuts, and 0.7.0 is the first final release after `@getargus/core` 0.4.0 / the others 0.3.0:
-see "A cut that was never published" below.)
+published; 0.6.0 and 0.7.0 were cut on 2026-11-14 and published only as the release candidates `0.6.0-rc.2` and
+`0.7.0-rc.1`; SDK sources changed after all three cuts, and 0.8.0 is the first final release after `@getargus/core`
+0.4.0 / the others 0.3.0: see "A cut that was never published" below.)
 
 1. **Lockstep.** All six packages carry one version, and so does every version constant in the code
    (`SDK_VERSION`, `CORE_SDK_VERSION`, the Edge and verify `sdk.version`, the Swift / Kotlin constants and
@@ -70,17 +70,22 @@ moment (a release candidate `x.y.z-rc.n` may already be on `next`, and npm never
 an unpublish), and the fingerprints of a cut are the only record of what a number meant. A skipped number costs
 nothing; a number that names two sets of sources is what these rules exist to prevent.
 
-This happened twice. 0.5.0 was cut on 2026-11-13, then 15 change records landed before anything was published.
-0.6.0 was cut on 2026-11-14 and published as the candidate `0.6.0-rc.2` (under `next`; `sdk-v0.6.0-rc.1` stopped
-before publishing anything), then 24 change records landed before it was promoted. 0.7.0 was cut on 2026-11-14 and
-is the first final release after `@getargus/core` 0.4.0 / the others 0.3.0; `0.6.0-rc.2` stays on npm as a
-candidate that is never promoted (`sdk-v0.6.0` is never tagged), and `next` moves on with `0.7.0-rc.1`. The
-release notes of 0.7.0 are `release.mjs notes 0.7.0`, then `notes 0.6.0` and `notes 0.5.0`.
+This happened three times. 0.5.0 was cut on 2026-11-13, then 15 change records landed before anything was
+published. 0.6.0 was cut on 2026-11-14 and published as the candidate `0.6.0-rc.2` (under `next`; `sdk-v0.6.0-rc.1`
+stopped before publishing anything), then 24 change records landed before it was promoted. 0.7.0 was cut on
+2026-11-14 (`be53a92`) and published as the candidate `0.7.0-rc.1` (under `next`), then 7 change records landed
+before it was promoted. 0.8.0 was cut on 2026-11-15 and is the first final release after `@getargus/core` 0.4.0 /
+the others 0.3.0; `0.6.0-rc.2` and `0.7.0-rc.1` stay on npm as candidates that are never promoted (`sdk-v0.6.0` and
+`sdk-v0.7.0` are never tagged), and `next` moves on with `0.8.0-rc.1`. The release notes of 0.8.0 are
+`release.mjs notes 0.8.0`, then `notes 0.7.0`, `notes 0.6.0` and `notes 0.5.0`.
 
-How the skipped versions are named elsewhere (protocol texts, ADRs, code comments): what a skipped cut contained
-was first published in `0.6.0-rc.2` and is final in 0.7.0 ("since 0.6.0-rc.2 (final: 0.7.0)"); what landed after
-the 0.6.0 cut is "since 0.7.0"; the older behaviour is that of "published SDKs before 0.6.0-rc.2" (`@getargus/core`
-0.4.0, the others 0.3.0). "Before 0.6.0" is not used: by version order it would include `0.6.0-rc.2`.
+How the skipped versions are named elsewhere (protocol texts, ADRs, code comments): what the 0.5.0 and 0.6.0 cuts
+contained was first published in `0.6.0-rc.2` and is final in 0.8.0 ("since 0.6.0-rc.2 (final: 0.8.0)"); what
+landed after the 0.6.0 cut was first published in `0.7.0-rc.1` ("since 0.7.0-rc.1 (final: 0.8.0)"); what landed
+after the 0.7.0 cut is "since 0.8.0"; the older behaviour is that of "published SDKs before 0.6.0-rc.2"
+(`@getargus/core` 0.4.0, the others 0.3.0). "Before 0.6.0" or "before 0.7.0" is not used: by version order it would
+include the candidate. Texts written before the 0.8.0 cut that say "since 0.7.0" mean the 0.7.0 cut, which reached
+npm only as `0.7.0-rc.1`.
 
 ## Release candidates and promotion
 
@@ -88,8 +93,8 @@ A release is cut once and published twice, from the same commit:
 
 | Step | Tag | What the workflow does | npm afterwards |
 |---|---|---|---|
-| candidate | `sdk-v0.7.0-rc.1` | stamps `0.7.0-rc.1` into the build, packs, rehearses on a local registry, publishes under `next`, installs `@getargus/*@0.7.0-rc.1` from npm into clean projects | `next` = 0.7.0-rc.1; `latest` unchanged |
-| final | `sdk-v0.7.0` | packs 0.7.0, proves each tarball is the tested candidate byte for byte (version strings aside), publishes under `next`, installs `@getargus/*@0.7.0` from npm into clean projects, then moves `latest` | `latest` = `next` = 0.7.0 |
+| candidate | `sdk-v0.8.0-rc.1` | stamps `0.8.0-rc.1` into the build, packs, rehearses on a local registry, publishes under `next`, installs `@getargus/*@0.8.0-rc.1` from npm into clean projects | `next` = 0.8.0-rc.1; `latest` unchanged |
+| final | `sdk-v0.8.0` | packs 0.8.0, proves each tarball is the tested candidate byte for byte (version strings aside), publishes under `next`, installs `@getargus/*@0.8.0` from npm into clean projects, then moves `latest` | `latest` = `next` = 0.8.0 |
 
 A candidate never goes to `latest` (refused by `publish.mjs`). If a candidate fails its clean-project tests,
 fix, cut the next version and start again with its `-rc.1`; the failed candidate stays on `next` until then.

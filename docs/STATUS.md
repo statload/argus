@@ -13,7 +13,7 @@ tarihli kayıtlar o günkü commit için doğrudur. 2026-11-13'te düzeltilen es
 | **P0-A** server temeli: ingest, artifact upload, symbolication worker, sonuç API'si | **Geçiyor** (`crates/e2e/tests/p0a.rs`, CI'da) + gerçek binary ile duman testi |
 | **P0-B** cihazdan gerçek crash zinciri | **Android: geçiyor** — fiziksel cihaz (General Mobile G510, Android 12 / API 31) + emülatör Android 14 (API 34) ve **Android 10 (API 29)**: `scripts/android-crash-matrix.sh` 7/7, Google Retrace ile birebir, API 31+ gerçek OS tombstone. **iOS: simülatörde geçiyor** (`scripts/ios-crash-matrix.sh` 7/7 + çevrimdışı), fiziksel iPhone **ertelendi** (cihaz yok; TestFlight/canlıda bakılacak). İki OTA + rollback iki platformda da geçiyor (`scripts/ota-test.sh`). Expo 57 / RN 0.86 / Hermes Release build'leri. Fiziksel cihaz koşusu `b8cad8e` (2026-11-12) kodundadır; sonraki SDK değişiklikleri (kaydedici, flag, Rust çekirdeği) o cihazda koşulmadı |
 | **P1** browser/Next/node capture, gruplama, query API, MCP, dashboard, alerting | **Geçiyor.** Server tarafı `product.rs` (CI'da). Capture yolları **gerçek** Next 15.5 + tRPC 11 + BullMQ 6 + headless Chrome ile: `scripts/p1-real-e2e.sh` → 11 hata yolu, 11 issue, doğru TS dosya/satır/fonksiyon, tarayıcı→sunucu trace'i, Node fatal çıkış kodu korunuyor |
-| **P2** SNK geçişi | Sürüyor: staging sunucusu AWS'te ayakta (`main` `8f118c8`, 2026-11-13). Workers: SNK #923 merge edildi, yalnız **dev** ortamından Argus'a gönderiyor. Mobil: SNK #932 merge edildi; uygulama yalnız yerel Debug build'lerinde koştu, Argus'a teslimat **iOS simülatöründen kanıtlı, Android'den doğrulanmadı**. Web, 0.3.0'dan sonraki ilk kararlı npm yayınını bekliyor (0.7.0; 0.6.0 yalnız aday sürüm `0.6.0-rc.2` olarak `next` etiketinde yayınlandı ve 0.7.0 onun yerini aldı; 0.5.0 kesildi, yayınlanmadı); admin, ajans sırada; hiçbir SNK üretim sürecinde Argus DSN'i yok (entegrasyon oturumunun bildirdiği, bu repodan doğrulanmadı; VERIFICATION.md "SNK integration") |
+| **P2** SNK geçişi | Sürüyor: staging sunucusu AWS'te ayakta (`main` `8f118c8`, 2026-11-13). Workers: SNK #923 merge edildi, yalnız **dev** ortamından Argus'a gönderiyor. Mobil: SNK #932 merge edildi; uygulama yalnız yerel Debug build'lerinde koştu, Argus'a teslimat **iOS simülatöründen kanıtlı, Android'den doğrulanmadı**. Web, 0.3.0'dan sonraki ilk kararlı npm yayınını bekliyor (0.8.0; 0.6.0 ve 0.7.0 yalnız aday sürüm `0.6.0-rc.2` / `0.7.0-rc.1` olarak `next` etiketinde yayınlandı ve 0.8.0 ikisinin de yerini aldı; 0.5.0 kesildi, yayınlanmadı); admin, ajans sırada; hiçbir SNK üretim sürecinde Argus DSN'i yok (entegrasyon oturumunun bildirdiği, bu repodan doğrulanmadı; VERIFICATION.md "SNK integration") |
 | **P3** inceleme, etki, ajan | Sürüyor. **Geçiyor:** otomatik regresyon tespiti (D1), etki analizi (D2), düzeltme doğrulaması (D5) — `crates/e2e/tests/insight.rs`, ADR 0007; yalnız API + MCP. Ajan kök neden hipotezleri (D3): bütçeli triage ajanı sahte sağlayıcıyla geçiyor — `crates/e2e/tests/triage.rs`, ADR 0008; **gerçek sağlayıcı API'sine karşı denenmedi (anahtar yok)**. İnceleme öncelikli panel (D4) başlanmadı. Salt-okunur kanıt paketi (`get_investigation_bundle`) hazır |
 | **P4** ClickHouse, mobil Rust core, fix runner, hosted auth | Mobil Rust core (ADR 0009, varsayılan kapalı) ve fix runner (ADR 0010) **uygulandı** (backlog B2, B3). ClickHouse ve hosted auth kapsam dışı. Sağlamlaştırma listesi G1–G19: `docs/scope/p4-saglamlastirma-kapsam.md` |
 
@@ -232,7 +232,7 @@ SNK web entegrasyonunda bulundu: `@getargus/browser`'ın `init`'i, istemcinin a�
 `indexedDB.open("argus-spool-default", 1)` çağırıyordu; DSN'siz her ziyaretçide hiçbir şey yazılmayan, gönderilmeyen
 boş bir veritabanı oluşuyordu (amacı olmayan cihaz depolaması: KVKK / GDPR ve çerez politikası sorunu). Sınıfın tamamı
 dört SDK'da tarandı; her bulgu, bu düzeltmeden önceki kodda kırılan bir testle kapandı (değişiklik kaydı
-`sdk-inert-when-disabled-or-consent-withheld`, yayın bekliyor):
+`sdk-inert-when-disabled-or-consent-withheld`; 0.7.0 kesiminde, yalnız `0.7.0-rc.1` adayında yayınlandı, kararlı olarak 0.8.0 ile çıkıyor):
 
 | SDK | Bulunan ihlal (eski kod) | Test |
 |---|---|---|
@@ -359,7 +359,7 @@ Kurallar wire-v1 §10'da (3, 4, 7, 8 numaralı kurallar), gerekçeler ADR 0031'd
 Nerede uygulanıyor: SDK (`packages/sdk-core`: tarayıcı, Node, React Native), Rust mobil çekirdek
 ve sunucu: ikisi de aynı küçük crate'i kullanıyor (`crates/scrub-shapes`, MIT, platform bağımlılığı yok; Rust'ta tek
 uygulama). Sunucu mobil çekirdeğe bağlı değil (ilk sürümde bağlıydı ve Android JNI bildirimlerini, `jni-sys`'i,
-sunucunun bağımlılık ağacına taşıyordu; CI'ın üçüncü taraf kaydı yakaladı). Sunucu, gelen istemci ne olursa olsun (0.7.0 öncesi SDK dahil) attributes, `device`, `app`, flag
+sunucunun bağımlılık ağacına taşıyordu; CI'ın üçüncü taraf kaydı yakaladı). Sunucu, gelen istemci ne olursa olsun (`0.7.0-rc.1` öncesi SDK dahil) attributes, `device`, `app`, flag
 değerleri, mesaj, ham ve bileşen yığını ve rapor yükünde uyguluyor. Korpus TypeScript ile çekirdekte bayt bayt, ASCII
 metin vakaları sunucuda aynı cevabı veriyor; `security_scrub.rs` dört sınıfı her giriş alanından her çıktıya (API,
 MCP, bundle, handoff, repro, triage istemi, alarm, tablo, log) "sızmaz" diye doğruluyor (yerel Postgres 18, yeşil).
@@ -953,7 +953,7 @@ G14-REPRO-FOLLOW, G14-FIX-TRIAL.
   düzeltildi, testler geçti, CI raporuyla doğrulandı. Linux (`bwrap`): yerelde koşulmadı (Docker çalışmıyor); CI-rust'a bubblewrap kurulumu +
   `ARGUS_FIX_RUNNER_REQUIRE_SANDBOX=1` adımı eklendi (atlama başarısızlık sayılır), CI'da henüz yeşil görülmedi.
 - **Yeniden üretme:** tarayıcı SDK'sı `device` üzerinde dil, IANA saat dilimi, tarayıcı ailesi + ana sürüm ve bağlantı türünü gönderiyor
-  (0.7.0 ile çıkıyor; 0.6.0-rc.2'de yok); tarif bunları `captured` gösteriyor. `examples/web-basic`'in üç tarifi ajan tarafından gerçek
+  (ilk olarak `0.7.0-rc.1` adayında yayınlandı, kararlı olarak 0.8.0 ile çıkıyor; 0.6.0-rc.2'de yok); tarif bunları `captured` gösteriyor. `examples/web-basic`'in üç tarifi ajan tarafından gerçek
   Chrome'da izlendi: başarısızlıktan SONRAKİ adımların tarife girdiği (5 sn okuma penceresi) ve yanıtsız isteğin `waitForResponse` ile
   beklendiği bulundu, düzeltildi. Projeye özel eşleme (`PUT …/settings/repro`) iskeleti çalışır Playwright testine çeviriyor; üretilen
   iki test hatayı gerçek uygulamada yeniden üretti, kontrol testi başarısız oldu. Her tarif `reproduction.status: not_run` diyor.
@@ -970,7 +970,7 @@ ADR 0029, migration 0025, kanıt `docs/evidence/g12-coverage-calibration-2026-11
 - **Geç gelen span:** incelenmiş hata oluşumları yeniden kuyruğa giriyor — oluşum başına en çok 3, olay başına 20, bekleyen tek iş; bağ iki kez sayılmıyor (test: geç gelen ara span bağı kuruyor, 6 ek span sonrası sayaç 3'te duruyor).
 - **Saat farkı:** 3 gün geride telefon, 23 / 30 saat ileride sunucular senkron saatlerle aynı kenarları üretiyor. Teşhisteki "client clocks" kontrolü medyan yerine en az gecikmiş olayı kullanıyor: kuyrukta bekleyen olaylar artık saat geride diye okunmuyor (SNK staging'deki `warn` verisi okunmadı — staging'e dokunulmadı).
 - **Retention / silme:** oturumun saklanmayan olayları `session_partly_expired` ile, saklama süresini geçmiş telemetri `telemetry_expired` ile söyleniyor; oturum içinde giriş / çıkış sonrası konu silmesi ayrıca belirtiliyor.
-- **SDK kayıp nedenleri:** kaynaklardan okunan her neden sınıflı (test kaynakları tarıyor); bilinmeyen neden kayıp sayılıyor. React Native SDK okunamayan kuyruk kayıtlarını (`spool_corrupt`) ve native tarafın sildiği raporları (`native_report_dropped:*`, `consent`) artık bildiriyor (0.7.0 ile çıkıyor; 0.6.0-rc.2'de yok).
+- **SDK kayıp nedenleri:** kaynaklardan okunan her neden sınıflı (test kaynakları tarıyor); bilinmeyen neden kayıp sayılıyor. React Native SDK okunamayan kuyruk kayıtlarını (`spool_corrupt`) ve native tarafın sildiği raporları (`native_report_dropped:*`, `consent`) artık bildiriyor (ilk olarak `0.7.0-rc.1` adayında yayınlandı, kararlı olarak 0.8.0 ile çıkıyor; 0.6.0-rc.2'de yok).
 - **Olay anındaki ayar:** sunucu örneklemesi kanıt alındığı sıradaki ayar sürümleriyle değerlendiriliyor (`ingest_settings_history`).
 - **Uçuş kaydedici:** yoğun console / ağ trafiğinde başarısız istek, navigasyon ve durum işaretleri korunuyor.
 - **Kalibrasyon (18 vaka, kayıtlı gerçek batch'ler):** eksik kanıtlı 9 vakada yanlış `high` 6 → 2, "tam" diye sunulan 6 → 1. Kalan: iOS'ta yok edilmiş çökme raporu (hiçbir SDK görmüyor); retention'la kısalmış oturum `high` kalıyor ama "tam" denmiyor.

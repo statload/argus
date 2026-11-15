@@ -5,7 +5,31 @@ the budgets that fail CI are in `scripts/sdk-release/budgets.json` (packages, br
 Rust core binaries, `native-core.js report --budget`). Add a row set for every release; a budget is raised only
 with a reason in the commit.
 
-## 0.7.0 (cut 2026-11-14, measured 2026-11-14 on macOS, Node 24.22)
+## 0.8.0 (cut 2026-11-15, measured 2026-11-15 on macOS, Node 24.22)
+
+`--no-native-core` pack of `0.8.0` (`pack.mjs`, the tarballs the 0.8.0 wire fixtures were recorded from):
+`@getargus/expo` without the Rust core. Budgets from `scripts/sdk-release/budgets.json`, unchanged by the cut (they
+were raised after the 0.7.0 cut, sections below). `test-packages.mjs --no-native-core` (a pack of `0.8.0-rc.0`)
+passed all 40 checks.
+
+| Package | Files | Tarball, bytes (budget) | Unpacked, bytes (budget) | Headroom, bytes (tarball / unpacked) | `0.8.0-rc.0`, bytes (tarball / unpacked) |
+|---|---:|---:|---:|---:|---:|
+| `@getargus/core` | 7 | 163 380 (164 864) | 552 906 (555 008) | 1 484 / 2 102 | 163 405 / 552 931 |
+| `@getargus/browser` | 23 | 54 858 (55 296) | 179 646 (184 320) | 438 / 4 674 | 54 837 / 179 676 |
+| `@getargus/node` | 69 | 114 021 (114 688) | 393 966 (394 240) | 667 / 274 | 114 296 / 394 006 |
+| `@getargus/react-native` | 13 | 113 398 (117 760) | 390 526 (404 480) | 4 362 / 13 954 | 113 414 / 390 561 |
+| `@getargus/expo` | 45 | 104 797 (108 544), no Rust core | 331 401 (348 160), no Rust core | 3 747 / 16 759 | 104 833 / 331 431 |
+| `@getargus/build-tools` | 28 | 563 845 (573 440) | 2 030 647 (2 048 000) | 9 595 / 17 353 | 563 908 / 2 030 697 |
+
+A longer version string moves these by a few dozen bytes either way (gzip), up to 275 bytes for the node tarball
+(`0.8.0-rc.0`). **`@getargus/node` is 274 bytes under its unpacked budget and 392 under its tarball budget at the
+candidate's version string**, and the browser tarball 438 bytes: the next addition to either needs a budget decision.
+
+Browser bundle (`init` + `captureException`, esbuild 0.27.7, minified, ES2020) of `0.8.0-rc.0`: 99 774 bytes
+minified, **34 440 bytes gzip** under the macOS system zlib 1.2.12 (budget 35 328: 888 under; about 799 under at the
+89 bytes more that the Chromium zlib of CI produced at 0.7.0). Importing only `SDK_VERSION`: 63 bytes.
+
+## 0.7.0 (cut 2026-11-14, published only as the candidate `0.7.0-rc.1`; measured 2026-11-14 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.7.0` (`pack.mjs`, the tarballs the 0.7.0 wire fixtures were recorded from): `@getargus/expo`
 without the Rust core, whose slices are built only by the `mobile-core` job and have their own budget. Budgets from

@@ -39,6 +39,12 @@ read by the server of this release only: an older server stores an `argus.outcom
 
 ## 0.7.0 (2026-11-14)
 
+**Cut, published only as the release candidate `0.7.0-rc.1`** (2026-11-14, npm dist-tag `next`, all six
+packages); never published as a final 0.7.0, and it will not be: 7 changes landed after this cut, so these changes
+ship as a final version in **0.8.0** (above), which supersedes the candidate. The text below was written for 0.7.0
+as the first final release; coming from 0.3.0 / core 0.4.0, read the 0.8.0, 0.7.0, 0.6.0 and 0.5.0 sections
+(`0.7.0-rc.1` depends on each other at `0.7.0-rc.1`).
+
 The first final release since `@getargus/core` 0.4.0 and the other five packages at 0.3.0. **0.6.0 was cut on
 2026-11-14 and published only as the release candidate `0.6.0-rc.2`** (npm dist-tag `next`; `latest` stayed at
 core 0.4.0 / the others 0.3.0); it never becomes a final version: 0.7.0 supersedes it. **0.5.0 was cut on
@@ -92,12 +98,13 @@ compatibility").
 ## 0.6.0 (2026-11-14)
 
 **Cut, published only as the release candidate `0.6.0-rc.2`** (2026-11-14, npm dist-tag `next`, all six
-packages); never published as a final 0.6.0, and it will not be: 24 changes landed after this cut, so these changes
-ship as a final version in **0.7.0** (above), which supersedes the candidate. (`sdk-v0.6.0-rc.1` stopped before
+packages); never published as a final 0.6.0, and it will not be: 24 changes landed after this cut, then 7 after
+the 0.7.0 cut (published only as `0.7.0-rc.1`), so these changes ship as a final version in **0.8.0** (above),
+which supersedes both candidates. (`sdk-v0.6.0-rc.1` stopped before
 publishing anything.) The text below was written for 0.6.0 as the first release since `@getargus/core` 0.4.0 and
 the other five packages at 0.3.0, and the first of all six together. **0.5.0 was cut on 2026-11-13 but never
 published** (npm has no 0.5.0; the number stays frozen to that cut and is skipped): everything in its section below
-was first published in `0.6.0-rc.2`. Coming from 0.3.0 / core 0.4.0, read the 0.7.0, 0.6.0 and 0.5.0 sections,
+was first published in `0.6.0-rc.2`. Coming from 0.3.0 / core 0.4.0, read the 0.8.0, 0.7.0, 0.6.0 and 0.5.0 sections,
 upgrade notes included. Install all six at the same version; they depend on each other at exactly that version
 (`0.6.0-rc.2` on each other at `0.6.0-rc.2`). Wire protocol v1 is unchanged (`schema_version` 1): every wire change in
 both sections is an addition a server stores even if it does not read it, and a server built from this release
@@ -145,8 +152,9 @@ accepts batches recorded from the 0.3.0 SDKs (docs/VERIFICATION.md "Protocol com
 ## 0.5.0 (2026-11-13)
 
 **Cut, never published: these changes were first published in the release candidate `0.6.0-rc.2` and ship as a
-final version in 0.7.0** (above). npm has no 0.5.0 of any package; the number stays frozen to this cut and is not
-reused. Read this section as part of 0.7.0 (and of `0.6.0-rc.2`): it lists what changed from
+final version in 0.8.0** (above; 0.7.0 reached npm only as `0.7.0-rc.1`). npm has no 0.5.0 of any package; the
+number stays frozen to this cut and is not reused. Read this section as part of 0.8.0 (and of `0.6.0-rc.2` and
+`0.7.0-rc.1`): it lists what changed from
 `@getargus/core` 0.4.0 and the other five at 0.3.0 (nothing was published as `react-native` 0.4.0) up to the
 0.5.0 cut. Of the changes below, published core 0.4.0 already contained `attributes.critical` (`e4c1c3f`) and the
 keepalive delivery of `713c8c8`; quota answers (`c4dd182`) were already in 0.3.0.
