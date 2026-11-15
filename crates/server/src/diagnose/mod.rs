@@ -273,7 +273,13 @@ pub(crate) async fn run(state: &SharedState, project: &argus_storage_postgres::a
     checks.push(check_flood(&floods, &flood_caps, slug));
     checks.push(check_symbolication(&symbolication, &reports));
     checks.push(check_artifact_storage(&storage, &artifact_quota, from));
-    checks.push(check_trace_link(&traces));
+    checks.push(match scope.platform.as_deref() {
+        Some(pl @ ("ios" | "android")) => match check_client_trace_link(&traces, pl, &health) {
+            ClientTrace::Judged(c) => c,
+            ClientTrace::NotApplicable(why) | ClientTrace::Unknown(why) => Check::new("trace_link", "client → backend trace", Status::Unknown, why, traces.clone()),
+        },
+        _ => check_trace_link(&traces),
+    });
     checks.push(check_sdk_health(&health));
     checks.push(check_clock(&arrival));
 
@@ -915,6 +921,73 @@ pub(crate) fn check_trace_link(t: &Value) -> Check {
         )
     };
     Check::new("trace_link", T, if joined == 0 { Status::Fail } else { Status::Warn }, summary, t.clone()).because(cause, fix)
+}
+
+/// The trace link of one mobile app (`ios` / `android`), which sends `traceparent` only to the
+/// hosts in its `tracePropagationTargets`. A browser propagates to its own origin by default, so
+/// it is judged by [`check_trace_link`] alone.
+#[derive(Debug, Clone)]
+pub(crate) enum ClientTrace {
+    /// Its requests did send `traceparent`: judged like a browser's, on its own errors and requests.
+    Judged(Check),
+    /// The SDK says it propagates to no host, and no request of it did: there is no link to make.
+    NotApplicable(String),
+    /// Nothing shows propagation yet, and the SDK does not say it is off (an older SDK).
+    Unknown(String),
+}
+
+/// `trace_propagation` of the newest health reports: `off` / `targets`, `None` when no report names it.
+pub(crate) fn reported_propagation(health: &[Value]) -> Option<&str> {
+    let said: Vec<&str> = health.iter().filter_map(|r| r["attributes"]["capabilities"]["trace_propagation"].as_str()).collect();
+    if said.contains(&"targets") {
+        Some("targets")
+    } else {
+        said.first().copied()
+    }
+}
+
+/// Judges the trace link of a mobile app from the evidence of its own platform (`trace_links`,
+/// `by_platform`): an error made from a request whose ids never left the device, or an app whose
+/// requests never sent `traceparent`, is no broken link. One request that did send it makes the
+/// link expected, and then a request or error that does not join is a failure as before.
+pub(crate) fn check_client_trace_link(t: &Value, platform: &str, health: &[Value]) -> ClientTrace {
+    let b = &t["by_platform"][platform];
+    if !b.is_object() && t["by_platform"].is_null() {
+        // Evidence of a storage layer without the split: judged as a whole, as before.
+        return ClientTrace::Judged(check_trace_link(t));
+    }
+    let n = |v: &Value| v.as_i64().unwrap_or(0);
+    let requests = &t["requests"]["by_platform"][platform];
+    // Evidence of propagation: a request that sent `traceparent`, or an error whose trace the backend continued.
+    let propagated = n(&b["requests_propagated"]) > 0 || n(&requests["examined"]) > 0 || n(&b["joined_server"]) > 0;
+    let unpropagated = n(&b["unpropagated_errors"]);
+    let off = reported_propagation(health) == Some("off");
+    if propagated {
+        let own = json!({
+            "web_errors": 0,
+            "client_errors": n(&b["errors"]) - unpropagated,
+            "client_platforms": [platform],
+            "examined": n(&b["examined"]),
+            "joined_server": n(&b["joined_server"]),
+            "server_events_in_window": t["server_events_in_window"],
+            "server_requests_with_inbound_trace": t["server_requests_with_inbound_trace"],
+            "requests": { "examined": n(&requests["examined"]), "joined_server": n(&requests["joined_server"]), "platforms": [platform] },
+        });
+        return ClientTrace::Judged(check_trace_link(&own));
+    }
+    let from_requests = match unpropagated {
+        0 => String::new(),
+        k => format!(" ({k} of its errors came from requests that did not send it)"),
+    };
+    if off {
+        ClientTrace::NotApplicable(format!(
+            "This app does not propagate traces (its `tracePropagationTargets` is empty), so there is nothing to join{from_requests}."
+        ))
+    } else {
+        ClientTrace::Unknown(format!(
+            "No request of this app has sent `traceparent` yet{from_requests}: an app sends it only to the hosts in `tracePropagationTargets`, and this SDK does not say whether that list is empty."
+        ))
+    }
 }
 
 /// What one health report says is wrong: (code, cause, fix, is_failure).

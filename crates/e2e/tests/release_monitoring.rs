@@ -687,6 +687,59 @@ async fn a_browser_or_app_error_whose_trace_holds_a_backend_event_proves_the_tra
     assert_eq!(says(app(&api, "node"), "trace_link").0, "not_applicable");
 }
 
+/// The shape of the first real Android store build (2026-11-15): an app that sets
+/// `tracePropagationTargets: []` on purpose, in a project whose backend sends to Argus. Its failed
+/// requests are spans of their own (`trace_propagated: false`) and the error made from one carries
+/// that request's trace id: no backend could have continued it, so the link is not applicable when
+/// the SDK says propagation is off, unknown when an older SDK does not say, and still missing for an
+/// app whose requests did send `traceparent` and do not join.
+#[tokio::test]
+async fn an_app_that_does_not_propagate_traces_has_no_link_to_prove() {
+    let h = start().await;
+    h.ingest(
+        vec![json!({ "event_id": Uuid::now_v7(), "kind": "span", "name": "GET /api/hours", "occurred_at": now_iso(), "trace_id": format!("{:032x}", 1),
+                     "span_id": format!("{:016x}", 2), "duration_ms": 40, "span": { "kind": "server", "status": "ok" } })],
+        json!({ "platform": "node", "release": "api@1.0.0", "environment": "production" }),
+    )
+    .await;
+    let request = |trace: &str, propagated: bool| {
+        let mut attributes = json!({ "method": "GET", "host": "[external]", "status_code": 503, "initiator": "fetch" });
+        if !propagated {
+            attributes["trace_propagated"] = json!(false);
+        }
+        ev("network", "http.client", json!({ "trace_id": trace, "span_id": format!("{:016x}", 3), "duration_ms": 120, "outcome": "error", "level": "warning", "attributes": attributes }))
+    };
+    let error_of = |trace: &str| js_error("Request failed with status 503", json!({ "trace_id": trace, "span_id": format!("{:016x}", 3) }));
+    let android = |release: &str| json!({ "release": release, "environment": "production", "platform": "android" });
+    let cases = [
+        // Each case its own release, trace ids and health report.
+        ("android@1.0.0", Some("off"), false, "not_applicable", "does not propagate traces"),
+        ("android@1.0.1", None, false, "unknown", "No request of this app has sent `traceparent` yet (1 of its errors came from requests that did not send it)"),
+        ("android@1.0.2", Some("targets"), true, "missing", "do not link to the backend"),
+    ];
+    for (n, (release, says_propagation, propagated, _, _)) in cases.iter().enumerate() {
+        let trace = format!("{:032x}", 0xd000 + n);
+        let caps = match says_propagation {
+            Some(p) => json!({ "durable_spool": true, "trace_propagation": p }),
+            None => json!({ "durable_spool": true }),
+        };
+        let mut hl = health(caps);
+        hl["platform"] = json!("android");
+        h.ingest(vec![hl, request(&trace, *propagated), error_of(&trace)], android(release)).await;
+    }
+    for (release, _, _, status, text) in cases {
+        let a = check(&h, release).await;
+        let (got, reason) = says(app(&a, "android"), "trace_link");
+        assert_eq!(got, status, "{release}: {reason}");
+        assert!(reason.contains(text), "{release}: {reason}");
+    }
+    // The diagnosis of the app says the same, without a failure or warning.
+    let d = h.get("/diagnose?platform=android&release=android@1.0.0").await;
+    let t = d["data"]["checks"].as_array().unwrap().iter().find(|c| c["id"] == "trace_link").unwrap().clone();
+    assert_eq!(t["status"], "unknown", "{t:#}");
+    assert!(t["summary"].as_str().unwrap().contains("does not propagate traces"), "{t:#}");
+}
+
 /// Inserts a stored check of `release` × (production, `platform`) of `t`: live for `live_days`,
 /// last evaluated `evaluated_days` ago.
 async fn stored_check(h: &Harness, t: &argus_e2e::Tenant, platform: &str, release: &str, live_days: i32, evaluated_days: i32) {

@@ -243,6 +243,12 @@ pub async fn symbolication(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, t
 /// trace id, and how many of those traces also hold an event of a server runtime (node). At most
 /// the newest 200 such errors are examined. `web_errors` keeps counting browser errors only
 /// (schema v1); `client_errors` and `client_platforms` cover every client platform.
+///
+/// `by_platform` splits the evidence per client platform and says whether its requests sent
+/// `traceparent` at all: `requests_propagated` / `requests_not_propagated` count its traced
+/// requests by `attributes.trace_propagated`, and `unpropagated_errors` are traced errors made
+/// from a request whose ids never left the device (no backend could continue that trace), which
+/// `examined` / `joined_server` there leave out (docs/adr/0038 §3, "trace_link").
 pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope) -> Result<Value> {
     let row = sqlx::query(
         r#"
@@ -252,14 +258,34 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
             AND ($4::text IS NULL OR release = $4) AND ($5::text IS NULL OR environment = $5) AND ($6::uuid IS NULL OR session_id = $6)
         ), traced AS (SELECT * FROM web WHERE trace_id IS NOT NULL ORDER BY received_at DESC LIMIT 200),
         joined AS (
-          SELECT t.event_id, t.trace_id,
+          SELECT t.event_id, t.trace_id, t.platform,
                  EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform = 'node'
                          AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS has_server,
                  EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network'
-                         AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS has_client_request
+                         AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS has_client_request,
+                 EXISTS (SELECT 1 FROM events x WHERE x.project_id = $1 AND x.trace_id = t.trace_id AND x.platform = t.platform AND x.kind = 'network'
+                         AND x.payload #>> '{attributes,trace_propagated}' = 'false'
+                         AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS unpropagated
           FROM traced t
-        )
+        ), net AS (
+          SELECT x.platform,
+                 count(*) FILTER (WHERE x.payload #>> '{attributes,trace_propagated}' IS DISTINCT FROM 'false') AS propagated,
+                 count(*) FILTER (WHERE x.payload #>> '{attributes,trace_propagated}' = 'false') AS not_propagated
+          FROM events x
+          WHERE x.project_id = $1 AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network' AND x.trace_id IS NOT NULL
+            AND x.received_at >= $2 AND x.received_at < $3
+            AND ($4::text IS NULL OR x.release = $4) AND ($5::text IS NULL OR x.environment = $5) AND ($6::uuid IS NULL OR x.session_id = $6)
+          GROUP BY x.platform
+        ), plats AS (SELECT platform FROM web UNION SELECT platform FROM net)
         SELECT jsonb_build_object(
+          'by_platform', COALESCE((SELECT jsonb_object_agg(p.platform, jsonb_build_object(
+              'errors', (SELECT count(*) FROM web w WHERE w.platform = p.platform),
+              'examined', (SELECT count(*) FROM joined j WHERE j.platform = p.platform AND NOT j.unpropagated),
+              'joined_server', (SELECT count(*) FROM joined j WHERE j.platform = p.platform AND NOT j.unpropagated AND j.has_server),
+              'unpropagated_errors', (SELECT count(*) FROM joined j WHERE j.platform = p.platform AND j.unpropagated),
+              'requests_propagated', COALESCE((SELECT n.propagated FROM net n WHERE n.platform = p.platform), 0),
+              'requests_not_propagated', COALESCE((SELECT n.not_propagated FROM net n WHERE n.platform = p.platform), 0)))
+            FROM plats p), '{}'::jsonb),
           'web_errors', (SELECT count(*) FROM web WHERE platform = 'web'),
           'client_errors', (SELECT count(*) FROM web),
           'client_platforms', COALESCE((SELECT jsonb_agg(DISTINCT platform) FROM web), '[]'::jsonb),
@@ -294,7 +320,9 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
             )
             SELECT jsonb_build_object('examined', count(*), 'joined_server', count(*) FILTER (WHERE has_server),
                                       'platforms', COALESCE(jsonb_agg(DISTINCT platform), '[]'::jsonb),
-                                      'example_unjoined', (array_agg(trace_id) FILTER (WHERE NOT has_server))[1])
+                                      'example_unjoined', (array_agg(trace_id) FILTER (WHERE NOT has_server))[1],
+                                      'by_platform', COALESCE((SELECT jsonb_object_agg(q.platform, jsonb_build_object('examined', q.n, 'joined_server', q.j))
+                                                               FROM (SELECT platform, count(*) AS n, count(*) FILTER (WHERE has_server) AS j FROM rj GROUP BY platform) q), '{}'::jsonb))
             FROM rj)
         ) AS v
         "#,

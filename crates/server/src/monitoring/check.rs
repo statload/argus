@@ -208,25 +208,21 @@ pub fn evaluate(i: &Inputs<'_>) -> Outcome {
             None,
             json!({}),
         ),
-        Some(t) => {
-            let c = diagnose::check_trace_link(t);
-            let joined = t["joined_server"].as_i64().unwrap_or(0) + t["requests"]["joined_server"].as_i64().unwrap_or(0);
-            let status = match c.status {
-                DiagStatus::Pass => Status::Proven,
-                DiagStatus::Warn if joined > 0 => Status::Proven,
-                DiagStatus::Fail | DiagStatus::Warn => Status::Missing,
-                DiagStatus::Unknown => Status::Unknown,
-            };
-            let (reason, fix) = match status {
-                Status::Missing => (
-                    Some(format!("Errors of the app do not link to the backend: {}.", c.cause.clone().unwrap_or_else(|| c.summary.clone()))),
-                    c.fix.clone().map(|f| format!("{f}.")),
-                ),
-                Status::Unknown => (Some("No app error or failed request with a trace has arrived yet.".into()), None),
-                _ => (None, None),
-            };
-            part("trace_link", status, reason, fix, json!({ "summary": c.summary }))
-        }
+        // An app propagates only to its tracePropagationTargets: judged on its own platform's evidence.
+        Some(t) if matches!(i.platform, "ios" | "android") => match diagnose::check_client_trace_link(t, i.platform, i.health) {
+            diagnose::ClientTrace::Judged(c) => trace_part(&c),
+            diagnose::ClientTrace::NotApplicable(why) => {
+                part("trace_link", Status::NotApplicable, Some(why), None, json!({ "trace_propagation": "off", "evidence": t["by_platform"][i.platform] }))
+            }
+            diagnose::ClientTrace::Unknown(why) => part(
+                "trace_link",
+                Status::Unknown,
+                Some(why),
+                Some("Nothing to do if the app is not meant to join the backend's traces; to link them, list the API's host in `tracePropagationTargets`.".into()),
+                json!({ "trace_propagation": diagnose::reported_propagation(i.health), "evidence": t["by_platform"][i.platform] }),
+            ),
+        },
+        Some(t) => trace_part(&diagnose::check_trace_link(t)),
     });
 
     // expected_kinds
@@ -252,6 +248,27 @@ pub fn evaluate(i: &Inputs<'_>) -> Outcome {
         (State::Partly, format!("Partly proven: not confirmed yet that {}.", open.map_or("every part holds", |p| title(p.id))))
     };
     Outcome { parts, state, summary, gate }
+}
+
+/// The `trace_link` part of a judged trace check (a browser, or an app whose requests propagate).
+fn trace_part(c: &diagnose::Check) -> Part {
+    let t = &c.evidence;
+    let joined = t["joined_server"].as_i64().unwrap_or(0) + t["requests"]["joined_server"].as_i64().unwrap_or(0);
+    let status = match c.status {
+        DiagStatus::Pass => Status::Proven,
+        DiagStatus::Warn if joined > 0 => Status::Proven,
+        DiagStatus::Fail | DiagStatus::Warn => Status::Missing,
+        DiagStatus::Unknown => Status::Unknown,
+    };
+    let (reason, fix) = match status {
+        Status::Missing => (
+            Some(format!("Errors of the app do not link to the backend: {}.", c.cause.clone().unwrap_or_else(|| c.summary.clone()))),
+            c.fix.clone().map(|f| format!("{f}.")),
+        ),
+        Status::Unknown => (Some("No app error or failed request with a trace has arrived yet.".into()), None),
+        _ => (None, None),
+    };
+    part("trace_link", status, reason, fix, json!({ "summary": c.summary }))
 }
 
 fn symbols(i: &Inputs<'_>, verify: &str) -> Part {
@@ -538,6 +555,50 @@ mod tests {
         let prod = status("prod");
         assert_eq!(prod.status, Status::Unknown, "arrived elsewhere is neither proof nor missing, even once expired");
         assert!(prod.reason.unwrap().contains("from environment `dev`, not from `prod`"));
+    }
+
+    #[test]
+    fn an_app_link_is_judged_on_whether_its_requests_propagate() {
+        let (k, s, g) = (BTreeMap::new(), json!({}), json!({}));
+        let report = |p: Option<&str>| match p {
+            Some(p) => json!({ "attributes": { "capabilities": { "durable_spool": true, "trace_propagation": p } } }),
+            None => json!({ "attributes": { "capabilities": { "durable_spool": true } } }),
+        };
+        // The store-only app with `tracePropagationTargets: []`: errors carry the trace id of a request
+        // that never sent it; the backend handled other requests (whole-project counts say "fail").
+        let off = json!({ "client_errors": 3, "client_platforms": ["android"], "examined": 3, "joined_server": 0, "server_events_in_window": 40,
+                          "server_requests_with_inbound_trace": 0, "requests": { "examined": 0, "joined_server": 0, "platforms": [], "by_platform": {} },
+                          "by_platform": { "android": { "errors": 3, "examined": 0, "joined_server": 0, "unpropagated_errors": 3,
+                                                        "requests_propagated": 0, "requests_not_propagated": 25 } } });
+        let judge = |t: &Value, health: &[Value]| {
+            let mut i = inputs(&k, health, &s, &g);
+            i.platform = "android";
+            i.trace = Some(t);
+            evaluate(&i).parts.into_iter().find(|p| p.id == "trace_link").unwrap()
+        };
+        let p = judge(&off, &[report(Some("off"))]);
+        assert_eq!(p.status, Status::NotApplicable, "{:?}", p.reason);
+        assert!(p.reason.unwrap().contains("(3 of its errors came from requests that did not send it)"));
+        let p = judge(&off, &[report(None)]);
+        assert_eq!(p.status, Status::Unknown, "an older SDK that does not say: unknown, not missing: {:?}", p.reason);
+        assert_eq!(judge(&off, &[]).status, Status::Unknown);
+        // The same app whose requests did send `traceparent` and never joined: missing.
+        let mut on = off.clone();
+        on["by_platform"]["android"]["requests_propagated"] = json!(4);
+        on["requests"]["by_platform"] = json!({ "android": { "examined": 2, "joined_server": 0 } });
+        on["requests"]["examined"] = json!(2);
+        let p = judge(&on, &[report(Some("off"))]);
+        assert_eq!(p.status, Status::Missing, "evidence of propagation wins over what the SDK says: {:?}", p.reason);
+        assert!(p.fix.unwrap().contains("tracePropagationTargets"));
+        // An app error whose trace the backend continued proves it, with or without a request event.
+        let joined = json!({ "by_platform": { "android": { "errors": 1, "examined": 1, "joined_server": 1, "unpropagated_errors": 0,
+                                                           "requests_propagated": 0, "requests_not_propagated": 0 } },
+                             "requests": { "examined": 0, "joined_server": 0, "by_platform": {} }, "server_events_in_window": 1 });
+        assert_eq!(judge(&joined, &[report(None)]).status, Status::Proven);
+        // A browser is judged as before, on the whole evidence: the same counts fail.
+        let mut i = inputs(&k, &[], &s, &g);
+        i.trace = Some(&off);
+        assert_eq!(evaluate(&i).parts.into_iter().find(|p| p.id == "trace_link").unwrap().status, Status::Missing);
     }
 
     #[test]
