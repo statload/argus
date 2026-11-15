@@ -96,6 +96,24 @@ route (a scanner opening issues without a key, a token in a URL), and the code i
 `@getargus/browser` and the browser bundle are untouched by it (measured on `main` 149798e, before the interaction
 collector above).
 
+### Budget change after the 0.7.0 cut, 2026-11-15: `@getargus/react-native` (ADR 0042, user interactions)
+
+`<ArgusTouchBoundary>` (`packages/sdk-react-native/src/interactions.ts`: taps, committed text fields and the return
+key read from the touch's fiber, `ArgusIgnore`, `describeTouch`; change record `react-native-interaction-capture`) and
+its README section. `npm pack --dry-run` of `main` 06a60a2's package against this change, then the `pnpm pack` of
+`pack.mjs --no-native-core` (pnpm 12.18.0, macOS, Node 24.22):
+
+| | before (`main` 06a60a2, npm) | after (npm) | after (`pack.mjs`) | budget before → after |
+|---|---:|---:|---:|---:|
+| tarball | 101 645 | 112 122 (+10 477) | 113 402 | 107 520 → 117 760 (115 KiB) |
+| unpacked | 358 600 | 390 539 (+31 939) | 390 526 | 378 880 → 404 480 (395 KiB) |
+
+The module ships four times over (the ESM and the CJS chunk, and both declaration flavours with their doc comments),
+which is why 12 KiB of source is 32 KiB unpacked. `@getargus/core` is unchanged (the recorder class and
+`ArgusClient.interaction` came with ADR 0040). Why the budget moves instead of the feature: a mobile recipe could not
+name a single tap before this, and the owner asked for it before the app ships; an opt-in package entry would cost
+the same bytes for every app that uses it. Headroom after: 4 358 tarball / 13 954 unpacked (`pack.mjs`).
+
 ## 0.6.0 (cut 2026-11-14, published only as the candidate `0.6.0-rc.2`; measured 2026-11-14 on macOS, Node 24.22)
 
 `--no-native-core` pack of `0.6.0-rc.0` (`test-packages.mjs --no-native-core`): `@getargus/expo` without the Rust
