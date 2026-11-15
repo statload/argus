@@ -110,6 +110,22 @@ describe('release page: the monitoring check per app', () => {
     expect(within(future).getByText('future part')).toBeTruthy();
   });
 
+  it('says how a proven part was proven: a later release running the build of an earlier one', async () => {
+    const note = 'This release runs build `next-01a1df0a`, whose symbols were first uploaded for release `52cd7489`; they resolve its errors.';
+    monitoringMock.releases = [{ schema: 'argus.release_monitoring', schema_version: 1, release: REL.web, apps: [{
+      platform: 'web', environment: null, state: 'proven', since: null, live_since: null, summary: 'Argus receives this release’s errors and can read where they happen.',
+      parts: [{ id: 'events', status: 'proven', since: null, reason: null, fix: null },
+              { id: 'symbols', status: 'proven', since: null, reason: note, fix: null, evidence: { same_build_as: [{ artifact_set_id: 'next-01a1df0a', first_uploaded_for_release: '52cd7489' }] } }],
+    }] }];
+    open(release(REL.web));
+    const root = await app('Monitoring of web');
+    expect(within(root).getByText('Monitoring proven')).toBeTruthy();
+    expect(root.querySelectorAll('[data-part]')).toHaveLength(0);
+    const symbols = root.querySelector('[data-proven="symbols"]') as HTMLElement;
+    expect(within(symbols).getByText(note)).toBeTruthy();
+    expect((root.querySelector('[data-proven="events"]') as HTMLElement).textContent).toBe(PART_LABEL.events);
+  });
+
   it('says "not checked yet" for a release without a check, and for a server without the route', async () => {
     open(release(REL.webPrev));
     await screen.findByText(/Argus checks a release as soon as one of its apps sends an event/);

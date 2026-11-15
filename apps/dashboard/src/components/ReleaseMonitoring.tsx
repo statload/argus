@@ -72,7 +72,13 @@ export function AppMonitoring({ a, title }: { a: MonitoringApp; title?: boolean 
             <details className="monitoring-proven">
               <summary><Badge tone="good">{fmtInt(proven.length)} proven</Badge> <span className="dim">{proven.map((p) => partLabel(p.id)).join(' · ')}</span></summary>
               <ul className="stack-gap" style={{ gap: 4, fontSize: 13, marginTop: 6 }}>
-                {proven.map((p) => <li key={p.id}>{partLabel(p.id)}{p.since && <span className="muted"> · since <Time iso={p.since} /></span>}</li>)}
+                {proven.map((p) => (
+                  <li key={p.id} data-proven={p.id}>
+                    {partLabel(p.id)}{p.since && <span className="muted"> · since <Time iso={p.since} /></span>}
+                    {/* A proven part may say how it was proven, e.g. the build a later release runs again. */}
+                    {p.reason && <span className="cell-sub" style={{ display: 'block' }}>{p.reason}</span>}
+                  </li>
+                ))}
               </ul>
             </details>
           )}
