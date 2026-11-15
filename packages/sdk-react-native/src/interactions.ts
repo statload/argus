@@ -224,6 +224,34 @@ export function inputKind(p: Props): { kind: string; secret: boolean } {
   return { kind: p.multiline === true ? 'textarea' : 'text', secret: false };
 }
 
+/** Fibers of one text field read for its kind: a wrapper, `TextInput`, its inner component, the native view. */
+const MAX_FIELD_FIBERS = 8;
+const isHost = (f: FiberLike): boolean => typeof f.type === 'string';
+
+/**
+ * The kind of the text field an input event came from, read from every fiber that renders that one
+ * field: from the native view the event targets up to (not including) the next native view above
+ * it, so the `TextInput` element, React Native's inner component and an app's wrapper that passes
+ * `keyboardType` / `textContentType` / `autoComplete` / `secureTextEntry` on with `...rest` are all
+ * read, whichever of them carries the prop. Secret wins: any of them marking the field secret
+ * makes it secret, so a secure field never gets a length class.
+ */
+export function fieldKind(path: readonly FiberLike[]): { kind: string; secret: boolean } {
+  let found: { kind: string; secret: boolean } | undefined;
+  let multiline = false;
+  for (let j = 0; j < path.length && j < MAX_FIELD_FIBERS; j++) {
+    const f = path[j]!;
+    if (j > 0 && isHost(f)) break;
+    const p = propsOf(f);
+    if (!p) continue;
+    const k = inputKind(p);
+    if (k.secret) return k;
+    if (p.multiline === true) multiline = true;
+    if (!found && k.kind !== 'text' && k.kind !== 'textarea') found = k;
+  }
+  return found ?? { kind: multiline ? 'textarea' : 'text', secret: false };
+}
+
 /** The size of a committed value, never its content (as the browser). */
 export const lengthClass = (n: number): string => (n === 0 ? 'empty' : n <= 8 ? '1-8' : n <= 32 ? '9-32' : n <= 256 ? '33-256' : '257+');
 
@@ -252,7 +280,7 @@ interface RnEvent {
 
 let start: { id: unknown; x: number; y: number; multi: boolean } | undefined;
 /** The field being typed into, committed by its end of editing, a tap elsewhere, or a submit. */
-let typing: { host: FiberLike; field: FiberLike; target: Record<string, unknown>; props: Props; length: number } | undefined;
+let typing: { host: FiberLike; field: FiberLike; target: Record<string, unknown>; kind: { kind: string; secret: boolean }; length: number } | undefined;
 let lastNative: unknown;
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
@@ -285,7 +313,7 @@ function commitTyping(c: Capture): void {
   const t = typing;
   typing = undefined;
   if (!t) return;
-  const { kind, secret } = inputKind(t.props);
+  const { kind, secret } = t.kind;
   c.sink('ui.input', { target: t.target, input: secret ? { kind } : { kind, length: lengthClass(t.length) } });
 }
 
@@ -335,7 +363,7 @@ function onChangeCapture(e: RnEvent): void {
     if (typing) commitTyping(c);
     if (!path || i < 0) return;
     // The length only: the text itself is not kept.
-    typing = { host: target!, field: path[i]!, target: describeComponent(path, i, 'textbox'), props: propsOf(path[i]!) ?? {}, length: text.length };
+    typing = { host: target!, field: path[i]!, target: describeComponent(path, i, 'textbox'), kind: fieldKind(path), length: text.length };
   } catch {
     c.failed();
   }

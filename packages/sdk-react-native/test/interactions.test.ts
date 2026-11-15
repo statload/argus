@@ -212,6 +212,46 @@ describe('text fields', () => {
     expect(got[0]!.attributes?.input).toEqual({ kind: 'email', length: '1-8' });
   });
 
+  it("a wrapper component's props passed on with ...rest name the kind, wherever they sit; a secret one never gets a length", async () => {
+    // RN 0.86: an app's wrapper → TextInput (displayName) → InternalTextInput → the native view. Which
+    // fiber carries keyboardType / textContentType / autoComplete / secureTextEntry is not fixed.
+    const INTERNAL = (): null => null; // no displayName, as in React Native
+    const field = (wrapper: Record<string, unknown>, input: Record<string, unknown>, native: Record<string, unknown>, id: string): Node => ({
+      type: () => null,
+      props: wrapper,
+      children: [{ type: TEXT_INPUT, props: input, children: [{ type: INTERNAL, props: input, children: [{ type: 'AndroidTextInput', props: { ...native, _id: id } }] }] }],
+    });
+    const email = { keyboardType: 'email-address', textContentType: 'emailAddress', autoComplete: 'email' };
+    const s = fibers(
+      appRoot([
+        boundary([
+          host({}, [
+            field({ ...email, placeholder: 'E-posta' }, { testID: 'mail', placeholder: 'E-posta' }, {}, 'on-wrapper'),
+            field({}, { testID: 'mail2' }, { keyboardType: 'email-address', autoComplete: 'emailAddress' }, 'on-native'),
+            field({ secureTextEntry: true }, { testID: 'pin' }, {}, 'secret-on-wrapper'),
+            field({}, { testID: 'pin2', keyboardType: 'number-pad' }, { secureTextEntry: true }, 'secret-on-native'),
+            // A wrapper above a native View is another component: its props are not this field's.
+            { type: () => null, props: { secureTextEntry: true }, children: [host({}, [field({}, { testID: 'note', multiline: true }, {}, 'outside')])] },
+          ]),
+        ]),
+      ]),
+    );
+    const { client, events } = start();
+    for (const id of ['on-wrapper', 'on-native', 'secret-on-wrapper', 'secret-on-native', 'outside']) {
+      type(s.byId(id), 'ali.veli@example.com');
+      endEditing(s.byId(id), 'ali.veli@example.com');
+    }
+    const got = await interactionsSentWithAnError(client, events);
+    expect(got.map((e) => [(e.attributes?.target as { test_id?: string }).test_id, e.attributes?.input])).toEqual([
+      ['mail', { kind: 'email', length: '9-32' }],
+      ['mail2', { kind: 'email', length: '9-32' }],
+      ['pin', { kind: 'password' }],
+      ['pin2', { kind: 'password' }],
+      ['note', { kind: 'textarea', length: '9-32' }],
+    ]);
+    expect(JSON.stringify(got)).not.toMatch(/ali\.veli|example\.com/);
+  });
+
   it('tells field kinds apart from their props', () => {
     expect(inputKind({ secureTextEntry: true, keyboardType: 'email-address' })).toEqual({ kind: 'password', secret: true });
     expect(inputKind({ textContentType: 'oneTimeCode' })).toEqual({ kind: 'one-time-code', secret: true });
