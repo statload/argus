@@ -930,7 +930,13 @@ async fn a_recorded_session_becomes_a_regression_test_and_only_its_own_failure_r
     assert_eq!(status, 403, "a runner's queue needs a fix or admin key: {waiting}");
     let waiting = h.get_as(&h.a.admin_key, "/api/v1/projects/app/repro/run-requests").await.1["data"].clone();
     assert_eq!(waiting.as_array().unwrap().len(), 1);
-    let (_, done) = report(h.a.admin_key.clone(), json!({ "result": "passed", "request_id": queued["data"]["id"] })).await;
+    // The build pipeline's one secret, the upload key, is a runner too (docs/adr/0038 §6): it reads
+    // the queue and the generated tests and reports the run, like a fix key.
+    let (status, by_upload) = h.get_as(&h.a.upload_key, "/api/v1/projects/app/repro/run-requests").await;
+    assert_eq!((status, by_upload["data"].clone()), (200, waiting.clone()), "{by_upload}");
+    let (status, tests) = h.get_as(&h.a.upload_key, &format!("/api/v1/projects/app/issues/{issue}/repro/tests")).await;
+    assert_eq!(status, 200, "{tests}");
+    let (_, done) = report(h.a.upload_key.clone(), json!({ "result": "passed", "request_id": queued["data"]["id"] })).await;
     assert_eq!((done["data"]["state"].as_str(), done["data"]["id"].clone()), (Some("done"), queued["data"]["id"].clone()));
     assert_eq!(h.get_as(&h.a.admin_key, "/api/v1/projects/app/repro/run-requests").await.1["data"], json!([]));
 }

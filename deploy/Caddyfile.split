@@ -57,12 +57,12 @@
 	# these paths and methods (routes_test.py derives the expressions from routes.tsv); every route
 	# checks its key itself. docs/operations.md says when to turn it on.
 	@pipeline_get {
-		path_regexp `^(?:/api/v1/projects/[^/\\;]+/canaries/[^/\\;]+|/api/v1/projects/[^/\\;]+/releases/[^/\\;]+/monitoring|/v1/artifact-sets/[^/\\;]+|/v1/releases/[^/\\;]+/commits)$`
+		path_regexp `^(?:/api/v1/projects/[^/\\;]+/canaries/[^/\\;]+|/api/v1/projects/[^/\\;]+/issues/[^/\\;]+/repro/tests|/api/v1/projects/[^/\\;]+/releases/[^/\\;]+/monitoring|/api/v1/projects/[^/\\;]+/repro/run-requests|/v1/artifact-sets/[^/\\;]+|/v1/releases/[^/\\;]+/commits)$`
 		method GET
 		expression `"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`
 	}
 	@pipeline_post {
-		path_regexp `^(?:/api/v1/projects/[^/\\;]+/artifact-sets/[^/\\;]+/resolve-check|/api/v1/projects/[^/\\;]+/canaries|/api/v1/projects/[^/\\;]+/fix-attempts/report|/v1/artifact-sets|/v1/artifact-sets/[^/\\;]+/finalize|/v1/releases/[^/\\;]+/commits)$`
+		path_regexp `^(?:/api/v1/projects/[^/\\;]+/artifact-sets/[^/\\;]+/resolve-check|/api/v1/projects/[^/\\;]+/canaries|/api/v1/projects/[^/\\;]+/fix-attempts/report|/api/v1/projects/[^/\\;]+/issues/[^/\\;]+/repro/runs|/v1/artifact-sets|/v1/artifact-sets/[^/\\;]+/finalize|/v1/releases/[^/\\;]+/commits)$`
 		method POST
 		expression `"{$ARGUS_INGEST_PIPELINE:off}" == "on" || "{$ARGUS_INGEST_UPLOADS:off}" == "on"`
 	}

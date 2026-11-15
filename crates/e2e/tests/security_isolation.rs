@@ -180,11 +180,11 @@ static ROUTES: &[Route] = &[
     r("GET", "/api/v1/projects/{project}/events/{event_id}/coverage", Gate::Read),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/coverage", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/repro", Gate::Read),
-    r("GET", "/api/v1/projects/{project}/issues/{issue}/repro/tests", Gate::Read),
+    r("GET", "/api/v1/projects/{project}/issues/{issue}/repro/tests", Gate::Pipeline),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/repro/runs", Gate::Read),
-    r("POST", "/api/v1/projects/{project}/issues/{issue}/repro/runs", Gate::Fix),
+    r("POST", "/api/v1/projects/{project}/issues/{issue}/repro/runs", Gate::PipelineFix),
     r("POST", "/api/v1/projects/{project}/issues/{issue}/repro/run-requests", Gate::Write),
-    r("GET", "/api/v1/projects/{project}/repro/run-requests", Gate::Fix),
+    r("GET", "/api/v1/projects/{project}/repro/run-requests", Gate::PipelineFix),
     r("GET", "/api/v1/projects/{project}/sessions/{session_id}/repro", Gate::Read),
     r("GET", "/api/v1/projects/{project}/issues/{issue}/dependencies", Gate::Read),
     r("GET", "/api/v1/projects/{project}/dependencies", Gate::Read),
@@ -1464,7 +1464,9 @@ async fn the_upload_key_reaches_only_the_pipeline_routes() {
             assert!(answer.to_string().contains("upload keys"), "{} {path}: {answer}", route.method);
         }
     }
-    assert_eq!(reached.len(), 5, "{reached:?}");
+    // Canary register / read-back, release monitoring, resolve-check, fix-attempt report, and the
+    // reproduction runner's three calls (tests, report a run, its queue).
+    assert_eq!(reached.len(), 8, "{reached:?}");
     for path in ["/api/v1/projects", "/api/v1/auth/me"] {
         let (status, answer) = send(&h, &upload, "GET", path, None).await;
         assert_eq!(status, 403, "{path}: {answer}");

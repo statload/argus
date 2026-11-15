@@ -48,11 +48,17 @@ pub fn router() -> Router<SharedState> {
 }
 
 /// Who may report a run or read the runner's queue: the two calls a CI runner makes besides
-/// fetching the tests (GET …/repro/tests, a read). Today a fix or admin key or a dashboard writer,
-/// as for a fix-attempt report; this is the one place to also accept the pipeline's (upload) key
-/// once the split deployment serves these routes as `pipeline` (deploy/routes.tsv).
+/// fetching the tests. A fix or admin key or a dashboard writer, as for a fix-attempt report, and
+/// the project's upload key — the build pipeline's one secret (docs/adr/0038 §6); the split
+/// deployment serves these routes on the ingest hostname as `pipeline` (deploy/routes.tsv).
 async fn authorize_runner(state: &SharedState, headers: &HeaderMap, project: &str) -> ApiResult<auth::Access> {
-    auth::authorize_fix_report(state, headers, project).await
+    auth::authorize_pipeline(state, headers, project, auth::Pipeline::ReportFix).await
+}
+
+/// Who may fetch the generated tests: whoever may read the project (read key, dashboard session),
+/// and the pipeline's upload key, for the runner's third call.
+async fn authorize_test_fetch(state: &SharedState, headers: &HeaderMap, project: &str) -> ApiResult<auth::Access> {
+    auth::authorize_pipeline(state, headers, project, auth::Pipeline::Proof).await
 }
 
 // ------------------------------------------------------------------------------- generation
@@ -69,7 +75,7 @@ async fn tests(
     axum::extract::Query(p): axum::extract::Query<TestsParams>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
-    let access = auth::authorize_project(&state, &headers, &project, false).await?;
+    let access = authorize_test_fetch(&state, &headers, &project).await?;
     let ctx = ReadCtx::of(&state, &access).await;
     let env = api::issue_envelope(&ctx, &issue, p.session.as_deref()).await?;
     let mut tx = state.db.tenant_tx(access.project.tenant_id).await?;

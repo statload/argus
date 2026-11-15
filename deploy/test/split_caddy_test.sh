@@ -146,6 +146,9 @@ pipeline_on() {
   check "$what: below the monitoring state" "404 caddy" "$(pub GET /api/v1/projects/x1/releases/r1/monitoring/x)"
   check "$what: the project-wide monitoring list stays private" "404 caddy" "$(pub GET /api/v1/projects/x1/monitoring)"
   check "$what: a fix attempt of an issue stays private" "404 caddy" "$(pub POST /api/v1/projects/x1/issues/i1/fix-attempts -d '{}')"
+  check "$what: the reproduction run list stays private" "404 caddy" "$(pub GET /api/v1/projects/x1/issues/i1/repro/runs)"
+  check "$what: asking for a reproduction run stays private" "404 caddy" "$(pub POST /api/v1/projects/x1/issues/i1/repro/run-requests -d '{}')"
+  check "$what: below the runner's queue" "404 caddy" "$(pub GET /api/v1/projects/x1/repro/run-requests/x)"
 }
 reload_caddy() {
   "$CADDY" reload --config "$DEPLOY/Caddyfile.split" --adapter caddyfile --address "localhost:$ADMIN" >"$WORK/reload.log" 2>&1 ||

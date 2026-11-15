@@ -241,11 +241,11 @@ caddy and postgres containers keep default capabilities.
 | GET | `/api/v1/projects/{project}/events/{event_id}/coverage` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/sessions/{session_id}/coverage` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/repro` | read / admin / fix key, dashboard session | probe matrix |
-| GET | `/api/v1/projects/{project}/issues/{issue}/repro/tests` | read / admin / fix key, dashboard session | probe matrix |
+| GET | `/api/v1/projects/{project}/issues/{issue}/repro/tests` | upload / read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/repro/runs` | read / admin / fix key, dashboard session | probe matrix |
-| POST | `/api/v1/projects/{project}/issues/{issue}/repro/runs` | fix / admin key, dashboard writer + CSRF | probe matrix |
+| POST | `/api/v1/projects/{project}/issues/{issue}/repro/runs` | upload / fix / admin key, dashboard writer + CSRF | probe matrix |
 | POST | `/api/v1/projects/{project}/issues/{issue}/repro/run-requests` | admin key, dashboard writer + CSRF | probe matrix |
-| GET | `/api/v1/projects/{project}/repro/run-requests` | fix / admin key, dashboard writer + CSRF | probe matrix |
+| GET | `/api/v1/projects/{project}/repro/run-requests` | upload / fix / admin key, dashboard writer + CSRF | probe matrix |
 | GET | `/api/v1/projects/{project}/sessions/{session_id}/repro` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/issues/{issue}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
 | GET | `/api/v1/projects/{project}/dependencies` | read / admin / fix key, dashboard session | probe matrix |
