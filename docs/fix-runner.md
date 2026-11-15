@@ -220,7 +220,8 @@ After the fix is deployed somewhere a browser can reach, the same test is the ex
 ```yaml
       - name: Reproduction test against the preview
         run: argus repro run "$ISSUE" --verify-fix --fix-attempt "$ATTEMPT" --base-url "$PREVIEW_URL" --project-dir .
-        env: { ARGUS_URL: ..., ARGUS_API_KEY: ${{ secrets.ARGUS_FIX_KEY }}, ARGUS_PROJECT: app }
+        # the upload key CI already has; with ARGUS_DSN the calls go to its (ingest) host. Or ARGUS_API_KEY with a fix key and ARGUS_URL.
+        env: { ARGUS_DSN: ${{ vars.ARGUS_DSN }}, ARGUS_UPLOAD_KEY: ${{ secrets.ARGUS_UPLOAD_KEY }}, ARGUS_PROJECT: app }
 ```
 
 It exits 0 when the run `passed` on the fixed build, and `fix-verification` then shows `reproduction_test:

@@ -124,8 +124,10 @@ artifact uploads, which already went over the public ingest hostname behind a sw
 
 **Which routes.** A new class in deploy/routes.tsv, `pipeline`: `POST …/canaries`, `GET …/canaries/{id}`,
 `GET …/releases/{r}/monitoring`, `POST …/artifact-sets/{set}/resolve-check`, and `POST …/fix-attempts/report` (the
-same problem: CI reports a merge or deploy, ADR 0036). On the private hostname they stay behind the Access login like
-any private route. The project-wide `GET …/monitoring` list stays `private`: a pipeline proves its own release.
+same problem: CI reports a merge or deploy, ADR 0036), and the three calls of a reproduction runner (`argus repro run`,
+ADR 0040: `GET …/issues/{issue}/repro/tests`, `POST …/issues/{issue}/repro/runs`, `GET …/repro/run-requests`; the
+run list and run requests stay private). On the private hostname they stay behind the Access login like any private
+route. The project-wide `GET …/monitoring` list stays `private`: a pipeline proves its own release.
 
 **One switch.** `ARGUS_INGEST_PIPELINE=on` makes Caddy serve on the ingest hostname exactly those routes, with their own
 method only, plus the machine routes under `/v1/` (the artifact and commit uploads), and nothing else: anchored,
@@ -138,8 +140,9 @@ Off by default (the ingest hostname then serves events and `/health` only); comp
 it with `ARGUS_INGEST_PIPELINE=on|off` and keeps it when unset.
 
 **One credential: the upload key.** CI already holds the project's upload key for source maps and symbols. It now also
-takes these five routes (`auth::authorize_pipeline`), so a pipeline needs one secret for upload, canary, read-back,
-monitoring state, resolve-check and fix-attempt report. Why it is safe to give it exactly this:
+takes these eight routes (`auth::authorize_pipeline`; for the reproduction runner `authorize_runner` /
+`authorize_test_fetch` in crates/server/src/repro/runs.rs), so a pipeline needs one secret for upload, canary,
+read-back, monitoring state, resolve-check, fix-attempt report and reproduction runs. Why it is safe to give it exactly this:
 
 * It reaches nothing else. Every other project route, the project list, the session and `/mcp` answer 403 to it
   (`security_isolation.rs::the_upload_key_reaches_only_the_pipeline_routes`, which walks the whole inventory); it reads
@@ -148,12 +151,21 @@ monitoring state, resolve-check and fix-attempt report. Why it is safe to give i
 * What it gets back is about its own release: the canary's arrival (event and issue ids, the top frame of the
   canary's own throw site), the release's monitoring parts (aggregate evidence), the frames it asked to resolve. The
   fix-attempt report with the upload key answers only what was reported (attempt and issue ids, state, change,
-  release), not the attempt's notes or its verification.
+  release), not the attempt's notes or its verification. The reproduction runner's calls are the one exception that
+  reads issue data: the generated test of an issue (recorded steps and targets, scrubbed at ingest and labelled
+  untrusted, ADR 0040), the queue of runs a dashboard writer asked for, and the verdict of the run it reported — what
+  a runner must have to do its job, and what a fix key gave it before.
 * What it can change is bounded: the canary limits above hold for it (`ttl_seconds` ≤ 3600, ≤ 50 live per project,
   tested with the upload key; ≤ 10 relabelled events per canary). A fix-attempt report can name the release that
   carries a fix, which resolves the issue; a wrong report is undone by the next occurrence (ADR 0036), and an upload
   key could already decide which source lines every event shows, which is the larger power.
-* The read key, fix key, admin key and dashboard session keep working on these routes where they did.
+* The read key, fix key, admin key and dashboard session keep working on these routes where they did, on the
+  private hostname as before.
+
+**The CLI** (`argus repro run` / `argus repro tests`, `argus fix-attempt report`): an API key given (`--api-key` /
+`ARGUS_API_KEY`) goes to `ARGUS_URL` as always; without one the upload key in `ARGUS_UPLOAD_KEY` is used, and with a
+DSN in `ARGUS_DSN` these calls go to the DSN's host, the ingest hostname of a split deployment (`pipeline_target` in
+crates/cli/src/main.rs, unit-tested).
 
 An upload key is bound to one project, so the project in the path must be that project. On the ingest hostname there
 is no read API to look a project up, so the probe needs `--project` / `ARGUS_PROJECT` there.

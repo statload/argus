@@ -421,9 +421,10 @@ policies it created (the one-time PIN login and the Zero Trust team stay). The p
 
 
 **Reproduction runs (ADR 0040).** `argus repro run` in CI calls `GET …/issues/{issue}/repro/tests`, `POST …/issues/{issue}/repro/runs`
-and, for queued "run again" requests, `GET …/repro/run-requests`. They are `private` in `deploy/routes.tsv` for now: a runner
-outside Cloudflare Access cannot reach them. When the pipeline switch (CI traffic on the ingest hostname with the pipeline's own
-key) lands, these three move to it the way the fix-attempt report does; run them from inside Access until then.
+and, for queued "run again" requests, `GET …/repro/run-requests`. They are `pipeline` routes (ADR 0038 §6): with
+`ARGUS_INGEST_PIPELINE=on` the ingest hostname serves them, and the runner needs only the upload key. Set `ARGUS_UPLOAD_KEY`
+and `ARGUS_DSN` (no `ARGUS_API_KEY`): the CLI then sends these calls to the DSN's host. With a fix or admin key in
+`ARGUS_API_KEY` it calls `ARGUS_URL` as before, which in the split deployment only works from inside Access.
 
 ## Disk and retention
 

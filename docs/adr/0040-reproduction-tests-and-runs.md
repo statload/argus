@@ -81,7 +81,8 @@ mocked: the backend has to produce it.
 
 ### 3. Runs, and one definition of "the same failure"
 
-`argus repro run <issue> --base-url <build>` (CLI; CI; fix key) writes the files, runs them in a fresh headless Chromium with its
+`argus repro run <issue> --base-url <build>` (CLI; CI; fix key, or the upload key: the three runner routes are
+`pipeline` routes, served on the ingest hostname in the split deployment, docs/adr/0038 §6) writes the files, runs them in a fresh headless Chromium with its
 sandbox on, through the app's own Playwright (`--project-dir`), and posts what it observed to `POST …/issues/{issue}/repro/runs`.
 Argus decides:
 
