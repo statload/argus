@@ -9,7 +9,8 @@
 use argus_e2e::{Harness, Options, fixtures, now_iso, webhook_receiver};
 use argus_server::ServerConfig;
 use argus_server::triage::{Availability, PriceTable};
-use argus_storage_postgres::sqlx::{self, Row};
+use argus_storage_postgres::diagnosis::{self, Scope};
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection, Row};
 use argus_worker::WorkerConfig;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -907,6 +908,57 @@ async fn an_app_that_does_not_propagate_traces_has_no_link_to_prove() {
     let t = d["data"]["checks"].as_array().unwrap().iter().find(|c| c["id"] == "trace_link").unwrap().clone();
     assert_eq!(t["status"], "unknown", "{t:#}");
     assert!(t["summary"].as_str().unwrap().contains("does not propagate traces"), "{t:#}");
+}
+
+/// Health reports and trace evidence need every event of the window: one read serves all apps.
+#[tokio::test]
+async fn the_evidence_of_one_more_app_does_not_read_the_window_again() {
+    let h = start().await;
+    let (tenant, project) = (h.a.tenant_id, h.a.project_id);
+    // Of every four events: a request of web@1 that sent `traceparent` (one in 1,000 failed), one of
+    // web@2 that did not, one without a trace, and a server span in the trace of the next web@1
+    // request. Every second server span has a parent, so it continued a trace.
+    sql(
+        &h,
+        &format!(
+            "INSERT INTO events (tenant_id, project_id, event_id, received_at, occurred_at, kind, name, platform, release, trace_id, parent_span_id, outcome, payload)
+             SELECT '{tenant}', '{project}', gen_random_uuid(), now() - g * interval '10 milliseconds', now(),
+                    CASE g % 4 WHEN 0 THEN 'span' ELSE 'network' END, 'x', CASE g % 4 WHEN 0 THEN 'node' ELSE 'web' END,
+                    CASE g % 4 WHEN 0 THEN 'api@1' WHEN 2 THEN 'web@2' ELSE 'web@1' END,
+                    CASE g % 4 WHEN 0 THEN 't' || (g + 1) WHEN 3 THEN NULL ELSE 't' || g END,
+                    CASE g % 8 WHEN 4 THEN 'p' END, CASE g % 1000 WHEN 1 THEN 'error' ELSE 'ok' END,
+                    CASE g % 4 WHEN 0 THEN '{{\"span\":{{\"kind\":\"server\"}}}}'::jsonb WHEN 2 THEN '{{\"attributes\":{{\"trace_propagated\":false}}}}' ELSE '{{}}' END
+             FROM generate_series(1, 60000) g"
+        ),
+    )
+    .await;
+    h.ingest(vec![healthy()], web("web@2", None)).await;
+    let mut owner = PgConnection::connect(&h.owner_url).await.unwrap();
+    sqlx::query("ANALYZE events").execute(&mut owner).await.unwrap();
+
+    const READS: &str = "SELECT COALESCE(sum(pg_stat_get_xact_blocks_fetched(oid)), 0)::bigint FROM pg_class WHERE relname LIKE 'events\\_%'";
+    let (from, to) = (chrono::Utc::now() - chrono::Duration::hours(24), chrono::Utc::now());
+    let of = |release: &str| Scope { release: Some(release.into()), platform: None, environment: None, session_id: None };
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    let window = diagnosis::read_window(&mut tx, project, from, to, None).await.unwrap();
+    let one = diagnosis::trace_links(&mut tx, project, from, to, &of("web@1"), &window).await.unwrap();
+    assert_eq!((&one["server_events_in_window"], &one["server_requests_with_inbound_trace"]), (&json!(15_000), &json!(7_500)), "{one:#}");
+    let web = &one["by_platform"]["web"];
+    assert_eq!((&web["requests_propagated"], &web["requests_not_propagated"]), (&json!(15_000), &json!(0)), "{one:#}");
+    // Request 1 is the only failed one whose trace has no server span (there is no event 0).
+    let requests = &one["requests"];
+    assert_eq!((&requests["examined"], &requests["joined_server"], &requests["example_unjoined"]), (&json!(60), &json!(59), &json!("t1")), "{one:#}");
+
+    let before: i64 = sqlx::query_scalar(READS).fetch_one(&mut *tx).await.unwrap();
+    let two = diagnosis::trace_links(&mut tx, project, from, to, &of("web@2"), &window).await.unwrap();
+    let health = diagnosis::health_reports(&mut tx, project, &of("web@2"), &window).await.unwrap();
+    let read = sqlx::query_scalar::<_, i64>(READS).fetch_one(&mut *tx).await.unwrap() - before;
+    let web = &two["by_platform"]["web"];
+    assert_eq!((&web["requests_propagated"], &web["requests_not_propagated"]), (&json!(0), &json!(15_000)), "{two:#}");
+    assert_eq!((&two["requests"]["examined"], &two["server_events_in_window"]), (&json!(0), &json!(15_000)), "{two:#}");
+    assert!(health.len() == 1 && health[0]["attributes"]["capabilities"]["durable_spool"] == true, "{health:#?}");
+    // Planning alone looks into every index of every partition: about 550 blocks. The window has 1,200.
+    assert!(read < 1_000, "judging one more app read {read} blocks of events");
 }
 
 /// Inserts a stored check of `release` × (production, `platform`) of `t`: live for `live_days`,

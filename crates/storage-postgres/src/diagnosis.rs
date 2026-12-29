@@ -7,6 +7,7 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{PgPool, Row};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::{Result, Tx};
@@ -175,26 +176,39 @@ pub async fn arrival(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: Dat
 
 /// The newest `sdk.health` report of each runtime in the window (at most 50 runtimes), with the
 /// platform and release it was sent under.
-pub async fn health_reports(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope) -> Result<Vec<Value>> {
+pub async fn health_reports(tx: &mut Tx, project_id: Uuid, s: &Scope, window: &Window) -> Result<Vec<Value>> {
+    let mut newest: HashMap<Option<Uuid>, DateTime<Utc>> = HashMap::new();
+    for h in &window.health {
+        if covers(&s.release, &h.release) && covers(&s.platform, &h.platform) && covers(&s.environment, &h.environment) {
+            let at = newest.entry(h.runtime_id).or_insert(h.received_at);
+            *at = h.received_at.max(*at);
+        }
+    }
+    let mut newest: Vec<(DateTime<Utc>, Option<Uuid>)> = newest.into_iter().map(|(runtime_id, at)| (at, runtime_id)).collect();
+    newest.sort_unstable_by(|a, b| b.cmp(a));
+    newest.truncate(MAX_REPORTS);
+    let (received_at, runtime_ids): (Vec<DateTime<Utc>>, Vec<Option<Uuid>>) = newest.into_iter().unzip();
     let rows = sqlx::query(
         r#"
-        SELECT jsonb_build_object('runtime_id', runtime_id, 'platform', platform, 'release', release, 'environment', environment,
-                                  'occurred_at', occurred_at, 'received_at', received_at,
-                                  'attributes', payload -> 'attributes') AS v
-        FROM (
-          SELECT DISTINCT ON (runtime_id) runtime_id, platform, release, environment, occurred_at, received_at, payload
-          FROM events
-          WHERE project_id = $1 AND kind = 'health' AND name = 'sdk.health' AND received_at >= $2 AND received_at < $3
-            AND ($4::text IS NULL OR release = $4) AND ($5::text IS NULL OR platform = $5)
-            AND ($6::text IS NULL OR environment = $6) AND ($7::uuid IS NULL OR session_id = $7)
-          ORDER BY runtime_id, received_at DESC
+        SELECT jsonb_build_object('runtime_id', h.runtime_id, 'platform', h.platform, 'release', h.release, 'environment', h.environment,
+                                  'occurred_at', h.occurred_at, 'received_at', h.received_at,
+                                  'attributes', h.payload -> 'attributes') AS v
+        FROM unnest($2::timestamptz[], $3::uuid[]) AS n(received_at, runtime_id)
+        CROSS JOIN LATERAL (
+          SELECT e.runtime_id, e.platform, e.release, e.environment, e.occurred_at, e.received_at, e.payload
+          FROM events e
+          WHERE e.project_id = $1 AND e.received_at = n.received_at AND e.kind = 'health' AND e.name = 'sdk.health'
+            AND e.runtime_id IS NOT DISTINCT FROM n.runtime_id
+            AND ($4::text IS NULL OR e.release = $4) AND ($5::text IS NULL OR e.platform = $5)
+            AND ($6::text IS NULL OR e.environment = $6) AND ($7::uuid IS NULL OR e.session_id = $7)
+          LIMIT 1
         ) h
-        ORDER BY received_at DESC LIMIT 50
+        ORDER BY h.received_at DESC
         "#,
     )
     .bind(project_id)
-    .bind(from)
-    .bind(to)
+    .bind(received_at)
+    .bind(runtime_ids)
     .bind(&s.release)
     .bind(&s.platform)
     .bind(&s.environment)
@@ -239,6 +253,110 @@ pub async fn symbolication(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, t
     Ok(row.get("v"))
 }
 
+/// Failed client requests looked up per scope, newest first.
+const MAX_TRACES: usize = 200;
+
+/// `sdk.health` reports returned per scope, newest first.
+const MAX_REPORTS: usize = 50;
+
+/// What the events of a window say about every app of the project: the facts no index answers,
+/// so that they need a read of the whole window. One read serves [`health_reports`] and
+/// [`trace_links`] of all apps judged on that window.
+#[derive(Debug, Clone, Default)]
+pub struct Window {
+    clients: Vec<ClientTraffic>,
+    health: Vec<HealthReport>,
+    /// Events of server runtimes, and those of them that are requests continuing a received trace.
+    server_events: i64,
+    server_requests_with_inbound_trace: i64,
+}
+
+/// The traced requests of one client platform, release and environment.
+#[derive(Debug, Clone)]
+struct ClientTraffic {
+    platform: String,
+    release: Option<String>,
+    environment: Option<String>,
+    propagated: i64,
+    not_propagated: i64,
+    /// Receive time and trace id of the newest [`MAX_TRACES`] failed requests (5xx / error outcome) that
+    /// sent `traceparent`.
+    failed: Vec<(DateTime<Utc>, String)>,
+}
+
+/// Where the newest `sdk.health` report of one runtime is.
+#[derive(Debug, Clone)]
+struct HealthReport {
+    platform: Option<String>,
+    release: Option<String>,
+    environment: Option<String>,
+    runtime_id: Option<Uuid>,
+    received_at: DateTime<Utc>,
+}
+
+/// Reads the events received in `[from, to)` once. `session_id` narrows the health reports and the
+/// client requests, not the server's events.
+pub async fn read_window(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, session_id: Option<Uuid>) -> Result<Window> {
+    let rows = sqlx::query(
+        r#"
+        SELECT platform, release, environment, health, runtime_id, max(received_at) AS newest, count(*) AS events,
+               count(*) FILTER (WHERE inbound) AS inbound, count(*) FILTER (WHERE propagated) AS propagated,
+               array_agg(received_at) FILTER (WHERE propagated AND failed) AS failed_at,
+               array_agg(trace_id) FILTER (WHERE propagated AND failed) AS failed_traces
+        FROM (
+          SELECT e.platform, e.release, e.environment, e.received_at, e.trace_id, k.health, CASE WHEN k.health THEN e.runtime_id END AS runtime_id,
+                 -- A server-kind span with a parent continued a trace it received (traceparent); nested
+                 -- spans (a procedure inside the request) have parents of their own and do not count.
+                 e.kind = 'span' AND e.parent_span_id IS NOT NULL AND e.payload #>> '{span,kind}' = 'server' AS inbound,
+                 k.request AND e.payload #>> '{attributes,trace_propagated}' IS DISTINCT FROM 'false' AS propagated,
+                 e.outcome = 'error' OR (e.payload #>> '{attributes,status_code}') ~ '^5[0-9][0-9]$' AS failed
+          FROM events e
+          CROSS JOIN LATERAL (
+            SELECT ($4::uuid IS NULL OR e.session_id = $4) IS TRUE AND (e.kind = 'health' AND e.name = 'sdk.health') IS TRUE AS health,
+                   ($4::uuid IS NULL OR e.session_id = $4) IS TRUE
+                     AND (e.kind = 'network' AND e.trace_id IS NOT NULL AND e.platform IN ('web', 'ios', 'android')) IS TRUE AS request
+          ) k
+          WHERE e.project_id = $1 AND e.received_at >= $2 AND e.received_at < $3 AND (e.platform = 'node' OR k.health OR k.request)
+          -- Keeps the subquery apart: merged into the outer query, a sort for the grouping would
+          -- write the payload of every event of the window to disk.
+          OFFSET 0
+        ) w
+        GROUP BY platform, release, environment, health, runtime_id
+        "#,
+    )
+    .bind(project_id)
+    .bind(from)
+    .bind(to)
+    .bind(session_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut out = Window::default();
+    for r in rows {
+        let (platform, release, environment): (Option<String>, Option<String>, Option<String>) = (r.get("platform"), r.get("release"), r.get("environment"));
+        let (events, propagated): (i64, i64) = (r.get("events"), r.get("propagated"));
+        if platform.as_deref() == Some("node") {
+            out.server_events += events;
+            out.server_requests_with_inbound_trace += r.get::<i64, _>("inbound");
+        }
+        if r.get("health") {
+            out.health.push(HealthReport { platform, release, environment, runtime_id: r.get("runtime_id"), received_at: r.get("newest") });
+        } else if let Some(platform) = platform.filter(|p| p != "node") {
+            let failed_at: Option<Vec<DateTime<Utc>>> = r.get("failed_at");
+            let failed_traces: Option<Vec<String>> = r.get("failed_traces");
+            let mut failed: Vec<(DateTime<Utc>, String)> = failed_at.unwrap_or_default().into_iter().zip(failed_traces.unwrap_or_default()).collect();
+            failed.sort_unstable_by(|a, b| b.cmp(a));
+            failed.truncate(MAX_TRACES);
+            out.clients.push(ClientTraffic { platform, release, environment, propagated, not_propagated: events - propagated, failed });
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a scope that names `wanted` (or nothing) covers `of`.
+fn covers(wanted: &Option<String>, of: &Option<String>) -> bool {
+    wanted.is_none() || wanted == of
+}
+
 /// Client errors of the window (a browser: `web`; a mobile app: `ios` / `android`) that carry a
 /// trace id, and how many of those traces also hold an event of a server runtime (node). At most
 /// the newest 200 such errors are examined. `web_errors` keeps counting browser errors only
@@ -249,7 +367,22 @@ pub async fn symbolication(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, t
 /// requests by `attributes.trace_propagated`, and `unpropagated_errors` are traced errors made
 /// from a request whose ids never left the device (no backend could continue that trace), which
 /// `examined` / `joined_server` there leave out (docs/adr/0038 §3, "trace_link").
-pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope) -> Result<Value> {
+///
+/// `window` is [`read_window`] of the same time (and session); this call adds the errors of
+/// the scope and looks traces up by id, so its cost does not follow the size of the window.
+pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>, s: &Scope, window: &Window) -> Result<Value> {
+    let clients: Vec<&ClientTraffic> = window.clients.iter().filter(|c| covers(&s.release, &c.release) && covers(&s.environment, &c.environment)).collect();
+    let net: Value =
+        clients.iter().map(|c| serde_json::json!({ "platform": c.platform, "propagated": c.propagated, "not_propagated": c.not_propagated })).collect();
+    // Failed client requests that sent `traceparent` (a browser: same-origin or a propagation
+    // target; an app: a propagation target only): the server's handling of them must be in the
+    // same trace. Successful ones are left out: a static file or a prefetch has no server span
+    // to join. The newest are looked up.
+    let mut failed: Vec<(DateTime<Utc>, &str, &str)> =
+        clients.iter().flat_map(|c| c.failed.iter().map(|(at, trace)| (*at, trace.as_str(), c.platform.as_str()))).collect();
+    failed.sort_unstable_by_key(|f| std::cmp::Reverse(*f));
+    failed.truncate(MAX_TRACES);
+    let (failed_traces, failed_platforms): (Vec<&str>, Vec<&str>) = failed.into_iter().map(|(_, trace, platform)| (trace, platform)).unzip();
     let row = sqlx::query(
         r#"
         WITH web AS (
@@ -268,14 +401,9 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
                          AND x.received_at >= $2 - interval '1 hour' AND x.received_at < $3 + interval '1 hour') AS unpropagated
           FROM traced t
         ), net AS (
-          SELECT x.platform,
-                 count(*) FILTER (WHERE x.payload #>> '{attributes,trace_propagated}' IS DISTINCT FROM 'false') AS propagated,
-                 count(*) FILTER (WHERE x.payload #>> '{attributes,trace_propagated}' = 'false') AS not_propagated
-          FROM events x
-          WHERE x.project_id = $1 AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network' AND x.trace_id IS NOT NULL
-            AND x.received_at >= $2 AND x.received_at < $3
-            AND ($4::text IS NULL OR x.release = $4) AND ($5::text IS NULL OR x.environment = $5) AND ($6::uuid IS NULL OR x.session_id = $6)
-          GROUP BY x.platform
+          SELECT platform, sum(propagated)::bigint AS propagated, sum(not_propagated)::bigint AS not_propagated
+          FROM jsonb_to_recordset($7::jsonb) AS x(platform text, propagated bigint, not_propagated bigint)
+          GROUP BY platform
         ), plats AS (SELECT platform FROM web UNION SELECT platform FROM net)
         SELECT jsonb_build_object(
           'by_platform', COALESCE((SELECT jsonb_object_agg(p.platform, jsonb_build_object(
@@ -293,26 +421,12 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
           'examined', (SELECT count(*) FROM joined),
           'joined_server', (SELECT count(*) FROM joined WHERE has_server),
           'with_client_request', (SELECT count(*) FROM joined WHERE has_client_request),
-          'server_events_in_window', (SELECT count(*) FROM events x WHERE x.project_id = $1 AND x.platform = 'node' AND x.received_at >= $2 AND x.received_at < $3),
-          -- A server-kind span with a parent continued a trace it received (traceparent); nested
-          -- spans (a procedure inside the request) have parents of their own and do not count.
-          'server_requests_with_inbound_trace', (SELECT count(*) FROM events x WHERE x.project_id = $1 AND x.platform = 'node' AND x.kind = 'span'
-                                                   AND x.payload #>> '{span,kind}' = 'server'
-                                                   AND x.parent_span_id IS NOT NULL AND x.received_at >= $2 AND x.received_at < $3),
+          'server_events_in_window', $10::bigint,
+          'server_requests_with_inbound_trace', $11::bigint,
           'example_unjoined', (SELECT jsonb_build_object('event_id', event_id, 'trace_id', trace_id) FROM joined WHERE NOT has_server LIMIT 1),
-          -- Failed client requests (5xx / error outcome) that sent `traceparent` (a browser: same-origin
-          -- or a propagation target; an app: a propagation target only): the server's handling of them
-          -- must be in the same trace. Successful ones are left out: a static file or a prefetch has
-          -- no server span to join.
           'requests', (
             WITH r AS (
-              SELECT x.trace_id, x.platform FROM events x
-              WHERE x.project_id = $1 AND x.platform IN ('web', 'ios', 'android') AND x.kind = 'network' AND x.trace_id IS NOT NULL
-                AND x.received_at >= $2 AND x.received_at < $3
-                AND x.payload #>> '{attributes,trace_propagated}' IS DISTINCT FROM 'false'
-                AND (x.outcome = 'error' OR (x.payload #>> '{attributes,status_code}') ~ '^5[0-9][0-9]$')
-                AND ($4::text IS NULL OR x.release = $4) AND ($5::text IS NULL OR x.environment = $5) AND ($6::uuid IS NULL OR x.session_id = $6)
-              ORDER BY x.received_at DESC LIMIT 200
+              SELECT * FROM unnest($8::text[], $9::text[]) AS f(trace_id, platform)
             ), rj AS (
               SELECT r.trace_id, r.platform, EXISTS (SELECT 1 FROM events s WHERE s.project_id = $1 AND s.trace_id = r.trace_id AND s.platform = 'node'
                                          AND s.received_at >= $2 - interval '1 hour' AND s.received_at < $3 + interval '1 hour') AS has_server
@@ -333,6 +447,11 @@ pub async fn trace_links(tx: &mut Tx, project_id: Uuid, from: DateTime<Utc>, to:
     .bind(&s.release)
     .bind(&s.environment)
     .bind(s.session_id)
+    .bind(net)
+    .bind(failed_traces)
+    .bind(failed_platforms)
+    .bind(window.server_events)
+    .bind(window.server_requests_with_inbound_trace)
     .fetch_one(&mut **tx)
     .await?;
     Ok(row.get("v"))

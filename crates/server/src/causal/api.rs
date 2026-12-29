@@ -81,7 +81,8 @@ struct Computed {
 }
 
 async fn compute(tx: &mut Tx, project_id: Uuid, focus_ids: &[Uuid], budget: Budget, with_drop_facts: bool) -> ApiResult<Computed> {
-    let loaded: Loaded = load::neighbourhood(tx, project_id, focus_ids, budget).await?;
+    let focus: Vec<store::EventRef> = focus_ids.iter().copied().map(store::EventRef::from).collect();
+    let loaded: Loaded = load::neighbourhood(tx, project_id, &focus, budget).await?;
     let (cut, lookups, events_loaded, expired) = (loaded.cut.clone(), loaded.lookups, loaded.events.len(), loaded.expired.clone());
     let received: Vec<chrono::DateTime<chrono::Utc>> = loaded.events.iter().filter_map(|e| e.received_at).collect();
     let sessions: BTreeSet<Uuid> = loaded.events.iter().filter(|e| focus_ids.contains(&e.event_id)).filter_map(|e| e.session_id).collect();

@@ -10,6 +10,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 use sqlx::Row;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::{Result, Tx, jobs};
@@ -67,10 +68,78 @@ macro_rules! rows {
     };
 }
 
+/// An event to read by id, with its receive time where the caller already has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EventRef {
+    pub event_id: Uuid,
+    pub received_at: Option<DateTime<Utc>>,
+}
+
+impl From<Uuid> for EventRef {
+    fn from(event_id: Uuid) -> EventRef {
+        EventRef { event_id, received_at: None }
+    }
+}
+
 /// Events by id, as far as the timeline still holds them.
-pub async fn events_by_ids(tx: &mut Tx, project_id: Uuid, ids: &[Uuid], since: DateTime<Utc>) -> Result<Vec<Value>> {
-    let sql = format!("SELECT {EV_JSON} {EV_FROM} WHERE e.project_id = $1 AND e.event_id = ANY($2) AND e.received_at >= $3 LIMIT 64");
-    rows!(tx, sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(ids).bind(since))
+pub async fn events_by_ids(tx: &mut Tx, project_id: Uuid, events: &[EventRef], since: DateTime<Utc>) -> Result<Vec<Value>> {
+    read_by_ids(tx, project_id, events, since, &format!("SELECT {EV_JSON} {EV_FROM}"), "", 64).await
+}
+
+/// Runs `select` (one JSON column over `events e`) for the named events, `and` its extra condition.
+///
+/// `events` is partitioned by receive time and no index leads with the event id: an id alone
+/// reads the primary key of the whole retention, whatever it returns. So the receive time comes
+/// first — from the caller, else from the tables that are keyed by event id: every error is in
+/// `error_events`, every event of the last days in `event_dedup`. Only an id that none of them
+/// knows (an old event that is not an error) is still searched for in the whole retention.
+pub(crate) async fn read_by_ids(
+    tx: &mut Tx,
+    project_id: Uuid,
+    events: &[EventRef],
+    since: DateTime<Utc>,
+    select: &str,
+    and: &str,
+    limit: i64,
+) -> Result<Vec<Value>> {
+    let mut received: HashMap<Uuid, Option<DateTime<Utc>>> = events.iter().map(|e| (e.event_id, e.received_at)).collect();
+    let untimed =
+        |received: &HashMap<Uuid, Option<DateTime<Utc>>>| -> Vec<Uuid> { received.iter().filter(|(_, at)| at.is_none()).map(|(id, _)| *id).collect() };
+    let ids = untimed(&received);
+    if !ids.is_empty() {
+        let rows = sqlx::query(
+            "SELECT event_id, received_at FROM error_events WHERE project_id = $1 AND event_id = ANY($2)
+             UNION ALL
+             SELECT event_id, first_received_at FROM event_dedup WHERE project_id = $1 AND event_id = ANY($2)",
+        )
+        .bind(project_id)
+        .bind(&ids)
+        .fetch_all(&mut **tx)
+        .await?;
+        received.extend(rows.iter().map(|r| (r.get(0), Some(r.get(1)))));
+    }
+    let mut found: Vec<Value> = Vec::new();
+    let (ids, times): (Vec<Uuid>, Vec<DateTime<Utc>>) = received.iter().filter_map(|(id, at)| Some((*id, (*at)?))).unzip();
+    if !ids.is_empty() {
+        // One primary key lookup per event, whatever the planner believes about the table: the
+        // LIMIT keeps the subquery from being joined the other way round (all events first).
+        let sql = format!(
+            "SELECT found.v FROM unnest($2::uuid[], $3::timestamptz[]) AS k(event_id, received_at)
+             CROSS JOIN LATERAL (
+               {select} WHERE e.received_at = k.received_at AND e.project_id = $1 AND e.event_id = k.event_id AND e.received_at >= $4 {and} LIMIT 1
+             ) AS found(v) LIMIT $5"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(&ids).bind(&times).bind(since).bind(limit).fetch_all(&mut **tx).await?;
+        found.extend(rows.iter().map(|r| r.get::<Value, _>(0)));
+    }
+    let ids = untimed(&received);
+    let left = limit - found.len() as i64;
+    if !ids.is_empty() && left > 0 {
+        let sql = format!("{select} WHERE e.project_id = $1 AND e.event_id = ANY($2) AND e.received_at >= $3 {and} LIMIT $4");
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(&ids).bind(since).bind(left).fetch_all(&mut **tx).await?;
+        found.extend(rows.iter().map(|r| r.get::<Value, _>(0)));
+    }
+    Ok(found)
 }
 
 /// The same shape from the error projection, for an error whose timeline row has expired: its
@@ -137,16 +206,23 @@ pub async fn operation_events(tx: &mut Tx, project_id: Uuid, operation_id: Uuid,
     rows!(tx, sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(operation_id).bind(since).bind(limit))
 }
 
-/// Reports of one thrown error, and events that point at it (index `events_capture`).
-pub async fn capture_events(tx: &mut Tx, project_id: Uuid, capture_id: &str, since: DateTime<Utc>, limit: i64) -> Result<Vec<Value>> {
+/// Reports of one thrown error, and events that point at it, within an hour of `around` on the
+/// SERVER's receive clock. All of them come from the process that threw the error, close together.
+///
+/// The window is what bounds the read. Under row level security Postgres evaluates the policy
+/// before any function that is not leakproof, and `#>>` and `left` are not: the expression in
+/// `events_capture` (and in `events_digest`) is a filter there, never an index condition. Without
+/// the window this read every event of the retention.
+pub async fn capture_events(tx: &mut Tx, project_id: Uuid, capture_id: &str, around: DateTime<Utc>, since: DateTime<Utc>, limit: i64) -> Result<Vec<Value>> {
     let sql = format!(
         r#"SELECT {EV_JSON} {EV_FROM}
-           WHERE e.project_id = $1 AND e.received_at >= $3
+           WHERE e.project_id = $1
+             AND e.received_at >= GREATEST($3, $4::timestamptz - interval '1 hour') AND e.received_at <= $4::timestamptz + interval '1 hour'
              AND COALESCE(e.payload #>> '{{exception,capture_id}}', e.payload #>> '{{attributes,capture_id}}') IS NOT NULL
              AND left(COALESCE(e.payload #>> '{{exception,capture_id}}', e.payload #>> '{{attributes,capture_id}}'), 128) = $2
-           ORDER BY e.occurred_at, e.event_id LIMIT $4"#
+           ORDER BY e.occurred_at, e.event_id LIMIT $5"#
     );
-    rows!(tx, sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(capture_id).bind(since).bind(limit))
+    rows!(tx, sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(capture_id).bind(since).bind(around).bind(limit))
 }
 
 /// Events carrying a digest (index `events_digest`), within an hour of `around` on the SERVER's

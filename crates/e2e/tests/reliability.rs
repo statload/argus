@@ -13,6 +13,7 @@
 //! minute the quota window uses.
 
 use argus_e2e::{Harness, admin_url, now_iso};
+use argus_storage_postgres::jobs;
 use argus_storage_postgres::sqlx::{self, PgPool, Row};
 use argus_worker::{Worker, WorkerConfig};
 use serde_json::{Value, json};
@@ -581,6 +582,46 @@ async fn a_database_outage_during_processing_and_ingest_loses_and_doubles_nothin
 // ---------------------------------------------------------------------------------------------
 // Lost ACK at the quota boundary
 // ---------------------------------------------------------------------------------------------
+
+/// A queue slower than the debounce collects copies of one evaluation (its queue flag looks
+/// lost and it is queued again). One run answers all of them, and nothing that asks for
+/// something else.
+#[tokio::test]
+async fn copies_of_an_evaluation_are_answered_by_one_run() {
+    let h = Harness::start().await;
+    h.drain().await;
+    let other = Harness::make_tenant(&h.db, "Other", "other").await;
+    let (a, b) = ((h.a.tenant_id, h.a.project_id), (other.tenant_id, other.project_id));
+    let release = |r: &str| json!({ "environment": "production", "platform": "web", "release": r });
+    let add = async |(tenant, project): (Uuid, Uuid), kind: &str, payload: Value, copies: usize, later: bool| {
+        let run_at = later.then(|| chrono::Utc::now() + chrono::Duration::hours(1));
+        let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+        for _ in 0..copies {
+            jobs::enqueue(&mut tx, tenant, Some(project), kind, payload.clone(), run_at).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    };
+    add(a, jobs::KIND_EVALUATE_RELEASE, release("1"), 5, false).await;
+    add(a, jobs::KIND_EVALUATE_RELEASE, release("1"), 1, true).await;
+    add(a, jobs::KIND_EVALUATE_RELEASE, release("2"), 1, false).await;
+    add(b, jobs::KIND_EVALUATE_RELEASE, release("1"), 1, false).await;
+    let queued = "SELECT count(*) FROM jobs WHERE state = 'queued' AND kind = 'evaluate_release'";
+    let job = h.db.claim_jobs("one", 1, 60.0).await.unwrap().remove(0);
+    let mut tx = h.db.tenant_tx(job.tenant_id).await.unwrap();
+    assert_eq!(jobs::absorb_copies(&mut tx, &job).await.unwrap(), 4);
+    tx.commit().await.unwrap();
+    assert_eq!(h.count(queued).await, 3, "not due yet, another release, another tenant");
+
+    // The worker: copies it claimed together all run, the rest are gone.
+    for kind in ["assess_priorities", "evaluate_release_monitoring"] {
+        add(a, kind, json!({}), 100, false).await;
+    }
+    add(a, jobs::KIND_EVALUATE_RELEASE, release("3"), 100, false).await;
+    let o = h.drain().await;
+    assert_eq!(o.failed + o.lost, 0, "{o:?}");
+    assert!(o.completed >= 5 && o.completed <= 30, "{o:?}");
+    assert_eq!(h.count("SELECT count(*) FROM jobs WHERE state = 'queued' AND run_at <= now()").await, 0);
+}
 
 /// A retry after a lost ACK carries events that are already stored. They are duplicates: they
 /// use no quota, are not answered as dropped and are not counted as dropped — so a new event in

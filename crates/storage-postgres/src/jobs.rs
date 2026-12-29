@@ -529,6 +529,35 @@ impl Db {
     }
 }
 
+/// Removes the queued jobs that ask for exactly what `job` is about to do: same kind, project
+/// and payload, already due. Returns how many.
+///
+/// The debounced evaluations are queued again when their queue flag looks lost
+/// (`LOST_AFTER_SECS`), so a queue slower than that collects copies of one job, and each copy
+/// would repeat the whole evaluation. Call it in the transaction that re-opens the flag, after
+/// re-opening it and before the run reads anything: what queued these copies has committed and
+/// is read by this run; what commits later queues a job of its own.
+pub async fn absorb_copies(tx: &mut Tx, job: &Job) -> Result<u64> {
+    let n = sqlx::query(
+        "DELETE FROM jobs WHERE id IN (
+           SELECT id FROM jobs
+           WHERE state = 'queued' AND run_at <= now() AND tenant_id = $1 AND project_id = $2 AND kind = $3 AND payload = $4 AND id <> $5
+           FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(job.tenant_id)
+    .bind(job.project_id)
+    .bind(&job.kind)
+    .bind(&job.payload)
+    .bind(job.id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if n > 0 {
+        tracing::info!(kind = %job.kind, copies = n, "queued copies of a job were absorbed by this run");
+    }
+    Ok(n)
+}
+
 /// Completes a job inside the same transaction as its effects, so "effects committed" and "job
 /// gone" are atomic. Returns false (and the caller must roll back) if the lease was lost.
 pub async fn complete_in_tx(tx: &mut Tx, job: &Job, owner: &str) -> Result<bool> {

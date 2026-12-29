@@ -8,6 +8,7 @@
 //! * [`fold_stats`] adds one `argus.dependency.stats` event to the baseline rollup and to the
 //!   5-minute window the dependency alerts and the inspection view read.
 
+use argus_storage_postgres::causal::EventRef;
 use argus_storage_postgres::dependencies::{self as store, CallRow, Examined, JobAttempt};
 use argus_storage_postgres::{Tx, errors};
 use chrono::{DateTime, Duration, Utc};
@@ -112,6 +113,10 @@ pub async fn examine(
             .take(MAX_CANDIDATES),
     );
 
+    // The graph has just read these events: it knows when each was received.
+    let received: HashMap<Uuid, Option<DateTime<Utc>>> = g.events().iter().map(|e| (e.event_id, e.received_at)).collect();
+    let candidates: Vec<EventRef> =
+        candidates.into_iter().map(|event_id| EventRef { event_id, received_at: received.get(&event_id).copied().flatten() }).collect();
     let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS + 1);
     let rows = store::calls_by_ids(tx, project_id, &candidates, since).await?;
     let mut causal: Vec<(usize, CallRow)> = Vec::new();

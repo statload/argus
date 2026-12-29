@@ -103,6 +103,10 @@ Bound (measured over 10 repetitions, §Measurements): with every symbolication s
 12–31 ms after the last ingest; with six triage runs stuck in their model call, 10 events + 3 errors in 34–125 ms. The bound for
 event processing is therefore independent of the other lanes: it is the event lane's own backlog.
 
+A debounced evaluation (`evaluate_release`, `evaluate_release_monitoring`, `assess_priorities`) is queued again when
+its queue flag looks lost, so a lane slower than that collects copies of one job. The first copy that runs removes
+the others that are due (`jobs::absorb_copies`): one run answers all of them.
+
 ### 4. Maintenance beside the lanes, in bounded steps
 
 Maintenance (partitions, retention, flow upkeep, temp files) and the housekeeping timers (lease recovery every

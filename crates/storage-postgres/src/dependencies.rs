@@ -12,6 +12,7 @@ use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
+use crate::causal::{EventRef, read_by_ids};
 use crate::{Result, Tx};
 
 /// The reserved `health` event SDKs send once a minute with per-fingerprint call statistics.
@@ -55,13 +56,9 @@ const CALL_JSON: &str = r#"
 /// A datastore span, or an outgoing HTTP request of a server runtime.
 const IS_CALL: &str = "((e.kind = 'span' AND e.payload #>> '{attributes,db.system}' IS NOT NULL) OR (e.kind = 'network' AND e.platform = 'node'))";
 
-/// The dependency calls among `ids`, as far as the timeline still holds them.
-pub async fn calls_by_ids(tx: &mut Tx, project_id: Uuid, ids: &[Uuid], since: DateTime<Utc>) -> Result<Vec<Value>> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let sql = format!("SELECT {CALL_JSON} FROM events e WHERE e.project_id = $1 AND e.event_id = ANY($2) AND e.received_at >= $3 AND {IS_CALL} LIMIT 1000");
-    Ok(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id).bind(ids).bind(since).fetch_all(&mut **tx).await?.iter().map(|r| r.get(0)).collect())
+/// The dependency calls among `events`, as far as the timeline still holds them.
+pub async fn calls_by_ids(tx: &mut Tx, project_id: Uuid, events: &[EventRef], since: DateTime<Utc>) -> Result<Vec<Value>> {
+    read_by_ids(tx, project_id, events, since, &format!("SELECT {CALL_JSON} FROM events e"), &format!("AND {IS_CALL}"), 1000).await
 }
 
 /// The queue attempt an error occurrence was reported in (BullMQ attributes, wire-v1 §3), from

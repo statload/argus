@@ -471,6 +471,7 @@ async fn assess_priorities(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     let project_id = job.project_id.ok_or_else(|| anyhow!("assess_priorities job without project"))?;
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
     let begun = priority::begin(&mut tx, job.tenant_id, project_id).await?;
+    jobs::absorb_copies(&mut tx, job).await?;
     tx.commit().await?;
     let Some(project) = worker.db.find_project(job.tenant_id, &project_id.to_string()).await? else {
         let tx = worker.db.tenant_tx(job.tenant_id).await?;
@@ -506,6 +507,7 @@ async fn evaluate_monitoring(worker: &Worker, job: &Job) -> anyhow::Result<bool>
     let project_id = job.project_id.ok_or_else(|| anyhow!("evaluate_release_monitoring job without project"))?;
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
     argus_storage_postgres::monitoring::begin(&mut tx, job.tenant_id, project_id).await?;
+    jobs::absorb_copies(&mut tx, job).await?;
     tx.commit().await?;
     let Some(project) = worker.db.find_project(job.tenant_id, &project_id.to_string()).await? else {
         let tx = worker.db.tenant_tx(job.tenant_id).await?;
@@ -530,6 +532,7 @@ async fn evaluate_release(worker: &Worker, job: &Job) -> anyhow::Result<bool> {
     // the job is still leased and is retried.
     let mut tx = worker.db.tenant_tx(job.tenant_id).await?;
     regressions::begin_evaluation(&mut tx, project_id, &scope).await?;
+    jobs::absorb_copies(&mut tx, job).await?;
     tx.commit().await?;
     // What this process folded is judged too. (Other processes write theirs within one flush
     // interval, far below the evaluation debounce.)
