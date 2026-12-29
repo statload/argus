@@ -4,7 +4,10 @@
 //! went, the evicted build's events show "artifact missing" with the reason "evicted by quota",
 //! and identical files are stored once per project (never across projects: security_isolation §0).
 
+use argus_domain::artifact::Manifest;
 use argus_e2e::{Harness, fixtures, now_iso, sha256};
+use argus_storage_postgres::artifacts::{CreateOutcome, create_set};
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection};
 use serde_json::{Value, json};
 use std::path::Path;
 use uuid::Uuid;
@@ -214,4 +217,48 @@ async fn a_build_a_newer_release_still_runs_is_kept_like_the_build_of_an_active_
             .await
             .unwrap();
     assert!(named.is_none(), "tenant A's errors do not mark tenant B's build");
+}
+
+/// Registering a build looks up its own files; it does not read the files of every earlier build.
+/// It once did: the answer took longer with every build the project had ever uploaded, until
+/// uploads of a project with some hundred builds timed out before the first file was sent.
+#[tokio::test]
+async fn registering_a_build_does_not_read_the_projects_history() {
+    let h = Harness::start().await;
+    let (tenant, project) = (h.a.tenant_id, h.a.project_id);
+    // 200 builds of 50 files: 45 files never change, 5 are new in every build.
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    for sql in [
+        "INSERT INTO artifact_sets (id, tenant_id, project_id, artifact_set_id, platform, manifest_sha256, status, ready_at)
+         SELECT gen_random_uuid(), $1, $2, 'old-' || g, 'web', '-', 'ready', now() FROM generate_series(1, 200) g",
+        "INSERT INTO artifacts (id, tenant_id, project_id, set_id, kind, name, sha256, size, state, uploaded_at)
+         SELECT gen_random_uuid(), $1, $2, s.id, 'js_bundle', 'f' || f,
+                encode(sha256(convert_to(CASE WHEN f > 45 THEN s.artifact_set_id ELSE 'same' END || f, 'UTF8')), 'hex'), 10, 'uploaded', now()
+           FROM artifact_sets s, generate_series(1, 50) f WHERE s.tenant_id = $1 AND s.project_id = $2",
+        "INSERT INTO blobs (tenant_id, project_id, sha256, size)
+         SELECT DISTINCT $1::uuid, $2::uuid, sha256, size FROM artifacts WHERE project_id = $2",
+    ] {
+        sqlx::query(sql).bind(tenant).bind(project).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let mut owner = PgConnection::connect(&h.owner_url).await.unwrap();
+    sqlx::query("ANALYZE artifacts").execute(&mut owner).await.unwrap();
+
+    let files: Vec<Value> = (1..=50)
+        .map(|f| {
+            let bytes = if f > 45 { format!("new{f}") } else { format!("same{f}") };
+            json!({ "kind": "js_bundle", "name": format!("f{f}"), "sha256": sha256(bytes.as_bytes()), "size": 10 })
+        })
+        .collect();
+    let manifest: Manifest = serde_json::from_value(json!({ "schema_version": 1, "artifact_set_id": "new", "platform": "web", "files": files })).unwrap();
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    let CreateOutcome::Created(set) = create_set(&mut tx, tenant, project, &manifest.normalize().unwrap()).await.unwrap() else { panic!("the set is new") };
+    assert_eq!(set.files.iter().filter(|f| f.state == "uploaded").count(), 45, "the unchanged files are not sent again");
+    // This transaction's own reads: a few per file of the new build, not the 10 000 files before it.
+    let read: i64 =
+        sqlx::query_scalar("SELECT (COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0))::bigint FROM pg_stat_xact_user_tables WHERE relname = 'artifacts'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(read < 1_000, "registering 50 files read {read} rows of artifacts");
 }
