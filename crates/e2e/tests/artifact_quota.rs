@@ -3,8 +3,11 @@
 //! events in the protected window only when nothing older can go —, the upload answer names what
 //! went, the evicted build's events show "artifact missing" with the reason "evicted by quota",
 //! and identical files are stored once per project (never across projects: security_isolation §0).
+//! Finding those files costs what the new build holds, not what the project stored before it.
 
 use argus_e2e::{Harness, fixtures, now_iso, sha256};
+use argus_storage_postgres::artifacts::REUSE_VERIFIED_SQL;
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection, Row};
 use serde_json::{Value, json};
 use std::path::Path;
 use uuid::Uuid;
@@ -214,4 +217,83 @@ async fn a_build_a_newer_release_still_runs_is_kept_like_the_build_of_an_active_
             .await
             .unwrap();
     assert!(named.is_none(), "tenant A's errors do not mark tenant B's build");
+}
+
+/// Rows of `artifacts` a plan read: what every scan returned plus what it threw away.
+fn artifact_rows_read(node: &Value) -> f64 {
+    let n = |key: &str| node[key].as_f64().unwrap_or(0.0);
+    let own = if node["Relation Name"] == "artifacts" {
+        (n("Actual Rows") + n("Rows Removed by Filter") + n("Rows Removed by Index Recheck")) * n("Actual Loops")
+    } else {
+        0.0
+    };
+    own + node["Plans"].as_array().into_iter().flatten().map(artifact_rows_read).sum::<f64>()
+}
+
+/// A project whose CI registers ~1 300 mostly unchanged files per build: the lookup of the stored
+/// copies passed over every file of every earlier build, while `POST /v1/artifact-sets` went from
+/// 2 s to more than the client waits for an answer (300 s) and builds went out without source maps
+/// (2026-12). Counted in rows, not in seconds: the same on any machine.
+#[tokio::test]
+async fn finding_the_stored_files_of_a_build_does_not_read_the_projects_history() {
+    const BUILDS: i64 = 200;
+    const FILES: i64 = 50;
+    let h = Harness::start().await;
+    let (tenant, project) = (h.a.tenant_id, h.a.project_id);
+
+    // The history: 200 finished builds that carried the same 50 files, one hour apart.
+    let mut owner = PgConnection::connect(&h.owner_url).await.unwrap();
+    let history = format!(
+        "INSERT INTO artifact_sets (id, tenant_id, project_id, artifact_set_id, platform, manifest_sha256, status)
+         SELECT gen_random_uuid(), '{tenant}', '{project}', 'history-' || b, 'web', '', 'ready' FROM generate_series(1, {BUILDS}) b;
+         INSERT INTO artifacts (id, tenant_id, project_id, set_id, kind, name, sha256, size, state, uploaded_at)
+         SELECT gen_random_uuid(), '{tenant}', '{project}', s.id, 'sourcemap', 'chunk-' || f, encode(sha256(('file-' || f)::bytea), 'hex'), 1, 'uploaded',
+                now() - make_interval(hours => {BUILDS} + 1 - split_part(s.artifact_set_id, '-', 2)::int)
+           FROM artifact_sets s, generate_series(1, {FILES}) f WHERE s.project_id = '{project}';
+         INSERT INTO blobs (tenant_id, project_id, sha256, size)
+         SELECT '{tenant}', '{project}', encode(sha256(('file-' || f)::bytea), 'hex'), 1 FROM generate_series(1, {FILES}) f;
+         ANALYZE artifact_sets, artifacts, blobs"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(history)).execute(&mut owner).await.unwrap();
+
+    // The next build: the same 50 files and two new ones, registered as `create_set` does.
+    let set = Uuid::now_v7();
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    sqlx::query("INSERT INTO artifact_sets (id, tenant_id, project_id, artifact_set_id, platform, manifest_sha256) VALUES ($1, $2, $3, 'next', 'web', '')")
+        .bind(set)
+        .bind(tenant)
+        .bind(project)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO artifacts (id, tenant_id, project_id, set_id, kind, name, sha256, size)
+         SELECT gen_random_uuid(), $2, $3, $1, 'sourcemap', 'chunk-' || f, encode(sha256(('file-' || f)::bytea), 'hex'), 1 FROM generate_series(1, $4 + 2) f",
+    )
+    .bind(set)
+    .bind(tenant)
+    .bind(project)
+    .bind(FILES)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let explain = format!("EXPLAIN (ANALYZE, FORMAT JSON) {REUSE_VERIFIED_SQL}");
+    let plan: Value = sqlx::query(sqlx::AssertSqlSafe(explain)).bind(project).bind(set).bind(tenant).fetch_one(&mut *tx).await.unwrap().get(0);
+
+    let read = artifact_rows_read(&plan[0]["Plan"]);
+    assert!(read > 0.0, "no scan of artifacts in the plan: {plan:#}");
+    assert!(read <= (10 * FILES) as f64, "read {read} rows of artifacts for a build of {} files, {} stored before it: {plan:#}", FILES + 2, BUILDS * FILES);
+
+    // And it found them: the 50 stored files, each from the newest build that carried it.
+    let (reused, newest, missing): (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE n.state = 'uploaded'), count(*) FILTER (WHERE s.artifact_set_id = 'history-' || $2), count(*) FILTER (WHERE n.state = 'missing')
+           FROM artifacts n LEFT JOIN artifacts p ON p.id = (n.meta ->> 'reused_from')::uuid LEFT JOIN artifact_sets s ON s.id = p.set_id
+          WHERE n.set_id = $1",
+    )
+    .bind(set)
+    .bind(BUILDS)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!((reused, newest, missing), (FILES, FILES, 2));
 }

@@ -48,6 +48,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { version: 34, name: "noise_controls", sql: include_str!("../migrations/0034_noise_controls.sql") },
     Migration { version: 35, name: "repro_runs", sql: include_str!("../migrations/0035_repro_runs.sql") },
     Migration { version: 36, name: "artifact_set_last_named", sql: include_str!("../migrations/0036_artifact_set_last_named.sql") },
+    Migration { version: 37, name: "artifact_reuse_index", sql: include_str!("../migrations/0037_artifact_reuse_index.sql") },
 ];
 
 /// Arbitrary constant for `pg_advisory_lock`: serializes concurrent migrators.

@@ -192,34 +192,42 @@ pub async fn create_set(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, m: &Mani
 /// per project: `blobs` has one row per sha256). Same sha256, same kind, same declared JS debug id
 /// → same parser verdict. A file declaring a debug id the earlier verification did not find is
 /// not reused (it is verified on its own upload). Never across projects (G7, security_isolation §0).
-async fn reuse_verified_native(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, set_id: Uuid) -> Result<()> {
-    sqlx::query(
-        "WITH prev AS (
-           SELECT DISTINCT ON (a.sha256, a.kind, a.debug_id) a.id, a.sha256, a.kind, a.debug_id, a.meta
-           FROM artifacts a JOIN blobs b ON b.project_id = a.project_id AND b.sha256 = a.sha256
-           WHERE a.project_id = $1 AND a.state = 'uploaded' AND a.set_id <> $2
-           ORDER BY a.sha256, a.kind, a.debug_id, a.uploaded_at DESC NULLS LAST
+///
+/// One index lookup per file of the new build (`artifacts_reuse`, migration 0037), never a pass
+/// over the project's stored files: those grow with every build, and the client waits for this
+/// answer. The index hands the copies out newest first, so the first one ends the lookup
+/// (`artifact_quota.rs` counts the rows read).
+///
+/// `$1` project, `$2` the new set's row id, `$3` tenant.
+pub const REUSE_VERIFIED_SQL: &str = "WITH pick AS (
+           SELECT n.id, prev.id AS prev_id, prev.meta
+             FROM artifacts n
+             CROSS JOIN LATERAL (
+               SELECT a.id, a.meta FROM artifacts a
+                WHERE a.project_id = $1 AND a.sha256 = n.sha256 AND a.kind = n.kind AND a.state = 'uploaded'
+                  AND a.debug_id IS NOT DISTINCT FROM n.debug_id AND a.set_id <> $2
+                  AND EXISTS (SELECT 1 FROM blobs b WHERE b.project_id = $1 AND b.sha256 = n.sha256)
+                ORDER BY a.uploaded_at DESC NULLS LAST
+                LIMIT 1
+             ) prev
+            WHERE n.set_id = $2 AND n.state = 'missing'
          ), upd AS (
            UPDATE artifacts n
               SET state = 'uploaded', detail = NULL, uploaded_at = now(),
-                  meta = n.meta || (prev.meta - 'declared_debug_ids') || jsonb_build_object('reused_from', prev.id)
-             FROM prev
-            WHERE n.set_id = $2 AND n.state = 'missing' AND n.sha256 = prev.sha256 AND n.kind = prev.kind
-              AND n.debug_id IS NOT DISTINCT FROM prev.debug_id
+                  meta = n.meta || (pick.meta - 'declared_debug_ids') || jsonb_build_object('reused_from', pick.prev_id)
+             FROM pick
+            WHERE n.id = pick.id
               AND NOT EXISTS (
                 SELECT 1 FROM jsonb_array_elements(COALESCE(n.meta -> 'declared_debug_ids', '[]'::jsonb)) x
-                 WHERE NOT EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = prev.id AND d.debug_id = x ->> 'debug_id'))
-           RETURNING n.id, prev.id AS prev_id
+                 WHERE NOT EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = pick.prev_id AND d.debug_id = x ->> 'debug_id'))
+           RETURNING n.id, pick.prev_id
          )
          INSERT INTO artifact_debug_ids (tenant_id, project_id, artifact_id, debug_id, arch)
          SELECT $3, $1, upd.id, d.debug_id, d.arch FROM upd JOIN artifact_debug_ids d ON d.artifact_id = upd.prev_id
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(project_id)
-    .bind(set_id)
-    .bind(tenant_id)
-    .execute(&mut **tx)
-    .await?;
+         ON CONFLICT DO NOTHING";
+
+async fn reuse_verified_native(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, set_id: Uuid) -> Result<()> {
+    sqlx::query(REUSE_VERIFIED_SQL).bind(project_id).bind(set_id).bind(tenant_id).execute(&mut **tx).await?;
     Ok(())
 }
 
