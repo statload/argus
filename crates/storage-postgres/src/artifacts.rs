@@ -192,20 +192,29 @@ pub async fn create_set(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, m: &Mani
 /// per project: `blobs` has one row per sha256). Same sha256, same kind, same declared JS debug id
 /// → same parser verdict. A file declaring a debug id the earlier verification did not find is
 /// not reused (it is verified on its own upload). Never across projects (G7, security_isolation §0).
+///
+/// Each new file looks up one earlier copy by its sha256 (index `artifacts_project_sha`), and any
+/// verified copy will do: the bytes are the same. The cost follows the build being registered, not
+/// the project's history. Collecting the history first read every file the project ever uploaded
+/// from disk, on every build, until the uploader gave up waiting for the answer (300 s in Node).
 async fn reuse_verified_native(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, set_id: Uuid) -> Result<()> {
     sqlx::query(
         "WITH prev AS (
-           SELECT DISTINCT ON (a.sha256, a.kind, a.debug_id) a.id, a.sha256, a.kind, a.debug_id, a.meta
-           FROM artifacts a JOIN blobs b ON b.project_id = a.project_id AND b.sha256 = a.sha256
-           WHERE a.project_id = $1 AND a.state = 'uploaded' AND a.set_id <> $2
-           ORDER BY a.sha256, a.kind, a.debug_id, a.uploaded_at DESC NULLS LAST
+           SELECT f.id AS file_id, p.id, p.meta
+           FROM artifacts f CROSS JOIN LATERAL (
+             SELECT a.id, a.meta FROM artifacts a
+              WHERE a.project_id = $1 AND a.sha256 = f.sha256 AND a.kind = f.kind AND a.debug_id IS NOT DISTINCT FROM f.debug_id
+                AND a.state = 'uploaded' AND a.set_id <> $2
+                AND EXISTS (SELECT 1 FROM blobs b WHERE b.project_id = $1 AND b.sha256 = f.sha256)
+              LIMIT 1
+           ) p
+           WHERE f.set_id = $2 AND f.state = 'missing'
          ), upd AS (
            UPDATE artifacts n
               SET state = 'uploaded', detail = NULL, uploaded_at = now(),
                   meta = n.meta || (prev.meta - 'declared_debug_ids') || jsonb_build_object('reused_from', prev.id)
              FROM prev
-            WHERE n.set_id = $2 AND n.state = 'missing' AND n.sha256 = prev.sha256 AND n.kind = prev.kind
-              AND n.debug_id IS NOT DISTINCT FROM prev.debug_id
+            WHERE n.id = prev.file_id
               AND NOT EXISTS (
                 SELECT 1 FROM jsonb_array_elements(COALESCE(n.meta -> 'declared_debug_ids', '[]'::jsonb)) x
                  WHERE NOT EXISTS (SELECT 1 FROM artifact_debug_ids d WHERE d.artifact_id = prev.id AND d.debug_id = x ->> 'debug_id'))
