@@ -72,6 +72,9 @@ machines have none of that.
 10. **Verified native bytes are reused.** A dSYM / ELF / mapping whose sha256 the project already stored and verified as
    the same kind is `uploaded` at manifest time with the ids found in it then (not when the new manifest declares an id
    the earlier verification did not find). An unchanged 140 MB `libreactnative.so` is sent once, not per build.
+   *Amended 2026-12-29:* finding the stored copies is one index lookup per file of the new build (`artifacts_reuse`,
+   migration 0037). It was a pass over every file the project ever stored, so `POST /v1/artifact-sets` got slower with
+   each build; `artifact_quota.rs` counts the rows read against a history of 200 builds.
 
 ## Rejected
 
