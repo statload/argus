@@ -350,6 +350,12 @@ pub async fn evaluate_project(db: &argus_storage_postgres::Db, project: &Project
     let mut tx = db.tenant_tx(project.tenant_id).await?;
     let apps = store::live_apps(&mut tx, project.id, since, MAX_APPS).await?;
     let server_side = store::has_server_side(&mut tx, project.id, now - Duration::days(7)).await?;
+    // Health reports and trace evidence need every event of the window: read once for the run, not
+    // once per app.
+    let window = match apps.is_empty() {
+        true => diagnosis::Window::default(),
+        false => diagnosis::read_window(&mut tx, project.id, since, now, None).await?,
+    };
     tx.commit().await?;
     let mut counts = Counts { apps: apps.len(), ..Default::default() };
     for app in &apps {
@@ -364,11 +370,11 @@ pub async fn evaluate_project(db: &argus_storage_postgres::Db, project: &Project
         }
         let scope =
             Scope { release: Some(key.release.clone()), platform: non_empty(&key.platform), environment: non_empty(&key.environment), session_id: None };
-        let health = diagnosis::health_reports(&mut tx, project.id, since, now, &scope).await?;
+        let health = diagnosis::health_reports(&mut tx, project.id, &scope, &window).await?;
         let symbols = store::symbol_facts(&mut tx, project.id, key, since, now).await?;
         let client = matches!(key.platform.as_str(), "web" | "ios" | "android");
         let trace = match client && server_side {
-            true => Some(diagnosis::trace_links(&mut tx, project.id, since, now, &scope).await?),
+            true => Some(diagnosis::trace_links(&mut tx, project.id, since, now, &scope, &window).await?),
             false => None,
         };
         let previous = store::previous_profile(&mut tx, project.id, key, live_since).await?;

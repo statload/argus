@@ -10,7 +10,7 @@
 //! The budget is counted in lookups and in events, so the cost of one graph is bounded whatever
 //! the size of the trace or the session. What a budget cut is reported, never silent.
 
-use argus_storage_postgres::causal as store;
+use argus_storage_postgres::causal::{self as store, EventRef};
 use argus_storage_postgres::{Result, Tx};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -82,7 +82,7 @@ fn proof_keys(ev: &Ev) -> Vec<Key> {
     keys
 }
 
-pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[Uuid], budget: Budget) -> Result<Loaded> {
+pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[EventRef], budget: Budget) -> Result<Loaded> {
     let since = Utc::now() - Duration::days(TIMELINE_RETENTION_DAYS + 1);
     let mut out = Loaded::default();
     let mut events: HashMap<Uuid, Ev> = HashMap::new();
@@ -91,7 +91,7 @@ pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[Uuid], budget
 
     let found = parse(store::events_by_ids(tx, project_id, focus, since).await?);
     out.lookups += 1;
-    for id in focus {
+    for EventRef { event_id: id, .. } in focus {
         let ev = match found.iter().find(|e| e.event_id == *id) {
             Some(ev) => ev.clone(),
             None => match store::error_projection(tx, project_id, *id).await? {
@@ -109,11 +109,11 @@ pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[Uuid], budget
             },
         };
         // The moment a container is opened around: the session's own clock for a session, the
-        // server's receive clock for a digest.
+        // server's receive clock for a digest or a capture id.
         let at = ev.occurred_at;
         let received = ev.received_at.unwrap_or(at);
         for key in proof_keys(&ev) {
-            let around = if matches!(key, Key::Digest(_)) { received } else { at };
+            let around = if matches!(key, Key::Digest(_) | Key::Capture(_)) { received } else { at };
             if queued.insert(key.clone()) {
                 queue.push_back((key, 0, around));
             }
@@ -199,7 +199,7 @@ pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[Uuid], budget
                 rows
             }
             Key::Request(id) => parse(store::request_events(tx, project_id, id, since, REQUEST_LIMIT).await?),
-            Key::Capture(id) => parse(store::capture_events(tx, project_id, id, since, CAPTURE_LIMIT).await?),
+            Key::Capture(id) => parse(store::capture_events(tx, project_id, id, around, since, CAPTURE_LIMIT).await?),
             Key::Digest(digest) => parse(store::digest_events(tx, project_id, digest, around, since, DIGEST_LIMIT).await?),
             Key::Operation(id) => parse(store::operation_events(tx, project_id, *id, since, OPERATION_LIMIT).await?),
             Key::Session(id) => parse(store::session_failures(tx, project_id, *id, around, since, SESSION_LIMIT).await?),
@@ -215,7 +215,7 @@ pub async fn neighbourhood(tx: &mut Tx, project_id: Uuid, focus: &[Uuid], budget
             if follow {
                 let received = ev.received_at.unwrap_or(ev.occurred_at);
                 for next in proof_keys(&ev) {
-                    let around = if matches!(next, Key::Digest(_)) { received } else { ev.occurred_at };
+                    let around = if matches!(next, Key::Digest(_) | Key::Capture(_)) { received } else { ev.occurred_at };
                     if queued.insert(next.clone()) {
                         queue.push_back((next, depth + 1, around));
                     }

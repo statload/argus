@@ -215,9 +215,10 @@ pub(crate) async fn run(state: &SharedState, project: &argus_storage_postgres::a
     let rejections = store::rejection_summary(&mut tx, project.id, minute_floor(from), to).await?;
     let drops = quota_store::drop_summary(&mut tx, project.id, minute_floor(from), to).await?;
     let settings = quota_store::get_ingest_settings(&mut tx, project.id).await?.unwrap_or(json!({}));
-    let health = store::health_reports(&mut tx, project.id, from, to, &scope).await?;
+    let window = store::read_window(&mut tx, project.id, from, to, session_id).await?;
+    let health = store::health_reports(&mut tx, project.id, &scope, &window).await?;
     let symbolication = store::symbolication(&mut tx, project.id, from, to, &scope).await?;
-    let traces = store::trace_links(&mut tx, project.id, from, to, &scope).await?;
+    let traces = store::trace_links(&mut tx, project.id, from, to, &scope, &window).await?;
     // Flood caps (docs/adr/0034 §1) and the artifact storage quota (§3).
     let floods = argus_storage_postgres::flood::windows(&mut tx, project.id, from, to, true).await?;
     let flood_caps = argus_storage_postgres::flood::caps(&mut tx, project.id).await?;

@@ -121,7 +121,8 @@ id, digest) are followed up to three steps; containers (operation, session) are 
 only failures found in them are followed further. Per key: 400 events of a trace **failures first**, then the
 ancestors those failures name are fetched by span id (≤ 6 rounds) and the children of failed requests once — so the
 causal chain of a 5,000-span trace is loaded although the trace is not. A digest lookup is windowed ± 1 h on the
-server's receive clock (a digest names an error, not an occurrence). The answer is cut to `max_nodes` (default 200,
+server's receive clock (a digest names an error, not an occurrence), and so is a capture id lookup (its reports come
+from one process, close together). The answer is cut to `max_nodes` (default 200,
 max 500; edges ≤ 3×) from the outside in: focus, its causes and consequences, then other failures, then context.
 Whatever a budget cut is in `coverage.loaded.cut`, `coverage.output` and `truncated`.
 
@@ -148,8 +149,13 @@ only what somebody viewed. The worker examines each error occurrence once it is 
   `of_examined`, and `usually` (≥ 5 examined and more than half). No raw event is read.
 
 The two join keys that live in the payload get partial expression indexes (`events_capture`, `events_digest`).
+Correction (2026-12-30): under row level security these expressions never become index conditions, because `#>>` and
+`left` are not leakproof. The capture lookup had no other bound and read every event of the retention (3.7 GB per
+examination on an installation with 2.5 M events). What bounds both lookups is the receive-time window (§5).
 
 **Bounded work per event:** at most 12 keyed lookups and 600 events, one transaction, a handful of row writes.
+A lookup by event id carries the receive time (`causal::read_by_ids`): `events` is partitioned by it and no index
+leads with the event id, so an id alone reads the primary key of the whole retention.
 
 ### 7. Surfaces
 

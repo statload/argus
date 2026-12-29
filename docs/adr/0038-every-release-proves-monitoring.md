@@ -95,7 +95,8 @@ hour (about once a minute). It looks at up to 50 release × apps active in the l
 canaries, ready builds, and the ones checked before), reads 24 hours of evidence per app with the diagnosis's own
 queries, and writes `release_monitoring` in a short transaction per app: the state, `since` (kept while the state
 holds), `live_since`, the summary, and every part with its own `since`. "Since" is therefore real: it is the
-evaluation at which the status changed.
+evaluation at which the status changed. The health reports and the trace evidence need every event of the window, so
+the window is read once per run for all apps (`diagnosis::read_window`).
 
 ### 3a. One app per environment; the environment-less placeholder (2026-11-15)
 

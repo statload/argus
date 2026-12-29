@@ -6,6 +6,7 @@
 //! as linked exactly when a `triggered` edge leaves it. The gaps are the graph's own.
 
 use argus_storage_postgres::Tx;
+use argus_storage_postgres::causal::EventRef;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -63,6 +64,10 @@ fn event_id(e: &Value) -> Option<Uuid> {
     e["event_id"].as_str().and_then(|s| Uuid::parse_str(s).ok())
 }
 
+fn event_ref(e: &Value) -> Option<EventRef> {
+    Some(EventRef { event_id: event_id(e)?, received_at: e["received_at"].as_str().and_then(|s| s.parse().ok()) })
+}
+
 /// `timeline`: the session's events before the failure, oldest first; `None` when there is no
 /// session timeline to read. `focus`: the failing event.
 pub(crate) async fn examine(tx: &mut Tx, project_id: Uuid, focus: Option<Uuid>, timeline: Option<&[Value]>, server_focus: bool) -> ApiResult<Linkage> {
@@ -74,12 +79,12 @@ pub(crate) async fn examine(tx: &mut Tx, project_id: Uuid, focus: Option<Uuid>, 
     out.facts.not_examined = all.len() - examined.len();
     out.facts.hops = json!([]);
 
-    let mut ids: Vec<Uuid> = focus.into_iter().collect();
-    ids.extend(examined.iter().filter_map(|e| event_id(e)).filter(|id| Some(*id) != focus));
-    if ids.is_empty() {
+    let mut events: Vec<EventRef> = focus.into_iter().map(EventRef::from).collect();
+    events.extend(examined.iter().filter_map(|e| event_ref(e)).filter(|e| Some(e.event_id) != focus));
+    if events.is_empty() {
         return Ok(out);
     }
-    let loaded = load::neighbourhood(tx, project_id, &ids, BUDGET).await?;
+    let loaded = load::neighbourhood(tx, project_id, &events, BUDGET).await?;
     out.facts.cut = loaded.cut.clone();
     let g = graph::build(loaded.events, &loaded.partial);
 

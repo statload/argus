@@ -7,7 +7,7 @@ use argus_server::ServerConfig;
 use argus_server::triage::fake::{self, FakeProvider};
 use argus_server::triage::{Availability, PriceTable, TriageRuntime};
 use argus_storage_postgres::causal as store;
-use argus_storage_postgres::sqlx::{self, Row};
+use argus_storage_postgres::sqlx::{self, Connection, PgConnection, Row};
 use argus_worker::WorkerConfig;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
@@ -965,6 +965,62 @@ async fn the_triage_agent_reads_the_graph_and_may_cite_proven_edges_only_as_supp
     let tools: Vec<&str> = calls[0].tools.iter().map(|t| t.name).collect();
     assert!(tools.contains(&"get_causal_graph") && tools.contains(&"get_suspect_commits"), "{tools:?}");
     assert_eq!(fake::evidence_blocks(&calls[0])[0]["result"]["data"]["causal"]["status"], "upstream_cause_proven");
+}
+
+/// Neither an event id alone nor a capture id is an index condition on `events` (its primary key
+/// starts with the receive time; an expression over the payload is a filter under row level
+/// security): without a receive time each lookup reads the project's whole retention.
+#[tokio::test]
+async fn an_examination_does_not_read_the_projects_history() {
+    let h = start().await;
+    let (tenant, project) = (h.a.tenant_id, h.a.project_id);
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO events (tenant_id, project_id, event_id, received_at, occurred_at, kind, name, payload)
+         SELECT $1, $2, gen_random_uuid(), at, at, 'log', 'history', jsonb_build_object('attributes', jsonb_build_object('capture_id', gen_random_uuid()))
+           FROM generate_series(now() - interval '3 hours', now() - interval '2 hours', interval '30 milliseconds') AS at",
+    )
+    .bind(tenant)
+    .bind(project)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let c = three_runtime_failure(&h, Uuid::now_v7(), 0, 0).await;
+    let mut owner = PgConnection::connect(&h.owner_url).await.unwrap();
+    sqlx::query("ANALYZE events").execute(&mut owner).await.unwrap();
+
+    // Reads of the partitions and their indexes, in blocks of 8 kB. The counter belongs to the
+    // connection, which may have written the history just before: only the difference counts.
+    const READS: &str = "SELECT COALESCE(sum(pg_stat_get_xact_blocks_fetched(oid)), 0)::bigint FROM pg_class WHERE relname LIKE 'events\\_%'";
+    let mut tx = h.db.tenant_tx(tenant).await.unwrap();
+    let before: i64 = sqlx::query_scalar(READS).fetch_one(&mut *tx).await.unwrap();
+    let o = argus_server::causal::link::examine(&mut tx, tenant, project, Uuid::parse_str(&id(&c.ui)).unwrap()).await.unwrap();
+    assert!(o.examined && o.causes > 0 && o.events_loaded == 7, "{o:?}");
+    let read = sqlx::query_scalar::<_, i64>(READS).fetch_one(&mut *tx).await.unwrap() - before;
+    // Planning alone looks into every index of every partition: about 450 blocks. The history has
+    // 3,000 blocks, and the primary key of it 1,000.
+    assert!(read > 0 && read < 1_000, "one examination read {read} blocks of events");
+}
+
+/// The tables keyed by event id keep errors, and other events for some days only. An older
+/// request is in neither, and still has its graph for as long as the timeline holds it.
+#[tokio::test]
+async fn an_old_request_is_still_found_by_its_id() {
+    let h = start().await;
+    let browser = Runtime::new("web", "web@2.0.0", 0, base());
+    let call = browser.ev(1_000, request(&trace(3), &sid(1), 200));
+    h.ingest(vec![call.clone()], browser.defaults()).await;
+    drain_all(&h).await;
+    let mut tx = h.db.tenant_tx(h.a.tenant_id).await.unwrap();
+    let removed = sqlx::query("DELETE FROM event_dedup WHERE event_id = $1").bind(Uuid::parse_str(&id(&call)).unwrap()).execute(&mut *tx).await.unwrap();
+    assert_eq!(removed.rows_affected(), 1);
+    tx.commit().await.unwrap();
+
+    let g = graph_of_event(&h, &id(&call)).await;
+    assert_eq!(g["coverage"]["loaded"]["events"], 1, "{g:#}");
+    let (status, _) = h.get_as(&h.a.read_key, &format!("/api/v1/projects/{}/events/{}/causal-graph", h.a.slug, Uuid::now_v7())).await;
+    assert_eq!(status, 404);
 }
 
 /// Not a test of behaviour: prints what the feature costs, for docs/adr/0011.

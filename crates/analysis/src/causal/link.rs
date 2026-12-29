@@ -15,7 +15,7 @@
 //! graph does not walk them, so correlation cannot become a stored link.
 
 use argus_storage_postgres::Tx;
-use argus_storage_postgres::causal::{self as store, Examined, LinkRow};
+use argus_storage_postgres::causal::{self as store, EventRef, Examined, LinkRow};
 use uuid::Uuid;
 
 use super::graph;
@@ -40,7 +40,7 @@ pub async fn examine(tx: &mut Tx, tenant_id: Uuid, project_id: Uuid, event_id: U
         argus_storage_postgres::dependencies::forget_event(tx, project_id, event_id).await?;
         return Ok(Outcome::default());
     };
-    let loaded = load::neighbourhood(tx, project_id, &[event_id], LINK_BUDGET).await?;
+    let loaded = load::neighbourhood(tx, project_id, &[EventRef { event_id, received_at: Some(received_at) }], LINK_BUDGET).await?;
     let (events_loaded, lookups) = (loaded.events.len(), loaded.lookups);
     // The other end's issue and receive time, as the ledger had them when the events were read.
     let known: std::collections::HashMap<Uuid, (Option<Uuid>, chrono::DateTime<chrono::Utc>)> =
